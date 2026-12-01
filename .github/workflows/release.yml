@@ -23,12 +23,18 @@ permissions:
   contents: write
   issues: write
   pull-requests: write
-  id-token: write
+  id-token: none
 
 jobs:
   release:
     name: Release (semantic-release)
     runs-on: ubuntu-latest
+    # Only the release job may request npm's publishing identity.
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      id-token: write
     env:
       # semantic-release pushes its generated release commit/tag; local developer
       # pre-push gates must not block that CI-owned push.
@@ -44,11 +50,17 @@ jobs:
         uses: pnpm/action-setup@v4
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "24"
-          cache: "pnpm"
-          registry-url: "https://registry.npmjs.org/"
+          # Avoid a token-based .npmrc and dependency caching in the release job.
+          package-manager-cache: false
+
+      - name: Verify npm trusted publishing CLI
+        run: |
+          node --version
+          npm --version
+          node -e 'const [major, minor, patch] = process.argv[1].split(".").map(Number); if (major < 11 || (major === 11 && (minor < 5 || (minor === 5 && patch < 1)))) { console.error("npm >= 11.5.1 is required for trusted publishing"); process.exit(1); }' "$(npm --version)"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -59,9 +71,6 @@ jobs:
       - name: Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-          # setup-node's registry-url generates a temp .npmrc (via NPM_CONFIG_USERCONFIG)
-          # that references ${NODE_AUTH_TOKEN}; without this the spawned npm resolves an
-          # empty token and fails with 401 even though NPM_TOKEN is set.
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          # npm authentication is provided by trusted publishing (OIDC).
+          NPM_CONFIG_PROVENANCE: "true"
         run: pnpm exec semantic-release

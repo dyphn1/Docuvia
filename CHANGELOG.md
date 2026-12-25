@@ -2,6 +2,14 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.29.1](https://github.com/dyphn1/Docuvia/compare/v1.29.0...v1.29.1) (2026-12-25)
+
+### Bug Fixes
+
+- **impact:** judge staleness from the graph that gave the answer ([20fd663](https://github.com/dyphn1/Docuvia/commit/20fd663e843d4663bb8feed4d903276966a2ecc0))
+- **impact:** stop giving misleading answers after a rename, on a stale graph and in review ([a557266](https://github.com/dyphn1/Docuvia/commit/a557266f0f1715c6d6527176a436148bcdea878f)), closes [#637](https://github.com/dyphn1/Docuvia/issues/637)
+- **impact:** tell an undefined name from a member, and follow renames in review ([118f63f](https://github.com/dyphn1/Docuvia/commit/118f63f6f7f34f5c1f2faa7acb4a7aad13be45b0))
+
 # [1.29.0](https://github.com/dyphn1/Docuvia/compare/v1.28.0...v1.29.0) (2026-12-25)
 
 ### Bug Fixes

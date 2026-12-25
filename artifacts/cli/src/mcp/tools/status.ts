@@ -8,7 +8,9 @@ import { MCP_TOOL_MESSAGES } from "./messages.js";
 import { MCP_CONTENT_TYPE_TEXT } from "../constants.js";
 import { createPinoBackedLogger } from "../../logging/create-logger.js";
 
-const StatusToolInputSchema = z.object({}).strict();
+const StatusToolInputSchema = z
+  .object({ ignoreUncommitted: z.boolean().optional() })
+  .strict();
 
 const DOCUVIA_STATUS_TOOL_NAME = "docuvia_status";
 
@@ -21,18 +23,28 @@ export const statusTool: McpTool = {
     description: MCP_TOOL_MESSAGES.STATUS_TOOL_DESCRIPTION,
     inputSchema: {
       type: "object",
-      properties: {},
+      properties: {
+        ignoreUncommitted: {
+          type: "boolean",
+          description: MCP_TOOL_MESSAGES.IGNORE_UNCOMMITTED_DESCRIPTION,
+        },
+      },
     },
   },
   handler: withErrorHandling(
     MCP_TOOL_MESSAGES.ERROR_GETTING_STATUS,
     async (args) => {
-      StatusToolInputSchema.parse(args ?? {});
+      const input = StatusToolInputSchema.parse(args ?? {});
 
       const scopeId = crypto.randomUUID();
       const logger = createPinoBackedLogger();
       docuviaMemory.createScope(scopeId);
       docuviaMemory.set(scopeId, MemoryKeys.WORKSPACE_ROOT, process.cwd());
+      docuviaMemory.set(
+        scopeId,
+        MemoryKeys.IGNORE_UNCOMMITTED,
+        input.ignoreUncommitted,
+      );
 
       try {
         const status = await docuviaApi.status(scopeId, logger);

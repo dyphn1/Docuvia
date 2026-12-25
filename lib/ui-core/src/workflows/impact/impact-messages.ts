@@ -1,6 +1,9 @@
 /** Abbreviated sha length used in human-readable notes. */
 const SHORT_SHA_LENGTH = 7;
 
+/** Most file paths a single note spells out. */
+const MAX_LISTED_FILES = 3;
+
 /** Progress/result messages for the `impact` workflow. */
 export const IMPACT_MESSAGES = {
   RESOLVING: "Resolving blast radius...",
@@ -58,6 +61,9 @@ export const IMPACT_MESSAGES = {
    *  epistemic ladder. */
   RISK_NOTE_GRAPH_STALE: (graphSourceSha: string, headSha: string) =>
     `The knowledge graph reflects ${graphSourceSha.slice(0, SHORT_SHA_LENGTH)} but HEAD is ${headSha.slice(0, SHORT_SHA_LENGTH)} -- dependents added, removed or renamed since then are not reflected. Run 'docuvia analyze'.`,
+  /** Issue #523: the target's own file or a direct dependent has uncommitted changes. */
+  RISK_NOTE_DIRTY_WORKTREE: (files: readonly string[]) =>
+    `${files.length} file(s) this result depends on have uncommitted changes that the graph may not include: ${files.slice(0, MAX_LISTED_FILES).join(", ")}${files.length > MAX_LISTED_FILES ? ", ..." : ""}.`,
   /** Issue #192: attached to a NON-EMPTY blast radius when workspace Tier B coverage is
    *  incomplete -- a partially-populated graph must never read as a complete answer
    *  (self-verification 2026-08-05's "confidently wrong non-empty result" failure mode). */

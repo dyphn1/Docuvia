@@ -219,6 +219,9 @@ function printHumanResult(
     result.callResolutionBreakdown,
     result.lowerBoundReasons?.slice(1),
   );
+  if (result.dirtyWorktree) {
+    ui.log(UI_MESSAGES.IMPACT_UNCOMMITTED(result.dirtyWorktree.changedFiles));
+  }
 }
 
 /** Unresolved-target rendering, human vs `--format=json` -- `null` is a legal JSON literal so a
@@ -246,7 +249,11 @@ function printNotFound(
  */
 export async function impactCommand(
   target: string,
-  options: { format?: CliOutputFormat; explainResolution?: boolean } = {},
+  options: {
+    format?: CliOutputFormat;
+    explainResolution?: boolean;
+    ignoreUncommitted?: boolean;
+  } = {},
   cwd: string = process.cwd(),
 ): Promise<void> {
   const isJsonFormat = options.format === CLI_OUTPUT_FORMATS.JSON;
@@ -277,6 +284,11 @@ export async function impactCommand(
   docuviaMemory.set(scopeId, MemoryKeys.WORKSPACE_ROOT, cwd);
   docuviaMemory.set(scopeId, MemoryKeys.TARGET, target);
   setExplainResolutionOption(scopeId, options.explainResolution);
+  docuviaMemory.set(
+    scopeId,
+    MemoryKeys.IGNORE_UNCOMMITTED,
+    options.ignoreUncommitted,
+  );
 
   try {
     const result = await docuviaApi.impact(scopeId, logger);

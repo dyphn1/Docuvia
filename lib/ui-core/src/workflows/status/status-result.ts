@@ -1,3 +1,5 @@
+import type { DirtyWorktree } from "../../utils/resolve-dirty-worktree.js";
+
 export interface StatusResult {
   projects: number;
   l2Nodes: number;
@@ -13,6 +15,8 @@ export interface StatusResult {
    *  comparison cannot be made (no git provider, unborn HEAD, missing meta) -- fail-open, never
    *  a status crash. */
   graphFreshness: GraphFreshness;
+  /** Issue #523: omitted when the working tree is clean or the check is turned off. */
+  dirtyWorktree?: DirtyWorktree;
 }
 
 /** Freshness of the local graph relative to source HEAD (issue #193). */

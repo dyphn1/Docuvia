@@ -32,6 +32,10 @@ import {
   GraphFreshnessStates,
   resolveGraphFreshness,
 } from "../../utils/resolve-graph-freshness.js";
+import {
+  listDirtyFiles,
+  selectRelevantDirtyFiles,
+} from "../../utils/resolve-dirty-worktree.js";
 import * as path from "path";
 import * as fs from "fs/promises";
 
@@ -78,6 +82,24 @@ async function resolveStaleGraph(
   };
 }
 
+/** Issue #523: the additive `dirtyWorktree` field, ready to spread; a clean tree omits it. */
+async function resolveDirtyWorktree(
+  workspaceRoot: string,
+  store: IGraphStore,
+  target: string,
+  options: { ignoreUncommitted?: boolean } | undefined,
+): Promise<Pick<ImpactResult, "dirtyWorktree">> {
+  if (options?.ignoreUncommitted) return {};
+  const dirtyFiles = await listDirtyFiles(workspaceRoot);
+  if (dirtyFiles.length === 0) return {};
+  return {
+    dirtyWorktree: {
+      changedFiles: dirtyFiles.length,
+      relevantFiles: selectRelevantDirtyFiles(store, target, dirtyFiles),
+    },
+  };
+}
+
 /**
  * Issue #508 Phase 2 (D7): confirmed entries that are real dependents. IMPT-001 keeps a symbol
  * target's own containing-file `contains` row in the reported radius (and in the risk-band count),
@@ -112,7 +134,7 @@ export class ImpactWorkflow {
 
   public async execute(
     target: string,
-    options?: { explainResolution?: boolean },
+    options?: { explainResolution?: boolean; ignoreUncommitted?: boolean },
   ): Promise<ImpactResult | null> {
     const { workspaceRoot, logger } = this;
 
@@ -186,6 +208,12 @@ export class ImpactWorkflow {
         resolveCallSiteFallbackUnavailableReason(impactService, store, target);
       // #508 D8: resolved once -- it feeds both the epistemic ladder and the result field.
       const freshnessField = await resolveStaleGraph(workspaceRoot, store);
+      const dirtyField = await resolveDirtyWorktree(
+        workspaceRoot,
+        store,
+        target,
+        options,
+      );
       // Issue #393: candidate entries are intentionally visible in the blast-radius table but do
       // not count as confirmed dependents for risk scoring. If candidates are the only evidence,
       // the epistemic layer below returns UNKNOWN rather than manufacturing MEDIUM risk from a
@@ -212,6 +240,7 @@ export class ImpactWorkflow {
         blastRadius,
         ...resolveCallResolutionBreakdownField(blastRadius),
         ...freshnessField,
+        ...dirtyField,
         ...(dynamicEvidence.length > 0 ? { dynamicEvidence } : {}),
         ...(dynamicEvidenceUnavailable ? { dynamicEvidenceUnavailable } : {}),
         ...(await this.resolveEpistemicFields(
@@ -225,6 +254,7 @@ export class ImpactWorkflow {
           dynamicEvidenceUnavailable?.reason,
           callSiteFallbackUnavailableReason,
           freshnessField.graphFreshness,
+          dirtyField.dirtyWorktree,
         )),
       };
     } finally {
@@ -246,6 +276,7 @@ export class ImpactWorkflow {
     dynamicEvidenceUnavailableReason: string | undefined,
     callSiteFallbackUnavailableReason: string | undefined,
     graphFreshness: ImpactGraphFreshness | undefined,
+    dirtyWorktree: ImpactResult["dirtyWorktree"],
   ): Promise<
     Omit<
       ImpactResult,
@@ -274,6 +305,7 @@ export class ImpactWorkflow {
       dynamicEvidenceUnavailableReason,
       callSiteFallbackUnavailableReason,
       graphStale: graphFreshness,
+      dirtyWorktree,
     });
 
     // Issue #192: partialCoverage flag -- true when Tier B coverage is incomplete. This remains

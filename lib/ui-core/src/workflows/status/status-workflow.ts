@@ -12,6 +12,7 @@ import type { StatusResult } from "./status-result.js";
 import { resolveDbPath } from "../../utils/resolve-db-path.js";
 import { ensureHydrated } from "../../utils/ensure-hydrated.js";
 import { resolveGraphFreshness } from "../../utils/resolve-graph-freshness.js";
+import { listDirtyFiles } from "../../utils/resolve-dirty-worktree.js";
 import { readTierCQueue } from "../analyze/tier-c-queue.js";
 
 /**
@@ -25,7 +26,9 @@ export class StatusWorkflow {
     private readonly logger: ILogger,
   ) {}
 
-  public async execute(): Promise<StatusResult> {
+  public async execute(options?: {
+    ignoreUncommitted?: boolean;
+  }): Promise<StatusResult> {
     const { workspaceRoot, logger } = this;
 
     logger.info(STATUS_MESSAGES.GETTING_STATUS);
@@ -64,6 +67,9 @@ export class StatusWorkflow {
     try {
       const { l2Nodes, l3Nodes } = store.graph.count();
       const { totalFiles, processedFiles } = store.files.getTierBCoverage();
+      const changedFiles = options?.ignoreUncommitted
+        ? 0
+        : (await listDirtyFiles(workspaceRoot)).length;
       const result: StatusResult = {
         projects: store.projects.count(),
         l2Nodes,
@@ -76,6 +82,7 @@ export class StatusWorkflow {
         // Issue #193: see `resolveGraphFreshness` (shared with `impact` since #508 D8).
         graphFreshness: (await resolveGraphFreshness(workspaceRoot, store))
           .state,
+        ...(changedFiles > 0 ? { dirtyWorktree: { changedFiles } } : {}),
       };
       await appendStatusLogLine(workspaceRoot, {
         event: STATUS_EVENTS.SUMMARY,

@@ -218,6 +218,28 @@ export class ImpactService implements IImpactService {
     return blastRadius;
   }
 
+  /** Files that call a name nothing in the graph defines, as after a rename that missed them. Empty
+   *  when the name is defined. */
+  getCallersOfUndefinedName(
+    store: IGraphStore,
+    target: string,
+  ): BlastRadiusEntry[] {
+    // `store.save` or `Type::save` names the member `save` of something.
+    const member = target.split(/\.|::/).at(-1)!;
+    if (
+      !store.graph.hasSymbolNamed ||
+      store.graph.findNodeByName(target)?.name === target ||
+      store.graph.hasSymbolNamed(member)
+    ) {
+      return [];
+    }
+    return this.resolveCallSiteFallback(
+      store,
+      { id: -1, name: target, type: "" },
+      new Set(),
+    );
+  }
+
   private buildDirectIncomingEntry(
     store: IGraphStore,
     id: number,

@@ -12,6 +12,8 @@ export const GitMessages = {
     `Impacted nodes: ${totalImpacted} across ${fileCount} changed file(s).`,
   analysisUnconfirmed: (count: number) =>
     `Unconfirmed: ${count} possible dependent(s), not counted in the risk level.`,
+  analysisPossiblyUsed: (count: number) =>
+    `No confirmed dependents for ${count} changed Go or Rust file(s), which does not mean there are none. Run "docuvia impact <function>" to list possible callers.`,
   analysisUnreadableSubmodules: (submodules: readonly string[]) =>
     `Submodules whose changes could not be read: ${submodules.join(", ")}. Run "git submodule update --init --recursive".`,
   analysisAffectedFileLine: (file: string, depCount: number, names: string) =>

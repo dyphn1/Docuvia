@@ -29,6 +29,11 @@ export interface ImpactDirtyWorktree extends DirtyWorktree {
 
 export interface ImpactResult {
   blastRadius: BlastRadiusEntry[];
+  /** Nothing in the graph defines the target, but `blastRadius` still calls it: it was renamed or
+   *  removed, or comes from a library. */
+  targetUndefined?: true;
+  /** No name equals the target; the answer is for this one, which contains it. */
+  matchedName?: string;
   /** Call-edge contributions are separated by certainty; existing risk totals remain compatible. */
   callResolutionBreakdown?: CallResolutionImpactBreakdown;
   /** Issue #192: an empty confirmed blast radius is UNKNOWN, never LOW (see `RiskLevels.UNKNOWN`). */

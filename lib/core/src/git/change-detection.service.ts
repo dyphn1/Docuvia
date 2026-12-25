@@ -4,7 +4,12 @@ import type {
   IImpactService,
   ILogger,
 } from "@workspace/contracts";
-import { createNoopLogger, RiskLevels } from "@workspace/contracts";
+import {
+  ChangedFileStatuses,
+  createNoopLogger,
+  RiskLevels,
+} from "@workspace/contracts";
+import { PackageCallResolver } from "../graph/package-call-resolver.js";
 import { ImpactService } from "../impact/impact.service.js";
 import { GitMessages } from "./git-constants.js";
 
@@ -32,8 +37,11 @@ export class ChangeDetectionService implements IChangeDetectionService {
     let totalImpacted = 0;
     let unconfirmedCount = 0;
 
-    for (const { file } of filesChanged) {
-      const blastRadius = this.impactService.getBlastRadius(store, file);
+    for (const { file, oldFile } of filesChanged) {
+      const blastRadius = this.impactService.getBlastRadius(
+        store,
+        oldFile ?? file,
+      );
       if (blastRadius && blastRadius.length > 0) {
         affectedNodes.push({ file, impactedBy: blastRadius });
         const confirmed = blastRadius.filter(
@@ -54,11 +62,12 @@ export class ChangeDetectionService implements IChangeDetectionService {
       riskLevel = RiskLevels.MEDIUM;
     }
 
-    // Nothing is known about the files inside, so a low risk would be a guess.
-    if (
-      riskLevel === RiskLevels.LOW &&
-      filesChanged.some(({ unreadable }) => unreadable)
-    ) {
+    // Many Go and Rust calls cannot be confirmed, so finding none does not mean there are none.
+    const possiblyUsed = countPossiblyUsed(filesChanged, affectedNodes);
+    // Neither is anything known about the files inside an unreadable submodule.
+    const isUnknown =
+      possiblyUsed > 0 || filesChanged.some(({ unreadable }) => unreadable);
+    if (riskLevel === RiskLevels.LOW && isUnknown) {
       riskLevel = RiskLevels.UNKNOWN;
     }
 
@@ -69,6 +78,7 @@ export class ChangeDetectionService implements IChangeDetectionService {
       riskLevel,
       totalImpacted,
       unconfirmedCount,
+      possiblyUsed,
     );
     this.logger.debug(GitMessages.DETECTED_CHANGES, {
       baseRef,
@@ -94,6 +104,7 @@ export class ChangeDetectionService implements IChangeDetectionService {
     riskLevel: ChangeDetectionResult["riskLevel"],
     totalImpacted: number,
     unconfirmedCount: number,
+    possiblyUsed: number,
   ): string {
     const lines: string[] = [];
     lines.push(
@@ -108,6 +119,10 @@ export class ChangeDetectionService implements IChangeDetectionService {
           unreadable.map(({ file }) => file),
         ),
       );
+    }
+
+    if (possiblyUsed > 0) {
+      lines.push(GitMessages.analysisPossiblyUsed(possiblyUsed));
     }
 
     if (affectedNodes.length === 0) {
@@ -140,4 +155,24 @@ export class ChangeDetectionService implements IChangeDetectionService {
 
     return lines.join("\n");
   }
+}
+
+/** Changed Go and Rust files, new ones aside, without a confirmed dependent. */
+function countPossiblyUsed(
+  filesChanged: ChangeDetectionResult["filesChanged"],
+  affectedNodes: ChangeDetectionResult["affectedNodes"],
+): number {
+  const confirmed = new Set(
+    affectedNodes
+      .filter(({ impactedBy }) =>
+        impactedBy.some((entry) => entry.edgeSource === undefined),
+      )
+      .map(({ file }) => file),
+  );
+  return filesChanged.filter(
+    ({ file, oldFile, status }) =>
+      status !== ChangedFileStatuses.ADDED &&
+      PackageCallResolver.supports(oldFile ?? file) &&
+      !confirmed.has(file),
+  ).length;
 }

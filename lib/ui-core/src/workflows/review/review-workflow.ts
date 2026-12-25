@@ -108,6 +108,7 @@ export class ReviewWorkflow {
     const filesChanged = comparison.changes.map((c) => ({
       file: c.file,
       status: c.status,
+      ...(c.oldFile ? { oldFile: c.oldFile } : {}),
       ...(c.unreadable ? { unreadable: c.unreadable } : {}),
     }));
 

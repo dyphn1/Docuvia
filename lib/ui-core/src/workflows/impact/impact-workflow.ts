@@ -84,6 +84,55 @@ async function resolveStaleGraph(
   };
 }
 
+/** Finds the dependents, and the store to use for everything else said about the target. */
+function lookUp(
+  impactService: IImpactService,
+  store: IGraphStore,
+  target: string,
+  options: ImpactOptions | undefined,
+) {
+  const callers =
+    impactService.getCallersOfUndefinedName?.(store, target) ?? [];
+  return callers.length > 0
+    ? {
+        store: withoutName(store, target),
+        isUndefined: true,
+        initialBlastRadius: callers,
+      }
+    : {
+        store,
+        isUndefined: false,
+        initialBlastRadius: impactService.getBlastRadius(
+          store,
+          target,
+          options,
+        ),
+      };
+}
+
+/** The same store, where a name that nothing defines is not matched to one that contains it. Notes
+ *  about that other symbol would otherwise be added to the answer. */
+function withoutName(store: IGraphStore, target: string): IGraphStore {
+  const graph = Object.create(store.graph, {
+    findNodeByName: {
+      value: (name: string) =>
+        name === target ? undefined : store.graph.findNodeByName(name),
+    },
+  }) as IGraphStore["graph"];
+  return Object.create(store, { graph: { value: graph } }) as IGraphStore;
+}
+
+/** Says so when the answer is not about a symbol or file with exactly the requested name. */
+function resolveTargetMatch(
+  store: IGraphStore,
+  target: string,
+  isUndefined: boolean,
+): Pick<ImpactResult, "targetUndefined" | "matchedName"> {
+  if (isUndefined) return { targetUndefined: true };
+  const name = store.graph.findNodeByName(target)?.name;
+  return name === undefined || name === target ? {} : { matchedName: name };
+}
+
 /** Issue #626: the additive `missingSubmodules` field, ready to spread. */
 async function resolveMissingSubmodules(
   workspaceRoot: string,
@@ -201,7 +250,7 @@ export class ImpactWorkflow {
 
   /** Answers from one graph and closes it. */
   private async answer(
-    store: IGraphStore,
+    graphStore: IGraphStore,
     target: string,
     options: ImpactOptions | undefined,
     includesWorktree: boolean,
@@ -211,8 +260,9 @@ export class ImpactWorkflow {
       const impactService = docuviaFactory.resolve(TOKENS.ImpactService, {
         logger,
       });
-      const initialBlastRadius = impactService.getBlastRadius(
-        store,
+      const { store, isUndefined, initialBlastRadius } = lookUp(
+        impactService,
+        graphStore,
         target,
         options,
       );
@@ -225,6 +275,12 @@ export class ImpactWorkflow {
           blastRadiusCount: 0,
           riskLevel: null,
         });
+        // Read from the graph that gave this answer; a later look could find it updated meanwhile.
+        const { graphFreshness } = await resolveStaleGraph(
+          workspaceRoot,
+          store,
+        );
+        if (graphFreshness) logger.warn(IMPACT_MESSAGES.NOT_FOUND_GRAPH_STALE);
         return null;
       }
 
@@ -278,6 +334,7 @@ export class ImpactWorkflow {
 
       return {
         blastRadius,
+        ...resolveTargetMatch(store, target, isUndefined),
         ...resolveCallResolutionBreakdownField(blastRadius),
         ...freshnessField,
         ...dirtyField,
@@ -300,7 +357,7 @@ export class ImpactWorkflow {
         )),
       };
     } finally {
-      await store.close();
+      await graphStore.close();
     }
   }
 

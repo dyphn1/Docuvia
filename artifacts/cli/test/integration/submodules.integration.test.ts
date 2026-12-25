@@ -128,7 +128,11 @@ describe("a superproject with submodules (#626)", () => {
         { file: "libs/core/pkg/extra.go", status: "added" },
       ]);
       await cli("analyze");
-      expect(await impact("VerifyTokenStrict")).toBeNull();
+      // Renamed in the submodule; the superproject still calls the old name.
+      expect(await impact("VerifyTokenStrict")).toMatchObject({
+        targetUndefined: true,
+        blastRadius: [{ name: "cmd/main.go", edgeSource: "lsp-fallback" }],
+      });
       expect(await names("RenamedCheck")).toEqual([AUTH, "second"].sort());
     },
     SUBPROCESS_TEST_TIMEOUT_MS,

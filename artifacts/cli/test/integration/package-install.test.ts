@@ -258,6 +258,13 @@ describe("packed npm distribution", () => {
       expect(found, await readFile(log, "utf8")).toContain(
         "libs/core lib/new.go",
       );
+      const doctor = await execa(
+        NPX_COMMAND,
+        ["--no-install", "docuvia", "doctor", "--skip-lsp", "--skip-llm"],
+        { cwd: app, env, reject: false },
+      );
+      expect(doctor.stdout).toMatch(/git_hook\s*│\s*✓ PASS/);
+      expect(doctor.stdout).toMatch(/pre_push_hook\s*│\s*✓ PASS/);
     },
     SUBPROCESS_TEST_TIMEOUT_MS * 2,
   );

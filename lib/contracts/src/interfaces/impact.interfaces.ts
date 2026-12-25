@@ -180,6 +180,11 @@ export interface IImpactService {
   getDynamicEvidenceAvailability?(
     store: IGraphStore,
   ): DynamicEvidenceAvailability;
+  /** Files that call a name nothing in the graph defines, for example after a rename. */
+  getCallersOfUndefinedName?(
+    store: IGraphStore,
+    target: string,
+  ): BlastRadiusEntry[];
   /** Returns a reason only when the #217 call-site fallback would apply but hydrated call-site
    *  data is unavailable. Missing implementations preserve legacy behavior. */
   getCallSiteFallbackUnavailableReason?(

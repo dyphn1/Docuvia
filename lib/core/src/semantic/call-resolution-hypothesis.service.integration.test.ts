@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto";
+import crypto, { createHash } from "node:crypto";
+import { syncBuiltinESMExports } from "node:module";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   CALL_RESOLUTION_CANDIDATE_GENERATOR_VERSION,
@@ -3185,5 +3186,43 @@ describe("call-resolution hypothesis service", () => {
     expect(result.candidates.map(({ filePath }) => filePath)).not.toContain(
       "src/unrelated.ts",
     );
+  });
+
+  it("[stress] proving every call in a file does not hash the file again for each call (#623)", async () => {
+    const callCount = 200;
+    const original = crypto.createHash;
+    let hashes = 0;
+    crypto.createHash = ((...args: Parameters<typeof original>) => {
+      hashes++;
+      return original(...args);
+    }) as typeof original;
+    syncBuiltinESMExports();
+    try {
+      const outcomes = await hypothesizeAllNamedCallsFromSources(
+        [
+          { filePath: "src/target.ts", code: "export function run(): void {}" },
+          {
+            filePath: "src/caller.ts",
+            code: `import { run } from "./target.js";\n${"run();\n".repeat(callCount)}`,
+          },
+        ],
+        "src/caller.ts",
+        "run",
+      );
+      expect(outcomes).toHaveLength(callCount);
+      expect(hashes).toBeGreaterThan(callCount);
+      expect(hashes).toBeLessThan(callCount * 10);
+
+      const [first] = outcomes;
+      const before = hashes;
+      expect(first?.result.featureInputHash).toMatch(/^[a-f0-9]{64}$/);
+      expect(first?.result.featureInputHash).toBe(
+        first?.result.featureInputHash,
+      );
+      expect(hashes).toBe(before + 1);
+    } finally {
+      crypto.createHash = original;
+      syncBuiltinESMExports();
+    }
   });
 });

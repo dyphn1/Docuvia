@@ -22,8 +22,9 @@ import {
   resolveDirectConfiguredImportPath,
   resolveDirectRelativeImportPath,
   type IndexedWorkspace,
+  hasOneIndexedCallSite,
 } from "./call-resolution-hypothesis-index.js";
-import { HASH_PATTERN, hash } from "./call-resolution-hypothesis-internal.js";
+import { HASH_PATTERN } from "./call-resolution-hypothesis-internal.js";
 
 const MAX_TYPE_TRACE_DEPTH = 16;
 const MAX_EXTENDS_DEPTH = 16;
@@ -94,18 +95,6 @@ function sourceSnapshotReason(
   return indexedHash === request.callerSourceContentHash
     ? null
     : "source-snapshot-mismatch";
-}
-
-function hasOneIndexedCallSite(
-  request: CallResolutionHypothesisRequest,
-  workspace: IndexedWorkspace,
-): boolean {
-  const callSites = workspace.callSiteShapesByFile.get(request.callerFilePath);
-  if (!callSites) return false;
-  const requested = hash(request.callSite);
-  return (
-    callSites.filter((callSite) => hash(callSite) === requested).length === 1
-  );
 }
 
 function q3PreconditionAbstention(

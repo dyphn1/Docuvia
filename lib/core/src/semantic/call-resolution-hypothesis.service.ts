@@ -139,6 +139,11 @@ function hasNamedReexportBinding(
   );
 }
 
+function once<T>(compute: () => T): () => T {
+  let result: { value: T } | undefined;
+  return () => (result ??= { value: compute() }).value;
+}
+
 function strictProofForCandidates(
   request: CallResolutionHypothesisRequest,
   workspace: IndexedWorkspace,
@@ -400,18 +405,19 @@ export class CallResolutionHypothesisService implements ICallResolutionHypothesi
       workspace,
       receiverTypeName,
     );
-    const ruleSignature = createRuleSignature(
-      request,
-      workspace,
-      indexedCandidates,
-      receiverFact,
-      this.configurationHash,
+    // Building the graph asks for one hypothesis per call site and reads neither hash. Computing
+    // them up front took most of the indexing time, so each is computed when first read.
+    const ruleSignature = once(() =>
+      createRuleSignature(
+        request,
+        workspace,
+        indexedCandidates,
+        receiverFact,
+        this.configurationHash,
+      ),
     );
-    const featureInputHash = hashFeatureInput(
-      request,
-      workspace,
-      generated,
-      receiverFact,
+    const featureInputHash = once(() =>
+      hashFeatureInput(request, workspace, generated, receiverFact),
     );
     const filtered = filterCandidates(
       generated,
@@ -430,16 +436,18 @@ export class CallResolutionHypothesisService implements ICallResolutionHypothesi
       generated,
       truncated,
     );
-    const matchingRecords = matchingCalibrationRecords(
-      this.options.calibrationRecords,
-      ruleSignature,
-    );
-    const calibration = selectValidCalibrationRecord(
-      matchingRecords,
-      this.options,
-      ruleSignature,
-      this.configurationHash,
-    );
+    const { calibrationRecords } = this.options;
+    const matchingRecords = calibrationRecords?.length
+      ? matchingCalibrationRecords(calibrationRecords, ruleSignature())
+      : [];
+    const calibration = matchingRecords.length
+      ? selectValidCalibrationRecord(
+          matchingRecords,
+          this.options,
+          ruleSignature(),
+          this.configurationHash,
+        )
+      : undefined;
     const decision = decideResolution(
       proposals,
       truncated,
@@ -454,8 +462,12 @@ export class CallResolutionHypothesisService implements ICallResolutionHypothesi
       candidateGeneratorVersion: workspace.handle.candidateGeneratorVersion,
       configurationHash: this.configurationHash,
       sourceFingerprint: workspace.handle.sourceFingerprint,
-      featureInputHash,
-      ruleSignature,
+      get featureInputHash() {
+        return featureInputHash();
+      },
+      get ruleSignature() {
+        return ruleSignature();
+      },
       candidateSetComplete:
         workspace.complete &&
         indexedCandidates.every(({ declarations }) => declarations.length > 0),

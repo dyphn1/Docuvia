@@ -11,8 +11,9 @@ import {
   resolveDirectConfiguredImportPath,
   resolveDirectRelativeImportPath,
   type IndexedWorkspace,
+  hasOneIndexedCallSite,
 } from "./call-resolution-hypothesis-index.js";
-import { HASH_PATTERN, hash } from "./call-resolution-hypothesis-internal.js";
+import { HASH_PATTERN } from "./call-resolution-hypothesis-internal.js";
 import { proveUniqueQ3Receiver } from "./call-resolution-q3-receiver-proof.js";
 
 const NAMED_IMPORT_RULE = "q1:named-import:v1" as const;
@@ -66,19 +67,6 @@ function sourceSnapshotAbstentionReason(
   if (!indexedHash || !callerHash) return "source-snapshot-unbound";
   if (indexedHash !== callerHash) return "source-snapshot-mismatch";
   return null;
-}
-
-function hasOneIndexedCallSite(
-  request: CallResolutionHypothesisRequest,
-  workspace: IndexedWorkspace,
-): boolean {
-  const callSites = workspace.callSiteShapesByFile.get(request.callerFilePath);
-  if (!callSites) return false;
-  const requestedHash = hash(request.callSite);
-  return (
-    callSites.filter((callSite) => hash(callSite) === requestedHash).length ===
-    1
-  );
 }
 
 function hasInstanceMethodCaller(

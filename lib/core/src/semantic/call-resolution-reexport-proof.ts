@@ -12,8 +12,9 @@ import {
   resolveDirectConfiguredImportPath,
   resolveDirectRelativeImportPath,
   type IndexedWorkspace,
+  hasOneIndexedCallSite,
 } from "./call-resolution-hypothesis-index.js";
-import { HASH_PATTERN, hash } from "./call-resolution-hypothesis-internal.js";
+import { HASH_PATTERN } from "./call-resolution-hypothesis-internal.js";
 
 const MAX_REEXPORT_DEPTH = 16;
 
@@ -89,19 +90,6 @@ function sourceSnapshotAbstentionReason(
   if (!indexedHash || !callerHash) return "source-snapshot-unbound";
   if (indexedHash !== callerHash) return "source-snapshot-mismatch";
   return null;
-}
-
-function hasOneIndexedCallSite(
-  request: CallResolutionHypothesisRequest,
-  workspace: IndexedWorkspace,
-): boolean {
-  const callSites = workspace.callSiteShapesByFile.get(request.callerFilePath);
-  if (!callSites) return false;
-  const requestedHash = hash(request.callSite);
-  return (
-    callSites.filter((callSite) => hash(callSite) === requestedHash).length ===
-    1
-  );
 }
 
 function isNamedImportRequest(

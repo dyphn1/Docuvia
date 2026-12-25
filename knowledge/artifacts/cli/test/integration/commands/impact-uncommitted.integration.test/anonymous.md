@@ -7,3 +7,4 @@ filePath: artifacts/cli/test/integration/commands/impact-uncommitted.integration
 # Symbol: anonymous
 
 File: `artifacts/cli/test/integration/commands/impact-uncommitted.integration.test.ts`
+

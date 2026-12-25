@@ -114,7 +114,7 @@
     },
     {
       "filePath": "artifacts/cli/src/commands/status.ts",
-      "contentHash": "1d25c3ef9a6c7863818cc5ed7960620364b687cd",
+      "contentHash": "23d6da55201929bfceb1ced06bbdeaef2d68c055",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -198,7 +198,7 @@
     },
     {
       "filePath": "artifacts/cli/src/constants/ui-messages.ts",
-      "contentHash": "a766d985df4be04180c8263587838dd604d2500a",
+      "contentHash": "b8ca4fa679f0663b15be66fde104bf118d0e8721",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -629,6 +629,12 @@
       "lastTierBCommitSha": "17cba0c1fce7d43c8b823234c682a37230b26e02"
     },
     {
+      "filePath": "artifacts/cli/test/integration/go-rust-callers.integration.test.ts",
+      "contentHash": "37092d302b1de4d8ea3d0abb5b26cadf9606bdfd",
+      "lastTierBProcessedAt": null,
+      "lastTierBCommitSha": null
+    },
+    {
       "filePath": "artifacts/cli/test/integration/hydrate-metadata-roundtrip.integration.test.ts",
       "contentHash": "a9b04d459770ec21db4f8b26ea86cdaaa4a84736",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
@@ -651,6 +657,12 @@
       "contentHash": "c693ed505a096c32212941f1a8a4e528caf34459",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
+    },
+    {
+      "filePath": "artifacts/cli/test/integration/submodules.integration.test.ts",
+      "contentHash": "29e036b09cbf7f9e7639d792d2eccb8650840050",
+      "lastTierBProcessedAt": null,
+      "lastTierBCommitSha": null
     },
     {
       "filePath": "artifacts/cli/test/support/impact-corpus.ts",
@@ -1038,7 +1050,7 @@
     },
     {
       "filePath": "lib/ast-core/src/constants/language-node-types.ts",
-      "contentHash": "bcb893ca9a729669c134db67fde2f1683cf5d877",
+      "contentHash": "f74881c17911c856950021528200b55e7ad61b86",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -1182,7 +1194,7 @@
     },
     {
       "filePath": "lib/ast-core/src/languages/rust.ts",
-      "contentHash": "0720935af18e1470ce20458cc178fb7adba34520",
+      "contentHash": "e718c8b8296284c856e2dc6c8769d6f12cbed4fa",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -1422,7 +1434,7 @@
     },
     {
       "filePath": "lib/contracts/src/interfaces/change-detection.interfaces.ts",
-      "contentHash": "5161ff4ea0811e77b39deb6da0746d801eb29f80",
+      "contentHash": "64a7687848f2de34cfb8098e6c255c6a00d5dbb1",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -1458,7 +1470,7 @@
     },
     {
       "filePath": "lib/contracts/src/interfaces/git.interfaces.ts",
-      "contentHash": "dd371f6e499f19bb423459a4ad3d1987c6efb2f4",
+      "contentHash": "051fabd3d9bc92cdef5f5e93bfbea17c5d724d7f",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -1817,8 +1829,14 @@
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
     {
+      "filePath": "lib/core/src/ast/ast-worker.rust-calls.integration.test.ts",
+      "contentHash": "3e8db4c7234c851a6e9a9de3a7c88b0a8127254f",
+      "lastTierBProcessedAt": null,
+      "lastTierBCommitSha": null
+    },
+    {
       "filePath": "lib/core/src/ast/ast-worker.ts",
-      "contentHash": "6fac8d217b4f7d3f5da382b641af7601f519ada8",
+      "contentHash": "015b7bfb66b7cff053a1ad9b4f4b0d1dfa914336",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -1956,7 +1974,7 @@
     },
     {
       "filePath": "lib/core/src/git/change-detection.service.ts",
-      "contentHash": "a96f75a3d874414aad5fc7cbcf01be3d745b1531",
+      "contentHash": "d50e241f8cbddfde4db9a32feb0bcd72f0db5d73",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -1968,7 +1986,7 @@
     },
     {
       "filePath": "lib/core/src/git/git-constants.ts",
-      "contentHash": "3765317a086e465f23ca95aa24f756720aa66f33",
+      "contentHash": "2f2675e806871c3dd8e678062a3e38e8fc81ae96",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -2105,6 +2123,12 @@
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
     {
+      "filePath": "lib/core/src/graph/package-call-resolver.ts",
+      "contentHash": "3f4b817c9502aef58aa673aa987c4798f568959e",
+      "lastTierBProcessedAt": null,
+      "lastTierBCommitSha": null
+    },
+    {
       "filePath": "lib/core/src/graph/persist-ast-graph.incoming-edges.unit.test.ts",
       "contentHash": "27faa0d20839a9d2ba18ed84dfb9acfa5a526eff",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
@@ -2112,7 +2136,7 @@
     },
     {
       "filePath": "lib/core/src/graph/persist-ast-graph.ts",
-      "contentHash": "aca7845b854cc3bceb4cda1e8bf0bf45ec5d4288",
+      "contentHash": "ec5e12d067422eacf96e03879a32dbf91c84de74",
       "lastTierBProcessedAt": "2026-10-07 14:02:54",
       "lastTierBCommitSha": "995a2b52afca7d0212f3746e57b3c10475dc00a2"
     },
@@ -2148,7 +2172,7 @@
     },
     {
       "filePath": "lib/core/src/graph/scope-resolver.ts",
-      "contentHash": "3e9d3a2531334e171a32b17fb6ad995ac703afe6",
+      "contentHash": "81c31cb482d42ba90fc54b3d9fcc3fc2ac5073ef",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -2184,7 +2208,7 @@
     },
     {
       "filePath": "lib/core/src/impact/impact.service.ts",
-      "contentHash": "c9019366fcdb70b27abd47963ff5cc3bd2bf351a",
+      "contentHash": "141bfde7c5f81ed3f4bfbcac80bcc4391e41864c",
       "lastTierBProcessedAt": "2026-10-07 15:09:10",
       "lastTierBCommitSha": "e4d3f8a2f9c26554856f59ab8b6f2e242a67fe16"
     },
@@ -3438,7 +3462,7 @@
     },
     {
       "filePath": "lib/git-local/src/git-local-provider.ts",
-      "contentHash": "d281c81efe1122a837e220a6d0903f68eb7d08f6",
+      "contentHash": "6bdc810312827b6903b945d2d35b2e12e2456f2a",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -3456,15 +3480,21 @@
     },
     {
       "filePath": "lib/git-local/src/index.ts",
-      "contentHash": "7e664ebdbe5a2f25aa2354723269f6eb14277625",
+      "contentHash": "ff30af41efaa81da4d990a646524e0b22711a94a",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
     {
       "filePath": "lib/git-local/src/register.ts",
-      "contentHash": "ccd88300ad9108f18553d075d59a8505748ab0ca",
+      "contentHash": "06418beec4b6d465dee8c114e0857cf3bb62c562",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
+    },
+    {
+      "filePath": "lib/git-local/src/submodule-git-provider.ts",
+      "contentHash": "9609a6a05b51413508197a2dc9232c13ac016f03",
+      "lastTierBProcessedAt": null,
+      "lastTierBCommitSha": null
     },
     {
       "filePath": "lib/git-local/test/diagnostic-runner.unit.test.ts",
@@ -3684,7 +3714,7 @@
     },
     {
       "filePath": "lib/schema/src/sqlite/migration-runner.unit.test.ts",
-      "contentHash": "4ef60accaf803afbcca57b0f366b095595ce0f30",
+      "contentHash": "eb73e5c3c62392b914d8dcb02c546042341324bd",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -3720,7 +3750,7 @@
     },
     {
       "filePath": "lib/schema/src/sqlite/repos/call-site-resolutions-repo.ts",
-      "contentHash": "861d96653de25fd9c543c078b8f29fa5927306de",
+      "contentHash": "80a7174c07443673a30615b44550f143c02dc48c",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -3765,6 +3795,12 @@
       "contentHash": "0187b128d752e46cbbcb88ba1d894a09e2d5e521",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
+    },
+    {
+      "filePath": "lib/schema/src/sqlite/repos/per-file-query-plans.unit.test.ts",
+      "contentHash": "61a05e29a9c2e242a22c4b88482a0d2a964a6eae",
+      "lastTierBProcessedAt": null,
+      "lastTierBCommitSha": null
     },
     {
       "filePath": "lib/schema/src/sqlite/repos/projects-repo.ts",
@@ -3899,6 +3935,12 @@
       "lastTierBCommitSha": null
     },
     {
+      "filePath": "lib/ui-core/src/utils/list-missing-submodules.ts",
+      "contentHash": "d66648410e621e1edd6366b68b549b002d1e2ac1",
+      "lastTierBProcessedAt": null,
+      "lastTierBCommitSha": null
+    },
+    {
       "filePath": "lib/ui-core/src/utils/resolve-db-path.ts",
       "contentHash": "a4ac0c9973b069d5b6e5d986908873f95aa51cf1",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
@@ -3936,7 +3978,7 @@
     },
     {
       "filePath": "lib/ui-core/src/workflows/analyze/analyze-messages.ts",
-      "contentHash": "9e2b61ecf7ba762b102bb4251adae5cdd6d5ff98",
+      "contentHash": "e07483f996db04be19b1b2eea31f137d5e212921",
       "lastTierBProcessedAt": "2026-10-07 11:15:50",
       "lastTierBCommitSha": "17cba0c1fce7d43c8b823234c682a37230b26e02"
     },
@@ -4116,7 +4158,7 @@
     },
     {
       "filePath": "lib/ui-core/src/workflows/analyze/run-delta-ingestion.ts",
-      "contentHash": "0d1ae12121b837a98218a5ceedd4c58bc035c550",
+      "contentHash": "87ff934069e1a48e257f4e29dffc779539ea60f9",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -4434,19 +4476,19 @@
     },
     {
       "filePath": "lib/ui-core/src/workflows/impact/impact-messages.ts",
-      "contentHash": "89229d9f3d8d3a538a93938fa6c913f7d4f874a7",
+      "contentHash": "8cd165001ea9c59b94166ae404ff0fc6dbe99ef3",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
     {
       "filePath": "lib/ui-core/src/workflows/impact/impact-result.ts",
-      "contentHash": "a5cbc7cd1445da6e4b7738818911e19fe759fe8d",
+      "contentHash": "19981fc732234ae4f29fe553ecc6e8b253cdb361",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
     {
       "filePath": "lib/ui-core/src/workflows/impact/impact-workflow.ts",
-      "contentHash": "b5e416798f387d1271a0ca366bb83de181d52b4d",
+      "contentHash": "26c3cbb0a3d49733ab8b8e512f54447ffbb6fbcc",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -4458,7 +4500,7 @@
     },
     {
       "filePath": "lib/ui-core/src/workflows/impact/resolve-impact-epistemic.ts",
-      "contentHash": "74abce3151b36993c43ebc4d71b9d43dab4be25b",
+      "contentHash": "cf7681fdf6a2cbcef1d2f0e843705581557ce768",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -4494,13 +4536,13 @@
     },
     {
       "filePath": "lib/ui-core/src/workflows/init/init-messages.ts",
-      "contentHash": "877a9bc8bf449c001bf799ad008545d2d8fc3c08",
+      "contentHash": "6746e640c195cff3167bf3684e2a8fba8a30d77f",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
     {
       "filePath": "lib/ui-core/src/workflows/init/init-result.ts",
-      "contentHash": "7cb228630ac35c1e784b05087abb584466ee170e",
+      "contentHash": "731d201d031838c98d145340f4eb1ac296b188bd",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -4524,7 +4566,7 @@
     },
     {
       "filePath": "lib/ui-core/src/workflows/init/init-workflow.ts",
-      "contentHash": "bfd13948f194e89e7c26a37011efb6da8c90e326",
+      "contentHash": "6773fb8685450c186543538c7dc501bc499ac2ed",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -4638,7 +4680,7 @@
     },
     {
       "filePath": "lib/ui-core/src/workflows/review/review-workflow.ts",
-      "contentHash": "6161885e55f5acea4f1d8c629088a14f97ed6ad3",
+      "contentHash": "a417a125d9ea955a75ab07e73b6f2a6b352d28d7",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -4710,13 +4752,13 @@
     },
     {
       "filePath": "lib/ui-core/src/workflows/status/status-result.ts",
-      "contentHash": "2a8fcda0a5a5f2105af032298e71a70cc49e8110",
+      "contentHash": "9e936604f4515c90159e6f5b262b63169cf0a384",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
     {
       "filePath": "lib/ui-core/src/workflows/status/status-workflow.ts",
-      "contentHash": "5818a2d9647411cf746cc90cb27d633ea2ad611b",
+      "contentHash": "d3a0d805e2f59b65698613b29154c4d2dac3b4ad",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -5681,7 +5723,7 @@
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     }
   ],
-  "lastIngestedSourceSha": "50c2acf24e03a2532fed046dd2570fe5be03e750",
+  "lastIngestedSourceSha": "58bcf54983327a7e9a4c37a49b33eba9cd83b813",
   "snapshotVersion": 1,
   "capabilities": {
     "dynamicDependencyEvidence": {

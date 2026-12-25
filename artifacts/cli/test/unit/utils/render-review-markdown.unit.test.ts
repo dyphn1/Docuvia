@@ -133,6 +133,22 @@ describe("renderReviewMarkdown()", () => {
     );
   });
 
+  it("[boundary] trims a map that is too wide instead of collapsing it to one level", () => {
+    const markdown = mapOf([
+      {
+        file: "lib/core/a.ts",
+        impactedBy: Array.from({ length: 15 }, (_, i) =>
+          Array.from({ length: i + 1 }, (_, j) => module(`lib/p${i}/f${j}.ts`)),
+        ).flat(),
+      },
+    ]);
+    const map = markdown.split("```mermaid\n")[1].split("```")[0];
+    expect(map.match(/^ {2}n\d+\[/gm)).toHaveLength(12);
+    expect(map).toContain('"lib/p14"');
+    expect(map).not.toContain('"lib/p0"');
+    expect(markdown).toContain("… and 4 smaller arrows not drawn");
+  });
+
   it("[boundary] says so when a large change only affects its own folder", () => {
     const markdown = mapOf(
       Array.from({ length: 13 }, (_, i) => ({

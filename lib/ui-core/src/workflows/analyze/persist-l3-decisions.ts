@@ -231,6 +231,7 @@ async function upsertDecisions(deps: {
   const anchorRanges = deps.captureAnchorRanges
     ? await captureAnchorRanges({
         git: docuviaFactory.resolve(TOKENS.GitProvider),
+        parser: docuviaFactory.resolve(TOKENS.AstProcessor),
         workspaceRoot,
         commitSha: resolvedCommitSha,
         sourceFiles,

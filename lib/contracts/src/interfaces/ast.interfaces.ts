@@ -79,6 +79,8 @@ export interface ParsedAstFileData {
     /** Exact tree-sitter source span for declaration-to-proof target mapping. */
     declarationSpan?: AstUtf16Span;
     contentHash?: string;
+    /** Declared parameters without spacing; absent when the grammar has no such field. */
+    parameters?: string;
     containerName?: string; // NEW — the enclosing class/struct name, or undefined for a top-level function
   }>;
   classes: Array<{

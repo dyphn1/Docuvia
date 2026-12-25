@@ -16,6 +16,7 @@ export interface TierAFunctionSummary {
   readonly declarationSpan?: { readonly start: number; readonly end: number };
   readonly contentHash?: string;
   readonly containerName?: string;
+  parameters?: string;
 }
 
 export interface TierAClassSummary {
@@ -274,6 +275,21 @@ export function collectVariableNodes(
   return indexableNodes;
 }
 
+/** `parameter` is the lone one of `x => …`. Formatting must not look like a change. */
+function parametersOf(node: Node): { parameters?: string } {
+  // C and C++ nest the list: `int *run(int a)` is a pointer to a function declarator.
+  let holder: Node | null = node;
+  while (holder && !holder.childForFieldName("parameters")) {
+    holder = holder.childForFieldName("declarator");
+  }
+  const list =
+    holder?.childForFieldName("parameters") ??
+    node.childForFieldName("parameter");
+  if (!list) return {};
+  const text = list.text.replace(/\s+/g, "").replace(/,\)$/, ")");
+  return { parameters: text.startsWith("(") ? text : `(${text})` };
+}
+
 export function collectFunctionNodes(
   tree: Tree,
   provider: LanguageProvider,
@@ -296,6 +312,7 @@ export function collectFunctionNodes(
       endLine: node.endPosition.row,
       declarationSpan: { start: node.startIndex, end: node.endIndex },
       contentHash: symbolContentHash(node),
+      ...parametersOf(node),
       containerName,
     });
   }

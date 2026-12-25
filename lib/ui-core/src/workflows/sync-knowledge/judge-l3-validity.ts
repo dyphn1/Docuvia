@@ -1,12 +1,17 @@
 import {
   ValidityStatuses,
   type ChangedFileEntry,
+  type IAstProcessor,
   type IGraphStore,
   type IGitProvider,
   type L3AnchorRange,
   type L3NodeRow,
   type ValidityStatus,
 } from "@workspace/contracts";
+import {
+  readFunctionSignatures,
+  signaturesTouching,
+} from "../../utils/function-signatures.js";
 import { lineFingerprints } from "../../utils/line-fingerprints.js";
 
 /** `docuvia_meta` key for the validity pass's cursor: the source HEAD sha last judged. */
@@ -40,15 +45,19 @@ function parseArray<T>(json: string | null): T[] {
   }
 }
 
-/** Compares what a decision described with what HEAD contains, by content (#587): neither a
- *  rewritten commit sha nor a shifted line number changes the answer. */
+/** Compares what a decision described with what HEAD contains (#587, #612): neither a rewritten
+ *  commit sha nor a shifted line number changes the answer. */
 class SurvivalJudge {
-  private readonly headFiles = new Map<string, Promise<Set<string> | null>>();
+  private readonly headContents = new Map<
+    string,
+    Promise<string | undefined>
+  >();
   private readonly renames: Map<string, string>;
 
   constructor(
     private readonly workspaceRoot: string,
     private readonly git: Git,
+    private readonly parser: IAstProcessor,
     changes: ChangedFileEntry[],
   ) {
     this.renames = new Map(
@@ -67,12 +76,34 @@ class SurvivalJudge {
     let found = 0;
     for (const anchor of anchors) {
       const original = await this.originalLines(row, anchor);
-      const current = await this.headLines(anchor.path);
-      if (!original || !current) return null;
+      const head = await this.headContent(anchor.path);
+      if (!original || head === undefined) return null;
+      const current = new Set(lineFingerprints(head.split(/\r?\n/)));
       total += original.length;
       found += original.filter((line) => current.has(line)).length;
     }
-    return total === 0 ? null : found / total >= MIN_SURVIVING_SHARE;
+    if (total === 0) return null;
+    if (found / total >= MIN_SURVIVING_SHARE) return true;
+    return this.offersSameFunction(row, anchors);
+  }
+
+  /** A function that keeps its name and parameters still offers the same thing; a new body is an
+   *  internal change (owner decision, #612). */
+  private async offersSameFunction(
+    row: L3NodeRow,
+    anchors: L3AnchorRange[],
+  ): Promise<boolean | null> {
+    for (const anchor of anchors) {
+      const original = await this.originalFunctions(row, anchor);
+      if (original?.length === 0) continue;
+      const head = await this.headContent(anchor.path);
+      const current =
+        head === undefined ? null : await this.parse(anchor.path, head);
+      if (!original || !current) return null;
+      const offered = new Set(current.map(({ signature }) => signature));
+      if (original.some((signature) => offered.has(signature))) return true;
+    }
+    return false;
   }
 
   /** Rows written before fingerprints were stored are read back from their own commit. */
@@ -81,44 +112,63 @@ class SurvivalJudge {
     { path, startRow, endRow, lines }: L3AnchorRange,
   ): Promise<string[] | null> {
     if (lines) return lines;
-    const commits = [
+    const content = await this.originalContent(row, path);
+    return content === undefined
+      ? null
+      : lineFingerprints(content.split(/\r?\n/).slice(startRow, endRow + 1));
+  }
+
+  private async originalFunctions(
+    row: L3NodeRow,
+    anchor: L3AnchorRange,
+  ): Promise<string[] | null> {
+    if (anchor.functions) return anchor.functions;
+    const content = await this.originalContent(row, anchor.path);
+    if (content === undefined) return null;
+    const functions = await this.parse(anchor.path, content);
+    return functions && signaturesTouching(functions, anchor);
+  }
+
+  private async originalContent(
+    row: L3NodeRow,
+    path: string,
+  ): Promise<string | undefined> {
+    const commits = new Set([
       ...(row.commit_hash ? [row.commit_hash] : []),
       ...parseArray<string>(row.source_commits),
       ...parseArray<string>(row.initial_source_commits),
-    ];
-    for (const commit of new Set(commits)) {
+    ]);
+    for (const commit of commits) {
       const content = await this.git.readFileAtRef(
         this.workspaceRoot,
         commit,
         path,
       );
-      if (content !== undefined) {
-        return lineFingerprints(
-          content.split(/\r?\n/).slice(startRow, endRow + 1),
-        );
-      }
+      if (content !== undefined) return content;
     }
-    return null;
+    return undefined;
   }
 
-  private headLines(path: string): Promise<Set<string> | null> {
-    let lines = this.headFiles.get(path);
-    if (!lines) {
-      lines = this.readHead(path);
-      this.headFiles.set(path, lines);
+  private headContent(path: string): Promise<string | undefined> {
+    let content = this.headContents.get(path);
+    if (!content) {
+      content = this.git.readFileAtRef(
+        this.workspaceRoot,
+        HEAD_REF,
+        this.renames.get(path) ?? path,
+      );
+      this.headContents.set(path, content);
     }
-    return lines;
+    return content;
   }
 
-  private async readHead(path: string): Promise<Set<string> | null> {
-    const content = await this.git.readFileAtRef(
+  private parse(path: string, content: string) {
+    return readFunctionSignatures(
+      this.parser,
       this.workspaceRoot,
-      HEAD_REF,
-      this.renames.get(path) ?? path,
+      path,
+      content,
     );
-    return content === undefined
-      ? null
-      : new Set(lineFingerprints(content.split(/\r?\n/)));
   }
 }
 
@@ -153,8 +203,9 @@ async function judgeRow(
 /**
  * Issue #68's authority judgment, run against the current HEAD tree (which is the merge result
  * by the time any local run observes it). A decision stays `active` while the code its writing
- * commit introduced is still there, and becomes `garbage` ("dead/superseded" -- demoted, still
- * queryable with an explicit validity attribute) once that code has been rewritten.
+ * commit introduced is still there, or while a function it was written in keeps its name and
+ * parameters. Otherwise it becomes `garbage` ("dead/superseded" -- demoted, still queryable with
+ * an explicit validity attribute).
  *
  * Cursor semantics (`docuvia_meta['l3ValidityJudgedSha']`): the first-ever run stamps the
  * baseline without judging anything (pre-existing rows were written by commits already in
@@ -166,8 +217,9 @@ export async function runL3ValidityPass(deps: {
   workspaceRoot: string;
   store: IGraphStore;
   git: Git;
+  parser: IAstProcessor;
 }): Promise<L3ValidityPassResult> {
-  const { workspaceRoot, store, git } = deps;
+  const { workspaceRoot, store, git, parser } = deps;
 
   const headSha = await git.getHeadSha(workspaceRoot);
   const result: L3ValidityPassResult = {
@@ -195,7 +247,7 @@ export async function runL3ValidityPass(deps: {
       oldFile ? [file, oldFile] : [file],
     ),
   );
-  const judge = new SurvivalJudge(workspaceRoot, git, changes);
+  const judge = new SurvivalJudge(workspaceRoot, git, parser, changes);
 
   for (const row of store.l3.getAllAnchored()) {
     const status = await judgeRow(row, changedPaths, judge);

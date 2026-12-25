@@ -1,8 +1,17 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { Language, Parser, type Tree } from "web-tree-sitter";
-import { DefaultProvider, typescriptConfig } from "@workspace/ast-core";
+import {
+  DefaultProvider,
+  cConfig,
+  goConfig,
+  pythonConfig,
+  typescriptConfig,
+} from "@workspace/ast-core";
 import { resolveWasmPath } from "./resolve-wasm-path.js";
-import { extractTierAIndexedDeclarations } from "./tier-a-declaration-index.js";
+import {
+  collectFunctionNodes,
+  extractTierAIndexedDeclarations,
+} from "./tier-a-declaration-index.js";
 
 const FIXTURES = [
   {
@@ -266,6 +275,46 @@ describe("Tier A TypeScript declaration index", () => {
     expect(
       extractTierAIndexedDeclarations("src/malformed.ts", tree, provider),
     ).toEqual([]);
+    tree.delete();
+  });
+});
+
+describe("[happy] collectFunctionNodes() parameters (#612)", () => {
+  it.each([
+    [
+      "TypeScript, whatever its formatting",
+      typescriptConfig,
+      "function run<T>(\n  a: T,\n  b = 1,\n) {}",
+      "(a:T,b=1)",
+    ],
+    ["a lone arrow parameter", typescriptConfig, "const f = y => y;", "(y)"],
+    ["Python", pythonConfig, "def run(self, a, b=1):\n  pass", "(self,a,b=1)"],
+    [
+      "a Go method without its receiver",
+      goConfig,
+      "package a\nfunc (s *S) Run(a int) {}",
+      "(aint)",
+    ],
+    [
+      "C, whose list sits inside the declarator",
+      cConfig,
+      "int run(int a) {}",
+      "(inta)",
+    ],
+  ])("%s", async (_, config, source, expected) => {
+    await Parser.init();
+    const language = await Language.load(
+      resolveWasmPath(config.wasm_file).wasmPath,
+    );
+    const parser = new Parser();
+    parser.setLanguage(language);
+    const provider = new DefaultProvider(config);
+    provider.initQueries?.(language);
+    const tree = parser.parse(source);
+    if (tree === null) throw new Error("Tree-sitter returned no parse tree.");
+    const functions: Parameters<typeof collectFunctionNodes>[2] = [];
+    collectFunctionNodes(tree, provider, functions, []);
+    expect(functions.map(({ parameters }) => parameters)).toEqual([expected]);
     tree.delete();
   });
 });

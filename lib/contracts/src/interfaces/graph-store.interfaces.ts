@@ -212,6 +212,8 @@ export interface L3AnchorRange {
   endRow: number;
   /** Fingerprints of the lines at write time (#587); absent on rows written before that. */
   lines?: string[];
+  /** Functions the region lies in or contains, as `Container.name(parameters)` (#612). */
+  functions?: string[];
 }
 
 /**

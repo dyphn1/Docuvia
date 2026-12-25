@@ -126,6 +126,7 @@ export class SyncKnowledgeWorkflow {
         workspaceRoot,
         store,
         git: docuviaFactory.resolve(TOKENS.GitProvider),
+        parser: docuviaFactory.resolve(TOKENS.AstProcessor, { logger }),
       });
       if (result.baseline) {
         logger.info(SYNC_KNOWLEDGE_MESSAGES.VALIDITY_PASS_BASELINE);

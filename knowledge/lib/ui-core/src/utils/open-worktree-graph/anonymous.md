@@ -1,5 +1,5 @@
 ---
-id: lib/ui-core/src/utils/open-worktree-graph.ts#anonymous@L324
+id: lib/ui-core/src/utils/open-worktree-graph.ts#anonymous@L335
 type: symbol
 name: anonymous
 filePath: lib/ui-core/src/utils/open-worktree-graph.ts

@@ -1,5 +1,5 @@
 ---
-id: lib/ui-core/src/workflows/sync-knowledge/judge-l3-validity.ts#anonymous@L245
+id: lib/ui-core/src/workflows/sync-knowledge/judge-l3-validity.ts#SurvivalJudge.anonymous@L103
 type: symbol
 name: anonymous
 filePath: lib/ui-core/src/workflows/sync-knowledge/judge-l3-validity.ts
@@ -7,4 +7,3 @@ filePath: lib/ui-core/src/workflows/sync-knowledge/judge-l3-validity.ts
 # Symbol: anonymous
 
 File: `lib/ui-core/src/workflows/sync-knowledge/judge-l3-validity.ts`
-validity.ts`

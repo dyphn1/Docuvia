@@ -150,6 +150,16 @@ describe("runL3ValidityPass()", () => {
     ).toBe("still active");
   });
 
+  it("[boundary] a change inside a string is a change", async () => {
+    const lines = lineFingerprints(['return "a  b";']);
+    expect(
+      await verdict({
+        anchors: [{ ...ANCHOR, lines }],
+        files: { [HEAD_FILE]: 'return "a b";' },
+      }),
+    ).toBe("garbage");
+  });
+
   it.each([
     ["the original commit is gone", [ANCHOR], { [HEAD_FILE]: REWRITTEN }],
     ["the file no longer exists", [WITH_LINES], {}],

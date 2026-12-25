@@ -19,6 +19,12 @@ module.exports = { save, load, drop };
   "lib/computed.js": `const name = './store';\nconst x = require(name);\nmodule.exports = x;\n`,
   "lib/missing.js": `const gone = require('./does-not-exist');\ngone.save();\n`,
   "lib/other.js": `const { save } = require('left-pad');\nsave();\n`,
+  "lib/first.js": "function run() {}\nmodule.exports = { run };\n",
+  "lib/second.js": "function run() {}\nmodule.exports = { run };\n",
+  "lib/both.js": `function one() { const x = require('./first'); x.run(); }\nfunction two() { const x = require('./second'); x.run(); }\nmodule.exports = { one, two };\n`,
+  "esm/check.js": "export function require(name) { return name.length; }\n",
+  "esm/data.js": "export const data = 1;\n",
+  "esm/main.js": `import { require } from "./check.js";\nrequire("./data");\n`,
   "lib/lonely.js": `function save() {}\nmodule.exports = {};\n`,
 };
 
@@ -71,6 +77,24 @@ describe("docuvia impact on a CommonJS project (#609)", () => {
         "lib/named.js",
         "lib/whole.js",
       ]);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[boundary] one name bound to two modules links the file to both",
+    async () => {
+      expect(await dependents("lib/first.js")).toEqual(["lib/both.js"]);
+      expect(await dependents("lib/second.js")).toEqual(["lib/both.js"]);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[invalid-input] an ES module's own require() function loads nothing",
+    async () => {
+      expect(await dependents("esm/check.js")).toEqual(["esm/main.js"]);
+      expect(await dependents("esm/data.js")).toEqual([]);
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );

@@ -9,7 +9,7 @@ export function lineFingerprints(lines: string[]): string[] {
   return [
     ...new Set(
       lines
-        .map((line) => line.trim().replace(/\s+/g, " "))
+        .map((line) => line.trim())
         .filter((line) => line.length >= MIN_LINE_LENGTH)
         .map((line) =>
           createHash("sha256")

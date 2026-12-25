@@ -102,7 +102,37 @@ export function parseImportDescriptors(
     collectFallbackImportDescriptors(stmt, descriptors);
   }
 
-  return descriptors;
+  return withoutGuessedRequires(descriptors);
+}
+
+/**
+ * Descriptors belong to the whole file, so two things about `require` cannot be told apart here:
+ * a file that imports its own function of that name loads nothing with it, and one name bound to
+ * different modules in different functions says nothing about which one a call means. The latter
+ * keep their file link and lose the name.
+ */
+function withoutGuessedRequires(
+  descriptors: ParsedImportDescriptor[],
+): ParsedImportDescriptor[] {
+  if (descriptors.some((d) => !d.viaRequire && d.localName === "require")) {
+    return descriptors.filter((d) => !d.viaRequire);
+  }
+  const modules = new Map<string, Set<string>>();
+  for (const { localName, modulePath } of descriptors) {
+    modules.set(
+      localName,
+      (modules.get(localName) ?? new Set()).add(modulePath),
+    );
+  }
+  return descriptors.map((d) =>
+    d.viaRequire && (modules.get(d.localName)?.size ?? 0) > 1
+      ? {
+          ...d,
+          localName: `require("${d.modulePath}")`,
+          originalName: WILDCARD_IMPORT_MARKER,
+        }
+      : d,
+  );
 }
 
 /**

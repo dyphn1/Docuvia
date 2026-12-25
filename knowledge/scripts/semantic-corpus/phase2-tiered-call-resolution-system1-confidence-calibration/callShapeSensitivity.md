@@ -1,9 +1,9 @@
 ---
-id: scripts/semantic-corpus/phase2-tiered-call-resolution-system1-confidence-calibration.mts#ReliabilityMetric
+id: scripts/semantic-corpus/phase2-tiered-call-resolution-system1-confidence-calibration.mts#CallShapeSensitivity
 type: symbol
-name: ReliabilityMetric
+name: CallShapeSensitivity
 filePath: scripts/semantic-corpus/phase2-tiered-call-resolution-system1-confidence-calibration.mts
 ---
-# Symbol: ReliabilityMetric
+# Symbol: CallShapeSensitivity
 
 File: `scripts/semantic-corpus/phase2-tiered-call-resolution-system1-confidence-calibration.mts`

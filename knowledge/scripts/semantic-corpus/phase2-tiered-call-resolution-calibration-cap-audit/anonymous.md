@@ -7,4 +7,3 @@ filePath: scripts/semantic-corpus/phase2-tiered-call-resolution-calibration-cap-
 # Symbol: anonymous
 
 File: `scripts/semantic-corpus/phase2-tiered-call-resolution-calibration-cap-audit.mts`
-

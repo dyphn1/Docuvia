@@ -1,9 +1,9 @@
 ---
-id: lib/core/src/review/native-manifest-decisions.ts#inPackage
+id: lib/core/src/review/native-manifest-decisions.ts#labelOf
 type: symbol
-name: inPackage
+name: labelOf
 filePath: lib/core/src/review/native-manifest-decisions.ts
 ---
-# Symbol: inPackage
+# Symbol: labelOf
 
 File: `lib/core/src/review/native-manifest-decisions.ts`

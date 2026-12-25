@@ -7,4 +7,3 @@ filePath: artifacts/cli/test/integration/commands/impact-commonjs.integration.te
 # Symbol: anonymous
 
 File: `artifacts/cli/test/integration/commands/impact-commonjs.integration.test.ts`
-

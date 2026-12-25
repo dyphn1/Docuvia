@@ -1,5 +1,5 @@
 ---
-id: lib/core/src/impact/impact.service.ts#ImpactService.anonymous@L518
+id: lib/core/src/impact/impact.service.ts#ImpactService.anonymous@L455
 type: symbol
 name: anonymous
 filePath: lib/core/src/impact/impact.service.ts

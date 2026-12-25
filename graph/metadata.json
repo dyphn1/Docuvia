@@ -78,7 +78,7 @@
     },
     {
       "filePath": "artifacts/cli/src/commands/impact.ts",
-      "contentHash": "336dd608f0057f0f4de1cfe87bfa385cd55b22c7",
+      "contentHash": "875cc80217e0454125bb6c2ccd486c9457edd2ff",
       "lastTierBProcessedAt": "2026-12-25 11:38:18",
       "lastTierBCommitSha": "07115e6b3d9a82f2c9b658cba830db3a6ce2b439"
     },
@@ -198,7 +198,7 @@
     },
     {
       "filePath": "artifacts/cli/src/constants/ui-messages.ts",
-      "contentHash": "2a5e6583db5bb0cb8bca6e30ecff2d89c1f765c2",
+      "contentHash": "8714727afde12cd3b1263d5d7fac13f819aeee38",
       "lastTierBProcessedAt": "2026-12-25 11:38:18",
       "lastTierBCommitSha": "07115e6b3d9a82f2c9b658cba830db3a6ce2b439"
     },
@@ -252,7 +252,7 @@
     },
     {
       "filePath": "artifacts/cli/src/mcp/tools/messages.ts",
-      "contentHash": "eee1e3acdeab538595f272171b92354c6dc0f206",
+      "contentHash": "ed4d5701af85245278c8f321083a143732e8eb86",
       "lastTierBProcessedAt": "2026-12-25 11:38:18",
       "lastTierBCommitSha": "07115e6b3d9a82f2c9b658cba830db3a6ce2b439"
     },
@@ -630,7 +630,7 @@
     },
     {
       "filePath": "artifacts/cli/test/integration/go-rust-callers.integration.test.ts",
-      "contentHash": "783842e042f2f5a4384bf068cb20c2cc6a97e637",
+      "contentHash": "3aef5f3051420470bc257ebfe5076e4319eb375c",
       "lastTierBProcessedAt": "2026-12-25 11:38:18",
       "lastTierBCommitSha": "07115e6b3d9a82f2c9b658cba830db3a6ce2b439"
     },
@@ -654,7 +654,7 @@
     },
     {
       "filePath": "artifacts/cli/test/integration/package-install.test.ts",
-      "contentHash": "0f713e7334c70aec52a4751b9a847eddafaedbe1",
+      "contentHash": "900786b5ce184dcde5e0088a9c998ecaf6ef1c21",
       "lastTierBProcessedAt": "2026-12-25 11:38:18",
       "lastTierBCommitSha": "07115e6b3d9a82f2c9b658cba830db3a6ce2b439"
     },
@@ -828,7 +828,7 @@
     },
     {
       "filePath": "artifacts/cli/test/unit/commands/impact.unit.test.ts",
-      "contentHash": "f888c8ed3b843bcee98f84c44875273ed7442444",
+      "contentHash": "a205bced58c963327fbbd54e4409933a9c4a4cf8",
       "lastTierBProcessedAt": "2026-12-25 11:38:18",
       "lastTierBCommitSha": "07115e6b3d9a82f2c9b658cba830db3a6ce2b439"
     },
@@ -1500,7 +1500,7 @@
     },
     {
       "filePath": "lib/contracts/src/interfaces/impact.interfaces.ts",
-      "contentHash": "7a5733e84c340617e23871c74df7ceb00d374d1a",
+      "contentHash": "9714f9c61b36820e9c4a28121bc3c52a67c5a5f2",
       "lastTierBProcessedAt": "2026-12-25 11:38:18",
       "lastTierBCommitSha": "07115e6b3d9a82f2c9b658cba830db3a6ce2b439"
     },
@@ -1974,7 +1974,7 @@
     },
     {
       "filePath": "lib/core/src/git/change-detection.service.ts",
-      "contentHash": "d50e241f8cbddfde4db9a32feb0bcd72f0db5d73",
+      "contentHash": "b88f248c271d662ff84cc2a115e5389077bd018c",
       "lastTierBProcessedAt": "2026-12-25 11:38:18",
       "lastTierBCommitSha": "07115e6b3d9a82f2c9b658cba830db3a6ce2b439"
     },
@@ -1986,7 +1986,7 @@
     },
     {
       "filePath": "lib/core/src/git/git-constants.ts",
-      "contentHash": "2f2675e806871c3dd8e678062a3e38e8fc81ae96",
+      "contentHash": "e7cf1fe2873b7093f08c1d5dff957959195b89e9",
       "lastTierBProcessedAt": "2026-12-25 11:38:18",
       "lastTierBCommitSha": "07115e6b3d9a82f2c9b658cba830db3a6ce2b439"
     },
@@ -2214,7 +2214,7 @@
     },
     {
       "filePath": "lib/core/src/impact/impact.service.ts",
-      "contentHash": "141bfde7c5f81ed3f4bfbcac80bcc4391e41864c",
+      "contentHash": "48b29af19ee0e863e78e3550f35f8e8bb342644b",
       "lastTierBProcessedAt": "2026-12-25 11:38:18",
       "lastTierBCommitSha": "07115e6b3d9a82f2c9b658cba830db3a6ce2b439"
     },
@@ -4398,7 +4398,7 @@
     },
     {
       "filePath": "lib/ui-core/src/workflows/doctor/git-hook-resolvability.ts",
-      "contentHash": "f3f9bb453143aa6e1e92148ff3245911fb8f14f9",
+      "contentHash": "608cc3f90a5526a02dd21b87bb0e8c32940c303a",
       "lastTierBProcessedAt": "2026-12-25 11:38:18",
       "lastTierBCommitSha": "07115e6b3d9a82f2c9b658cba830db3a6ce2b439"
     },
@@ -4494,19 +4494,19 @@
     },
     {
       "filePath": "lib/ui-core/src/workflows/impact/impact-messages.ts",
-      "contentHash": "8cd165001ea9c59b94166ae404ff0fc6dbe99ef3",
+      "contentHash": "1b087a61037f60ceb90bea9500a9e394ebdb1c71",
       "lastTierBProcessedAt": "2026-12-25 11:38:18",
       "lastTierBCommitSha": "07115e6b3d9a82f2c9b658cba830db3a6ce2b439"
     },
     {
       "filePath": "lib/ui-core/src/workflows/impact/impact-result.ts",
-      "contentHash": "d76125830cf0bb8856b5d81bbb433600c9bfe2f5",
+      "contentHash": "ac635fb40b66b998179bb81e22350bf5b6ae01f8",
       "lastTierBProcessedAt": "2026-12-25 11:38:18",
       "lastTierBCommitSha": "07115e6b3d9a82f2c9b658cba830db3a6ce2b439"
     },
     {
       "filePath": "lib/ui-core/src/workflows/impact/impact-workflow.ts",
-      "contentHash": "2ee7088fe7e29dac7ee324e7efe96e10d9272cb7",
+      "contentHash": "5b5aa6a037587c7da990291022f46e70f6e2b87a",
       "lastTierBProcessedAt": "2026-12-25 11:38:18",
       "lastTierBCommitSha": "07115e6b3d9a82f2c9b658cba830db3a6ce2b439"
     },
@@ -5741,7 +5741,7 @@
       "lastTierBCommitSha": "07115e6b3d9a82f2c9b658cba830db3a6ce2b439"
     }
   ],
-  "lastIngestedSourceSha": "0ed390968efac34e1531a82903117ce647a61d4b",
+  "lastIngestedSourceSha": "a557266f0f1715c6d6527176a436148bcdea878f",
   "snapshotVersion": 1,
   "capabilities": {
     "dynamicDependencyEvidence": {

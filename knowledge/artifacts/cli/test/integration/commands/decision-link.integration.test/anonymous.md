@@ -1,5 +1,5 @@
 ---
-id: artifacts/cli/test/integration/commands/decision-link.integration.test.ts#anonymous@L59
+id: artifacts/cli/test/integration/commands/decision-link.integration.test.ts#anonymous@L63
 type: symbol
 name: anonymous
 filePath: artifacts/cli/test/integration/commands/decision-link.integration.test.ts

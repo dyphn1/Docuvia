@@ -13,7 +13,7 @@ description: "Applies strict pre-execution physical constraints (Harnesses) acro
 Before starting work, identify your domain and apply the corresponding Harness.
 
 1. **Initialize**: You MUST use the `manage_todo_list` tool to translate the domain's Gates (listed below) into sequential Todo items.
-2. **Step-by-Step Transparency**: Do NOT execute all gates at once. You must execute them one by one, updating the Todo list status (`in-progress` -> `completed`), and **pause to allow user intervention** (e.g., via `vscode_askQuestions` or returning control to the user) between major gates.
+2. **Step-by-Step Transparency**: Do NOT execute all gates at once. You must execute them one by one, updating the Todo list status (`in-progress` -> `completed`), without stopping for confirmation between gates. The user confirms once, after planning.
 
 ---
 

@@ -5,13 +5,13 @@ status: active
 
 # Docuvia Docs
 
-> Universal VCS Knowledge Graph Engine: ingest Git history, documents, and build artifacts, construct a queryable three-tier knowledge graph (L1 → L2 → L3), and expose it to AI agents via REST, MCP, and a VS Code extension.
+> Universal VCS Knowledge Graph Engine: ingest Git history, documents, and code, construct a queryable three-tier knowledge graph (L1 → L2 → L3), and expose it via a CLI and an MCP server.
 
 Docuvia mines commit history, diffs, and spec documents alongside static code to surface the _why_ behind every decision — not just the _what_ — so AI agents and engineers stop re-deriving context that already exists in the repo's history.
 
 ```mermaid
 graph TD
-    GIT[Git/SVN History + Docs] -->|Ingest| AST[AST Worker Pool]
+    GIT[Git History + Docs] -->|Ingest| AST[AST Worker Pool]
     AST -->|Extract| DB[(Knowledge Graph)]
     DB -->|Agentic RAG| MCP[MCP Server]
     MCP --> IDE[AI IDEs / VS Code]

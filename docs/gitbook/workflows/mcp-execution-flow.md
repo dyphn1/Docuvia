@@ -6,7 +6,8 @@
 
 `docuvia mcp` is a long-running stdio JSON-RPC server — a second Presentation-layer entry point
 into the same `docuviaApi` surface the CLI uses, for AI agents that speak MCP instead of shelling
-out. As of this trace it exposes exactly **one** tool, `docuvia_init`, not the full command set.
+out. It exposes six tools: `docuvia_init`, `docuvia_query`, `docuvia_impact`, `docuvia_status`,
+`docuvia_detect_changes` and `docuvia_apply_decision`. This page traces `docuvia_init` only.
 
 ## Sequence Diagram
 
@@ -63,7 +64,7 @@ risk (Docuvia's own agent/editor integrations being "the class of tools most lik
 `withInitCommandLock(cwd, fn)` helper (`artifacts/cli/src/utils/init-command-lock.ts`), and both
 `initCommand()` (CLI) and `initTool.handler` (MCP) now call through it — the MCP path shown in the
 sequence diagram above. A deterministic regression test
-(`test/integration/init-cli-mcp-symmetry.test.ts`) holds the lock manually and asserts the MCP
+(`artifacts/cli/test/integration/init-cli-mcp-symmetry.test.ts`) holds the lock manually and asserts the MCP
 call blocks until release, using real subprocesses (an in-process `Promise.allSettled` race was
 tried first and found to pass even without the fix, since same-process async calls around
 synchronous `better-sqlite3` work don't interleave mid-critical-section the way separate OS

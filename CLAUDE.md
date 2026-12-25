@@ -8,16 +8,16 @@
 
 ## 🤖 State Machine Orchestrator Instructions (Auto-Drive Loop)
 
-Act as the Master Orchestrator for this workspace. When initiating a complex multi-step task, manage the State Machine Workflow autonomously without stopping to ask for user permission between steps.
+Act as the Master Orchestrator for this workspace. When initiating a complex multi-step task, confirm the plan with the user once, then manage the State Machine Workflow without stopping between steps.
 
 ### Rules of Orchestration:
 
-1. **AGENT FIRST**: Before executing any action or fulfilling a user request, ALWAYS check `.claude/agents/` for a suitable subagent. If one exists, dispatch the task to that agent instead of performing the action yourself.
+1. **DISPATCH BY JUDGMENT**: Decide per task whether to do it yourself or dispatch it to an agent in `.claude/agents/`. Small work does not need a subagent.
 2. **NO INTERRUPTIONS**: When a subagent completes and outputs a `### 🤝 Handover Block`, `### 📋 Dispatch Plan`, or `### 🔁 Re-dispatch Request Block`, IMMEDIATELY parse the block and invoke the recommended next agent.
-3. **DO NOT ASK FOR PERMISSION**: Do not ask "Would you like me to invoke the agent now?". Invoke the agent immediately.
+3. **CONFIRM ONCE**: Ask the user to confirm after planning, before implementation starts. After that, do not ask between steps; stop only when blocked or when verification keeps failing.
 4. **STATE TRANSITIONS**:
    - Analysis required → invoke `requirement-analyzer`
-   - Dispatch Plan present → invoke the recommended Execution Agent
+   - Dispatch Plan present → confirm it with the user once, then invoke the recommended Execution Agent
    - Execution Agent finished → ALWAYS invoke `task-verifier`
    - `task-verifier` Fail → re-invoke the Execution Agent with error context
    - `task-verifier` Pass → stop loop and summarize for the user
@@ -53,28 +53,28 @@ Each agent below is a thin adapter that loads the canonical spec from `.github/a
 
 ---
 
-## 🧭 Docuvia-First Enforcement (Claude Code)
+## 🧭 Working with Docuvia (Claude Code)
 
-Full workflow and rationale: [AGENTS.md § Docuvia-First Development Workflow](AGENTS.md#-docuvia-first-development-workflow-mandatory). The short version, in Claude Code's own tool names:
+Full workflow and rationale: [AGENTS.md § Working with Docuvia](AGENTS.md#-working-with-docuvia). The short version, in Claude Code's own tool names:
 
-- **Before `Grep`, `Glob`, or a broad `Read`** to explore the codebase: run `npx --no-install docuvia query "<concept_or_file>" --format=prompt` via `Bash` first. These three are the most expensive tools in this session — each scans or loads raw files with zero structural awareness, while a graph query answers "where is X" or "what calls Y" in milliseconds from the local SQLite index.
+- **To find code**: use `Grep`, `Glob` and `Read`. Run `npx --no-install docuvia query "<concept_or_file>" --format=prompt` via `Bash` when you need recorded decisions or structure that text search does not show.
 - **Before editing a symbol or file** (main agent or any subagent): run `npx --no-install docuvia impact <symbolOrFile>` via `Bash` to see who depends on it.
 - **After making a code change that reflects a real architectural decision, rule, or notable rationale**: write it via `npx --no-install docuvia analyze <file> --agent-authored` (through `Bash`) — pipe a JSON payload on stdin (default) or pass `--decisions-file=<path>`, shape `{"decisions":[{"title":string,"content":string,"nodeType":"change"|"rule"|"decision"|"context","confidence":number}]}`. Put `--agent-authored` **after** the positional `<file>`, not before — a flag preceding the path silently swallows it as the flag's own value. It lands in the graph immediately, in one pass: no LLM call, no scheduling, nothing further to run. Do **not** add `--stage` as a matter of course — that defers the write until a later commit touching that same file, so a decision about a file you don't revisit waits indefinitely and silently.
-- **This applies to every dispatched subagent that has `Read`/`Grep`/`Glob`/`Bash` in its tool list** (`backend-developer`, `database-schema-expert`, `shell-script-expert`, `tool-maker`, `task-verifier`, etc.) — they call `docuvia` the same way, through `Bash`, since there is no dedicated Docuvia tool on this platform. When dispatching one of these agents, brief it to query/impact-check before it explores or edits, don't assume it will infer that on its own.
-- Fall back to `Grep`/`Glob`/`Read` only per the exceptions listed in AGENTS.md (empty/unprocessed graph result, a non-`exact` `match_type` — keyword/neighbor — on what should be a well-known symbol or file, need for exact source text, or a dynamic dependency `impact` can't see).
+- **This applies to dispatched subagents too**: they call `docuvia` through `Bash`. Brief them to run `impact` before they edit.
+- Treat graph results as unknown, not zero, in the cases listed in AGENTS.md, and confirm with `Grep`.
 - If `npx --no-install docuvia <command>` 404s instead of running, that means the local `node_modules/.bin/docuvia` shim is stale, not that the CLI is broken — run `pnpm install --force` once, then retry (see [AGENTS.md § Installation](AGENTS.md#installation)).
 
 <!-- docuvia:start -->
 
 # Docuvia — Codebase Knowledge Evolver
 
-This project uses Docuvia to manage architectural context and prevent blast-radius regressions.
-Grep/Glob/Read are the most expensive tools available to you — before reaching for them to explore the codebase, query the local knowledge graph instead, and before editing a symbol or file, check its blast radius:
+This project uses Docuvia to show who depends on a piece of code and why it is the way it is.
+Find code with Grep/Glob/Read as usual. Before editing a symbol or file, check its blast radius, and query the graph when you need recorded decisions or structure that text search does not show:
 
-Run: `npx --no-install docuvia query "<concept_or_file>" --format=prompt`
 Run: `npx --no-install docuvia impact <symbolOrFile>`
+Run: `npx --no-install docuvia query "<concept_or_file>" --format=prompt`
 
-Use the results to understand architectural boundaries, historical decisions, and potential blast radius before modifying code. Only fall back to Grep/Glob/Read when the graph returns nothing, the target is flagged `tier_b_status="unprocessed"` (unknown, not zero), you need exact source text/formatting a structural query can't capture, or `query` returns a non-`exact` `match_type` (keyword/neighbor) for what should be a well-known symbol or file.
+Treat an empty graph result, `tier_b_status="unprocessed"`, or a non-`exact` `match_type` (keyword/neighbor) as unknown, not zero: confirm it with Grep.
 
 After making a code change that reflects a real architectural decision, rule, or notable rationale, write it straight into the graph:
 

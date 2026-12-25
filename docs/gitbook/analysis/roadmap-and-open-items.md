@@ -62,8 +62,9 @@ roadmap item, per this project's convention of promoting a settled rename straig
 Not new scope: [`artifacts/cli/src/mcp/tools/index.ts`](../../../artifacts/cli/src/mcp/tools/index.ts)'s
 own comment already names `context`/`impact`/`query`/`analyze`/`extract`/`clean`/`status`/
 `detectChanges`/`sync` as tools the pre-rewrite Docuvia had, with "register each new tool here as
-it's rebuilt" as the stated plan. Currently only `docuvia_init` is registered. Motivation from this
-session: the only way an agent currently calls Docuvia's read paths is
+it's rebuilt" as the stated plan. At the time only `docuvia_init` was registered; `docuvia_query`,
+`docuvia_impact`, `docuvia_status`, `docuvia_detect_changes` and `docuvia_apply_decision` have since
+shipped. Motivation from this session: the only way an agent currently calls Docuvia's read paths is
 [`.claude/hooks/docuvia-hook.js`](../../../.claude/hooks/docuvia-hook.js) shelling out to
 `npx --no-install docuvia query ...` on every `Grep`/`Glob`/`Bash`/`Read` call — a fresh CLI
 process spawn per call. MCP tools would replace that with a structured call against a persistent

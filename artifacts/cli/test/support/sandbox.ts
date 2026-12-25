@@ -6,6 +6,7 @@ import Database from "better-sqlite3";
 
 const CLI_PATH = resolve(__dirname, "../../src/cli.ts");
 const CLI_DIST_PATH = resolve(__dirname, "../../dist/cli.js");
+const TSUP_CLI_PATH = require.resolve("tsup/dist/cli-default.js");
 
 export interface SandboxOptions {
   /** Mock files to create in the sandbox. Key is relative path, value is content. */
@@ -172,7 +173,9 @@ export async function buildDistCli(): Promise<DistCliBuild> {
   );
 
   try {
-    await execa("npx", ["tsup"], {
+    // Run tsup through node, not the `npx` shim: on Windows with npm 11.21 the shim resolves
+    // tsup relative to the cwd and fails with MODULE_NOT_FOUND.
+    await execa(process.execPath, [TSUP_CLI_PATH], {
       cwd: resolve(__dirname, "../.."),
       env: {
         ...process.env,

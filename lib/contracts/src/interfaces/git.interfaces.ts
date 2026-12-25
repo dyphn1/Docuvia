@@ -17,6 +17,8 @@ export interface ChangedFileEntry {
   status: ChangedFileStatus;
   /** Previous path for a `status: "renamed"` entry (the `old` half of git's `R###\told\tnew` name-status line). Undefined for every other status. */
   oldFile?: string;
+  /** `file` is a submodule whose changed files could not be read (#626). */
+  unreadable?: true;
 }
 
 /** 0-indexed, tree-sitter-convention `[startRow, endRow]` (inclusive) line range touched by a diff hunk. */

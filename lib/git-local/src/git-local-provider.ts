@@ -32,6 +32,21 @@ import { resolveHookPathWithinDir } from "./hook-path.js";
 
 const rawGitExecFileAsync = promisify(execFile);
 
+/** Variables that point git at one repository, as listed by `git rev-parse --local-env-vars`. The
+ *  `GIT_CONFIG*` ones are left alone: they carry settings, not a location. */
+const REPOSITORY_VARIABLES: ReadonlySet<string> = new Set([
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_COMMON_DIR",
+  "GIT_DIR",
+  "GIT_GRAFT_FILE",
+  "GIT_IMPLICIT_WORK_TREE",
+  "GIT_INDEX_FILE",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_PREFIX",
+  "GIT_SHALLOW_FILE",
+  "GIT_WORK_TREE",
+]);
+
 /** Git's human-readable diagnostics (stderr especially, e.g. `fatal: couldn't find remote ref
  *  'docuvia-knowledge'`) are localized to the host's `LC_ALL`/`LANG`. Forcing a stable `C` locale
  *  here makes every git shell-out emit byte-identical output on every machine. Without it,
@@ -264,7 +279,15 @@ export class GitLocalProvider implements IGitProvider {
     }
     // Copy once: later mutations of the caller-owned host environment cannot silently change the
     // subprocess environment used by an already-created provider.
-    this.hostEnvironment = Object.freeze({ ...hostEnvironment });
+    // A git hook sets variables that name its own repository. They override `cwd`, so commands in a
+    // submodule would read the superproject instead (#626).
+    this.hostEnvironment = Object.freeze(
+      Object.fromEntries(
+        Object.entries(hostEnvironment).filter(
+          ([name]) => !REPOSITORY_VARIABLES.has(name),
+        ),
+      ),
+    );
   }
 
   protected async execFileAsync(

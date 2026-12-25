@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { DocuviaError, ErrorCodes } from "@workspace/contracts";
 import {
   docuviaFactory,
   TOKENS,
@@ -122,7 +123,21 @@ export async function runDeltaIngestion(deps: {
     fromSha,
     headSha,
   );
+  const unreadable = changedEntries.filter(
+    ({ unreadable, status }) =>
+      unreadable && status !== ChangedFileStatuses.DELETED,
+  );
+  if (unreadable.length > 0) {
+    // Stop before HEAD is recorded as ingested, so the next run tries again.
+    throw new DocuviaError(
+      ErrorCodes.GIT_COMMAND_FAILED,
+      ANALYZE_MESSAGES.SUBMODULES_UNREADABLE(
+        unreadable.map(({ file }) => file),
+      ),
+    );
+  }
   const { toDelete, toReparse } = partitionChangedEntries(changedEntries);
+  addFilesOfDeletedDirectories(store, toDelete);
   const changedDependencySnapshot = await collectChangedDependencyHashes(
     deps,
     changedEntries,
@@ -284,6 +299,21 @@ async function collectDependentCallerFiles(
     additionalFiles.push({ file, hash: hashContent(code), code });
   }
   return additionalFiles;
+}
+
+/** A removed submodule is reported as one path; retire the files the graph has under it. */
+function addFilesOfDeletedDirectories(
+  store: IGraphStore,
+  toDelete: Set<string>,
+): void {
+  if (toDelete.size === 0) return;
+  const known = store.files.getAllHashes().map(({ filePath }) => filePath);
+  const files = new Set(known);
+  for (const deleted of [...toDelete].filter((path) => !files.has(path))) {
+    for (const file of known) {
+      if (file.startsWith(`${deleted}/`)) toDelete.add(file);
+    }
+  }
 }
 
 /** Splits a name-status diff into paths whose L2 rows must be dropped (deleted files + renames'

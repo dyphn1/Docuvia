@@ -52,7 +52,9 @@ describe("a superproject with submodules (#626)", () => {
         "review",
         ...args,
       )
-    ).filesChanged.filter(({ file }) => !file.includes(".docuvia/"));
+    ).filesChanged
+      .filter(({ file }) => !file.includes(".docuvia/"))
+      .sort((a, b) => a.file.localeCompare(b.file));
 
   beforeEach(async () => {
     root = new TestSandbox();
@@ -155,19 +157,87 @@ describe("a superproject with submodules (#626)", () => {
   );
 
   it(
-    "[invalid-input] a pointer to a commit that was never fetched stays visible as a change",
+    "[invalid-input] a pointer to a commit that was never fetched is not low risk and is retried",
     async () => {
       await cli("init", "--platform=");
-      await git(
-        "app",
-        "update-index",
-        "--cacheinfo",
-        `160000,${"1".repeat(40)},libs/core`,
+      const point = async (commit: string, message: string) => {
+        await git(
+          "app",
+          "update-index",
+          "--cacheinfo",
+          `160000,${commit},libs/core`,
+        );
+        await git("app", "commit", "-q", "--no-verify", "-m", message);
+      };
+      await point("1".repeat(40), "bad pointer");
+      const review = await json<{ riskLevel: string; analysis: string }>(
+        "review",
+        "HEAD~1",
+        "--head=HEAD",
       );
-      await git("app", "commit", "-q", "--no-verify", "-m", "bad pointer");
+      expect(review.riskLevel).toBe("UNKNOWN");
+      expect(review.analysis).toContain("could not be read: libs/core");
+      const failed = await root.runCli(["analyze"], {
+        cwd: app(),
+        reject: false,
+      });
+      expect(failed.exitCode).toBe(1);
+      expect(failed.stderr).toContain("git submodule update");
+
+      await write(`app/${AUTH}`, "package auth\n\nfunc FixedCheck() {}\n");
+      await commit("app/libs/core");
+      const { stdout } = await git("app/libs/core", "rev-parse", "HEAD");
+      await point(stdout, "good pointer");
+      await cli("analyze");
+      expect(await names("FixedCheck")).toEqual([AUTH]);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[state-diff] moving, removing and adding a submodule updates its files in the graph",
+    async () => {
+      await cli("init", "--platform=");
+      await git("app", "mv", "libs/core", "libs/moved");
+      await commit("app", "move");
+      await cli("analyze");
+      const moved = AUTH.replace("core", "moved");
+      expect(await names("helperOnly")).toEqual(["VerifyTokenStrict", moved]);
+
+      await git("app", "rm", "-q", "-f", "libs/moved");
+      await commit("app", "remove");
+      await cli("analyze");
+      expect(await impact("helperOnly")).toBeNull();
+
+      await repo("extra", { "x.go": "package x\n\nfunc ExtraCall() {}\n" });
+      await commit("extra");
+      await git("app", "submodule", "-q", "add", "../extra", "libs/extra");
+      await commit("app", "add");
       expect(await changed("HEAD~1", "--head=HEAD")).toEqual([
-        { file: "libs/core", status: "modified" },
+        { file: ".gitmodules", status: expect.any(String) },
+        { file: "libs/extra/x.go", status: "added" },
       ]);
+      await cli("analyze");
+      expect(await names("ExtraCall")).toEqual(["libs/extra/x.go"]);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[state-diff] neither an ignore setting nor a hook's git variables hide a change",
+    async () => {
+      await cli("init", "--platform=");
+      await git("app", "config", "submodule.libs/core.ignore", "all");
+      await write(`app/${AUTH}`, "package auth\n\nfunc HookCheck() {}\n");
+      expect(await changed()).toEqual([{ file: AUTH, status: "modified" }]);
+      await commit("app/libs/core");
+      await git("app", "add", "-f", "libs/core");
+      await git("app", "commit", "-q", "--no-verify", "-m", "pointer");
+      await root.runCli(["analyze"], {
+        cwd: app(),
+        env: { GIT_DIR: ".git", GIT_INDEX_FILE: ".git/index", GIT_PREFIX: "" },
+      });
+      expect(await names("HookCheck")).toEqual([AUTH]);
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );

@@ -1,5 +1,5 @@
 ---
-id: lib/core/src/ast/ast-worker.rust-calls.integration.test.ts#anonymous@L97
+id: lib/core/src/ast/ast-worker.rust-calls.integration.test.ts#anonymous@L99
 type: symbol
 name: anonymous
 filePath: lib/core/src/ast/ast-worker.rust-calls.integration.test.ts

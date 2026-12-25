@@ -1,5 +1,5 @@
 ---
-id: lib/core/src/review/manifest-decisions.ts#anonymous@L82
+id: lib/core/src/review/manifest-decisions.ts#anonymous@L80
 type: symbol
 name: anonymous
 filePath: lib/core/src/review/manifest-decisions.ts
@@ -7,4 +7,3 @@ filePath: lib/core/src/review/manifest-decisions.ts
 # Symbol: anonymous
 
 File: `lib/core/src/review/manifest-decisions.ts`
-

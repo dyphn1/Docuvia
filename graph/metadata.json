@@ -660,7 +660,7 @@
     },
     {
       "filePath": "artifacts/cli/test/integration/submodules.integration.test.ts",
-      "contentHash": "c597d8696d2d47d802b1e0dfe52697ca85f7a17d",
+      "contentHash": "a5ee906071a621390b0957f2bc32ff522f3a0744",
       "lastTierBProcessedAt": "2026-12-25 11:38:18",
       "lastTierBCommitSha": "07115e6b3d9a82f2c9b658cba830db3a6ce2b439"
     },
@@ -5741,7 +5741,7 @@
       "lastTierBCommitSha": "07115e6b3d9a82f2c9b658cba830db3a6ce2b439"
     }
   ],
-  "lastIngestedSourceSha": "730ac43c5a171716192fbfdf15c330b8f0a89d60",
+  "lastIngestedSourceSha": "118f63f6f7f34f5c1f2faa7acb4a7aad13be45b0",
   "snapshotVersion": 1,
   "capabilities": {
     "dynamicDependencyEvidence": {

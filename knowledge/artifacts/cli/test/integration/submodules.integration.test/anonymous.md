@@ -7,4 +7,3 @@ filePath: artifacts/cli/test/integration/submodules.integration.test.ts
 # Symbol: anonymous
 
 File: `artifacts/cli/test/integration/submodules.integration.test.ts`
-

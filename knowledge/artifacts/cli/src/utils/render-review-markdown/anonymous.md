@@ -1,5 +1,5 @@
 ---
-id: artifacts/cli/src/utils/render-review-markdown.ts#anonymous@L99
+id: artifacts/cli/src/utils/render-review-markdown.ts#anonymous@L74
 type: symbol
 name: anonymous
 filePath: artifacts/cli/src/utils/render-review-markdown.ts

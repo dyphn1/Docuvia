@@ -2,6 +2,12 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.22.2](https://github.com/dyphn1/Docuvia/compare/v1.22.1...v1.22.2) (2026-12-25)
+
+### Bug Fixes
+
+- **cli:** make the direct decision write the default in all agent guidance ([3ac9e57](https://github.com/dyphn1/Docuvia/commit/3ac9e5735a6ed0270aab5441da982ebd199cba41)), closes [#273](https://github.com/dyphn1/Docuvia/issues/273)
+
 ## [1.22.1](https://github.com/dyphn1/Docuvia/compare/v1.22.0...v1.22.1) (2026-10-07)
 
 ### Bug Fixes

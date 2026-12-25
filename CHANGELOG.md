@@ -2,6 +2,14 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.26.2](https://github.com/dyphn1/Docuvia/compare/v1.26.1...v1.26.2) (2026-12-25)
+
+### Bug Fixes
+
+- **analyze:** do not report docuvia's own files as uncommitted changes ([85e3175](https://github.com/dyphn1/Docuvia/commit/85e3175325aa3cd92f23a3fa1d4cf9312fe601e1)), closes [#618](https://github.com/dyphn1/Docuvia/issues/618)
+- **graph:** keep decisions linked when their file is parsed again ([0b8ecee](https://github.com/dyphn1/Docuvia/commit/0b8ecee19141b85cf7ef30c4980362aa185f753b)), closes [#620](https://github.com/dyphn1/Docuvia/issues/620) [#618](https://github.com/dyphn1/Docuvia/issues/618)
+- **graph:** link the live copy of a decision and cover late writes ([a4f28f4](https://github.com/dyphn1/Docuvia/commit/a4f28f4075b6ba4f3baf53a65ef249fbaf13a559))
+
 ## [1.26.1](https://github.com/dyphn1/Docuvia/compare/v1.26.0...v1.26.1) (2026-12-25)
 
 ### Bug Fixes

@@ -61,6 +61,9 @@ export const IMPACT_MESSAGES = {
    *  epistemic ladder. */
   RISK_NOTE_GRAPH_STALE: (graphSourceSha: string, headSha: string) =>
     `The knowledge graph reflects ${graphSourceSha.slice(0, SHORT_SHA_LENGTH)} but HEAD is ${headSha.slice(0, SHORT_SHA_LENGTH)} -- dependents added, removed or renamed since then are not reflected. Run 'docuvia analyze'.`,
+  /** Issue #626: files of these submodules are not in the graph. */
+  RISK_NOTE_MISSING_SUBMODULES: (submodules: readonly string[]) =>
+    `${submodules.length} submodule(s) are not checked out, so dependents in them are not listed: ${submodules.slice(0, MAX_LISTED_FILES).join(", ")}${submodules.length > MAX_LISTED_FILES ? ", ..." : ""}. Run "git submodule update --init --recursive", then "docuvia analyze --force".`,
   /** Issue #523: the target's own file or a direct dependent has uncommitted changes. */
   RISK_NOTE_DIRTY_WORKTREE: (files: readonly string[]) =>
     `${files.length} file(s) this result depends on have uncommitted changes that the graph may not include: ${files.slice(0, MAX_LISTED_FILES).join(", ")}${files.length > MAX_LISTED_FILES ? ", ..." : ""}.`,

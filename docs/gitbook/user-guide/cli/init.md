@@ -53,3 +53,9 @@ Only installing Codex and Continue integrations:
 ```bash
 docuvia init --platform=codex,continue
 ```
+
+## Submodules
+
+Run Docuvia in the superproject. One graph covers it and every checked-out submodule, nested ones included, with paths relative to the superproject. `init`, `status` and `impact` name submodules that are not checked out.
+
+A commit inside a submodule reaches this graph when the superproject commits the new pointer. Until then, `status`, `impact` and `review` report the changed files as uncommitted. Running `init` inside a submodule creates a separate graph for that submodule only.

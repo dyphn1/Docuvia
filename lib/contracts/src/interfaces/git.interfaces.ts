@@ -74,6 +74,8 @@ export interface IGitProvider {
   listTrackedFilesWithBlobHash(cwd: string): Promise<Map<string, string>>;
   listUntrackedFiles(cwd: string): Promise<string[]>;
   listModifiedFiles(cwd: string): Promise<string[]>;
+  /** Submodules, nested ones included, whose files are not checked out and so cannot be read. */
+  listMissingSubmodules?(cwd: string): Promise<string[]>;
   readBlobContent(cwd: string, sha: string): Promise<string>;
   getRemoteUrl(cwd: string): Promise<string | undefined>;
   getRecentChangedFilePaths(

@@ -85,6 +85,7 @@ export const UI_MESSAGES = {
     "⚠ stale (run 'docuvia analyze' or see 'docuvia doctor')",
   STATUS_FRESHNESS_UNKNOWN: "? unknown",
   STATUS_METRIC_UNCOMMITTED: "Uncommitted Files",
+  STATUS_METRIC_MISSING_SUBMODULES: "Submodules Not Checked Out",
   IMPACT_UNCOMMITTED: (count: number) =>
     `${count} file(s) have uncommitted changes. New dependents in them are not listed.`,
 

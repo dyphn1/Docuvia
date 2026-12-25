@@ -267,7 +267,7 @@ export class GitLocalProvider implements IGitProvider {
     this.hostEnvironment = Object.freeze({ ...hostEnvironment });
   }
 
-  private async execFileAsync(
+  protected async execFileAsync(
     file: string,
     args: readonly string[],
     options: ExecFileOptions = {},

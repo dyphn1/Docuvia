@@ -24,7 +24,7 @@ export async function listDirtyFiles(workspaceRoot: string): Promise<string[]> {
       oldFile === undefined ? [file] : [oldFile, file],
     );
     return [...new Set(paths)].filter(
-      (file) => !file.startsWith(`${DOCUVIA_DIR_NAME}/`),
+      (file) => !`/${file}`.includes(`/${DOCUVIA_DIR_NAME}/`),
     );
   } catch {
     return [];

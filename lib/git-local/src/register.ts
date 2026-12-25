@@ -1,5 +1,5 @@
 import { docuviaFactory, TOKENS } from "@workspace/contracts";
-import { GitLocalProvider } from "./git-local-provider.js";
+import { SubmoduleGitProvider } from "./submodule-git-provider.js";
 
 /**
  * Self-registration side effect (see
@@ -10,7 +10,8 @@ import { GitLocalProvider } from "./git-local-provider.js";
  */
 docuviaFactory.register(
   TOKENS.GitProvider,
-  (factory) => new GitLocalProvider(factory.resolve(TOKENS.HostEnvironment)),
+  (factory) =>
+    new SubmoduleGitProvider(factory.resolve(TOKENS.HostEnvironment)),
 );
 import { GitDiagnosticRunner } from "./diagnostic-runner.js";
 docuviaFactory.register(

@@ -48,6 +48,8 @@ export interface ImpactEpistemicInput {
   graphStale?: { graphSourceSha: string; headSha: string };
   /** Issue #523: uncommitted changes; only `relevantFiles` make the result a lower bound. */
   dirtyWorktree?: ImpactDirtyWorktree;
+  /** Issue #626: submodules that are not checked out. */
+  missingSubmodules?: readonly string[];
 }
 
 export interface ImpactEpistemicResult {
@@ -66,6 +68,7 @@ export interface ImpactEpistemicResult {
 export const LowerBoundReasonCodes = {
   GRAPH_STALE: "graph-stale",
   DIRTY_WORKTREE: "dirty-worktree",
+  MISSING_SUBMODULES: "missing-submodules",
   PARTIAL_COVERAGE: "partial-coverage",
   REGISTRY_MEDIATED: "registry-mediated",
   CALL_SITES_UNAVAILABLE: "call-sites-unavailable",
@@ -141,6 +144,14 @@ function dirtyWorktreeNote(
 ): string | undefined {
   return dirtyWorktree?.relevantFiles.length
     ? IMPACT_MESSAGES.RISK_NOTE_DIRTY_WORKTREE(dirtyWorktree.relevantFiles)
+    : undefined;
+}
+
+function missingSubmodulesNote(
+  submodules: readonly string[] | undefined,
+): string | undefined {
+  return submodules?.length
+    ? IMPACT_MESSAGES.RISK_NOTE_MISSING_SUBMODULES(submodules)
     : undefined;
 }
 
@@ -224,6 +235,10 @@ export function resolveImpactEpistemic(
     [
       LowerBoundReasonCodes.DIRTY_WORKTREE,
       dirtyWorktreeNote(input.dirtyWorktree),
+    ],
+    [
+      LowerBoundReasonCodes.MISSING_SUBMODULES,
+      missingSubmodulesNote(input.missingSubmodules),
     ],
     [LowerBoundReasonCodes.PARTIAL_COVERAGE, coverageNote(input)],
     ...(isEmpty ? emptyResultCandidates(input, dynamic) : [dynamic]),

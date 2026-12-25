@@ -272,6 +272,33 @@ describe("Cargo.toml decisions (#639)", () => {
     }
   });
 
+  it("[state-transition] names a dependency that now applies to one platform only", () => {
+    const brief = toml(
+      cargo("1.85", 'serde = "1"'),
+      cargo("1.85", "", "[target.'cfg(unix)'.dependencies]\nserde = \"1\"\n"),
+    );
+    expect(brief.decisions).toEqual([]);
+    expect(brief.unverified.join()).toContain(
+      "serde from everywhere to cfg(unix)",
+    );
+  });
+
+  it("[boundary] an optional dependency is not said to reach everyone", () => {
+    const { decisions } = toml(
+      cargo("1.85"),
+      cargo("1.85", 'a = { version = "1", optional = true }'),
+    );
+    expect(decisions[0].affected).toContain("unless the manifest limits them");
+  });
+
+  it("[happy] asks about another version of a git dependency", () => {
+    const git = (version: string) =>
+      cargo("1.85", `a = { git = "https://x.y/a", version = "${version}" }`);
+    expect(questions(toml(git("1"), git("2")))[0]).toContain(
+      "a from https://x.y/a 1 to https://x.y/a 2",
+    );
+  });
+
   it.each([
     ["a removed dependency", 'a = "1"', "", "no longer asks for a"],
     [

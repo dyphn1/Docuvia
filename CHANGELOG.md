@@ -2,6 +2,16 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.30.1](https://github.com/dyphn1/Docuvia/compare/v1.30.0...v1.30.1) (2026-12-25)
+
+### Bug Fixes
+
+- **doctor:** do not call unused optional steps a failure, and leave no empty hooks behind ([a2b9dd7](https://github.com/dyphn1/Docuvia/commit/a2b9dd7a826b72ca941898227e265b1a607deda6)), closes [#641](https://github.com/dyphn1/Docuvia/issues/641) [#642](https://github.com/dyphn1/Docuvia/issues/642) [#641](https://github.com/dyphn1/Docuvia/issues/641) [#642](https://github.com/dyphn1/Docuvia/issues/642)
+- **doctor:** treat an unreadable log as unknown, and report hook blocks that stay ([5b65038](https://github.com/dyphn1/Docuvia/commit/5b6503824a6d7d060c845916b68c873017206a20)), closes [#641](https://github.com/dyphn1/Docuvia/issues/641) [#642](https://github.com/dyphn1/Docuvia/issues/642)
+- **git:** do not write a hook file on the strength of an earlier check ([7d74478](https://github.com/dyphn1/Docuvia/commit/7d74478cc74f5ec2f5baae898952a6749acaa1ea)), closes [#642](https://github.com/dyphn1/Docuvia/issues/642)
+- **hooks:** ignore an empty tool call in the search hook ([12668a7](https://github.com/dyphn1/Docuvia/commit/12668a7399367f74691fedeca2f20f881b492857)), closes [#644](https://github.com/dyphn1/Docuvia/issues/644)
+- **hooks:** send graph context to claude code, and share the graph only when asked ([b870f36](https://github.com/dyphn1/Docuvia/commit/b870f362bd1fa06cffa32827fb04ead8b518866c)), closes [#644](https://github.com/dyphn1/Docuvia/issues/644) [#644](https://github.com/dyphn1/Docuvia/issues/644) [#640](https://github.com/dyphn1/Docuvia/issues/640) [#640](https://github.com/dyphn1/Docuvia/issues/640) [#644](https://github.com/dyphn1/Docuvia/issues/644)
+
 # [1.30.0](https://github.com/dyphn1/Docuvia/compare/v1.29.1...v1.30.0) (2026-12-25)
 
 ### Bug Fixes

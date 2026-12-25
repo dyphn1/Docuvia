@@ -18,6 +18,7 @@ import { SchemaTables, SchemaColumns } from "../constants.js";
 const L3_NODES_ERROR_MESSAGES = {
   GET_BY_ID_FAILED: (id: number) => `Failed to get l3 node by id ${id}`,
   GET_ALL_EXPORTABLE_FAILED: "Failed to get all exportable l3 nodes",
+  GET_ALL_ANCHORED_FAILED: "Failed to get all anchored l3 nodes",
   GET_BY_L2_NODE_ID_FAILED: (l2NodeId: number) =>
     `Failed to get l3 nodes for l2_node_id ${l2NodeId}`,
   UPSERT_DECISION_FAILED: "Failed to upsert l3 decision",
@@ -75,6 +76,23 @@ export class L3NodesRepo implements IL3NodesRepo {
       throw DocuviaError.wrap(
         ErrorCodes.DB_QUERY_FAILED,
         L3_NODES_ERROR_MESSAGES.GET_ALL_EXPORTABLE_FAILED,
+        err,
+      );
+    }
+  }
+
+  /** See `IL3NodesRepo.getAllAnchored`'s doc comment. */
+  getAllAnchored(): L3NodeRow[] {
+    try {
+      return this.db
+        .prepare(
+          `SELECT * FROM ${SchemaTables.L3_NODES} WHERE anchor_ranges IS NOT NULL`,
+        )
+        .all() as L3NodeRow[];
+    } catch (err) {
+      throw DocuviaError.wrap(
+        ErrorCodes.DB_QUERY_FAILED,
+        L3_NODES_ERROR_MESSAGES.GET_ALL_ANCHORED_FAILED,
         err,
       );
     }

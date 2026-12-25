@@ -61,6 +61,7 @@ function makeMockStore(overrides: Partial<IGraphStore> = {}): IGraphStore {
     },
     l3: {
       getById: vi.fn(),
+      getAllAnchored: vi.fn().mockReturnValue([]),
       getAllExportable: vi.fn(),
       getByL2NodeId: vi.fn(),
       upsertDecision: vi.fn(),

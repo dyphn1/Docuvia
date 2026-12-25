@@ -158,6 +158,7 @@ function makeMockStore(): IGraphStore {
     },
     l3: {
       getById: vi.fn(),
+      getAllAnchored: vi.fn().mockReturnValue([]),
       getAllExportable: vi.fn().mockReturnValue([]),
       getByL2NodeId: vi.fn(),
       upsertDecision: vi.fn(),

@@ -116,6 +116,7 @@ function makeMockStore(overrides: Partial<IGraphStore> = {}): IGraphStore {
     },
     l3: {
       getById: vi.fn(),
+      getAllAnchored: vi.fn().mockReturnValue([]),
       getAllExportable: vi.fn(),
       // Contract: getByL2NodeId always returns an array (possibly empty) -- the default
       // reflects that instead of undefined, so code relying on the contract fails loudly

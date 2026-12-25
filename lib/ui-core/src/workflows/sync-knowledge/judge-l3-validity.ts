@@ -1,127 +1,173 @@
 import {
   ValidityStatuses,
+  type ChangedFileEntry,
   type IGraphStore,
   type IGitProvider,
-  type ILineBlameProvider,
-  type ILogger,
   type L3AnchorRange,
   type L3NodeRow,
+  type ValidityStatus,
 } from "@workspace/contracts";
+import { lineFingerprints } from "../../utils/line-fingerprints.js";
 
 /** `docuvia_meta` key for the validity pass's cursor: the source HEAD sha last judged. */
 const VALIDITY_JUDGED_SHA_KEY = "l3ValidityJudgedSha";
+const HEAD_REF = "HEAD";
+/** Below this share of its original lines, the code a decision describes counts as rewritten.
+ *  shortcut: one flat share, tune it when real decisions are judged wrongly. */
+const MIN_SURVIVING_SHARE = 0.1;
 
 export interface L3ValidityPassResult {
-  /** Rows whose status actually flipped to `active` (survived blame). */
+  /** Rows whose status actually flipped to `active`, wrongly discarded ones included. */
   activated: number;
-  /** Rows demoted to `garbage` ("dead/superseded") — blame shows the writing commit no longer owns the described lines. */
+  /** Rows demoted to `garbage` ("dead/superseded"): the code they describe is gone. */
   superseded: number;
   /** True when this run only stamped the baseline cursor (no prior pass ever ran) and judged nothing. */
   baseline: boolean;
 }
 
-interface ParsedAnchors {
-  ranges: L3AnchorRange[];
-}
+type Git = Pick<
+  IGitProvider,
+  "getHeadSha" | "getChangedFilesSince" | "readFileAtRef"
+>;
 
-function parseAnchors(row: L3NodeRow): ParsedAnchors | null {
-  if (!row.anchor_ranges) return null;
-  try {
-    const parsed: unknown = JSON.parse(row.anchor_ranges);
-    if (!Array.isArray(parsed) || parsed.length === 0) return null;
-    return { ranges: parsed as L3AnchorRange[] };
-  } catch {
-    return null;
-  }
-}
-
-function parseCommits(json: string | null): string[] {
+function parseArray<T>(json: string | null): T[] {
   if (!json) return [];
   try {
     const parsed: unknown = JSON.parse(json);
-    return Array.isArray(parsed) ? (parsed as string[]) : [];
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
   } catch {
     return [];
   }
 }
 
-/**
- * A range survives if at least one line inside it is still owned by one of the decision's own
- * source commits (`source_commits` ∪ `initial_source_commits`). A full rewrite of the region
- * re-owns every line and kills the rationale; a partial edit that leaves any original line
- * keeps it. Ranges on files not re-examined this pass (untouched since the cursor, or blame
- * unavailable) count as surviving -- the pass judges only what it can see.
- */
-function rangeSurvives(
-  range: L3AnchorRange,
-  ownersByFile: Map<string, Map<number, string>>,
-  knownCommits: Set<string>,
-): boolean {
-  const owners = ownersByFile.get(range.path);
-  // Untouched-since-cursor, or blame yielded nothing (`getBlameLineOwners`'s empty-map
-  // contract means "unknown ownership"): neither is evidence of death.
-  if (!owners || owners.size === 0) return true;
-  for (let line = range.startRow + 1; line <= range.endRow + 1; line++) {
-    const owner = owners.get(line);
-    if (owner && knownCommits.has(owner)) return true;
+/** Compares what a decision described with what HEAD contains, by content (#587): neither a
+ *  rewritten commit sha nor a shifted line number changes the answer. */
+class SurvivalJudge {
+  private readonly headFiles = new Map<string, Promise<Set<string> | null>>();
+  private readonly renames: Map<string, string>;
+
+  constructor(
+    private readonly workspaceRoot: string,
+    private readonly git: Git,
+    changes: ChangedFileEntry[],
+  ) {
+    this.renames = new Map(
+      changes.flatMap(({ file, oldFile }) =>
+        oldFile === undefined ? [] : [[oldFile, file]],
+      ),
+    );
   }
-  return false;
+
+  /** `null` when either side cannot be read, which is no evidence of death. */
+  async survives(
+    row: L3NodeRow,
+    anchors: L3AnchorRange[],
+  ): Promise<boolean | null> {
+    let total = 0;
+    let found = 0;
+    for (const anchor of anchors) {
+      const original = await this.originalLines(row, anchor);
+      const current = await this.headLines(anchor.path);
+      if (!original || !current) return null;
+      total += original.length;
+      found += original.filter((line) => current.has(line)).length;
+    }
+    return total === 0 ? null : found / total >= MIN_SURVIVING_SHARE;
+  }
+
+  /** Rows written before fingerprints were stored are read back from their own commit. */
+  private async originalLines(
+    row: L3NodeRow,
+    { path, startRow, endRow, lines }: L3AnchorRange,
+  ): Promise<string[] | null> {
+    if (lines) return lines;
+    const commits = [
+      ...(row.commit_hash ? [row.commit_hash] : []),
+      ...parseArray<string>(row.source_commits),
+      ...parseArray<string>(row.initial_source_commits),
+    ];
+    for (const commit of new Set(commits)) {
+      const content = await this.git.readFileAtRef(
+        this.workspaceRoot,
+        commit,
+        path,
+      );
+      if (content !== undefined) {
+        return lineFingerprints(
+          content.split(/\r?\n/).slice(startRow, endRow + 1),
+        );
+      }
+    }
+    return null;
+  }
+
+  private headLines(path: string): Promise<Set<string> | null> {
+    let lines = this.headFiles.get(path);
+    if (!lines) {
+      lines = this.readHead(path);
+      this.headFiles.set(path, lines);
+    }
+    return lines;
+  }
+
+  private async readHead(path: string): Promise<Set<string> | null> {
+    const content = await this.git.readFileAtRef(
+      this.workspaceRoot,
+      HEAD_REF,
+      this.renames.get(path) ?? path,
+    );
+    return content === undefined
+      ? null
+      : new Set(lineFingerprints(content.split(/\r?\n/)));
+  }
 }
 
-/** The per-row judging loop, split out of `runL3ValidityPass` purely to keep it under the
- *  project's ESLint complexity budget (same pattern as the flush workflow's helper split). */
-function judgeCandidates(
-  store: IGraphStore,
-  candidates: Array<{ row: L3NodeRow; anchors: ParsedAnchors }>,
-  ownersByFile: Map<string, Map<number, string>>,
-  judgedFiles: Set<string>,
-): { activated: number; superseded: number } {
-  let activated = 0;
-  let superseded = 0;
-  for (const { row, anchors } of candidates) {
-    // Skip rows none of whose regions are under examination this pass.
-    if (!anchors.ranges.some((range) => judgedFiles.has(range.path))) continue;
-
-    const knownCommits = new Set([
-      ...parseCommits(row.source_commits),
-      ...parseCommits(row.initial_source_commits),
-      ...(row.commit_hash ? [row.commit_hash] : []),
-    ]);
-    const alive = anchors.ranges.every((range) =>
-      rangeSurvives(range, ownersByFile, knownCommits),
-    );
-    const nextStatus = alive
+function nextStatus(
+  current: L3NodeRow["validity_status"],
+  survives: boolean | null,
+): ValidityStatus | undefined {
+  if (survives === null) {
+    return current === ValidityStatuses.PENDING
       ? ValidityStatuses.ACTIVE
-      : ValidityStatuses.GARBAGE;
-    if (nextStatus === row.validity_status) continue;
-    store.l3.updateValidityStatus(row.id, nextStatus);
-    if (alive) activated++;
-    else superseded++;
+      : undefined;
   }
-  return { activated, superseded };
+  return survives ? ValidityStatuses.ACTIVE : ValidityStatuses.GARBAGE;
+}
+
+/** The status a row should have, or `undefined` when this pass has nothing to say about it. */
+async function judgeRow(
+  row: L3NodeRow,
+  changedPaths: ReadonlySet<string>,
+  judge: SurvivalJudge,
+): Promise<ValidityStatus | undefined> {
+  // `draft` rows belong to their author's in-progress editing flow, not this pass.
+  if (row.validity_status === ValidityStatuses.DRAFT) return undefined;
+  const anchors = parseArray<L3AnchorRange>(row.anchor_ranges);
+  const isDue =
+    row.validity_status === ValidityStatuses.GARBAGE ||
+    anchors.some(({ path }) => changedPaths.has(path));
+  if (anchors.length === 0 || !isDue) return undefined;
+  return nextStatus(row.validity_status, await judge.survives(row, anchors));
 }
 
 /**
  * Issue #68's authority judgment, run against the current HEAD tree (which is the merge result
- * by the time any local run observes it). For every anchored L3 decision on a file changed
- * since the previous pass, `git blame` decides whether the writing commit still owns the lines
- * it describes: all ranges surviving -> `active`, any range fully re-owned -> `garbage`
- * ("dead/superseded" -- demoted, still queryable with an explicit validity attribute).
+ * by the time any local run observes it). A decision stays `active` while the code its writing
+ * commit introduced is still there, and becomes `garbage` ("dead/superseded" -- demoted, still
+ * queryable with an explicit validity attribute) once that code has been rewritten.
  *
  * Cursor semantics (`docuvia_meta['l3ValidityJudgedSha']`): the first-ever run stamps the
  * baseline without judging anything (pre-existing rows were written by commits already in
- * history; there is no meaningful "since" to diff), and every later run judges
- * `cursor..HEAD` then advances the cursor. Deterministic, zero LLM, cost bounded to blaming
- * only the anchored files that actually changed.
+ * history; there is no meaningful "since" to diff), and every later run judges the live rows
+ * whose files changed in `cursor..HEAD`, then advances the cursor. `garbage` rows are looked at
+ * every time, because earlier versions discarded decisions whose code never changed.
  */
 export async function runL3ValidityPass(deps: {
   workspaceRoot: string;
-  logger: ILogger;
   store: IGraphStore;
-  git: Pick<IGitProvider, "getHeadSha" | "getChangedFilesSince">;
-  blame: ILineBlameProvider;
+  git: Git;
 }): Promise<L3ValidityPassResult> {
-  const { workspaceRoot, logger, store, git, blame } = deps;
+  const { workspaceRoot, store, git } = deps;
 
   const headSha = await git.getHeadSha(workspaceRoot);
   const result: L3ValidityPassResult = {
@@ -139,44 +185,25 @@ export async function runL3ValidityPass(deps: {
     return result;
   }
 
-  const candidates = store.l3
-    .getAllExportable()
-    .map((row) => ({ row, anchors: parseAnchors(row) }))
-    .filter(
-      (entry): entry is { row: L3NodeRow; anchors: ParsedAnchors } =>
-        entry.anchors !== null &&
-        // Judge only undecided or live rows; garbage ("dead") never resurrects, and
-        // `draft` rows belong to their author's in-progress editing flow, not this pass.
-        (entry.row.validity_status === ValidityStatuses.PENDING ||
-          entry.row.validity_status === ValidityStatuses.ACTIVE),
-    );
-  if (candidates.length === 0) {
-    store.meta.set(VALIDITY_JUDGED_SHA_KEY, headSha);
-    return result;
-  }
-
-  const anchoredPaths = new Set(
-    candidates.flatMap((entry) => entry.anchors.ranges.map((r) => r.path)),
+  const changes = await git.getChangedFilesSince(
+    workspaceRoot,
+    previousSha,
+    HEAD_REF,
   );
-  const changedFiles = new Set(
-    (await git.getChangedFilesSince(workspaceRoot, previousSha, "HEAD")).map(
-      (entry) => entry.file,
+  const changedPaths = new Set(
+    changes.flatMap(({ file, oldFile }) =>
+      oldFile ? [file, oldFile] : [file],
     ),
   );
-  const filesToJudge = [...anchoredPaths].filter((p) => changedFiles.has(p));
+  const judge = new SurvivalJudge(workspaceRoot, git, changes);
 
-  const ownersByFile = new Map<string, Map<number, string>>();
-  for (const filePath of filesToJudge) {
-    ownersByFile.set(
-      filePath,
-      await blame.getBlameLineOwners(workspaceRoot, filePath),
-    );
+  for (const row of store.l3.getAllAnchored()) {
+    const status = await judgeRow(row, changedPaths, judge);
+    if (status === undefined || status === row.validity_status) continue;
+    store.l3.updateValidityStatus(row.id, status);
+    if (status === ValidityStatuses.ACTIVE) result.activated++;
+    else result.superseded++;
   }
-
-  const judgedFiles = new Set(filesToJudge);
-  const flips = judgeCandidates(store, candidates, ownersByFile, judgedFiles);
-  result.activated = flips.activated;
-  result.superseded = flips.superseded;
 
   store.meta.set(VALIDITY_JUDGED_SHA_KEY, headSha);
   return result;

@@ -191,7 +191,11 @@ function cargoSource(spec: Table): Pick<Dependency, "version" | "range"> {
   if (workspace === true) return same(INHERITED);
   if (path !== undefined) return same(LOCAL);
   if (git !== undefined) {
-    return same([git, rev ?? tag ?? branch].filter(Boolean).join("#"));
+    return same(
+      [[git, rev ?? tag ?? branch].filter(Boolean).join("#"), version]
+        .filter(Boolean)
+        .join(" "),
+    );
   }
   const stated = String(version ?? "*");
   return { version: stated, range: cargoRange(stated) };
@@ -584,6 +588,16 @@ function dependencyDecisions(pair: Pair, unverified: string[]): DecisionItem[] {
   const options = changes
     .filter((c) => c.previous && c.previous.options !== c.dependency.options)
     .map(({ dependency }) => labelOf(dependency));
+  const places = changes.flatMap(({ previous, dependency }) =>
+    previous && previous.place !== dependency.place
+      ? [
+          `${dependency.name} from ${previous.place ?? "everywhere"} to ${dependency.place ?? "everywhere"}`,
+        ]
+      : [],
+  );
+  if (places.length > 0) {
+    unverified.push(Messages.movedPlaces(sides.file, places));
+  }
   const dropped = droppedDependencies(pair, changes);
   if (dropped.length > 0) {
     unverified.push(Messages.droppedDependencies(sides.file, dropped));

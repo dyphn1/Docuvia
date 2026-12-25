@@ -60,7 +60,7 @@ export const DecisionBriefMessages = {
   EDITION_AFFECTED:
     "Anyone who builds it needs a Rust version that knows this edition. Code that behaves differently in it was not looked for.",
   builtDependenciesAffected: (name: string) =>
-    `Everyone who builds or imports ${name} gets these. Their licence and supported platforms were not checked.`,
+    `These come along for people who build or import ${name}, unless the manifest limits them to a platform or an optional feature. Their licence and supported platforms were not checked.`,
   unjudgedDependencies: (file: string, dependencies: string[]) =>
     `${file} changes these dependencies in a way that states nothing about compatibility: ${dependencies.join(", ")}.`,
   droppedDependencies: (file: string, dependencies: string[]) =>
@@ -80,6 +80,8 @@ export const DecisionBriefMessages = {
     `${file} is new, so there was no earlier version to compare. Only the dependencies it adds were looked at.`,
   removedManifest: (file: string) =>
     `${file} was removed. Who still uses what it described was not checked.`,
+  movedPlaces: (file: string, dependencies: string[]) =>
+    `${file} changes where these dependencies apply: ${dependencies.join(", ")}. Whether something needs them elsewhere was not checked.`,
   dependencyOptions: (file: string, dependencies: string[]) =>
     `${file} changes options, such as features or a local path, of ${dependencies.join(", ")}; what that does was not checked.`,
   otherSettings: (file: string, settings: string[]) =>

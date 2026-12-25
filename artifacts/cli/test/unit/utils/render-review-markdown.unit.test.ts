@@ -44,7 +44,8 @@ describe("renderReviewMarkdown()", () => {
   it("[happy] says plainly that nothing needs a decision, and what was checked", () => {
     const markdown = renderReviewMarkdown(result());
     expect(markdown).toMatch(/^### What you need to decide\n\nNothing found/);
-    expect(markdown).toContain("no dependents for the changed files");
+    expect(markdown).toContain("That does not prove there are none.");
+    expect(markdown).toContain("Not looked for: changed permission");
   });
 
   it("[happy] links the quoted line at the reviewed commit", () => {

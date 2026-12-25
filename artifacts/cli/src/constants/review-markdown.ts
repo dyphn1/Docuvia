@@ -7,7 +7,8 @@ export const REVIEW_MARKDOWN = {
   AFTER: "After:",
   OUTDATED: "Still says otherwise:",
   IMPACT: "What it can affect",
-  NO_IMPACT: "The graph has no dependents for the changed files.",
+  NO_IMPACT:
+    "No dependents found for the changed files. That does not prove there are none.",
   MAP_LEGEND:
     "Thick border: changed file. Solid arrow: confirmed dependent. Dotted arrow: only a possible one.",
   MAP_LEGEND_FOLDERS:
@@ -17,7 +18,9 @@ export const REVIEW_MARKDOWN = {
   ROOT: "(root)",
   UNVERIFIED: "Not verified",
   STATIC_ONLY:
-    "Effects through shared state, configuration or stored data are not in the map.",
+    "Effects through shared state, configuration, stored data or computed file paths are not in the map.",
+  NOT_COVERED:
+    "Not looked for: changed permission or security rules, and changed defaults or behaviour.",
   TRUNCATED: "The rest was cut because it is too long.",
   more: (count: number) => `… and ${count} more`,
   moreArrows: (count: number) => `… and ${count} smaller arrows not drawn`,

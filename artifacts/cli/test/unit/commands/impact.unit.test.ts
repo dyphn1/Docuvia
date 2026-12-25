@@ -5,7 +5,7 @@ import { impactCommand } from "../../../src/commands/impact.js";
 import { ui } from "../../../src/ui/wizard.js";
 
 vi.mock("@workspace/ui-core", () => ({
-  docuviaApi: { impact: vi.fn(), status: vi.fn(async () => null) },
+  docuviaApi: { impact: vi.fn() },
 }));
 
 const spinnerSucceed = vi.fn();

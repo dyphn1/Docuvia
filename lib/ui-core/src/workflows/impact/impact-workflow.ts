@@ -275,6 +275,12 @@ export class ImpactWorkflow {
           blastRadiusCount: 0,
           riskLevel: null,
         });
+        // Read from the graph that gave this answer; a later look could find it updated meanwhile.
+        const { graphFreshness } = await resolveStaleGraph(
+          workspaceRoot,
+          store,
+        );
+        if (graphFreshness) logger.warn(IMPACT_MESSAGES.NOT_FOUND_GRAPH_STALE);
         return null;
       }
 

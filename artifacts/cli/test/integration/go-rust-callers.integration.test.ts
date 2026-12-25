@@ -178,8 +178,12 @@ describe("Go and Rust callers in other files", () => {
         "package auth\n\nfunc Check() {}\n\nfunc helper() {}\n\nfunc BenchmarkVerify() {}\n\ntype T struct{}\n\nfunc (t T) Close() {}\n",
       );
       await rm(resolve(sandbox.dir, "svc/other"), { recursive: true });
+      await rm(resolve(sandbox.dir, ".git/hooks/post-commit"), { force: true });
       await sandbox.runGit(["commit", "-qam", "rename", "--no-verify"]);
+      // As when Docuvia is not installed globally: the commit does not update the graph.
       const before = await sandbox.runCli(["impact", "Check", "--format=json"]);
+      const human = await sandbox.runCli(["impact", "Check"]);
+      expect(human.stderr).toContain("⚠ The graph is older than HEAD");
       expect(before.stdout.trim()).toBe("null");
       expect(before.stderr).toContain("older than HEAD");
       await sandbox.runCli(["analyze"]);

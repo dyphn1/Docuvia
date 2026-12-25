@@ -7,6 +7,8 @@ const MAX_LISTED_FILES = 3;
 /** Progress/result messages for the `impact` workflow. */
 export const IMPACT_MESSAGES = {
   RESOLVING: "Resolving blast radius...",
+  NOT_FOUND_GRAPH_STALE:
+    'The graph is older than HEAD, so newer names are missing. Run "docuvia analyze". If this keeps happening after each commit, run "docuvia doctor".',
   DB_NOT_FOUND: 'Local database not found. Please run "docuvia init".',
   /** Issue #136: attached to an empty blast radius when the target's own file uses the
    *  docuviaFactory registry pattern (`docuviaFactory.register`/`resolve`, `TOKENS.*`) -- the

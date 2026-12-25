@@ -5,7 +5,6 @@ import {
   RiskLevels,
   type BlastRadiusEntry,
   type CallResolutionSummary,
-  type ILogger,
   type RiskLevel,
   type TierBCoverageHint,
   MemoryKeys,
@@ -236,6 +235,7 @@ function printHumanResult(
 function printNotFound(
   spinner: ReturnType<typeof ui.spinner> | undefined,
   target: string,
+  warnings: readonly string[],
 ): void {
   if (spinner) {
     spinner.warn(
@@ -244,17 +244,10 @@ function printNotFound(
         target +
         FORMAT_MARKERS.DOUBLE_QUOTE,
     );
+    warnings.forEach((message) => ui.warn(message));
     return;
   }
   ui.log("null");
-}
-
-/** An outdated graph is the usual reason a new name is missing. On stderr, so JSON stays `null`. */
-async function warnWhenStale(scopeId: string, logger: ILogger): Promise<void> {
-  const status = await docuviaApi.status(scopeId, logger).catch(() => null);
-  if (status?.graphFreshness === "stale") {
-    ui.warn(UI_MESSAGES.IMPACT_NOT_FOUND_STALE);
-  }
 }
 
 /**
@@ -294,6 +287,11 @@ export async function impactCommand(
   const scopeId = crypto.randomUUID();
   const logger = createPinoBackedLogger();
   wireSpinnerLogs(logger, spinner);
+  // Without a spinner the log itself, on stderr, carries them.
+  const warnings: string[] = [];
+  logger.onLog(({ level, message }) => {
+    if (level === LogLevels.WARN) warnings.push(message);
+  });
 
   docuviaMemory.createScope(scopeId);
   docuviaMemory.set(scopeId, MemoryKeys.WORKSPACE_ROOT, cwd);
@@ -309,8 +307,7 @@ export async function impactCommand(
     const result = await docuviaApi.impact(scopeId, logger);
 
     if (!result) {
-      printNotFound(spinner, target);
-      await warnWhenStale(scopeId, logger);
+      printNotFound(spinner, target, warnings);
       return;
     }
 

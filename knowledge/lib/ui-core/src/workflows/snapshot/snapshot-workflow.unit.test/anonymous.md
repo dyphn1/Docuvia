@@ -1,5 +1,5 @@
 ---
-id: lib/ui-core/src/workflows/snapshot/snapshot-workflow.unit.test.ts#anonymous@L806
+id: lib/ui-core/src/workflows/snapshot/snapshot-workflow.unit.test.ts#anonymous@L844
 type: symbol
 name: anonymous
 filePath: lib/ui-core/src/workflows/snapshot/snapshot-workflow.unit.test.ts

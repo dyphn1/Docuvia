@@ -7,4 +7,3 @@ filePath: lib/core/src/graph/package-call-resolver.ts
 # Symbol: PackageRoot
 
 File: `lib/core/src/graph/package-call-resolver.ts`
-e-call-resolver.ts`

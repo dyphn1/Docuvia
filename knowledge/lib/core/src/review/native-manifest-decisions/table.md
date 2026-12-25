@@ -1,9 +1,9 @@
 ---
-id: lib/core/src/review/native-manifest-decisions.ts#table
+id: lib/core/src/review/native-manifest-decisions.ts#Table
 type: symbol
-name: table
+name: Table
 filePath: lib/core/src/review/native-manifest-decisions.ts
 ---
-# Symbol: table
+# Symbol: Table
 
 File: `lib/core/src/review/native-manifest-decisions.ts`

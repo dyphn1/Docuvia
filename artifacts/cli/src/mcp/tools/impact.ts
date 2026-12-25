@@ -12,6 +12,7 @@ const ImpactToolInputSchema = z
   .object({
     target: z.string().min(1),
     explainResolution: z.boolean().optional(),
+    ignoreUncommitted: z.boolean().optional(),
   })
   .strict();
 
@@ -34,6 +35,10 @@ export const impactTool: McpTool = {
           description:
             "Include the full resolver, dependency, and candidate evidence for call edges.",
         },
+        ignoreUncommitted: {
+          type: "boolean",
+          description: MCP_TOOL_MESSAGES.IGNORE_UNCOMMITTED_DESCRIPTION,
+        },
       },
       required: ["target"],
     },
@@ -51,6 +56,12 @@ export const impactTool: McpTool = {
       if (input.explainResolution) {
         docuviaMemory.set(scopeId, MemoryKeys.EXPLAIN_RESOLUTION, true);
       }
+
+      docuviaMemory.set(
+        scopeId,
+        MemoryKeys.IGNORE_UNCOMMITTED,
+        input.ignoreUncommitted,
+      );
 
       try {
         // `null` is a legal outcome (unresolved target), not a failure — the CLI's

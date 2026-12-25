@@ -7,6 +7,7 @@ import {
   type RiskLevel,
 } from "@workspace/contracts";
 import { IMPACT_MESSAGES } from "./impact-messages.js";
+import type { ImpactDirtyWorktree } from "./impact-result.js";
 
 /** Issue #221 P2': the target's own file's Tier A call-site resolution counters (applicable =
  *  total minus self-discarded), `undefined` when the file has no stamped stats -- which must
@@ -45,6 +46,8 @@ export interface ImpactEpistemicInput {
   /** Issue #508 Phase 3 (D8): set when the graph was last ingested at a commit other than HEAD --
    *  the first rung of the ladder, for empty and non-empty results alike. */
   graphStale?: { graphSourceSha: string; headSha: string };
+  /** Issue #523: uncommitted changes; only `relevantFiles` make the result a lower bound. */
+  dirtyWorktree?: ImpactDirtyWorktree;
 }
 
 export interface ImpactEpistemicResult {
@@ -62,6 +65,7 @@ export interface ImpactEpistemicResult {
 /** Stable identifiers for the causes of a lower-bound result. */
 export const LowerBoundReasonCodes = {
   GRAPH_STALE: "graph-stale",
+  DIRTY_WORKTREE: "dirty-worktree",
   PARTIAL_COVERAGE: "partial-coverage",
   REGISTRY_MEDIATED: "registry-mediated",
   CALL_SITES_UNAVAILABLE: "call-sites-unavailable",
@@ -132,6 +136,14 @@ function lowResolutionRiskNote(
   );
 }
 
+function dirtyWorktreeNote(
+  dirtyWorktree: ImpactDirtyWorktree | undefined,
+): string | undefined {
+  return dirtyWorktree?.relevantFiles.length
+    ? IMPACT_MESSAGES.RISK_NOTE_DIRTY_WORKTREE(dirtyWorktree.relevantFiles)
+    : undefined;
+}
+
 type Candidate = [LowerBoundReason["code"], string | undefined];
 
 function coverageNote(input: ImpactEpistemicInput): string | undefined {
@@ -186,7 +198,7 @@ function emptyResultCandidates(
  *
  * - No confirmed dependents -> risk UNKNOWN, always lower-bound.
  * - Otherwise the earned risk band stays, and the result is a lower bound when the graph is stale
- *   (#508 D8), Tier B coverage is partial, or runtime evidence is relevant or unavailable (#393).
+ *   (#508 D8), a relevant file has uncommitted changes (#523), Tier B coverage is partial, or runtime evidence is relevant or unavailable (#393).
  * - No cause -> exact: all epistemic fields omitted.
  */
 export function resolveImpactEpistemic(
@@ -208,6 +220,10 @@ export function resolveImpactEpistemic(
           input.graphStale.graphSourceSha,
           input.graphStale.headSha,
         ),
+    ],
+    [
+      LowerBoundReasonCodes.DIRTY_WORKTREE,
+      dirtyWorktreeNote(input.dirtyWorktree),
     ],
     [LowerBoundReasonCodes.PARTIAL_COVERAGE, coverageNote(input)],
     ...(isEmpty ? emptyResultCandidates(input, dynamic) : [dynamic]),

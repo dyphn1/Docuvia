@@ -10,7 +10,7 @@ docuvia status
 
 ## Options
 
-_(This command does not accept any options, arguments, or flags.)_
+- `--ignore-uncommitted`: Do not count uncommitted files. By default an "Uncommitted Files" row appears when the working tree differs from `HEAD`, because the graph may not include those changes.
 
 ## Under the Hood
 

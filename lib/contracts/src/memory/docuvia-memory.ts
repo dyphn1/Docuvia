@@ -23,6 +23,8 @@ export const MemoryKeys = {
   TIER_B_FULL_RESYNC: "tierBFullResync",
   LIMIT: "limit",
   EXPLAIN_RESOLUTION: "explainResolution",
+  /** Issue #523: `impact`/`status` leave uncommitted changes out of the answer. */
+  IGNORE_UNCOMMITTED: "ignoreUncommitted",
   COLLAPSE: "collapse",
   /** `uninstall --keep-db` — when set, skips local.db deletion, whole-`.docuvia/`-dir removal,
    *  and the `docuvia-knowledge` branch delete (all three are the same underlying graph, just in

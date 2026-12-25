@@ -107,7 +107,7 @@ describe("cli-commands", () => {
     });
 
     it("omits a Flags section for a command with no flags", () => {
-      const usage = getCommandUsageText(CLI_COMMANDS.STATUS);
+      const usage = getCommandUsageText(CLI_COMMANDS.SNAPSHOT);
       expect(usage).not.toContain("Flags:");
     });
 

@@ -6,6 +6,7 @@ export const CLI_FLAGS = {
   FORMAT: "--format=",
   LIMIT: "--limit=",
   EXPLAIN_RESOLUTION: "--explain-resolution",
+  IGNORE_UNCOMMITTED: "--ignore-uncommitted",
   OUT: "--out=",
   JSON_ONLY: "--json-only",
   COLLAPSE: "--collapse=",

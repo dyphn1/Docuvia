@@ -50,9 +50,9 @@ const ApplyDecisionInputSchema = z
 const DOCUVIA_APPLY_DECISION_TOOL_NAME = "docuvia_apply_decision";
 const DOCUVIA_APPLY_DECISION_TOOL_DESCRIPTION =
   "Stage agent-authored L3 decisions for a file. " +
-  "Staged decisions are flushed into the knowledge graph automatically on the next " +
-  "git commit that touches the target file. Use this after making code changes that " +
-  "reflect architectural decisions, rules, or notable rationale.";
+  "Staged decisions are flushed into the knowledge graph only by a later git commit " +
+  "that touches the target file, and wait silently until then. Prefer the direct CLI " +
+  "write (`docuvia analyze <file> --agent-authored`) when you can run shell commands.";
 const JSON_SCHEMA_TYPE_OBJECT = "object";
 
 export const applyDecisionTool: McpTool = {

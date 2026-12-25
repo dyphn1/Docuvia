@@ -405,7 +405,8 @@ function groupImportBindings(
 ): Map<string, AstImportDescriptor[]> {
   const importsByName = new Map<string, AstImportDescriptor[]>();
   for (const descriptor of imports) {
-    if (descriptor.viaReexport) continue;
+    // A `require` binding is an ordinary variable, which the scope index already knows.
+    if (descriptor.viaReexport || descriptor.viaRequire) continue;
     const matches = importsByName.get(descriptor.localName) ?? [];
     matches.push(descriptor);
     importsByName.set(descriptor.localName, matches);

@@ -9,8 +9,9 @@ import {
   readdir,
   writeFile,
 } from "fs/promises";
-import { join, resolve } from "path";
+import { delimiter, join, resolve } from "path";
 import { tmpdir } from "os";
+import { setTimeout as sleep } from "timers/promises";
 import { SUBPROCESS_TEST_TIMEOUT_MS } from "@workspace/contracts/testing/timeouts";
 import { buildDistCli } from "../support/sandbox.js";
 import { removeTempDir } from "../support/integration-env.js";
@@ -182,5 +183,82 @@ describe("packed npm distribution", () => {
       expect(npxResult.stdout.trim()).toBe(await readCliVersion());
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[happy] a global install updates a superproject with spaces in its path from the commit hook",
+    async () => {
+      tempDir = await mkdtemp(join(tmpdir(), "docuvia-global-install-"));
+      const prefix = join(tempDir, "global");
+      const app = join(tempDir, "my app");
+      const core = join(tempDir, "core lib");
+      const isWindows = process.platform === "win32";
+      const binDir = isWindows ? prefix : join(prefix, "bin");
+      const pathKey =
+        Object.keys(process.env).find((key) => /^path$/i.test(key)) ?? "PATH";
+      const env = {
+        npm_config_prefix: prefix,
+        npm_config_update_notifier: "false",
+        [pathKey]: `${binDir}${delimiter}${process.env[pathKey]}`,
+        GIT_AUTHOR_NAME: "t",
+        GIT_AUTHOR_EMAIL: "t@example.com",
+        GIT_COMMITTER_NAME: "t",
+        GIT_COMMITTER_EMAIL: "t@example.com",
+        GIT_ALLOW_PROTOCOL: "file",
+      };
+      const git = (cwd: string, ...args: string[]) =>
+        execa("git", args, { cwd, env });
+      const docuvia = (...args: string[]) =>
+        execa(NPX_COMMAND, ["--no-install", "docuvia", ...args], {
+          cwd: app,
+          env,
+        });
+
+      await mkdir(prefix);
+      await execa(NPM_COMMAND, ["pack", "--pack-destination", tempDir], {
+        cwd: CLI_PACKAGE_DIR,
+      });
+      const tarball = (await readdir(tempDir)).find((f) => f.endsWith(".tgz"))!;
+      await execa(
+        NPM_COMMAND,
+        ["install", "-g", "--no-audit", "--no-fund", join(tempDir, tarball)],
+        { cwd: tempDir, env },
+      );
+
+      for (const [dir, file] of [
+        [core, "auth.go"],
+        [app, "main.go"],
+      ] as const) {
+        await mkdir(dir);
+        await git(dir, "init", "-q", "-b", "main");
+        await writeFile(join(dir, file), "package p\n\nfunc First() {}\n");
+        await git(dir, "add", "-A");
+        await git(dir, "commit", "-qm", "first");
+      }
+      await git(app, "submodule", "add", "-q", core, "libs/core lib");
+      await git(app, "commit", "-qm", "add submodule");
+      await docuvia("init", "--platform=");
+      expect((await git(app, "status", "--porcelain")).stdout).toBe("");
+
+      const inner = join(app, "libs", "core lib");
+      await writeFile(join(inner, "new.go"), "package p\n\nfunc Hooked() {}\n");
+      await git(inner, "add", "-A");
+      await git(inner, "commit", "-qm", "new");
+      await git(app, "commit", "-qam", "update submodule");
+
+      // The hook works in the background.
+      const deadline = Date.now() + 60_000;
+      let found = "";
+      while (!found.includes("new.go") && Date.now() < deadline) {
+        await sleep(1_000);
+        const args = ["--ignore-uncommitted", "--format=json"];
+        found = (await docuvia("impact", "Hooked", ...args)).stdout;
+      }
+      const log = join(app, ".docuvia", "logs", "post-commit-hook.log");
+      expect(found, await readFile(log, "utf8")).toContain(
+        "libs/core lib/new.go",
+      );
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS * 2,
   );
 });

@@ -220,7 +220,8 @@ function printHumanResult(
     result.lowerBoundReasons?.slice(1),
   );
   if (result.dirtyWorktree) {
-    ui.log(UI_MESSAGES.IMPACT_UNCOMMITTED(result.dirtyWorktree.changedFiles));
+    const { changedFiles, included } = result.dirtyWorktree;
+    ui.log(UI_MESSAGES.IMPACT_UNCOMMITTED(changedFiles, included === true));
   }
 }
 

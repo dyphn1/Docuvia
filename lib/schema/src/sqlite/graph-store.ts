@@ -244,6 +244,10 @@ export class GraphStore implements IGraphStore {
     this.db.close();
   }
 
+  async copyTo(dbPath: string): Promise<void> {
+    await this.db.backup(dbPath);
+  }
+
   get projects(): ProjectsRepo {
     return this.projectsRepo;
   }

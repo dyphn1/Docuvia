@@ -21,8 +21,10 @@ export interface ImpactGraphFreshness {
 /** Issue #523: uncommitted changes, which the graph does not reflect. */
 export interface ImpactDirtyWorktree extends DirtyWorktree {
   /** Changed files that are the target's own or a direct dependent's; these make the result a
-   *  lower bound. */
+   *  lower bound. Empty when the answer includes them. */
   relevantFiles: string[];
+  /** The answer was computed from the files on disk, uncommitted changes included. */
+  included?: true;
 }
 
 export interface ImpactResult {

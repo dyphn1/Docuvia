@@ -977,6 +977,8 @@ export interface IGraphStore {
    * another process committed in between (issue #480). Do not use it for read-only work.
    */
   withTransaction<T>(fn: () => T): T;
+  /** Writes a consistent copy of the whole database to a new file. */
+  copyTo?(dbPath: string): Promise<void>;
   close(): Promise<void>;
   /**
    * Surgically removes `project_files`/`l2_nodes` (and their `node_links`/`l2_node_l1_tags`) for

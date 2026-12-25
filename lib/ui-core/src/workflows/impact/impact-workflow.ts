@@ -36,6 +36,7 @@ import {
   listDirtyFiles,
   selectRelevantDirtyFiles,
 } from "../../utils/resolve-dirty-worktree.js";
+import { openWorktreeGraph } from "../../utils/open-worktree-graph.js";
 import { listMissingSubmodules } from "../../utils/list-missing-submodules.js";
 import * as path from "path";
 import * as fs from "fs/promises";
@@ -97,6 +98,7 @@ async function resolveDirtyWorktree(
   store: IGraphStore,
   target: string,
   options: { ignoreUncommitted?: boolean } | undefined,
+  included: boolean,
 ): Promise<Pick<ImpactResult, "dirtyWorktree">> {
   if (options?.ignoreUncommitted) return {};
   const dirtyFiles = await listDirtyFiles(workspaceRoot);
@@ -104,7 +106,11 @@ async function resolveDirtyWorktree(
   return {
     dirtyWorktree: {
       changedFiles: dirtyFiles.length,
-      relevantFiles: selectRelevantDirtyFiles(store, target, dirtyFiles),
+      ...(included
+        ? { relevantFiles: [], included }
+        : {
+            relevantFiles: selectRelevantDirtyFiles(store, target, dirtyFiles),
+          }),
     },
   };
 }
@@ -129,6 +135,11 @@ function countRealDependents(
   return confirmedEntries.filter((entry) => entry.name !== ownFile).length;
 }
 
+interface ImpactOptions {
+  explainResolution?: boolean;
+  ignoreUncommitted?: boolean;
+}
+
 /**
  * The `impact` workflow — 1-hop blast-radius lookup by target name (exact-then-LIKE), via the
  * Domain Core's `IImpactService` (mirrors old Docuvia's `QueryService.getImpact`, minus the
@@ -143,7 +154,7 @@ export class ImpactWorkflow {
 
   public async execute(
     target: string,
-    options?: { explainResolution?: boolean; ignoreUncommitted?: boolean },
+    options?: ImpactOptions,
   ): Promise<ImpactResult | null> {
     const { workspaceRoot, logger } = this;
 
@@ -154,6 +165,15 @@ export class ImpactWorkflow {
     });
 
     await ensureHydrated(workspaceRoot, logger);
+
+    const worktreeStore = options?.ignoreUncommitted
+      ? undefined
+      : await openWorktreeGraph(workspaceRoot, logger);
+    if (worktreeStore) {
+      const result = await this.answer(worktreeStore, target, options, true);
+      // A target deleted on disk is only in the committed graph, with the callers it breaks.
+      if (result) return result;
+    }
 
     const openStore = docuviaFactory.resolve(TOKENS.GraphStoreOpener);
     let store;
@@ -177,7 +197,17 @@ export class ImpactWorkflow {
       }
       throw err;
     }
+    return this.answer(store, target, options, false);
+  }
 
+  /** Answers from one graph and closes it. */
+  private async answer(
+    store: IGraphStore,
+    target: string,
+    options: ImpactOptions | undefined,
+    includesWorktree: boolean,
+  ): Promise<ImpactResult | null> {
+    const { workspaceRoot, logger } = this;
     try {
       const impactService = docuviaFactory.resolve(TOKENS.ImpactService, {
         logger,
@@ -223,6 +253,7 @@ export class ImpactWorkflow {
         store,
         target,
         options,
+        includesWorktree,
       );
       // Issue #393: candidate entries are intentionally visible in the blast-radius table but do
       // not count as confirmed dependents for risk scoring. If candidates are the only evidence,

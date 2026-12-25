@@ -363,6 +363,7 @@ describe("applyMigrations", () => {
       "0016_call_site_projection_callers.sql",
       "0017_verified_call_site_targets.sql",
       "0018_call_site_rule_quarantine_recertification.sql",
+      "0019_l2_nodes_path_patterns_idx.sql",
     ]);
   });
 
@@ -425,7 +426,7 @@ describe("applyMigrations", () => {
     const migrationRows = db
       .prepare("SELECT filename FROM schema_migrations")
       .all();
-    expect(migrationRows).toHaveLength(18);
+    expect(migrationRows).toHaveLength(19);
 
     const projectRows = db.prepare("SELECT * FROM projects").all();
     expect(projectRows).toHaveLength(1);

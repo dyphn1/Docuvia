@@ -12,6 +12,7 @@ import {
   resolveDirectRelativeImportPath,
   type IndexedWorkspace,
   hasOneIndexedCallSite,
+  workspaceFilePaths,
 } from "./call-resolution-hypothesis-index.js";
 import { HASH_PATTERN } from "./call-resolution-hypothesis-internal.js";
 import { proveUniqueQ3Receiver } from "./call-resolution-q3-receiver-proof.js";
@@ -248,7 +249,7 @@ function resolveNamedImportTargetPath(
   descriptor: ImportDescriptor,
   workspace: IndexedWorkspace,
 ): string | null {
-  const availableFilePaths = [...workspace.sourceFilesByPath.keys()];
+  const availableFilePaths = workspaceFilePaths(workspace);
   const isRelative =
     descriptor.modulePath.startsWith("./") ||
     descriptor.modulePath.startsWith("../");

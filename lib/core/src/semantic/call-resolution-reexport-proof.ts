@@ -13,6 +13,7 @@ import {
   resolveDirectRelativeImportPath,
   type IndexedWorkspace,
   hasOneIndexedCallSite,
+  workspaceFilePaths,
 } from "./call-resolution-hypothesis-index.js";
 import { HASH_PATTERN } from "./call-resolution-hypothesis-internal.js";
 
@@ -115,7 +116,7 @@ function resolveModulePath(
   workspace: IndexedWorkspace,
 ): string | null {
   if (!isSupportedImportPath(modulePath)) return null;
-  const availableFilePaths = [...workspace.sourceFilesByPath.keys()];
+  const availableFilePaths = workspaceFilePaths(workspace);
   const relative = modulePath.startsWith("./") || modulePath.startsWith("../");
   const resolved = relative
     ? resolveDirectRelativeImportPath(

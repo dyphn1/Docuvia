@@ -1,3 +1,4 @@
+import type { LowerBoundReason } from "./resolve-impact-epistemic.js";
 import type {
   BlastRadiusEntry,
   DynamicDependencyEvidence,
@@ -27,6 +28,8 @@ export interface ImpactResult {
   epistemic?: EpistemicLevel;
   /** Human-readable reason attached whenever `epistemic` is lower-bound. */
   riskNote?: string;
+  /** Issue #547: every reason behind a `lower-bound` result; `riskNote` is the first one. */
+  lowerBoundReasons?: LowerBoundReason[];
   /** Issue #508 Phase 3 (D8): additive, omit-when-fresh. Present only when the graph is stale
    *  (`lastIngestedSourceSha` differs from `HEAD`), in which case the result is always
    *  `lower-bound` with a `riskNote` naming both shas. `unknown` freshness (no git provider, unborn

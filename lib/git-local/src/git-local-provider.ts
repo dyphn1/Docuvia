@@ -46,6 +46,13 @@ const STABLE_GIT_LOCALE_ENV: Readonly<Record<string, string>> = {
 };
 
 /**
+ * Issue #616: by default git prints a non-ASCII path as `"\345\221\274.ts"`, which matches no file on
+ * disk. shortcut: paths with a tab, newline, quote or backslash stay quoted; move to `-z` output if
+ * those must be ingested.
+ */
+const LITERAL_PATHS_ARGS = ["-c", "core.quotePath=false"] as const;
+
+/**
  * Compose the exact environment passed to a git child process.
  *
  * Host inheritance is injected by the Presentation composition root and snapshotted by
@@ -265,7 +272,7 @@ export class GitLocalProvider implements IGitProvider {
     args: readonly string[],
     options: ExecFileOptions = {},
   ): Promise<{ stdout: string; stderr: string }> {
-    return rawGitExecFileAsync(file, args, {
+    return rawGitExecFileAsync(file, [...LITERAL_PATHS_ARGS, ...args], {
       ...options,
       encoding: "utf8",
       env: buildGitProcessEnvironment(this.hostEnvironment, options.env),

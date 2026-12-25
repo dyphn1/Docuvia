@@ -295,7 +295,10 @@ export class ImpactWorkflow {
         ? { epistemic: epistemicResult.epistemic }
         : {}),
       ...(epistemicResult.riskNote
-        ? { riskNote: epistemicResult.riskNote }
+        ? {
+            riskNote: epistemicResult.riskNote,
+            lowerBoundReasons: epistemicResult.lowerBoundReasons,
+          }
         : {}),
       ...(coverageNote ? { coverageNote } : {}),
       ...(tierBCoverage ? { tierBCoverage } : {}),

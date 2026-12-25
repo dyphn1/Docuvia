@@ -337,6 +337,7 @@ describe("ImpactWorkflow.execute()", () => {
       blastRadius: [{ name: "caller", type: "module" }],
       riskLevel: "MEDIUM",
       epistemic: "lower-bound",
+      lowerBoundReasons: expect.any(Array),
       riskNote: IMPACT_MESSAGES.RISK_NOTE_DYNAMIC_EVIDENCE_UNAVAILABLE(
         DynamicEvidenceUnavailableReasons.INCOMPLETE_SCAN,
       ),
@@ -405,6 +406,7 @@ describe("ImpactWorkflow.execute()", () => {
       blastRadius: [],
       riskLevel: "UNKNOWN",
       epistemic: "lower-bound",
+      lowerBoundReasons: expect.any(Array),
       riskNote:
         'Call-site fallback evidence is unavailable (snapshot-call-sites-unavailable) -- the fallback could not check unresolved callers, so this result is a lower bound. Run "docuvia clean" to reset the local graph, then "docuvia init" to rebuild Tier A call-site evidence.',
     });
@@ -454,6 +456,7 @@ describe("ImpactWorkflow.execute()", () => {
         blastRadius: [{ name: "src/target.ts", type: "module" }],
         riskLevel: "UNKNOWN",
         epistemic: "lower-bound",
+        lowerBoundReasons: expect.any(Array),
         riskNote: IMPACT_MESSAGES.RISK_NOTE_EMPTY_STATIC_EDGES_ONLY,
       });
       // IMPT-001's reported radius and risk-band input are unchanged.
@@ -555,6 +558,7 @@ describe("ImpactWorkflow.execute()", () => {
         },
         riskLevel: "MEDIUM",
         epistemic: "lower-bound",
+        lowerBoundReasons: expect.any(Array),
         riskNote: IMPACT_MESSAGES.RISK_NOTE_GRAPH_STALE(GRAPH_SHA, HEAD_SHA),
       });
     });
@@ -662,6 +666,7 @@ describe("ImpactWorkflow.execute()", () => {
       blastRadius: [],
       riskLevel: "UNKNOWN",
       epistemic: "lower-bound",
+      lowerBoundReasons: expect.any(Array),
       riskNote: IMPACT_MESSAGES.RISK_NOTE_EMPTY_WITH_PARTIAL_COVERAGE(3, 10),
       tierBCoverage: tierBCoverageHint,
       partialCoverage: true,
@@ -713,6 +718,7 @@ describe("ImpactWorkflow.execute()", () => {
       blastRadius: [],
       riskLevel: "UNKNOWN",
       epistemic: "lower-bound",
+      lowerBoundReasons: expect.any(Array),
       riskNote: IMPACT_MESSAGES.RISK_NOTE_EMPTY_STATIC_EDGES_ONLY,
     });
     expect(result).not.toHaveProperty("tierBCoverage");
@@ -772,6 +778,7 @@ describe("ImpactWorkflow.execute()", () => {
         blastRadius: [],
         riskLevel: "UNKNOWN",
         epistemic: "lower-bound",
+        lowerBoundReasons: expect.any(Array),
         riskNote: IMPACT_MESSAGES.REGISTRY_MEDIATED_COVERAGE_NOTE,
       });
     });
@@ -804,6 +811,7 @@ describe("ImpactWorkflow.execute()", () => {
         blastRadius: [],
         riskLevel: "UNKNOWN",
         epistemic: "lower-bound",
+        lowerBoundReasons: expect.any(Array),
         riskNote: IMPACT_MESSAGES.RISK_NOTE_EMPTY_STATIC_EDGES_ONLY,
       });
       expect(result).not.toHaveProperty("coverageNote");
@@ -835,6 +843,7 @@ describe("ImpactWorkflow.execute()", () => {
         blastRadius: [],
         riskLevel: "UNKNOWN",
         epistemic: "lower-bound",
+        lowerBoundReasons: expect.any(Array),
         riskNote: IMPACT_MESSAGES.RISK_NOTE_EMPTY_STATIC_EDGES_ONLY,
       });
       expect(result).not.toHaveProperty("coverageNote");
@@ -935,6 +944,7 @@ describe("ImpactWorkflow.execute()", () => {
         blastRadius: [],
         riskLevel: "UNKNOWN",
         epistemic: "lower-bound",
+        lowerBoundReasons: expect.any(Array),
         riskNote: IMPACT_MESSAGES.RISK_NOTE_EMPTY_LOW_RESOLUTION(1, 10),
       });
     });

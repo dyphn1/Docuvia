@@ -163,6 +163,7 @@ function printBlastRadius(
   coverageNote?: string,
   riskNote?: string,
   callResolutionBreakdown?: ImpactResult["callResolutionBreakdown"],
+  otherReasons: NonNullable<ImpactResult["lowerBoundReasons"]> = [],
 ): void {
   ui.header(UI_MESSAGES.IMPACT_BLAST_RADIUS_HEADER);
 
@@ -177,6 +178,9 @@ function printBlastRadius(
   // carries the reason -- always surface it so "zero" can never read as a confident answer.
   if (riskNote) {
     ui.warn(UI_MESSAGES.IMPACT_RISK_NOTE_PREFIX + riskNote);
+  }
+  for (const { message } of otherReasons) {
+    ui.warn(UI_MESSAGES.IMPACT_RISK_NOTE_PREFIX + message);
   }
 
   printRiskLevel(riskLevel);
@@ -213,6 +217,7 @@ function printHumanResult(
     result.coverageNote,
     result.riskNote,
     result.callResolutionBreakdown,
+    result.lowerBoundReasons?.slice(1),
   );
 }
 

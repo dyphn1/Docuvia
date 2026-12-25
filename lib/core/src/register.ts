@@ -8,6 +8,7 @@ import {
 import { KnowledgeGitService } from "./git/knowledge-git.service.js";
 import { SnapshotRendererService } from "./git/snapshot-renderer.service.js";
 import { ChangeDetectionService } from "./git/change-detection.service.js";
+import { DecisionBriefService } from "./review/decision-brief.service.js";
 import { HydrationService } from "./git/hydration.service.js";
 import { FileDiscoveryService } from "./discovery/file-discovery.service.js";
 import { ConfigScannerService } from "./discovery/config-scanner.service.js";
@@ -143,6 +144,11 @@ export function registerCoreProviders(
   factory.register(
     TOKENS.ImpactService,
     (_f, params) => new ImpactService(params?.logger),
+  );
+
+  factory.register(
+    TOKENS.DecisionBriefService,
+    () => new DecisionBriefService(),
   );
 
   factory.register(

@@ -63,6 +63,7 @@ describe("issue #393 dynamic impact epistemics", () => {
     expect(result).toEqual({
       riskLevel: RiskLevels.MEDIUM,
       epistemic: EpistemicLevels.LOWER_BOUND,
+      lowerBoundReasons: expect.any(Array),
       riskNote: expect.stringContaining("runtime dependency evidence"),
     });
   });
@@ -105,6 +106,7 @@ describe("issue #393 dynamic impact epistemics", () => {
     expect(result).toEqual({
       riskLevel: RiskLevels.MEDIUM,
       epistemic: EpistemicLevels.LOWER_BOUND,
+      lowerBoundReasons: expect.any(Array),
       riskNote: expect.stringContaining("(corrupt-json)"),
     });
   });

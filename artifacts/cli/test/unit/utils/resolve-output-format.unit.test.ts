@@ -21,4 +21,11 @@ describe("resolveOutputFormat()", () => {
       "Available formats: human, prompt, json",
     );
   });
+
+  it("[invalid-input] accepts markdown only where the command supports it", () => {
+    expect(resolveOutputFormat("markdown", { markdown: true })).toBe(
+      "markdown",
+    );
+    expect(() => resolveOutputFormat("markdown")).toThrow(/Unknown --format/);
+  });
 });

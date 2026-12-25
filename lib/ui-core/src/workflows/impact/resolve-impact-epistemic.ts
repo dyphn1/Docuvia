@@ -53,8 +53,27 @@ export interface ImpactEpistemicResult {
   riskLevel: RiskLevel;
   /** Omitted entirely when `EXACT` (omit-when-confident convention). */
   epistemic?: EpistemicLevel;
-  /** Human-readable reason attached whenever `epistemic` is lower-bound; omitted with it. */
+  /** The first of `lowerBoundReasons` as text; omitted with `epistemic`. */
   riskNote?: string;
+  /** Every reason the result is a lower bound, most important first (#547); omitted when exact. */
+  lowerBoundReasons?: LowerBoundReason[];
+}
+
+/** Stable identifiers for the causes of a lower-bound result. */
+export const LowerBoundReasonCodes = {
+  GRAPH_STALE: "graph-stale",
+  PARTIAL_COVERAGE: "partial-coverage",
+  REGISTRY_MEDIATED: "registry-mediated",
+  CALL_SITES_UNAVAILABLE: "call-sites-unavailable",
+  DYNAMIC_DEPENDENCY: "dynamic-dependency",
+  UNCONFIRMED_ONLY: "unconfirmed-only",
+  LOW_CALL_RESOLUTION: "low-call-resolution",
+  STATIC_EDGES_ONLY: "static-edges-only",
+} as const;
+
+export interface LowerBoundReason {
+  code: (typeof LowerBoundReasonCodes)[keyof typeof LowerBoundReasonCodes];
+  message: string;
 }
 
 function isCoverageIncomplete(
@@ -113,122 +132,98 @@ function lowResolutionRiskNote(
   );
 }
 
-/** Note selection for an empty confirmed blast radius (first match wins): partial Tier B coverage
- *  > registry-mediated dependents > explicit dynamic evidence > issue #221 P2''s low own-file
- *  resolution > the structural static-edges-only caveat. The new #393 rung is inserted only
- *  before the generic/low-confidence fallbacks, preserving the old higher-priority wording. */
-function pickEmptyRiskNote(
-  workspaceFilesProcessed: number | undefined,
-  workspaceFilesTotal: number | undefined,
-  registryMediated: boolean,
-  targetFileResolution: TargetFileResolution | undefined,
-  dynamicEvidence: DynamicDependencyEvidence[] | undefined,
-  unavailableReason: string | undefined,
-  callSiteFallbackUnavailableReason: string | undefined,
-  unconfirmedCount: number,
-): string {
-  if (isCoverageIncomplete(workspaceFilesProcessed, workspaceFilesTotal)) {
-    return IMPACT_MESSAGES.RISK_NOTE_EMPTY_WITH_PARTIAL_COVERAGE(
-      workspaceFilesProcessed ?? 0,
-      workspaceFilesTotal ?? 0,
-    );
-  }
-  if (registryMediated) {
-    return IMPACT_MESSAGES.REGISTRY_MEDIATED_COVERAGE_NOTE;
-  }
-  const callSiteNote = callSiteFallbackRiskNote(
-    callSiteFallbackUnavailableReason,
-  );
-  if (callSiteNote) return callSiteNote;
-  const dynamicNote = dynamicRiskNote(dynamicEvidence, unavailableReason);
-  if (dynamicNote) return dynamicNote;
-  if (unconfirmedCount > 0) {
-    return IMPACT_MESSAGES.RISK_NOTE_UNCONFIRMED_ONLY(unconfirmedCount);
-  }
-  const resolutionNote = lowResolutionRiskNote(targetFileResolution);
-  if (resolutionNote) return resolutionNote;
-  return IMPACT_MESSAGES.RISK_NOTE_EMPTY_STATIC_EDGES_ONLY;
+type Candidate = [LowerBoundReason["code"], string | undefined];
+
+function coverageNote(input: ImpactEpistemicInput): string | undefined {
+  const { workspaceFilesProcessed: processed, workspaceFilesTotal: total } =
+    input;
+  if (!isCoverageIncomplete(processed, total)) return undefined;
+  const note =
+    input.blastRadiusCount === 0
+      ? IMPACT_MESSAGES.RISK_NOTE_EMPTY_WITH_PARTIAL_COVERAGE
+      : IMPACT_MESSAGES.RISK_NOTE_PARTIAL_COVERAGE_NON_EMPTY;
+  return note(processed ?? 0, total ?? 0);
+}
+
+/** Causes that only matter when nothing confirmed was found, around the dynamic-evidence one. */
+function emptyResultCandidates(
+  input: ImpactEpistemicInput,
+  dynamic: Candidate,
+): Candidate[] {
+  const unconfirmed = input.unconfirmedCount ?? 0;
+  return [
+    [
+      LowerBoundReasonCodes.REGISTRY_MEDIATED,
+      input.registryMediated
+        ? IMPACT_MESSAGES.REGISTRY_MEDIATED_COVERAGE_NOTE
+        : undefined,
+    ],
+    [
+      LowerBoundReasonCodes.CALL_SITES_UNAVAILABLE,
+      callSiteFallbackRiskNote(input.callSiteFallbackUnavailableReason),
+    ],
+    dynamic,
+    [
+      LowerBoundReasonCodes.UNCONFIRMED_ONLY,
+      unconfirmed > 0
+        ? IMPACT_MESSAGES.RISK_NOTE_UNCONFIRMED_ONLY(unconfirmed)
+        : undefined,
+    ],
+    [
+      LowerBoundReasonCodes.LOW_CALL_RESOLUTION,
+      lowResolutionRiskNote(input.targetFileResolution),
+    ],
+    [
+      LowerBoundReasonCodes.STATIC_EDGES_ONLY,
+      IMPACT_MESSAGES.RISK_NOTE_EMPTY_STATIC_EDGES_ONLY,
+    ],
+  ];
 }
 
 /**
- * Issue #192/#393: translates confirmed impact output + coverage/evidence signals into an honest
- * epistemic verdict. Dynamic candidates never turn UNKNOWN into MEDIUM by themselves: they are
- * displayed as possible dependents but the risk band is based only on confirmed dependencies.
+ * Issue #192/#393/#547: translates confirmed impact output + coverage/evidence signals into an
+ * honest epistemic verdict, naming every cause that applies.
  *
- * Decision ladder (first match wins):
- * - Stale graph (#508 D8: last ingested at a commit other than HEAD) -> lower-bound with the stale
- *   note; empty results stay UNKNOWN, non-empty ones keep the earned risk band.
- * - Zero confirmed dependents -> risk UNKNOWN, always lower-bound.
- * - Non-empty but partial workspace Tier B coverage -> keep earned risk band, lower-bound.
- * - Empty with unavailable call-site fallback data -> UNKNOWN, lower-bound with the snapshot gap.
- * - Non-empty with target-relevant dynamic evidence, or with evidence that is unavailable
- *   (#508 D1/D5: corrupt/wrong-shaped/missing) -> keep earned risk band, lower-bound.
- * - Otherwise exact: all epistemic fields omitted.
+ * - No confirmed dependents -> risk UNKNOWN, always lower-bound.
+ * - Otherwise the earned risk band stays, and the result is a lower bound when the graph is stale
+ *   (#508 D8), Tier B coverage is partial, or runtime evidence is relevant or unavailable (#393).
+ * - No cause -> exact: all epistemic fields omitted.
  */
 export function resolveImpactEpistemic(
   input: ImpactEpistemicInput,
 ): ImpactEpistemicResult {
-  const {
-    blastRadiusCount,
-    computedRiskLevel,
-    workspaceFilesProcessed,
-    workspaceFilesTotal,
-    registryMediated,
-  } = input;
-
-  if (input.graphStale) {
-    return {
-      riskLevel:
-        blastRadiusCount === 0 ? RiskLevels.UNKNOWN : computedRiskLevel,
-      epistemic: EpistemicLevels.LOWER_BOUND,
-      riskNote: IMPACT_MESSAGES.RISK_NOTE_GRAPH_STALE(
-        input.graphStale.graphSourceSha,
-        input.graphStale.headSha,
-      ),
-    };
-  }
-
-  if (blastRadiusCount === 0) {
-    return {
-      riskLevel: RiskLevels.UNKNOWN,
-      epistemic: EpistemicLevels.LOWER_BOUND,
-      riskNote: pickEmptyRiskNote(
-        workspaceFilesProcessed,
-        workspaceFilesTotal,
-        registryMediated,
-        input.targetFileResolution,
-        input.dynamicEvidence,
-        input.dynamicEvidenceUnavailableReason,
-        input.callSiteFallbackUnavailableReason,
-        input.unconfirmedCount ?? 0,
-      ),
-    };
-  }
-
-  if (isCoverageIncomplete(workspaceFilesProcessed, workspaceFilesTotal)) {
-    return {
-      riskLevel: computedRiskLevel,
-      epistemic: EpistemicLevels.LOWER_BOUND,
-      riskNote: IMPACT_MESSAGES.RISK_NOTE_PARTIAL_COVERAGE_NON_EMPTY(
-        workspaceFilesProcessed ?? 0,
-        workspaceFilesTotal ?? 0,
-      ),
-    };
-  }
-
-  const dynamicNote = dynamicRiskNote(
-    input.dynamicEvidence,
-    input.dynamicEvidenceUnavailableReason,
+  const isEmpty = input.blastRadiusCount === 0;
+  const dynamic: Candidate = [
+    LowerBoundReasonCodes.DYNAMIC_DEPENDENCY,
+    dynamicRiskNote(
+      input.dynamicEvidence,
+      input.dynamicEvidenceUnavailableReason,
+    ),
+  ];
+  const candidates: Candidate[] = [
+    [
+      LowerBoundReasonCodes.GRAPH_STALE,
+      input.graphStale &&
+        IMPACT_MESSAGES.RISK_NOTE_GRAPH_STALE(
+          input.graphStale.graphSourceSha,
+          input.graphStale.headSha,
+        ),
+    ],
+    [LowerBoundReasonCodes.PARTIAL_COVERAGE, coverageNote(input)],
+    ...(isEmpty ? emptyResultCandidates(input, dynamic) : [dynamic]),
+  ];
+  const lowerBoundReasons = candidates.flatMap(([code, message]) =>
+    message === undefined ? [] : [{ code, message }],
   );
-  if (dynamicNote) {
-    return {
-      riskLevel: computedRiskLevel,
-      epistemic: EpistemicLevels.LOWER_BOUND,
-      riskNote: dynamicNote,
-    };
-  }
 
-  return { riskLevel: computedRiskLevel };
+  const riskLevel = isEmpty ? RiskLevels.UNKNOWN : input.computedRiskLevel;
+  if (lowerBoundReasons.length === 0) return { riskLevel };
+  return {
+    riskLevel,
+    epistemic: EpistemicLevels.LOWER_BOUND,
+    riskNote: lowerBoundReasons[0].message,
+    lowerBoundReasons,
+  };
 }
 
 /** Issue #136's standalone `coverageNote` is kept for `--format=json` back-compat, but

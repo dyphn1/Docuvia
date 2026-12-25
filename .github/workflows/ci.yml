@@ -380,11 +380,11 @@ jobs:
 
       - name: Review blast radius against base
         # Non-blocking like the OCR review job (transient graph/git failures must not red the PR),
-        # but the JSON result is what the comment below surfaces.
+        # but the Markdown it prints is the comment below, verbatim (#595).
         id: review
         run: |
-          npx --no-install docuvia review "$BASE_REF" --head HEAD --format=json \
-            > /tmp/graph-review.json 2>/tmp/graph-review.err \
+          npx --no-install docuvia review "$BASE_REF" --head HEAD --format=markdown \
+            > /tmp/graph-review.md 2>/tmp/graph-review.err \
             || echo "review_exit=$?" >> "$GITHUB_OUTPUT"
 
       - name: Post knowledge-graph review to PR
@@ -397,12 +397,12 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
             const fs = require('fs');
-            const reviewPath = '/tmp/graph-review.json';
+            const reviewPath = '/tmp/graph-review.md';
             const reviewErrPath = '/tmp/graph-review.err';
             const reviewExit = process.env.REVIEW_EXIT || '0';
             const doctorExit = process.env.DOCTOR_EXIT || '0';
 
-            if (!fs.existsSync(reviewPath)) {
+            if (reviewExit !== '0' || !fs.existsSync(reviewPath)) {
               const err = fs.existsSync(reviewErrPath)
                 ? fs.readFileSync(reviewErrPath, 'utf8').trim()
                 : '';
@@ -415,51 +415,15 @@ jobs:
               return;
             }
 
-            const result = JSON.parse(fs.readFileSync(reviewPath, 'utf8'));
-            // Human-first rendering (issue #200): build the comment from the structured fields
-            // (riskLevel/filesChanged/affectedNodes), never from the `analysis` prose string —
-            // that string is the agent-facing summary and duplicates everything above it.
-            const RISK_EMOJI = { LOW: '🟢', MEDIUM: '🟡', HIGH: '🟠', CRITICAL: '🔴' };
-            const risk = result.riskLevel || 'UNKNOWN';
-            const emoji = RISK_EMOJI[risk] || '⚪️';
-            const fileCount = (result.filesChanged || []).length;
-
-            const changedFiles = (result.filesChanged || [])
-              .map((f) => `- \`${f.file}\` (${f.status})`)
-              .join('\n') || '- (none)';
-            const MAX_VISIBLE_FILES = 10;
-            const visibleFiles = fileCount > MAX_VISIBLE_FILES
-              ? `<details><summary>📦 ${fileCount} changed files</summary>\n\n${changedFiles}\n\n</details>`
-              : `### Changed files\n${changedFiles}`;
-
-            // One row per affected graph node's file, ranked by how many dependents it has.
-            const rankedNodes = [...(result.affectedNodes || [])]
-              .filter((n) => n && n.file)
-              .sort((a, b) => (b.impactedBy || []).length - (a.impactedBy || []).length);
-            const impactRows = rankedNodes
-              .slice(0, 10)
-              .map((n) => {
-                const deps = (n.impactedBy || [])
-                  .slice(0, 4)
-                  .map((e) => `\`${e.name}\``)
-                  .join(', ');
-                return `| \`${n.file}\` | ${(n.impactedBy || []).length} | ${deps}${(n.impactedBy || []).length > 4 ? ', …' : ''} |`;
-              });
-            const hiddenImpacted = rankedNodes.length - Math.min(rankedNodes.length, 10);
-            const impactSection = rankedNodes.length === 0
-              ? '**No local graph impact detected** for the changed files.'
-              : `### Graph impact\n\n| Affected file | Dependents | Top dependents |\n|---|---|---|\n${impactRows.join('\n')}` +
-                (hiddenImpacted > 0 ? `\n\n<details><summary>… ${hiddenImpacted} more affected file(s)</summary>\n\n${rankedNodes.slice(10).map((n) => `- \`${n.file}\` (${(n.impactedBy || []).length} dependent(s))`).join('\n')}\n\n</details>` : '');
             const doctorLogUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
             const doctorNote = doctorExit !== '0'
               ? `\n\n> ℹ️ \`doctor\` reported non-blocking graph-health findings ([job log](${doctorLogUrl})).`
               : '';
 
             const body =
-              `## 🗺️ Knowledge Graph review\n\n` +
-              `**Verdict:** ${emoji} **${risk}** · ${fileCount} file(s) vs \`${result.baseRef || 'base'}\` · graph fresh at HEAD ✅${doctorNote}\n\n` +
-              `${impactSection}\n\n` +
-              `${visibleFiles}`;
+              `## 🗺️ Docuvia review\n\n` +
+              fs.readFileSync(reviewPath, 'utf8').trim() +
+              doctorNote;
 
             await github.rest.issues.createComment({
               owner: context.repo.owner,

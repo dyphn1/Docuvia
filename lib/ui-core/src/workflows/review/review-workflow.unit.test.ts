@@ -153,6 +153,13 @@ function makeMockStore(overrides: Partial<IGraphStore> = {}): IGraphStore {
 describe("ReviewWorkflow.execute()", () => {
   beforeEach(() => {
     resetFactoryForTests();
+    docuviaFactory.register(TOKENS.DecisionBriefService, () => ({
+      buildBrief: ({ versions }) => ({
+        versions,
+        decisions: [],
+        unverified: [],
+      }),
+    }));
   });
 
   afterEach(() => {

@@ -48,6 +48,7 @@ describe("resolveImpactEpistemic()", () => {
       expect(result).toEqual({
         riskLevel: RiskLevels.UNKNOWN,
         epistemic: EpistemicLevels.LOWER_BOUND,
+        lowerBoundReasons: expect.any(Array),
         riskNote:
           'Call-site fallback evidence is unavailable (snapshot-call-sites-unavailable) -- the fallback could not check unresolved callers, so this result is a lower bound. Run "docuvia clean" to reset the local graph, then "docuvia init" to rebuild Tier A call-site evidence.',
       });
@@ -219,6 +220,7 @@ describe("resolveImpactEpistemic()", () => {
       ).toEqual({
         riskLevel: RiskLevels.MEDIUM,
         epistemic: EpistemicLevels.LOWER_BOUND,
+        lowerBoundReasons: expect.any(Array),
         riskNote: staleNote,
       });
       expect(staleNote).toContain("aaaaaaa");
@@ -239,6 +241,7 @@ describe("resolveImpactEpistemic()", () => {
       ).toEqual({
         riskLevel: RiskLevels.UNKNOWN,
         epistemic: EpistemicLevels.LOWER_BOUND,
+        lowerBoundReasons: expect.any(Array),
         riskNote: staleNote,
       });
     });
@@ -253,6 +256,51 @@ describe("resolveImpactEpistemic()", () => {
           graphStale: undefined,
         }),
       ).toEqual({ riskLevel: RiskLevels.MEDIUM });
+    });
+  });
+
+  describe("issue #547: every cause is named", () => {
+    const codes = (
+      input: Partial<Parameters<typeof resolveImpactEpistemic>[0]>,
+    ) =>
+      resolveImpactEpistemic({
+        blastRadiusCount: 0,
+        computedRiskLevel: RiskLevels.LOW,
+        ...FULL_COVERAGE,
+        registryMediated: false,
+        ...input,
+      }).lowerBoundReasons?.map(({ code }) => code);
+    const graphStale = { graphSourceSha: "a", headSha: "b" };
+
+    it("[happy] a stale graph no longer hides missing call sites or partial coverage", () => {
+      expect(
+        codes({
+          graphStale,
+          workspaceFilesProcessed: 3,
+          callSiteFallbackUnavailableReason: "snapshot-call-sites-unavailable",
+          unconfirmedCount: 2,
+        }),
+      ).toEqual([
+        "graph-stale",
+        "partial-coverage",
+        "call-sites-unavailable",
+        "unconfirmed-only",
+        "static-edges-only",
+      ]);
+    });
+
+    it("[happy] partial coverage no longer hides unavailable runtime evidence on a non-empty result", () => {
+      expect(
+        codes({
+          blastRadiusCount: 4,
+          workspaceFilesProcessed: 3,
+          dynamicEvidenceUnavailableReason: "missing",
+        }),
+      ).toEqual(["partial-coverage", "dynamic-dependency"]);
+    });
+
+    it("[boundary] an exact result has no reasons", () => {
+      expect(codes({ blastRadiusCount: 4 }) ?? []).toEqual([]);
     });
   });
 });

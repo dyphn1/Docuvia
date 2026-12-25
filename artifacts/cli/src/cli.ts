@@ -151,7 +151,10 @@ async function handleReview(ctx: CommandContext): Promise<void> {
     process.exitCode = 1;
     return;
   }
-  const format = resolveOutputFormat(ctx.parser.getFlagValue(CLI_FLAGS.FORMAT));
+  const format = resolveOutputFormat(
+    ctx.parser.getFlagValue(CLI_FLAGS.FORMAT),
+    { markdown: true },
+  );
   await reviewCommand(baseRef, { format, headRef }, ctx.workspaceRoot);
 }
 

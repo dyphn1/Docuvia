@@ -21,6 +21,7 @@ import type { IQueryService } from "../interfaces/query.interfaces.js";
 import type { ITierBCoverageHintProvider } from "../interfaces/query.interfaces.js";
 import type { IImpactService } from "../interfaces/impact.interfaces.js";
 import type { IChangeDetectionService } from "../interfaces/change-detection.interfaces.js";
+import type { IDecisionBriefService } from "../interfaces/decision-brief.interfaces.js";
 import type { ITopologyBuilder } from "../interfaces/topology.interfaces.js";
 import type { ISnapshotRenderer } from "../interfaces/snapshot.interfaces.js";
 import type { IHydrationService } from "../interfaces/hydration.interfaces.js";
@@ -114,6 +115,9 @@ export const TOKENS = {
   ImpactService: createToken<IImpactService, LoggerParams>("IImpactService"),
   ChangeDetectionService: createToken<IChangeDetectionService, LoggerParams>(
     "IChangeDetectionService",
+  ),
+  DecisionBriefService: createToken<IDecisionBriefService>(
+    "IDecisionBriefService",
   ),
   TopologyBuilder: createToken<ITopologyBuilder, LoggerParams>(
     "ITopologyBuilder",

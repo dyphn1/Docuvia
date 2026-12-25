@@ -317,6 +317,16 @@ export type {
   ChangeDetectionResult,
   IChangeDetectionService,
 } from "./interfaces/change-detection.interfaces.js";
+export { DecisionKinds } from "./interfaces/decision-brief.interfaces.js";
+export type {
+  DecisionBrief,
+  DecisionBriefInput,
+  DecisionEvidence,
+  DecisionItem,
+  DecisionKind,
+  FileSides,
+  IDecisionBriefService,
+} from "./interfaces/decision-brief.interfaces.js";
 export type {
   GraphEdgeRef,
   GraphContext,

@@ -13,9 +13,12 @@ import { CLI_ERROR_MESSAGES } from "../constants/cli-errors.js";
  */
 export function resolveOutputFormat(
   raw: string | undefined,
+  { markdown = false }: { markdown?: boolean } = {},
 ): CliOutputFormat | undefined {
   if (raw === undefined) return undefined;
-  const known = Object.values(CLI_OUTPUT_FORMATS) as string[];
+  const known = (Object.values(CLI_OUTPUT_FORMATS) as string[]).filter(
+    (format) => markdown || format !== CLI_OUTPUT_FORMATS.MARKDOWN,
+  );
   if (known.includes(raw)) return raw as CliOutputFormat;
   throw new Error(CLI_ERROR_MESSAGES.INVALID_FORMAT(raw, known.join(", ")));
 }

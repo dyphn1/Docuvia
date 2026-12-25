@@ -1,5 +1,5 @@
 ---
-id: scripts/semantic-corpus/phase0-partial-semantic.mts#anonymous@L527
+id: scripts/semantic-corpus/phase0-partial-semantic.mts#anonymous@L647
 type: symbol
 name: anonymous
 filePath: scripts/semantic-corpus/phase0-partial-semantic.mts

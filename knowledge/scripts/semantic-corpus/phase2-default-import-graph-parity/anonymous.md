@@ -1,5 +1,5 @@
 ---
-id: scripts/semantic-corpus/phase2-default-import-graph-parity.mts#anonymous@L97
+id: scripts/semantic-corpus/phase2-default-import-graph-parity.mts#anonymous@L84
 type: symbol
 name: anonymous
 filePath: scripts/semantic-corpus/phase2-default-import-graph-parity.mts

@@ -78,7 +78,7 @@
     },
     {
       "filePath": "artifacts/cli/src/commands/impact.ts",
-      "contentHash": "7543f273497d0b201a0acb4caa030dc6ca8b0015",
+      "contentHash": "336dd608f0057f0f4de1cfe87bfa385cd55b22c7",
       "lastTierBProcessedAt": "2026-12-25 10:28:18",
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
     },
@@ -198,7 +198,7 @@
     },
     {
       "filePath": "artifacts/cli/src/constants/ui-messages.ts",
-      "contentHash": "b8ca4fa679f0663b15be66fde104bf118d0e8721",
+      "contentHash": "2a5e6583db5bb0cb8bca6e30ecff2d89c1f765c2",
       "lastTierBProcessedAt": "2026-12-25 10:28:18",
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
     },
@@ -252,7 +252,7 @@
     },
     {
       "filePath": "artifacts/cli/src/mcp/tools/messages.ts",
-      "contentHash": "69962a047eeb86578af88e027eaa9390eab539d9",
+      "contentHash": "eee1e3acdeab538595f272171b92354c6dc0f206",
       "lastTierBProcessedAt": "2026-12-25 10:28:18",
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
     },
@@ -576,7 +576,7 @@
     },
     {
       "filePath": "artifacts/cli/test/integration/commands/impact-uncommitted.integration.test.ts",
-      "contentHash": "7d20c4a76d23113e5403228546d2496dcfbe4f8f",
+      "contentHash": "174882fbc2ffa66b5a0ce1fa8dd74e290b789306",
       "lastTierBProcessedAt": "2026-12-25 10:28:18",
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
     },
@@ -654,13 +654,13 @@
     },
     {
       "filePath": "artifacts/cli/test/integration/package-install.test.ts",
-      "contentHash": "c693ed505a096c32212941f1a8a4e528caf34459",
+      "contentHash": "0f713e7334c70aec52a4751b9a847eddafaedbe1",
       "lastTierBProcessedAt": "2026-12-25 10:28:18",
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
     },
     {
       "filePath": "artifacts/cli/test/integration/submodules.integration.test.ts",
-      "contentHash": "29e036b09cbf7f9e7639d792d2eccb8650840050",
+      "contentHash": "c597d8696d2d47d802b1e0dfe52697ca85f7a17d",
       "lastTierBProcessedAt": "2026-12-25 10:28:18",
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
     },
@@ -1206,7 +1206,7 @@
     },
     {
       "filePath": "lib/ast-core/src/parser-core.ts",
-      "contentHash": "41a70c7228c92e50229674da4c3a8dc131cb8d68c67f965e0f9a6ed861e1ea86",
+      "contentHash": "a93fc675f3159cda29e5c4f9c0e110cc3416d077",
       "lastTierBProcessedAt": "2026-12-25 10:28:18",
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
     },
@@ -1260,7 +1260,7 @@
     },
     {
       "filePath": "lib/ast-core/test/phase3-ast-core-quality.unit.test.ts",
-      "contentHash": "7c3ed542ad7bba4c888a84efaae298477d2441026e2a9b87f7887da384054e8a",
+      "contentHash": "3fb3f071ace8c78463b8bd7fcb04d0dfde9db419",
       "lastTierBProcessedAt": "2026-12-25 10:28:18",
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
     },
@@ -1482,7 +1482,7 @@
     },
     {
       "filePath": "lib/contracts/src/interfaces/graph-store.interfaces.ts",
-      "contentHash": "781a749c36ec00913f2ab990f1d1b9ac4a6fa1de",
+      "contentHash": "aa806898e8a9cd9d10876c6d3cfafda4b6802606",
       "lastTierBProcessedAt": "2026-12-25 10:28:18",
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
     },
@@ -2142,7 +2142,7 @@
     },
     {
       "filePath": "lib/core/src/graph/persist-ast-graph.ts",
-      "contentHash": "a5ea2522fefa03311c029164704615ec83f1c51c99c1561e1d47dcd418eeac4e",
+      "contentHash": "ec5e12d067422eacf96e03879a32dbf91c84de74",
       "lastTierBProcessedAt": "2026-12-25 10:28:18",
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
     },
@@ -2160,19 +2160,19 @@
     },
     {
       "filePath": "lib/core/src/graph/phase4-graph-quality.unit.test.ts",
-      "contentHash": "c967fb90168b7de478945a10a3ddc9f7a11df7a8d576da9f761b0c08ff890d60",
+      "contentHash": "1af2fc27ead86190030470ef9890ee7741b89ff3",
       "lastTierBProcessedAt": "2026-12-25 10:28:18",
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
     },
     {
       "filePath": "lib/core/src/graph/phase6-graph-persister.ts",
-      "contentHash": "9d803da848def43c9503e2198fe9189dc29013a80d57ea024c39b384d4104bf9",
+      "contentHash": "36b6ba18098344209136a10347e334952c13c73f",
       "lastTierBProcessedAt": "2026-12-25 10:28:18",
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
     },
     {
       "filePath": "lib/core/src/graph/scope-resolver.honest.unit.test.ts",
-      "contentHash": "54de82710bb886bb2d83ee873851ca7269b64f93348970cb948cffc2119a47a9",
+      "contentHash": "dd76a9e4dddb754a3ca8c85a9a8abc4de4eb88e9",
       "lastTierBProcessedAt": "2026-12-25 10:28:18",
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
     },
@@ -2184,7 +2184,7 @@
     },
     {
       "filePath": "lib/core/src/graph/scope-resolver.unit.test.ts",
-      "contentHash": "4c9df7e64ab1304915fe7a474d4c187fdd5771561b331b2f61f379972b6cd565",
+      "contentHash": "1db0deb622493d1d01faf11dd3d5380d0a2d6fde",
       "lastTierBProcessedAt": "2026-12-25 10:28:18",
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
     },
@@ -3702,7 +3702,7 @@
     },
     {
       "filePath": "lib/schema/src/sqlite/graph-store.ts",
-      "contentHash": "75c84dfa4e175459731aa6191d8d9e8745a62543",
+      "contentHash": "0ef62d5cb1ca40124bb0addbc9844f7c1f959417",
       "lastTierBProcessedAt": "2026-12-25 10:28:18",
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
     },
@@ -3945,6 +3945,18 @@
       "contentHash": "d66648410e621e1edd6366b68b549b002d1e2ac1",
       "lastTierBProcessedAt": "2026-12-25 10:28:18",
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
+    },
+    {
+      "filePath": "lib/ui-core/src/utils/open-worktree-graph.ts",
+      "contentHash": "319139c3a84aa3551b1a7d349517940938f08412",
+      "lastTierBProcessedAt": null,
+      "lastTierBCommitSha": null
+    },
+    {
+      "filePath": "lib/ui-core/src/utils/open-worktree-graph.unit.test.ts",
+      "contentHash": "09787667f1ab32aaecf91e45cbf04ac58ff6a780",
+      "lastTierBProcessedAt": null,
+      "lastTierBCommitSha": null
     },
     {
       "filePath": "lib/ui-core/src/utils/resolve-db-path.ts",
@@ -4488,13 +4500,13 @@
     },
     {
       "filePath": "lib/ui-core/src/workflows/impact/impact-result.ts",
-      "contentHash": "19981fc732234ae4f29fe553ecc6e8b253cdb361",
+      "contentHash": "d76125830cf0bb8856b5d81bbb433600c9bfe2f5",
       "lastTierBProcessedAt": "2026-12-25 10:28:18",
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
     },
     {
       "filePath": "lib/ui-core/src/workflows/impact/impact-workflow.ts",
-      "contentHash": "26c3cbb0a3d49733ab8b8e512f54447ffbb6fbcc",
+      "contentHash": "2ee7088fe7e29dac7ee324e7efe96e10d9272cb7",
       "lastTierBProcessedAt": "2026-12-25 10:28:18",
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
     },
@@ -4542,7 +4554,7 @@
     },
     {
       "filePath": "lib/ui-core/src/workflows/init/init-messages.ts",
-      "contentHash": "6746e640c195cff3167bf3684e2a8fba8a30d77f",
+      "contentHash": "516049d2dcae10be1a344013dab9fed84a3e93e1",
       "lastTierBProcessedAt": "2026-12-25 10:28:18",
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
     },
@@ -4572,7 +4584,7 @@
     },
     {
       "filePath": "lib/ui-core/src/workflows/init/init-workflow.ts",
-      "contentHash": "6773fb8685450c186543538c7dc501bc499ac2ed",
+      "contentHash": "d993eee7bf859736594c9007b3cec5790ae95d32",
       "lastTierBProcessedAt": "2026-12-25 10:28:18",
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
     },
@@ -4650,7 +4662,7 @@
     },
     {
       "filePath": "lib/ui-core/src/workflows/query/query-workflow.ts",
-      "contentHash": "7786819e8bac0c238739a03aa217602ceacf5284",
+      "contentHash": "dfa6579fc28c335e36186b5b2c15157bc5bfad96",
       "lastTierBProcessedAt": "2026-12-25 10:28:18",
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
     },
@@ -5184,7 +5196,7 @@
     },
     {
       "filePath": "scripts/semantic-corpus/phase3-q1-named-import-whole-source-parity.mts",
-      "contentHash": "ab5802b48446450a3cba9940b2b16df62c040e666943380fe9617a7ed84d6f4e",
+      "contentHash": "6cab5f4a0cc20361f6294e1dceae890a571d8d68",
       "lastTierBProcessedAt": "2026-12-25 10:28:18",
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
     },
@@ -5196,7 +5208,7 @@
     },
     {
       "filePath": "scripts/semantic-corpus/phase3-q2-reexport-whole-source-parity.mts",
-      "contentHash": "ab2e516d1582a45f4f6de16938bf54f09efbf37fe4d80f39fd4748f0ecee7c85",
+      "contentHash": "3b67a73de7312611731a1c082943274d2db948c7",
       "lastTierBProcessedAt": "2026-12-25 10:28:18",
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
     },
@@ -5208,7 +5220,7 @@
     },
     {
       "filePath": "scripts/semantic-corpus/phase3-q3-receiver-proof-whole-source-parity.mts",
-      "contentHash": "cd278fd5398a5387752db00228ac1dea5c15706f53c34247c91d7ec8d594d081",
+      "contentHash": "a62e5e0cc934b6a7ab3a8b093cad321f6c5ad816",
       "lastTierBProcessedAt": "2026-12-25 10:28:18",
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
     },
@@ -5556,7 +5568,7 @@
     },
     {
       "filePath": "test/semantic-corpus/phase0-tiered-call-resolution-replay.unit.test.ts",
-      "contentHash": "39e237fb43417eb383e49f766d80208ed624baaa7b14f961d015eb80f5684348",
+      "contentHash": "8ca32191d12928a767e865fd05d6bbbb32851cc1",
       "lastTierBProcessedAt": "2026-12-25 10:28:18",
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
     },
@@ -5729,7 +5741,7 @@
       "lastTierBCommitSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613"
     }
   ],
-  "lastIngestedSourceSha": "178d9428cd3aa27e5bab8c987e267ffd0d72e613",
+  "lastIngestedSourceSha": "07115e6b3d9a82f2c9b658cba830db3a6ce2b439",
   "snapshotVersion": 1,
   "capabilities": {
     "dynamicDependencyEvidence": {

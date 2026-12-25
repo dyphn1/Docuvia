@@ -433,7 +433,9 @@ describe("DoctorWorkflow", () => {
 
     // TDD-SOURCE: issue #641 optional steps nobody has run looked like faults
     it("[boundary] says 'Not enabled' instead of FAIL when the analysis has never run, and FAIL after one file", async () => {
-      vi.mocked(fs.readFile).mockRejectedValue(new Error("ENOENT"));
+      vi.mocked(fs.readFile).mockRejectedValue(
+        Object.assign(new Error("missing"), { code: "ENOENT" }),
+      );
       registerPassingDbAndGitRunners();
       const check = async (processedFiles: number) => {
         const store = makeMockStore({ totalFiles: 484, processedFiles });
@@ -2229,7 +2231,9 @@ describe("DoctorWorkflow", () => {
         totalFiles: 1,
         processedFiles: 0,
       });
-      vi.mocked(fs.readFile).mockRejectedValue(new Error("ENOENT"));
+      vi.mocked(fs.readFile).mockRejectedValue(
+        Object.assign(new Error("missing"), { code: "ENOENT" }),
+      );
 
       const wf = new DoctorWorkflow("/test", logger);
       const result = await wf.execute({ skipGit: true, skipLogs: true });
@@ -2426,32 +2430,50 @@ describe("DoctorWorkflow", () => {
       expect(result.allPassed).toBe(false);
     });
 
-    it("[error-handling] stays FAIL when the steps ran and failed on every file (#641)", async () => {
-      registerPassingDbRunners();
-      const store = registerStore({ totalNodes: 6285, describedNodes: 0 });
-      store.files.getTierBCoverage.mockReturnValue({
-        totalFiles: 1,
-        processedFiles: 0,
-      });
-      vi.mocked(fs.readFile).mockResolvedValue(
-        `${JSON.stringify({ event: ANALYZE_EVENTS.TIER_B_START })}\n`,
-      );
+    it.each([
+      [
+        "ran and failed on every file",
+        () =>
+          Promise.resolve(
+            `${JSON.stringify({ event: ANALYZE_EVENTS.TIER_B_START })}\n`,
+          ),
+      ],
+      [
+        "left a log that cannot be read",
+        () =>
+          Promise.reject(
+            Object.assign(new Error("denied"), { code: "EACCES" }),
+          ),
+      ],
+    ])(
+      "[error-handling] stays FAIL when the steps %s (#641)",
+      async (_, log) => {
+        registerPassingDbRunners();
+        const store = registerStore({ totalNodes: 6285, describedNodes: 0 });
+        store.files.getTierBCoverage.mockReturnValue({
+          totalFiles: 1,
+          processedFiles: 0,
+        });
+        vi.mocked(fs.readFile).mockImplementation(log);
 
-      const wf = new DoctorWorkflow("/test", logger);
-      const { diagnostics } = await wf.execute({
-        skipGit: true,
-        skipLogs: true,
-        skipLlm: true,
-        llmBaseUrl: "http://127.0.0.1:8317",
-      });
+        const wf = new DoctorWorkflow("/test", logger);
+        const { diagnostics } = await wf.execute({
+          skipGit: true,
+          skipLogs: true,
+          skipLlm: true,
+          llmBaseUrl: "http://127.0.0.1:8317",
+        });
 
-      for (const key of ["l2_semantic_coverage", "tier_b_coverage"]) {
-        expect(diagnostics[key].status).toBe(DiagnosticStatus.FAIL);
-      }
-    });
+        for (const key of ["l2_semantic_coverage", "tier_b_coverage"]) {
+          expect(diagnostics[key].status).toBe(DiagnosticStatus.FAIL);
+        }
+      },
+    );
 
     it("[boundary] says 'Not enabled' when an LLM is configured but the step has never run (#641)", async () => {
-      vi.mocked(fs.readFile).mockRejectedValue(new Error("ENOENT"));
+      vi.mocked(fs.readFile).mockRejectedValue(
+        Object.assign(new Error("missing"), { code: "ENOENT" }),
+      );
       registerPassingDbRunners();
       const store = registerStore({ totalNodes: 6285, describedNodes: 0 });
       store.files.getTierBCoverage.mockReturnValue({

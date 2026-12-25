@@ -401,11 +401,13 @@ export class KnowledgeGitService implements IKnowledgeGitService {
             remainder = remainder.split(content).join("");
           }
         }
-        if (remainder === recheckHook) {
+        if (remainder !== recheckHook) {
+          await this.writeRemainder(cwd, hookName, remainder);
+        }
+        if (this.hasAnyPostCommitMarker(remainder)) {
           this.logger.warn(GitMessages.HOOK_EDITED_BY_HAND(hookName));
           return { removed: false };
         }
-        await this.writeRemainder(cwd, hookName, remainder);
       } catch (err) {
         this.logger.warn(GitMessages.FAILED_TO_REMOVE_POST_COMMIT_HOOK, {
           error: err instanceof Error ? err.message : String(err),
@@ -473,11 +475,13 @@ export class KnowledgeGitService implements IKnowledgeGitService {
             remainder = remainder.split(content).join("");
           }
         }
-        if (remainder === recheckHook) {
+        if (remainder !== recheckHook) {
+          await this.writeRemainder(cwd, hookName, remainder);
+        }
+        if (remainder.includes(GitConstants.PRE_PUSH_HOOK_MARKER)) {
           this.logger.warn(GitMessages.HOOK_EDITED_BY_HAND(hookName));
           return { removed: false };
         }
-        await this.writeRemainder(cwd, hookName, remainder);
       } catch (err) {
         this.logger.warn(GitMessages.FAILED_TO_REMOVE_PRE_PUSH_HOOK, {
           error: err instanceof Error ? err.message : String(err),

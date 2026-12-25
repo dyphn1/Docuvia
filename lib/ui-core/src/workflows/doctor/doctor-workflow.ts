@@ -1218,20 +1218,21 @@ export class DoctorWorkflow {
     return false;
   }
 
-  /** `.docuvia/logs/analyze.log`, or nothing when no run has written one. */
-  private async readAnalyzeLog(): Promise<string | undefined> {
+  /** `.docuvia/logs/analyze.log`, without content when no run has written one. */
+  private async readAnalyzeLog(): Promise<
+    { content?: string } | { unreadable: true }
+  > {
     try {
-      return await fs.readFile(
-        path.join(
-          this.workspaceRoot,
-          DOCUVIA_DIR_NAME,
-          DOCUVIA_LOGS_DIR_NAME,
-          ANALYZE_LOG_FILE_NAME,
-        ),
-        UTF8_ENCODING,
+      const file = path.join(
+        this.workspaceRoot,
+        DOCUVIA_DIR_NAME,
+        DOCUVIA_LOGS_DIR_NAME,
+        ANALYZE_LOG_FILE_NAME,
       );
-    } catch {
-      return undefined;
+      return { content: await fs.readFile(file, UTF8_ENCODING) };
+    } catch (err) {
+      const isMissing = (err as NodeJS.ErrnoException).code === "ENOENT";
+      return isMissing ? {} : { unreadable: true };
     }
   }
 
@@ -1243,7 +1244,10 @@ export class DoctorWorkflow {
     const { totalFiles, processedFiles } = store.files.getTierBCoverage();
     if (totalFiles === 0 || processedFiles > 0) return false;
     const log = await this.readAnalyzeLog();
-    return !log || !OPTIONAL_STEP_EVENT.test(log);
+    // What cannot be read is unknown, not "never".
+    return (
+      !("unreadable" in log) && !OPTIONAL_STEP_EVENT.test(log.content ?? "")
+    );
   }
 
   /** The last completed Tier C drain's outcome, parsed from `.docuvia/logs/analyze.log`: the most
@@ -1253,8 +1257,9 @@ export class DoctorWorkflow {
   private async readLastTierCDrainOutcome(): Promise<
     { processed: number; reason?: string } | undefined
   > {
-    const content = await this.readAnalyzeLog();
-    if (content === undefined) return undefined;
+    const log = await this.readAnalyzeLog();
+    if (!("content" in log) || log.content === undefined) return undefined;
+    const { content } = log;
 
     let lastSummary: { processed: number } | undefined;
     let lastFailureReason: string | undefined;

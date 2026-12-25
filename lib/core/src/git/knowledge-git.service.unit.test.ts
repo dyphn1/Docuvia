@@ -817,6 +817,23 @@ describe("KnowledgeGitService.removePostCommitHook() (phase1-decision-integratio
     },
   );
 
+  it("[boundary] removes the intact block next to an edited one, but reports what stays", async () => {
+    const content = GitConstants.POST_COMMIT_HOOK_CONTENT;
+    const edited = content.replace("\nfi\n", "\n# mine\nfi\n");
+    const git = makeMockGitProvider({
+      readHookFile: vi.fn().mockResolvedValue(content + edited),
+    });
+    const result = await new KnowledgeGitService(git).removePostCommitHook(
+      "/workspace",
+    );
+    expect(result).toEqual({ removed: false });
+    expect(git.writeHookFile).toHaveBeenCalledWith(
+      "/workspace",
+      GitConstants.POST_COMMIT_HOOK_NAME,
+      edited,
+    );
+  });
+
   it("[state-transition] strips the block from before nohup (#642)", async () => {
     const git = makeMockGitProvider({
       readHookFile: vi

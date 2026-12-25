@@ -214,6 +214,12 @@ describe("a superproject with submodules (#626)", () => {
       const moved = AUTH.replace("core", "moved");
       expect(await names("helperOnly")).toEqual(["VerifyTokenStrict", moved]);
 
+      // Removed from the index while its files are still there.
+      await git("app", "rm", "-q", "--cached", "libs/moved");
+      await git("app", "rm", "-q", "--cached", ".gitmodules");
+      expect(await names("helperOnly")).toEqual(["VerifyTokenStrict", moved]);
+      await git("app", "reset", "-q", "--hard");
+
       await git("app", "rm", "-q", "-f", "libs/moved");
       await commit("app", "remove");
       await cli("analyze");

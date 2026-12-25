@@ -40,7 +40,11 @@ export class QueryWorkflow {
 
     await ensureHydrated(workspaceRoot, logger);
 
-    const worktreeStore = await openWorktreeGraph(workspaceRoot, logger);
+    const worktreeStore = await openWorktreeGraph(
+      workspaceRoot,
+      target,
+      logger,
+    );
     if (worktreeStore) {
       const { result, found } = await this.answer(
         worktreeStore,
@@ -48,7 +52,6 @@ export class QueryWorkflow {
         limit,
         options,
       );
-      // What was deleted on disk is only in the committed graph.
       if (found) return result;
     }
 

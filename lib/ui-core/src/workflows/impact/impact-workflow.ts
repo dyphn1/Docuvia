@@ -168,10 +168,9 @@ export class ImpactWorkflow {
 
     const worktreeStore = options?.ignoreUncommitted
       ? undefined
-      : await openWorktreeGraph(workspaceRoot, logger);
+      : await openWorktreeGraph(workspaceRoot, target, logger);
     if (worktreeStore) {
       const result = await this.answer(worktreeStore, target, options, true);
-      // A target deleted on disk is only in the committed graph, with the callers it breaks.
       if (result) return result;
     }
 

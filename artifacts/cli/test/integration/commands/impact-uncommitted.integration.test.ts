@@ -18,6 +18,10 @@ const FILES: Record<string, string> = {
   "src/a#b.ts":
     'import { run } from "./target.js";\nexport function odd() {\n  return run();\n}\n',
   "src/guess.ts": "export function guess(x: any) {\n  return x.lonely();\n}\n",
+  "src/load.ts": "export function load() {\n  return 1;\n}\n",
+  "src/reload.ts": "export function reload() {\n  return 2;\n}\n",
+  "src/boot.ts":
+    'import { load } from "./load.js";\nexport function boot() {\n  return load();\n}\n',
   "src/lonely.ts": "export function lonely() {\n  return 1;\n}\n",
 };
 
@@ -69,6 +73,7 @@ describe("uncommitted changes in impact and status (#523)", () => {
     await sandbox.runGit(["reset", "-q", "--hard"]);
     await rm(resolve(sandbox.dir, "src/new.ts"), { force: true });
     await rm(resolve(sandbox.dir, "go"), { force: true });
+    await rm(resolve(sandbox.dir, "src/呼叫.ts"), { force: true });
     await rm(resolve(sandbox.dir, "many"), { recursive: true, force: true });
   });
   afterAll(() => sandbox.teardown(), SUBPROCESS_TEST_TIMEOUT_MS);
@@ -148,6 +153,26 @@ describe("uncommitted changes in impact and status (#523)", () => {
       expect(names(result)).toEqual(CALLERS);
       expect(result.dirtyWorktree?.relevantFiles).toEqual(["src/target.ts"]);
       expect(isDirtyReason(result)).toBe(true);
+
+      // Not the callers of `reload`, which merely contains the name.
+      await rm(resolve(sandbox.dir, "src/load.ts"));
+      expect(names(await impact("load"))).toEqual(["boot", "src/load.ts"]);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[boundary] unusual names, files written again and files too large are handled",
+    async () => {
+      await write("src/呼叫.ts", NEW_CALLER);
+      await sandbox.runGit(["rm", "-q", "src/caller.ts"]);
+      await write("src/caller.ts", FILES["src/caller.ts"]!);
+      expect(names(await impact("src/target.ts"))).toEqual([
+        ...CALLERS,
+        "src/呼叫.ts",
+      ]);
+      await write("src/呼叫.ts", NEW_CALLER + " ".repeat(600_000));
+      expect(names(await impact("src/target.ts"))).toEqual(CALLERS);
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );
@@ -158,6 +183,7 @@ describe("uncommitted changes in impact and status (#523)", () => {
       const directory = resolve(sandbox.dir, ".docuvia/worktree");
       const databases = async () =>
         (await readdir(directory)).filter((file) => file.endsWith(".db"));
+      await rm(directory, { recursive: true, force: true });
       await write("src/new.ts", NEW_CALLER);
       await impact("src/target.ts");
       const [first] = await databases();
@@ -165,9 +191,12 @@ describe("uncommitted changes in impact and status (#523)", () => {
       expect(await databases()).toEqual([first]);
       await write("src/new.ts", `${NEW_CALLER}// more\n`);
       await impact("run");
+      await write("src/new.ts", `${NEW_CALLER}// even more\n`);
+      await impact("run");
+      // The newest and the one before it.
       const copies = await databases();
-      expect(copies).toHaveLength(1);
-      expect(copies).not.toEqual([first]);
+      expect(copies).toHaveLength(2);
+      expect(copies).not.toContain(first);
       expect(names(await impact("run", "--ignore-uncommitted"))).not.toContain(
         "fresh",
       );

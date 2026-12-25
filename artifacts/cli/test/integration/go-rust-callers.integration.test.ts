@@ -1,4 +1,4 @@
-import { appendFile } from "node:fs/promises";
+import { appendFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SUBPROCESS_TEST_TIMEOUT_MS } from "@workspace/contracts/testing/timeouts";
@@ -16,6 +16,10 @@ const FILES: Record<string, string> = {
     'package main\n\nimport (\n\t"fmt"\n\tau "example.com/svc/auth"\n)\n\nfunc main() {\n\tau.Verify()\n\tfmt.Println()\n}\n',
   "svc/cmd/closer.go":
     "package main\n\nfunc closeIt(x interface{ Close() }) {\n\tx.Close()\n}\n",
+  "lib/go.mod": "module example.com/lib/v2\n",
+  "lib/lib.go": "package lib\n\nfunc Versioned() {}\n",
+  "svc/cmd/v2.go":
+    'package main\n\nimport "example.com/lib/v2"\n\nfunc useV2() {\n\tlib.Versioned()\n}\n',
   "svc/auth/closes.go": "package auth\n\nfunc closes(t T) {\n\tClose()\n}\n",
   "engine/Cargo.toml": '[package]\nname = "my-engine"\nversion = "0.1.0"\n',
   "engine/src/lib.rs":
@@ -66,6 +70,7 @@ describe("Go and Rust callers in other files", () => {
         confirmed: ["engine/src/grammar/paths.rs", "main", "run", "top"],
         possible: [],
       });
+      expect((await callers("Versioned")).confirmed).toContain("useV2");
       expect((await callers("build")).confirmed).toContain("top");
       expect((await callers("imported")).confirmed).toContain("run");
     },
@@ -109,6 +114,44 @@ describe("Go and Rust callers in other files", () => {
         "new",
       );
       expect((await callers("new")).confirmed).toEqual(["engine/src/util.rs"]);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[error-handling] without a readable manifest nothing is confirmed by guessing",
+    async () => {
+      await writeFile(resolve(sandbox.dir, "svc/go.mod"), "not a manifest\n");
+      await rm(resolve(sandbox.dir, "engine/Cargo.toml"));
+      await sandbox.runCli(["analyze", "--force"]);
+      const { confirmed } = await callers("svc/auth/auth.go");
+      expect(confirmed).not.toContain("svc/cmd/main.go");
+      const paths = await callers("vis_path");
+      expect(paths.confirmed).not.toContain("main");
+      expect(paths.possible).toContain("tool/src/main.rs");
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[stress] 300 callers in other packages are all confirmed",
+    async () => {
+      await mkdir(resolve(sandbox.dir, "svc/many"));
+      await Promise.all(
+        Array.from({ length: 300 }, (_, i) =>
+          writeFile(
+            resolve(sandbox.dir, `svc/many/f${i}.go`),
+            `package many\n\nimport "example.com/svc/other/auth"\n\nfunc Many${i}() {\n\tauth.Verify()\n}\n`,
+          ),
+        ),
+      );
+      await sandbox.runGit(["add", "-A"]);
+      await sandbox.runGit(["commit", "-qm", "many", "--no-verify"]);
+      await sandbox.runCli(["analyze"]);
+      const { confirmed } = await callers("svc/other/auth/auth.go");
+      expect(confirmed.filter((n) => n.startsWith("svc/many/"))).toHaveLength(
+        300,
+      );
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );

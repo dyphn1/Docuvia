@@ -1,4 +1,7 @@
-import { PackageCallResolver } from "./package-call-resolver.js";
+import {
+  GO_TEST_SUFFIX,
+  PackageCallResolver,
+} from "./package-call-resolver.js";
 import * as path from "path";
 import * as fs from "fs";
 import type { ILogger } from "@workspace/contracts";
@@ -561,6 +564,13 @@ export class ScopeResolver {
     if (!siblings) return null;
     for (const file of siblings) {
       if (file === normalizedSource) continue;
+      // Only test files can call what a test file declares.
+      if (
+        file.endsWith(GO_TEST_SUFFIX) &&
+        !normalizedSource.endsWith(GO_TEST_SUFFIX)
+      ) {
+        continue;
+      }
       if (this.localsByFile.get(file)?.has(callName)) {
         return { targetFile: file, targetSymbol: callName };
       }

@@ -7,4 +7,3 @@ filePath: lib/core/src/review/manifest-decisions.ts
 # Symbol: anonymous
 
 File: `lib/core/src/review/manifest-decisions.ts`
-

@@ -2,6 +2,12 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.22.3](https://github.com/dyphn1/Docuvia/compare/v1.22.2...v1.22.3) (2026-12-25)
+
+### Bug Fixes
+
+- **cli:** resolve contradictory agent guidance and stale docs ([aa7f188](https://github.com/dyphn1/Docuvia/commit/aa7f1886fe93f471e69719dc70b683e7e699ae4f))
+
 ## [1.22.2](https://github.com/dyphn1/Docuvia/compare/v1.22.1...v1.22.2) (2026-12-25)
 
 ### Bug Fixes

@@ -16,7 +16,7 @@ const MAX_CONTEXT_LENGTH = 4000;
 function readInput() {
   try {
     const data = require('fs').readFileSync(0, 'utf-8');
-    return JSON.parse(data);
+    return JSON.parse(data) || {};
   } catch {
     return {};
   }

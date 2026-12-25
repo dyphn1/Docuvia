@@ -38,7 +38,7 @@ describe.skipIf(process.platform === "win32")(
     });
     afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-    const run = (tool_name: string, tool_input: object) =>
+    const runRaw = (input: string) =>
       execFileSync(process.execPath, [path.join(dir, "hook.js")], {
         cwd: os.tmpdir(),
         env: {
@@ -46,13 +46,17 @@ describe.skipIf(process.platform === "win32")(
           CLAUDE_PROJECT_DIR: dir,
           PATH: `${path.join(dir, "bin")}${path.delimiter}${process.env.PATH}`,
         },
-        input: JSON.stringify({
+        input,
+        encoding: "utf-8",
+      });
+    const run = (tool_name: string, tool_input: object) =>
+      runRaw(
+        JSON.stringify({
           hook_event_name: "PreToolUse",
           tool_name,
           tool_input,
         }),
-        encoding: "utf-8",
-      });
+      );
     const contextOf = (output: string): string => {
       const { hookSpecificOutput } = JSON.parse(output);
       expect(hookSpecificOutput.hookEventName).toBe("PreToolUse");
@@ -97,6 +101,17 @@ describe.skipIf(process.platform === "win32")(
         expect(run("Grep", { pattern })).toBe("");
       },
     );
+
+    it.each([
+      "",
+      "not json",
+      "null",
+      "[]",
+      '{"tool_name":"Grep"}',
+      '{"tool_name":"Grep","tool_input":{"pattern":7}}',
+    ])("[invalid-input] prints nothing for %j", (input) => {
+      expect(runRaw(input)).toBe("");
+    });
 
     it("[error-handling] gives up before the host's 5 second limit", () => {
       const start = Date.now();

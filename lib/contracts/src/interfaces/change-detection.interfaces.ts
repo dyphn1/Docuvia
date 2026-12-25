@@ -8,7 +8,7 @@ import type { BlastRadiusEntry, RiskLevel } from "./impact.interfaces.js";
  */
 export interface ChangeDetectionResult {
   baseRef: string | null;
-  filesChanged: Array<{ file: string; status: string }>;
+  filesChanged: Array<{ file: string; status: string; unreadable?: true }>;
   affectedNodes: Array<{ file: string; impactedBy: BlastRadiusEntry[] }>;
   /** Derived from confirmed dependents only. */
   riskLevel: RiskLevel;
@@ -22,6 +22,6 @@ export interface IChangeDetectionService {
   detectChanges(input: {
     store: IGraphStore;
     baseRef: string | null;
-    filesChanged: Array<{ file: string; status: string }>;
+    filesChanged: Array<{ file: string; status: string; unreadable?: true }>;
   }): ChangeDetectionResult;
 }

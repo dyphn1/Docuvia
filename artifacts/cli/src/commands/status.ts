@@ -12,6 +12,26 @@ import { ui } from "../ui/wizard.js";
 import { createPinoBackedLogger } from "../logging/create-logger.js";
 import { UI_MESSAGES } from "../constants/ui-messages.js";
 
+/** Rows that only appear when the graph may miss files of the working tree. */
+function worktreeRows(
+  status: Awaited<ReturnType<typeof docuviaApi.status>>,
+): string[][] {
+  const rows: string[][] = [];
+  if (status.dirtyWorktree) {
+    rows.push([
+      UI_MESSAGES.STATUS_METRIC_UNCOMMITTED,
+      String(status.dirtyWorktree.changedFiles),
+    ]);
+  }
+  if (status.missingSubmodules) {
+    rows.push([
+      UI_MESSAGES.STATUS_METRIC_MISSING_SUBMODULES,
+      status.missingSubmodules.join(", "),
+    ]);
+  }
+  return rows;
+}
+
 /** Thin caller of `docuviaApi.status()` — mirrors `init.ts`'s Presentation-layer responsibilities. */
 export async function statusCommand(
   cwd: string = process.cwd(),
@@ -64,14 +84,7 @@ export async function statusCommand(
               ? UI_MESSAGES.STATUS_FRESHNESS_STALE
               : UI_MESSAGES.STATUS_FRESHNESS_UNKNOWN,
         ],
-        ...(status.dirtyWorktree
-          ? [
-              [
-                UI_MESSAGES.STATUS_METRIC_UNCOMMITTED,
-                String(status.dirtyWorktree.changedFiles),
-              ],
-            ]
-          : []),
+        ...worktreeRows(status),
       ],
     );
   } catch (error: unknown) {

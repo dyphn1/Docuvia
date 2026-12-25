@@ -32,6 +32,8 @@ export const ANALYZE_MESSAGES = {
    *  intentionally commit-triggered, not filesystem-watch-triggered, so it can't see uncommitted
    *  edits. Silently doing nothing left a human running `analyze` interactively with no signal
    *  their dirty working tree was skipped -- this variant says so explicitly. */
+  SUBMODULES_UNREADABLE: (submodules: readonly string[]) =>
+    `The commit recorded for these submodules is not available here: ${submodules.join(", ")}. Run "git submodule update --init --recursive" and try again.`,
   AUTO_NOOP_DIRTY_WORKTREE:
     "Knowledge graph already up to date with HEAD -- but the working tree has uncommitted changes that won't be reflected until they're committed (analyze's fast-path only tracks HEAD, not the filesystem).",
   /** §10c's commit-time nudge — non-blocking, exit-0; `doctor` reports the same condition

@@ -12,6 +12,7 @@ import type { StatusResult } from "./status-result.js";
 import { resolveDbPath } from "../../utils/resolve-db-path.js";
 import { ensureHydrated } from "../../utils/ensure-hydrated.js";
 import { resolveGraphFreshness } from "../../utils/resolve-graph-freshness.js";
+import { listMissingSubmodules } from "../../utils/list-missing-submodules.js";
 import { listDirtyFiles } from "../../utils/resolve-dirty-worktree.js";
 import { readTierCQueue } from "../analyze/tier-c-queue.js";
 
@@ -70,6 +71,7 @@ export class StatusWorkflow {
       const changedFiles = options?.ignoreUncommitted
         ? 0
         : (await listDirtyFiles(workspaceRoot)).length;
+      const missingSubmodules = await listMissingSubmodules(workspaceRoot);
       const result: StatusResult = {
         projects: store.projects.count(),
         l2Nodes,
@@ -83,6 +85,7 @@ export class StatusWorkflow {
         graphFreshness: (await resolveGraphFreshness(workspaceRoot, store))
           .state,
         ...(changedFiles > 0 ? { dirtyWorktree: { changedFiles } } : {}),
+        ...(missingSubmodules.length > 0 ? { missingSubmodules } : {}),
       };
       await appendStatusLogLine(workspaceRoot, {
         event: STATUS_EVENTS.SUMMARY,

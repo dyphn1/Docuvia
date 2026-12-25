@@ -54,6 +54,14 @@ export class ChangeDetectionService implements IChangeDetectionService {
       riskLevel = RiskLevels.MEDIUM;
     }
 
+    // Nothing is known about the files inside, so a low risk would be a guess.
+    if (
+      riskLevel === RiskLevels.LOW &&
+      filesChanged.some(({ unreadable }) => unreadable)
+    ) {
+      riskLevel = RiskLevels.UNKNOWN;
+    }
+
     const analysis = this.buildAnalysis(
       baseRef,
       filesChanged,
@@ -93,6 +101,14 @@ export class ChangeDetectionService implements IChangeDetectionService {
     );
     lines.push(GitMessages.analysisFilesChanged(filesChanged.length));
     lines.push(GitMessages.analysisRiskLevel(riskLevel));
+    const unreadable = filesChanged.filter((change) => change.unreadable);
+    if (unreadable.length > 0) {
+      lines.push(
+        GitMessages.analysisUnreadableSubmodules(
+          unreadable.map(({ file }) => file),
+        ),
+      );
+    }
 
     if (affectedNodes.length === 0) {
       lines.push(GitMessages.NO_LOCAL_GRAPH_IMPACT);

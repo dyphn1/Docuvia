@@ -4,6 +4,9 @@ import { LanguageNodeTypes } from "../constants/language-node-types.js";
 import { RUST_EXTENSIONS } from "@workspace/contracts";
 const RUST_WASM_FILE = "tree-sitter-rust.wasm";
 
+/** `f()`, `x.f()` and `a::f()`; with a turbofish the same shapes sit inside a generic_function. */
+const CALLEE = `[(${LanguageNodeTypes.IDENTIFIER}) (${LanguageNodeTypes.FIELD_EXPRESSION}) (${LanguageNodeTypes.SCOPED_IDENTIFIER})] @${QueryCaptureName.CALL}`;
+
 export const rustConfig: LanguageConfig = {
   extensions: RUST_EXTENSIONS,
   wasm_file: RUST_WASM_FILE,
@@ -20,6 +23,6 @@ export const rustConfig: LanguageConfig = {
     classes: `(${LanguageNodeTypes.STRUCT_ITEM} name: (${LanguageNodeTypes.TYPE_IDENTIFIER})) @${QueryCaptureName.CLASS} (${LanguageNodeTypes.ENUM_ITEM} name: (${LanguageNodeTypes.TYPE_IDENTIFIER})) @${QueryCaptureName.CLASS} (${LanguageNodeTypes.UNION_ITEM} name: (${LanguageNodeTypes.TYPE_IDENTIFIER})) @${QueryCaptureName.CLASS} (${LanguageNodeTypes.TRAIT_ITEM} name: (${LanguageNodeTypes.TYPE_IDENTIFIER})) @${QueryCaptureName.CLASS}`,
     functions: `(${LanguageNodeTypes.FUNCTION_ITEM} name: (${LanguageNodeTypes.IDENTIFIER})) @${QueryCaptureName.FUNCTION}`,
     imports: `(${LanguageNodeTypes.USE_DECLARATION}) @${QueryCaptureName.IMPORT}`,
-    calls: `(${LanguageNodeTypes.CALL_EXPRESSION} function: [(${LanguageNodeTypes.IDENTIFIER}) (${LanguageNodeTypes.FIELD_EXPRESSION})] @${QueryCaptureName.CALL})`,
+    calls: `(${LanguageNodeTypes.CALL_EXPRESSION} function: ${CALLEE}) (${LanguageNodeTypes.CALL_EXPRESSION} function: (${LanguageNodeTypes.GENERIC_FUNCTION} function: ${CALLEE}))`,
   },
 };

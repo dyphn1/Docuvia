@@ -65,4 +65,6 @@ export interface ImpactResult {
   partialCoverage?: boolean;
   /** Issue #523: omitted when the working tree is clean or the check is turned off. */
   dirtyWorktree?: ImpactDirtyWorktree;
+  /** Issue #626: submodules that are not checked out, so dependents in them are not listed. */
+  missingSubmodules?: string[];
 }

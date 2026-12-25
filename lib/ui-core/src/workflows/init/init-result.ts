@@ -25,6 +25,7 @@ export function buildInitResult(input: {
   filesFailed: number;
   failures: AstParseFailure[];
   filesSkippedOversized: number;
+  missingSubmodules?: readonly string[];
 }): InitResult {
   const {
     filesRequested,
@@ -32,6 +33,7 @@ export function buildInitResult(input: {
     filesFailed,
     failures,
     filesSkippedOversized,
+    missingSubmodules = [],
   } = input;
 
   const message =
@@ -43,8 +45,11 @@ export function buildInitResult(input: {
 
   return {
     success: true,
-    partialFailure: filesFailed > 0,
-    message,
+    partialFailure: filesFailed > 0 || missingSubmodules.length > 0,
+    message:
+      missingSubmodules.length > 0
+        ? message + INIT_MESSAGES.MISSING_SUBMODULES(missingSubmodules)
+        : message,
     filesRequested,
     filesParsed,
     filesFailed,

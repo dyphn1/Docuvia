@@ -24,6 +24,7 @@ import {
   type InitResult,
 } from "./init-result.js";
 import { resolveDbPath } from "../../utils/resolve-db-path.js";
+import { listMissingSubmodules } from "../../utils/list-missing-submodules.js";
 import { packCurrentGraphOntoKnowledgeBranch } from "../snapshot/pack-current-graph.js";
 
 export { resolveDbPath };
@@ -274,6 +275,7 @@ export class InitWorkflow {
           filesFailed,
           failures,
           filesSkippedOversized,
+          missingSubmodules: await listMissingSubmodules(workspaceRoot),
         });
 
         await writeInitSummary(workspaceRoot, {

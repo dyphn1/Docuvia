@@ -36,6 +36,7 @@ import {
   listDirtyFiles,
   selectRelevantDirtyFiles,
 } from "../../utils/resolve-dirty-worktree.js";
+import { listMissingSubmodules } from "../../utils/list-missing-submodules.js";
 import * as path from "path";
 import * as fs from "fs/promises";
 
@@ -80,6 +81,14 @@ async function resolveStaleGraph(
       headSha: freshness.headSha,
     },
   };
+}
+
+/** Issue #626: the additive `missingSubmodules` field, ready to spread. */
+async function resolveMissingSubmodules(
+  workspaceRoot: string,
+): Promise<Pick<ImpactResult, "missingSubmodules">> {
+  const missingSubmodules = await listMissingSubmodules(workspaceRoot);
+  return missingSubmodules.length > 0 ? { missingSubmodules } : {};
 }
 
 /** Issue #523: the additive `dirtyWorktree` field, ready to spread; a clean tree omits it. */
@@ -208,6 +217,7 @@ export class ImpactWorkflow {
         resolveCallSiteFallbackUnavailableReason(impactService, store, target);
       // #508 D8: resolved once -- it feeds both the epistemic ladder and the result field.
       const freshnessField = await resolveStaleGraph(workspaceRoot, store);
+      const submodulesField = await resolveMissingSubmodules(workspaceRoot);
       const dirtyField = await resolveDirtyWorktree(
         workspaceRoot,
         store,
@@ -241,6 +251,7 @@ export class ImpactWorkflow {
         ...resolveCallResolutionBreakdownField(blastRadius),
         ...freshnessField,
         ...dirtyField,
+        ...submodulesField,
         ...(dynamicEvidence.length > 0 ? { dynamicEvidence } : {}),
         ...(dynamicEvidenceUnavailable ? { dynamicEvidenceUnavailable } : {}),
         ...(await this.resolveEpistemicFields(
@@ -255,6 +266,7 @@ export class ImpactWorkflow {
           callSiteFallbackUnavailableReason,
           freshnessField.graphFreshness,
           dirtyField.dirtyWorktree,
+          submodulesField.missingSubmodules,
         )),
       };
     } finally {
@@ -277,6 +289,7 @@ export class ImpactWorkflow {
     callSiteFallbackUnavailableReason: string | undefined,
     graphFreshness: ImpactGraphFreshness | undefined,
     dirtyWorktree: ImpactResult["dirtyWorktree"],
+    missingSubmodules: readonly string[] | undefined,
   ): Promise<
     Omit<
       ImpactResult,
@@ -306,6 +319,7 @@ export class ImpactWorkflow {
       callSiteFallbackUnavailableReason,
       graphStale: graphFreshness,
       dirtyWorktree,
+      missingSubmodules,
     });
 
     // Issue #192: partialCoverage flag -- true when Tier B coverage is incomplete. This remains

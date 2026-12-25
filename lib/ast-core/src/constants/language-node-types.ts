@@ -36,6 +36,9 @@ export const LanguageNodeTypes = {
   FUNCTION_DECLARATOR: "function_declarator",
   CLASS_SPECIFIER: "class_specifier",
   FIELD_EXPRESSION: "field_expression",
+  // Rust: `a::f()` and `f::<T>()`
+  SCOPED_IDENTIFIER: "scoped_identifier",
+  GENERIC_FUNCTION: "generic_function",
   PREPROC_INCLUDE: "preproc_include",
   USING_DECLARATION: "using_declaration",
   // C#

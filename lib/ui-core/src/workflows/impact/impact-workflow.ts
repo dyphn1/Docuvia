@@ -95,9 +95,7 @@ function countRealDependents(
     node?.filePath !== undefined && node.name !== node.filePath
       ? node.filePath
       : undefined;
-  return confirmedEntries.filter(
-    (entry) => !(entry.edgeSource === undefined && entry.name === ownFile),
-  ).length;
+  return confirmedEntries.filter((entry) => entry.name !== ownFile).length;
 }
 
 /**
@@ -192,9 +190,10 @@ export class ImpactWorkflow {
       // not count as confirmed dependents for risk scoring. If candidates are the only evidence,
       // the epistemic layer below returns UNKNOWN rather than manufacturing MEDIUM risk from a
       // dependency that may not occur at runtime.
+      // Issue #592: a same-named call site (`lsp-fallback`) is a guess too, so any entry with an
+      // `edgeSource` is unconfirmed.
       const confirmedEntries = blastRadius.filter(
-        (entry) =>
-          entry.edgeSource !== BlastRadiusEdgeSources.DYNAMIC_CANDIDATE,
+        (entry) => entry.edgeSource === undefined,
       );
       const confirmedBlastRadiusCount = confirmedEntries.length;
       const riskLevel = impactService.computeRiskLevel(
@@ -219,6 +218,7 @@ export class ImpactWorkflow {
           store,
           target,
           confirmedBlastRadiusCount,
+          blastRadius.length - confirmedBlastRadiusCount,
           countRealDependents(store, target, confirmedEntries),
           riskLevel,
           dynamicEvidence,
@@ -239,6 +239,7 @@ export class ImpactWorkflow {
     store: IGraphStore,
     target: string,
     confirmedBlastRadiusCount: number,
+    unconfirmedCount: number,
     realDependentCount: number,
     computedRiskLevel: RiskLevel,
     dynamicEvidence: DynamicDependencyEvidence[],
@@ -263,6 +264,7 @@ export class ImpactWorkflow {
     // risk band itself (`computedRiskLevel`) stays on IMPT-001's count.
     const epistemicResult = resolveImpactEpistemic({
       blastRadiusCount: realDependentCount,
+      unconfirmedCount,
       computedRiskLevel,
       workspaceFilesProcessed: coverage?.processedFiles,
       workspaceFilesTotal: coverage?.totalFiles,

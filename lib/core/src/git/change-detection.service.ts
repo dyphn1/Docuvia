@@ -30,12 +30,17 @@ export class ChangeDetectionService implements IChangeDetectionService {
 
     const affectedNodes: ChangeDetectionResult["affectedNodes"] = [];
     let totalImpacted = 0;
+    let unconfirmedCount = 0;
 
     for (const { file } of filesChanged) {
       const blastRadius = this.impactService.getBlastRadius(store, file);
       if (blastRadius && blastRadius.length > 0) {
         affectedNodes.push({ file, impactedBy: blastRadius });
-        totalImpacted += blastRadius.length;
+        const confirmed = blastRadius.filter(
+          (entry) => entry.edgeSource === undefined,
+        ).length;
+        totalImpacted += confirmed;
+        unconfirmedCount += blastRadius.length - confirmed;
       }
     }
 
@@ -55,6 +60,7 @@ export class ChangeDetectionService implements IChangeDetectionService {
       affectedNodes,
       riskLevel,
       totalImpacted,
+      unconfirmedCount,
     );
     this.logger.debug(GitMessages.DETECTED_CHANGES, {
       baseRef,
@@ -63,7 +69,14 @@ export class ChangeDetectionService implements IChangeDetectionService {
       riskLevel,
     });
 
-    return { baseRef, filesChanged, affectedNodes, riskLevel, analysis };
+    return {
+      baseRef,
+      filesChanged,
+      affectedNodes,
+      riskLevel,
+      unconfirmedCount,
+      analysis,
+    };
   }
 
   private buildAnalysis(
@@ -72,6 +85,7 @@ export class ChangeDetectionService implements IChangeDetectionService {
     affectedNodes: ChangeDetectionResult["affectedNodes"],
     riskLevel: ChangeDetectionResult["riskLevel"],
     totalImpacted: number,
+    unconfirmedCount: number,
   ): string {
     const lines: string[] = [];
     lines.push(
@@ -86,6 +100,9 @@ export class ChangeDetectionService implements IChangeDetectionService {
       lines.push(
         GitMessages.analysisImpactedNodes(totalImpacted, affectedNodes.length),
       );
+      if (unconfirmedCount > 0) {
+        lines.push(GitMessages.analysisUnconfirmed(unconfirmedCount));
+      }
       lines.push(GitMessages.TOP_AFFECTED_FILES);
       const top = [...affectedNodes]
         .sort((a, b) => b.impactedBy.length - a.impactedBy.length)

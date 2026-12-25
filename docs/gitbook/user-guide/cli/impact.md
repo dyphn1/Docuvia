@@ -35,7 +35,7 @@ Specifiers written with the NodeNext/ESM runtime extension match their sources: 
 
 A non-empty blast radius at full Tier B coverage, with no target-relevant runtime dependency evidence and an available evidence set, omits `epistemic` entirely (omit-when-confident). Accuracy against human-labeled ground truth is measured weekly in CI by the eval workflow (`.github/workflows/eval.yml`) over `artifacts/cli/test/support/impact-corpus.ts`; run it locally with `pnpm run eval:impact`.
 
-Call-edge certainty is reported separately in `callResolutionBreakdown`: `verifiedProven`, `heuristicProvisional`, and `unknown` count the respective call contributions. Each blast-radius entry retains its per-site `callResolutions`. Existing `edgeSource` values continue to describe edge origin, such as `lsp-fallback` and `dynamic-candidate`; certainty remains explicit in the call-resolution summary and the separate counts. The existing `riskLevel` calculation remains based on the full reported radius, with these certainty counts shown alongside it.
+Call-edge certainty is reported separately in `callResolutionBreakdown`: `verifiedProven`, `heuristicProvisional`, and `unknown` count the respective call contributions. Each blast-radius entry retains its per-site `callResolutions`. Existing `edgeSource` values continue to describe edge origin, such as `lsp-fallback` and `dynamic-candidate`; certainty remains explicit in the call-resolution summary and the separate counts. `riskLevel` counts confirmed dependents only: an entry with an `edgeSource` is a guess, stays listed, and never raises the risk. When only guesses are found, the risk is `UNKNOWN`.
 
 ## The call-site fallback (`edgeSource: "lsp-fallback"`, issue #217)
 
@@ -45,7 +45,7 @@ When a target has **no real caller edge** — nothing pointing at it except its 
 - Semantics are deliberately weaker than a static edge: _"a call to this name exists in this file"_ — not _"this exact definition is imported here"_. Same-named methods on unrelated receivers can produce false-positive candidates; treat fallback entries as leads to verify, not confirmed edges. The Phase 2 test `lsp-fallback recovery is labeled lsp-fallback, never static (E6, E7 provenance)` pins this channel distinction.
 - **What this covers today**: a call written as a **bare identifier** — `evalPlainHelper()` — or a receiver/method call such as `svc.method()` or typed `obj.method()` when the reverse lookup recovers the target name. These callers are surfaced as `edgeSource: "lsp-fallback"` candidates. The Phase 6 test `recovers unresolved receiver and typed method calls through the shipped impact fallback` asserts receiver and method recovery; the Phase 2 E6 test `lsp-fallback recovery is labeled lsp-fallback, never static (E6, E7 provenance)` asserts the recovered receiver prediction's channel.
 - **Call-site fallback limit**: dynamic-loading forms whose call sites do not name the dependency target are not recovered by this fallback. Bounded runtime evidence and statically resolved dependencies cover some of those cases, as described below.
-- The defining file calling its own symbol (recursion) is excluded, files already visible via static edges are never double-counted (the risk score reads the entry count directly), and the reverse read only runs when the static path found no real callers — an all-callers result pays zero extra latency.
+- The defining file calling its own symbol (recursion) is excluded, files already visible via static edges are never double-counted (the listed count stays accurate), and the reverse read only runs when the static path found no real callers — an all-callers result pays zero extra latency.
 - The fallback is backed by a dedicated `(project_id, target_function)` index (`0011_ast_call_sites_target_idx.sql`), keeping the lookup fast at vscode-scale graphs.
 
 ## Under the Hood
@@ -54,7 +54,7 @@ When you run `docuvia impact`:
 
 1. **SQL Single-Hop Blast Radius**: The query layer performs a fast 1-hop SQL JOIN across the `node_links` table in SQLite (`getIncomingEdges` to find incoming dependents).
 2. **Call-site fallback** (issue #217): only when step 1 found no real caller edges, a reverse read of `ast_call_sites` recovers dependents whose resolution failed at ingestion time, each labeled `edgeSource: "lsp-fallback"`.
-3. **Risk Scoring**: Based on the number of connected nodes and their L1 tags, it assigns a risk level (e.g., `LOW`, `MEDIUM`, `HIGH`, `CRITICAL`).
+3. **Risk Scoring**: Based on the number of confirmed dependents, scaled to the size of the graph, it assigns a risk level (e.g., `LOW`, `MEDIUM`, `HIGH`, `CRITICAL`).
 4. **Format Output**: The wizard UI formats the output into a color-coded table.
 5. **Command Logging**: A structured JSONL log is written to `.docuvia/logs/impact.log`.
 

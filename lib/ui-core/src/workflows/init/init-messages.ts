@@ -1,5 +1,7 @@
 /** Progress/result messages for the `init` workflow — emitted as `logger.info()` events, which the Presentation layer's listener renders as spinner text, pino output, or both. */
 export const INIT_MESSAGES = {
+  DATA_NOT_IGNORED:
+    "Could not write .docuvia/.gitignore. Add .docuvia/ to your ignore file, or git may commit the local database.",
   INITIALIZING: (root: string) => `Initializing project in ${root}...`,
   INSTALLING_HOOK: "Installing post-commit hook...",
   INSTALLING_PRE_PUSH_HOOK: "Installing pre-push hook...",

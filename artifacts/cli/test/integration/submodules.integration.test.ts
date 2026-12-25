@@ -106,11 +106,21 @@ describe("a superproject with submodules (#626)", () => {
         { file: AUTH, status: "modified" },
         { file: "libs/core/pkg/extra.go", status: "added" },
       ]);
-      expect(
-        (await impact("VerifyTokenStrict"))?.dirtyWorktree?.relevantFiles,
-      ).toEqual([AUTH]);
+      expect(await names("RenamedCheck")).toEqual([AUTH]);
 
+      // Work goes on in the submodule for several commits before the superproject records it.
       await commit("app/libs/core");
+      await write(
+        "app/libs/core/pkg/extra.go",
+        "package auth\n\nfunc second() {\n\tRenamedCheck()\n}\n",
+      );
+      await commit("app/libs/core");
+      expect(await names("RenamedCheck")).toEqual([AUTH, "second"].sort());
+      expect((await impact("RenamedCheck"))?.dirtyWorktree).toEqual({
+        changedFiles: 2,
+        relevantFiles: [],
+        included: true,
+      });
       expect(await changed()).toHaveLength(2);
       await commit("app", "update core");
       expect(await changed("HEAD~1", "--head=HEAD")).toEqual([
@@ -119,7 +129,7 @@ describe("a superproject with submodules (#626)", () => {
       ]);
       await cli("analyze");
       expect(await impact("VerifyTokenStrict")).toBeNull();
-      expect(await names("RenamedCheck")).toEqual([AUTH]);
+      expect(await names("RenamedCheck")).toEqual([AUTH, "second"].sort());
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );
@@ -203,6 +213,12 @@ describe("a superproject with submodules (#626)", () => {
       await cli("analyze");
       const moved = AUTH.replace("core", "moved");
       expect(await names("helperOnly")).toEqual(["VerifyTokenStrict", moved]);
+
+      // Removed from the index while its files are still there.
+      await git("app", "rm", "-q", "--cached", "libs/moved");
+      await git("app", "rm", "-q", "--cached", ".gitmodules");
+      expect(await names("helperOnly")).toEqual(["VerifyTokenStrict", moved]);
+      await git("app", "reset", "-q", "--hard");
 
       await git("app", "rm", "-q", "-f", "libs/moved");
       await commit("app", "remove");

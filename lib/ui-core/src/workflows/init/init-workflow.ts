@@ -1,4 +1,7 @@
+import fs from "node:fs/promises";
+import path from "node:path";
 import {
+  DOCUVIA_DIR_NAME,
   docuviaFactory,
   TOKENS,
   DocuviaError,
@@ -134,6 +137,7 @@ export class InitWorkflow {
       // logic (`installPostCommitHook`/`installPrePushHook` both no-op when already installed)
       // without needing a separate `doctor --fix` run.
       await ensureGitBranchAndHooks(knowledgeGit, workspaceRoot, logger);
+      await keepDataOutOfGit(workspaceRoot, logger);
 
       if (alreadyInitialized) {
         logger.info(INIT_MESSAGES.ALREADY_INITIALIZED);
@@ -347,4 +351,22 @@ function registerTempLifecycleShutdownHandlers(
       process.removeListener(signal, cleanupHandler);
     }
   };
+}
+
+/** Without this, `git add -A` commits the local database. An existing file is left alone. */
+async function keepDataOutOfGit(
+  workspaceRoot: string,
+  logger: ILogger,
+): Promise<void> {
+  await fs
+    .writeFile(
+      path.join(workspaceRoot, DOCUVIA_DIR_NAME, ".gitignore"),
+      "*\n",
+      { flag: "wx" },
+    )
+    .catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "EEXIST") {
+        logger.warn(INIT_MESSAGES.DATA_NOT_IGNORED, { error: error.message });
+      }
+    });
 }

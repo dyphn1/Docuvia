@@ -86,8 +86,10 @@ export const UI_MESSAGES = {
   STATUS_FRESHNESS_UNKNOWN: "? unknown",
   STATUS_METRIC_UNCOMMITTED: "Uncommitted Files",
   STATUS_METRIC_MISSING_SUBMODULES: "Submodules Not Checked Out",
-  IMPACT_UNCOMMITTED: (count: number) =>
-    `${count} file(s) have uncommitted changes. New dependents in them are not listed.`,
+  IMPACT_UNCOMMITTED: (count: number, included: boolean) =>
+    included
+      ? `Includes ${count} file(s) with uncommitted changes.`
+      : `${count} file(s) have uncommitted changes. New dependents in them are not listed.`,
 
   // Publish Command (IFCE-005: renamed from `sync`)
   PUBLISH_HEADER: "Publish to Docuvia",

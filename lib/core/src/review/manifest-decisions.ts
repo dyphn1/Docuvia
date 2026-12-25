@@ -84,17 +84,34 @@ function outdatedNodeLines(
     );
 }
 
-function rangeQuestion(
+/** The question a changed range raises, or nothing when both ranges accept the same versions. */
+function rangeDecision(
   engine: string,
   previous: string,
   next: string,
-  dropped: number[],
   name: string,
-): string {
-  const label = engine === NODE_ENGINE ? Messages.NODE : engine;
-  return dropped.length > 0
-    ? Messages.dropVersions(label, dropped.join(", "), name)
-    : Messages.narrowRange(label, previous, next, name);
+  documents: FileSides[],
+): Pick<DecisionItem, "question" | "affected" | "outdated"> | undefined {
+  const isNode = engine === NODE_ENGINE;
+  const label = isNode ? Messages.NODE : engine;
+  if (semver.subset(previous, next)) {
+    if (semver.subset(next, previous)) return undefined;
+    return {
+      question: Messages.widenRange(label, previous, next, name),
+      affected: Messages.WIDENED_AFFECTED,
+      outdated: [],
+    };
+  }
+  // Without a previous range every old major counts as dropped; listing them helps nobody.
+  const dropped = previous === ANY_VERSION ? [] : droppedMajors(previous, next);
+  return {
+    question:
+      dropped.length > 0
+        ? Messages.dropVersions(label, dropped.join(", "), name)
+        : Messages.narrowRange(label, previous, next, name),
+    affected: Messages.runtimeAffected(name, engine, next),
+    outdated: isNode ? outdatedNodeLines(documents, dropped) : [],
+  };
 }
 
 function runtimeRangeDecisions(
@@ -102,8 +119,12 @@ function runtimeRangeDecisions(
   documents: FileSides[],
   unverified: string[],
 ): DecisionItem[] {
-  return Object.entries(after.engines ?? {}).flatMap(([engine, next]) => {
-    const previous = before.engines?.[engine] ?? ANY_VERSION;
+  const old = before.engines ?? {};
+  const current = after.engines ?? {};
+  const engines = new Set([...Object.keys(old), ...Object.keys(current)]);
+  return [...engines].flatMap((engine) => {
+    const previous = old[engine] ?? ANY_VERSION;
+    const next = current[engine] ?? ANY_VERSION;
     if (previous === next) return [];
     if (!semver.validRange(previous) || !semver.validRange(next)) {
       unverified.push(
@@ -111,40 +132,39 @@ function runtimeRangeDecisions(
       );
       return [];
     }
-    if (semver.subset(previous, next)) return [];
-
-    // Without a previous range every old major counts as dropped; listing them helps nobody.
-    const dropped =
-      previous === ANY_VERSION ? [] : droppedMajors(previous, next);
+    const decision = rangeDecision(engine, previous, next, name, documents);
+    if (!decision) return [];
     if (engine === NODE_ENGINE) unverified.push(Messages.README_ONLY);
     return [
       {
         kind: DecisionKinds.RUNTIME_RANGE,
-        question: rangeQuestion(engine, previous, next, dropped, name),
-        affected: Messages.runtimeAffected(name, engine, next),
+        ...decision,
         evidence: [
           ...declarationLine(sides, "base", "engines", engine),
           ...declarationLine(sides, "head", "engines", engine),
         ],
-        outdated:
-          engine === NODE_ENGINE ? outdatedNodeLines(documents, dropped) : [],
       },
     ];
   });
 }
 
-/** A caret range never crosses a breaking version, so leaving it means a breaking change. */
+/**
+ * A move is safe when the new range only allows versions the old one allowed, or when both stay
+ * inside one caret range, which never crosses a breaking version.
+ */
 function isBreakingMove(previous: string, next: string): boolean {
   if (!semver.validRange(previous) || !semver.validRange(next)) {
     return previous !== next;
   }
+  if (semver.subset(next, previous)) return false;
   const from = semver.minVersion(previous);
   const to = semver.minVersion(next);
-  return (
-    !!from &&
-    !!to &&
-    !semver.satisfies(to, `^${from.version}`) &&
-    !semver.satisfies(from, `^${to.version}`)
+  if (!from || !to) return true;
+  const caret = `^${semver.lt(from, to) ? from.version : to.version}`;
+  return !(
+    semver.satisfies(from, caret) &&
+    semver.satisfies(to, caret) &&
+    semver.subset(next, caret)
   );
 }
 

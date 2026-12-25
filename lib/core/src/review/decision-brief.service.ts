@@ -25,12 +25,13 @@ function versionGaps({
  */
 export class DecisionBriefService implements IDecisionBriefService {
   buildBrief(input: DecisionBriefInput): DecisionBrief {
-    const { versions, manifests, migrations, commandSources, documents } =
-      input;
+    const { versions, manifests, migrations, documents, skipped } = input;
     const unverified = versionGaps(versions);
+    if (skipped.commandSources) unverified.push(Messages.COMMANDS_NOT_CHECKED);
+    if (skipped.documents) unverified.push(Messages.DOCUMENTS_LIMITED);
     const decisions = [
       ...manifestDecisions(manifests, documents, unverified),
-      ...cliDecisions(commandSources, documents, unverified),
+      ...cliDecisions(input, unverified),
       ...migrationDecisions(migrations),
     ];
     return { versions, decisions, unverified: [...new Set(unverified)] };

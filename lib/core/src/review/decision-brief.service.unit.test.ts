@@ -26,7 +26,9 @@ function build(
     manifests: [{ file: FILE, base, head }],
     migrations: [],
     commandSources: [],
+    executables: ["tool"],
     documents: [],
+    skipped: { commandSources: false, documents: false },
     ...overrides,
   });
 }
@@ -86,8 +88,19 @@ describe("DecisionBriefService.buildBrief()", () => {
   });
 
   it.each([
+    [">=20", 'from ">=22" to ">=20"'],
+    [undefined, 'from ">=22" to "*"'],
+  ])(
+    "[state-transition] widening to %s is a promise to confirm",
+    (head, range) => {
+      const { decisions } = build(manifest(">=22"), manifest(head));
+      expect(decisions[0].question).toContain("Promise support for more Node");
+      expect(decisions[0].question).toContain(range);
+    },
+  );
+
+  it.each([
     ["unchanged", manifest(">=22"), manifest(">=22", { version: "2.0.0" })],
-    ["widened", manifest(">=22"), manifest(">=20")],
     ["same range, other spelling", manifest(">=22"), manifest(">=22.0.0")],
     [
       "private",
@@ -139,6 +152,19 @@ describe("DecisionBriefService.buildBrief()", () => {
         ["head", '"big": "^2.0.0",'],
         ["head", '"fresh": "^3.0.0"'],
       ]);
+    });
+
+    it.each([
+      ["^1.0.0", "^1.0.0 || ^2.0.0", 1],
+      ["^2.0.0", "^1.0.0", 1],
+      ["^1.0.0 || ^2.0.0", "^2.0.0", 0],
+      ["^1.2.0", "^1.1.0", 0],
+      ["1.2.3", "1.3.0", 0],
+      [">=1.0.0", ">=1.2.0", 0],
+    ])("[boundary] %s -> %s gives %i decision", (from, to, count) => {
+      expect(build(deps({ a: from }), deps({ a: to })).decisions).toHaveLength(
+        count,
+      );
     });
 
     it("[boundary] treats 0.x minors as major and workspace links as internal", () => {
@@ -222,18 +248,51 @@ describe("DecisionBriefService.buildBrief()", () => {
       ).toEqual([]);
     });
 
-    it("[happy] reports a removed command file and a removed executable", () => {
+    it("[happy] reports a renamed command by the name users type", () => {
+      const { decisions } = only({
+        commandSources: [
+          { file: "src/names.ts", base: 'R: "review"', head: 'R: "inspect"' },
+        ],
+        documents: [
+          {
+            file: "a.md",
+            base: "Run `tool review main`.",
+            head: "Run `tool review main`.",
+          },
+        ],
+      });
+      expect(decisions.map(({ question }) => question)).toEqual([
+        'Remove the "review" command?',
+      ]);
+      expect(decisions[0].outdated).toHaveLength(1);
+    });
+
+    it("[state-transition] a renamed command file is not a removed command", () => {
       expect(
         only({
-          commandSources: [{ file: "src/commands/sync.ts", base: "export {}" }],
-        }).decisions[0].question,
-      ).toBe('Remove the "sync" command?');
+          commandSources: [
+            { file: "src/commands/sync.ts", base: "export {}" },
+            { file: "src/commands/sync-command.ts", head: "export {}" },
+            { file: "src/names.ts", base: '"sync"', head: '"sync"' },
+          ],
+          documents: [{ file: "a.md", base: "tool sync", head: "tool sync" }],
+        }).decisions,
+      ).toEqual([]);
+    });
+
+    it("[happy] reports a removed executable", () => {
       expect(
         build(
           manifest(">=22", { bin: { tool: "a.js", old: "b.js" } }),
           manifest(">=22", { bin: { tool: "a.js" } }),
         ).decisions[0].question,
       ).toBe('Remove the "old" command?');
+    });
+
+    it("[error-handling] says so when the source was too large to compare", () => {
+      expect(
+        only({ skipped: { commandSources: true, documents: true } }).unverified,
+      ).toHaveLength(2);
     });
   });
 
@@ -274,8 +333,17 @@ describe("DecisionBriefService.buildBrief()", () => {
       );
     });
 
+    it("[boundary] sees a change inside a string, and quotes a statement that was deleted", () => {
+      expect(
+        only("UPDATE a SET b='x  y';", "UPDATE a SET b='x y';"),
+      ).toHaveLength(1);
+      expect(only("SELECT 1;\nSELECT 2;", "SELECT 1;")[0].evidence).toEqual([
+        expect.objectContaining({ side: "base", line: 2 }),
+      ]);
+    });
+
     it("[boundary] ignores a comment-only edit", () => {
-      expect(only("-- a\nSELECT 1;", "-- b\nSELECT  1;")).toEqual([]);
+      expect(only("-- a\nSELECT 1;", "-- b\n\n  SELECT 1;")).toEqual([]);
     });
   });
 });

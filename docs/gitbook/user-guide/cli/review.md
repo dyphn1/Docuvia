@@ -4,12 +4,12 @@ The `review` command reads a Git diff and tells the reviewer what they have to d
 
 ## What it asks you to decide
 
-| Kind               | Reported when                                                                                                                                   |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Runtime versions   | A published package's `engines` range no longer accepts versions it used to. README lines that still promise a dropped Node version are listed. |
-| Dependencies       | A published package adds a runtime dependency, or moves one to another major version.                                                           |
-| Commands and flags | A documented flag, a command file or an executable of a shipped CLI is gone.                                                                    |
-| Migrations         | A database migration is added, edited or removed. Statements that delete or rewrite data are quoted.                                            |
+| Kind               | Reported when                                                                                                                            |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Runtime versions   | A published package's `engines` range accepts fewer or more versions. README lines that still promise a dropped Node version are listed. |
+| Dependencies       | A published package adds a runtime dependency, or moves one to another major version.                                                    |
+| Commands and flags | A documented flag, a documented command, or an executable of a shipped CLI is gone.                                                      |
+| Migrations         | A database migration is added, edited or removed. Statements that delete or rewrite data are quoted.                                     |
 
 Every item quotes its file and line. Private packages, development dependencies and comment-only edits are ignored.
 

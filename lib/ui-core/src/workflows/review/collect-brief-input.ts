@@ -19,7 +19,12 @@ const TEST =
 const DOCUMENT = /\.mdx?$/i;
 /** Documents that record the past are right to name what no longer exists. */
 const HISTORY = /(?:^|\/)(?:changelog[^/]*|adrs?\/.*)$/i;
+const README = /(?:^|\/)readme[^/]*$/i;
 const READ_BATCH = 32;
+/** All of these are held in memory at once. */
+const MAX_FILES = 5_000;
+/** Larger files are generated or bundled, not written by hand. */
+const MAX_FILE_BYTES = 1_000_000;
 
 type Git = Pick<
   IGitProvider,
@@ -34,15 +39,23 @@ export interface BriefComparison {
   changes: ChangedFileEntry[];
 }
 
-function shipsCommand(manifest: string | undefined): boolean {
+/** Names a published package installs on the user's path. */
+function executablesOf(manifest: string | undefined): string[] {
   try {
-    const parsed = JSON.parse(manifest ?? "") as {
-      bin?: unknown;
+    const {
+      name,
+      bin,
+      private: isPrivate,
+    } = JSON.parse(manifest ?? "") as {
+      name?: string;
+      bin?: string | Record<string, string>;
       private?: boolean;
     };
-    return !!parsed.bin && parsed.private !== true;
+    if (!bin || isPrivate === true) return [];
+    if (typeof bin !== "string") return Object.keys(bin);
+    return name ? [name.replace(/^@[^/]+\//, "")] : [];
   } catch {
-    return false;
+    return [];
   }
 }
 
@@ -87,11 +100,15 @@ class SideReader {
     if (this.comparison.headSha !== null && this.dirty.has(file)) {
       return this.readRef(this.comparison.headSha, file);
     }
+    const absolute = path.join(this.workspaceRoot, file);
     try {
-      return await fs.readFile(
-        path.join(this.workspaceRoot, file),
-        UTF8_ENCODING,
-      );
+      if (
+        !this.changed.has(file) &&
+        (await fs.stat(absolute)).size > MAX_FILE_BYTES
+      ) {
+        return undefined;
+      }
+      return await fs.readFile(absolute, UTF8_ENCODING);
     } catch {
       return undefined;
     }
@@ -111,25 +128,33 @@ class SideReader {
  * Source files of the changed packages that ship a command. Unchanged ones are included, so that a
  * flag that is still declared elsewhere in the package does not read as removed.
  */
-async function listCommandSources(
+async function findCommands(
   files: string[],
   changed: string[],
   reader: SideReader,
-): Promise<string[]> {
-  if (!changed.some((file) => SOURCE.test(file) && !TEST.test(file))) return [];
-  const manifests = await reader.read(
-    files.filter((file) => path.posix.basename(file) === MANIFEST),
-  );
-  const roots = manifests
-    .filter(({ base, head }) => shipsCommand(base) || shipsCommand(head))
-    .map(({ file }) => file.slice(0, -MANIFEST.length))
-    .filter((root) => changed.some((file) => file.startsWith(root)));
-  return files.filter(
-    (file) =>
-      SOURCE.test(file) &&
-      !TEST.test(file) &&
-      roots.some((root) => file.startsWith(root)),
-  );
+): Promise<{ executables: string[]; sources: string[] }> {
+  const isSource = (file: string) => SOURCE.test(file) && !TEST.test(file);
+  if (!changed.some(isSource)) return { executables: [], sources: [] };
+  const packages = (
+    await reader.read(
+      files.filter((file) => path.posix.basename(file) === MANIFEST),
+    )
+  )
+    .map(({ file, base, head }) => ({
+      root: file.slice(0, -MANIFEST.length),
+      executables: [...executablesOf(base), ...executablesOf(head)],
+    }))
+    .filter(
+      ({ root, executables }) =>
+        executables.length > 0 && changed.some((file) => file.startsWith(root)),
+    );
+  return {
+    executables: [...new Set(packages.flatMap((p) => p.executables))],
+    sources: files.filter(
+      (file) =>
+        isSource(file) && packages.some(({ root }) => file.startsWith(root)),
+    ),
+  };
 }
 
 /** Gathers what `IDecisionBriefService` needs from Git, the checkout and the graph. */
@@ -152,6 +177,15 @@ export async function collectBriefInput(
     new Set(modified),
   );
 
+  const { executables, sources } = await findCommands(files, changed, reader);
+  const documents = files.filter(
+    (file) => DOCUMENT.test(file) && !HISTORY.test(file),
+  );
+  const skipped = {
+    commandSources: sources.length > MAX_FILES,
+    documents: documents.length > MAX_FILES,
+  };
+
   return {
     versions: {
       baseSha: comparison.baseSha,
@@ -165,11 +199,16 @@ export async function collectBriefInput(
     migrations: await reader.read(
       changed.filter((file) => MIGRATION.test(file) && !TEST.test(file)),
     ),
-    commandSources: await reader.read(
-      await listCommandSources(files, changed, reader),
-    ),
+    executables,
+    // Part of the sources would make flags declared in the rest look removed.
+    commandSources: skipped.commandSources ? [] : await reader.read(sources),
     documents: await reader.read(
-      files.filter((file) => DOCUMENT.test(file) && !HISTORY.test(file)),
+      skipped.documents
+        ? documents.filter(
+            (file) => README.test(file) || changed.includes(file),
+          )
+        : documents,
     ),
+    skipped,
   };
 }

@@ -21,6 +21,14 @@ export const DecisionBriefMessages = {
     `Stop supporting ${engine} ${versions} for users of ${name}?`,
   narrowRange: (engine: string, previous: string, next: string, name: string) =>
     `Narrow the supported ${engine} range from "${previous}" to "${next}" for users of ${name}?`,
+  widenRange: (engine: string, previous: string, next: string, name: string) =>
+    `Promise support for more ${engine} versions to users of ${name}, from "${previous}" to "${next}"?`,
+  WIDENED_AFFECTED:
+    "Users of the added versions will expect it to work. Whether it is tested on them was not checked.",
+  COMMANDS_NOT_CHECKED:
+    "Too many source files to compare, so removed commands and flags were not checked.",
+  DOCUMENTS_LIMITED:
+    "Too many documents to search, so only README files and changed documents were searched.",
   runtimeAffected: (name: string, engine: string, next: string) =>
     `Anyone who installs ${name} with a ${engine} version outside "${next}". npm warns about it, and fails when engine-strict is on.`,
   addsDependencies: (added: string[]) => `adds ${added.join(", ")}`,

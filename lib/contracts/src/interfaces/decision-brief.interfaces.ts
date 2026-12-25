@@ -60,8 +60,12 @@ export interface DecisionBriefInput {
   /** Every source file of the packages that ship a command and were changed, so that a flag that
    *  only moved to another file is not reported as removed. */
   commandSources: FileSides[];
+  /** Names the shipped commands are called by. */
+  executables: string[];
   /** Every Markdown document. */
   documents: FileSides[];
+  /** What was left out because the repository has too many files. */
+  skipped: { commandSources: boolean; documents: boolean };
 }
 
 export interface IDecisionBriefService {

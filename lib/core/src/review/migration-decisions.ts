@@ -13,13 +13,13 @@ const COMMENT_LINE = /^\s*(?:--|\/\/|\/?\*|#)/;
 const isStatement = (line: string) =>
   line.trim() !== "" && !COMMENT_LINE.test(line);
 
-/** The content without comment lines and spacing, so that a reworded comment is not an edit. */
+/** The content without comments, blank lines and indentation, so that those are not an edit. */
 function statements(content: string): string {
   return content
     .split(/\r?\n/)
     .filter(isStatement)
-    .join(" ")
-    .replace(/\s+/g, " ");
+    .map((line) => line.trim())
+    .join("\n");
 }
 
 function decision(
@@ -66,15 +66,18 @@ function migrationDecision(sides: FileSides): DecisionItem[] {
         );
   }
   if (statements(base) === statements(head)) return [];
-  const previous = new Set(base.split(/\r?\n/));
+  const newLines = (side: "base" | "head", other: string) => {
+    const known = new Set(other.split(/\r?\n/));
+    return quoteLines(
+      sides,
+      side,
+      (line) => isStatement(line) && !known.has(line),
+    );
+  };
   return decision(
     Messages.editMigration(file),
     Messages.APPLIED_MIGRATION_AFFECTED,
-    quoteLines(
-      sides,
-      "head",
-      (line) => isStatement(line) && !previous.has(line),
-    ),
+    [...newLines("base", head), ...newLines("head", base)],
   );
 }
 

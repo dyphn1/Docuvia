@@ -9,7 +9,7 @@ const execFileAsync = promisify(execFile);
  *  phase1-decision-integration.md §10d/§7c) -- mirrors `typescript-lsp-preflight.ts`'s
  *  `NPX_PROBE_TIMEOUT_MS` precedent: a cheap liveness check, not the real command, so it must
  *  fail fast rather than hang `doctor`. */
-const NPX_PROBE_TIMEOUT_MS = 5000;
+const NPX_PROBE_TIMEOUT_MS = 15_000;
 
 const NPX_COMMAND = "npx";
 const NPX_NO_INSTALL_FLAG = "--no-install";
@@ -53,7 +53,12 @@ async function probeNpxDocuviaResolvable(
     const result = await execFileAsync(
       NPX_COMMAND,
       [NPX_NO_INSTALL_FLAG, DOCUVIA_PACKAGE_NAME],
-      { cwd: workspaceRoot, timeout: NPX_PROBE_TIMEOUT_MS },
+      {
+        cwd: workspaceRoot,
+        timeout: NPX_PROBE_TIMEOUT_MS,
+        // Windows has `npx.cmd`, which only a shell can start; the arguments are fixed.
+        shell: process.platform === "win32",
+      },
     );
     return extractCombinedOutput(result).includes(DOCUVIA_CLI_OUTPUT_MARKER);
   } catch (err) {

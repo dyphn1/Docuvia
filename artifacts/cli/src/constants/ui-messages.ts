@@ -86,6 +86,12 @@ export const UI_MESSAGES = {
   STATUS_FRESHNESS_UNKNOWN: "? unknown",
   STATUS_METRIC_UNCOMMITTED: "Uncommitted Files",
   STATUS_METRIC_MISSING_SUBMODULES: "Submodules Not Checked Out",
+  IMPACT_TARGET_UNDEFINED: (target: string) =>
+    `"${target}" is not defined in the graph, but these files still call it. It may have been renamed or removed, or come from a library.`,
+  IMPACT_MATCHED_NAME: (target: string, name: string) =>
+    `No exact match for "${target}". This is the answer for "${name}".`,
+  IMPACT_NOT_FOUND_STALE:
+    'The graph is older than HEAD, so newer names are missing. Run "docuvia analyze". If this keeps happening after each commit, run "docuvia doctor".',
   IMPACT_UNCOMMITTED: (count: number, included: boolean) =>
     included
       ? `Includes ${count} file(s) with uncommitted changes.`

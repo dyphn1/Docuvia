@@ -5,6 +5,7 @@ import {
   RiskLevels,
   type BlastRadiusEntry,
   type CallResolutionSummary,
+  type ILogger,
   type RiskLevel,
   type TierBCoverageHint,
   MemoryKeys,
@@ -210,6 +211,11 @@ function printHumanResult(
       FORMAT_MARKERS.DOUBLE_QUOTE,
   );
   ui.log("");
+  if (result.targetUndefined) {
+    ui.warn(UI_MESSAGES.IMPACT_TARGET_UNDEFINED(target));
+  } else if (result.matchedName) {
+    ui.warn(UI_MESSAGES.IMPACT_MATCHED_NAME(target, result.matchedName));
+  }
   printBlastRadius(
     result.blastRadius,
     result.riskLevel,
@@ -241,6 +247,14 @@ function printNotFound(
     return;
   }
   ui.log("null");
+}
+
+/** An outdated graph is the usual reason a new name is missing. On stderr, so JSON stays `null`. */
+async function warnWhenStale(scopeId: string, logger: ILogger): Promise<void> {
+  const status = await docuviaApi.status(scopeId, logger).catch(() => null);
+  if (status?.graphFreshness === "stale") {
+    ui.warn(UI_MESSAGES.IMPACT_NOT_FOUND_STALE);
+  }
 }
 
 /**
@@ -296,6 +310,7 @@ export async function impactCommand(
 
     if (!result) {
       printNotFound(spinner, target);
+      await warnWhenStale(scopeId, logger);
       return;
     }
 

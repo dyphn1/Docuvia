@@ -35,6 +35,19 @@ const FILES: Record<string, string> = {
 
 describe("Go and Rust callers in other files", () => {
   const sandbox = new TestSandbox();
+  async function impact(target: string) {
+    const { stdout } = await sandbox.runCli([
+      "impact",
+      target,
+      "--format=json",
+    ]);
+    return JSON.parse(stdout) as {
+      blastRadius: Array<{ name: string }>;
+      targetUndefined?: true;
+      matchedName?: string;
+      riskLevel: string;
+    };
+  }
   async function callers(target: string) {
     const { stdout } = await sandbox.runCli([
       "impact",
@@ -152,6 +165,50 @@ describe("Go and Rust callers in other files", () => {
       expect(confirmed.filter((n) => n.startsWith("svc/many/"))).toHaveLength(
         300,
       );
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[state-diff] after a rename, the files that still use the old name are listed",
+    async () => {
+      const file = resolve(sandbox.dir, "svc/auth/auth.go");
+      await writeFile(
+        file,
+        "package auth\n\nfunc Check() {}\n\nfunc helper() {}\n\nfunc BenchmarkVerify() {}\n",
+      );
+      await rm(resolve(sandbox.dir, "svc/other"), { recursive: true });
+      await sandbox.runGit(["commit", "-qam", "rename", "--no-verify"]);
+      const before = await sandbox.runCli(["impact", "Check", "--format=json"]);
+      expect(before.stdout.trim()).toBe("null");
+      expect(before.stderr).toContain("older than HEAD");
+      await sandbox.runCli(["analyze"]);
+      const old = await impact("Verify");
+      expect(old).toMatchObject({
+        targetUndefined: true,
+        riskLevel: "UNKNOWN",
+      });
+      expect(old.blastRadius.map(({ name }) => name)).toEqual([
+        "svc/cmd/main.go",
+      ]);
+      expect((await impact("enchmarkVer")).matchedName).toBe("BenchmarkVerify");
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[boundary] review does not call a Rust or Go change low risk without knowing its callers",
+    async () => {
+      const review = async (file: string) => {
+        await appendFile(resolve(sandbox.dir, file), "\n");
+        const { stdout } = await sandbox.runCli(["review", "--format=json"]);
+        await sandbox.runGit(["checkout", "-q", "--", file]);
+        return JSON.parse(stdout) as { riskLevel: string; analysis: string };
+      };
+      const unknown = await review("svc/cmd/closer.go");
+      expect(unknown.riskLevel).toBe("UNKNOWN");
+      expect(unknown.analysis).toContain("does not mean there are none");
+      expect((await review("svc/go.mod")).riskLevel).toBe("LOW");
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );

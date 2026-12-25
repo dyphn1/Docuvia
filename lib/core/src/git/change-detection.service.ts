@@ -4,7 +4,12 @@ import type {
   IImpactService,
   ILogger,
 } from "@workspace/contracts";
-import { createNoopLogger, RiskLevels } from "@workspace/contracts";
+import {
+  ChangedFileStatuses,
+  createNoopLogger,
+  RiskLevels,
+} from "@workspace/contracts";
+import { PackageCallResolver } from "../graph/package-call-resolver.js";
 import { ImpactService } from "../impact/impact.service.js";
 import { GitMessages } from "./git-constants.js";
 
@@ -54,6 +59,21 @@ export class ChangeDetectionService implements IChangeDetectionService {
       riskLevel = RiskLevels.MEDIUM;
     }
 
+    // Many Go and Rust calls cannot be confirmed, so finding none does not mean there are none.
+    const possiblyUsed = filesChanged.filter(
+      ({ file, status }) =>
+        status !== ChangedFileStatuses.ADDED &&
+        PackageCallResolver.supports(file) &&
+        !affectedNodes.some(
+          (node) =>
+            node.file === file &&
+            node.impactedBy.some((entry) => entry.edgeSource === undefined),
+        ),
+    ).length;
+    if (riskLevel === RiskLevels.LOW && possiblyUsed > 0) {
+      riskLevel = RiskLevels.UNKNOWN;
+    }
+
     // Nothing is known about the files inside, so a low risk would be a guess.
     if (
       riskLevel === RiskLevels.LOW &&
@@ -69,6 +89,7 @@ export class ChangeDetectionService implements IChangeDetectionService {
       riskLevel,
       totalImpacted,
       unconfirmedCount,
+      possiblyUsed,
     );
     this.logger.debug(GitMessages.DETECTED_CHANGES, {
       baseRef,
@@ -94,6 +115,7 @@ export class ChangeDetectionService implements IChangeDetectionService {
     riskLevel: ChangeDetectionResult["riskLevel"],
     totalImpacted: number,
     unconfirmedCount: number,
+    possiblyUsed: number,
   ): string {
     const lines: string[] = [];
     lines.push(
@@ -108,6 +130,10 @@ export class ChangeDetectionService implements IChangeDetectionService {
           unreadable.map(({ file }) => file),
         ),
       );
+    }
+
+    if (possiblyUsed > 0) {
+      lines.push(GitMessages.analysisPossiblyUsed(possiblyUsed));
     }
 
     if (affectedNodes.length === 0) {

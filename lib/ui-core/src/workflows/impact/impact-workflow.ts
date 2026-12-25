@@ -84,6 +84,17 @@ async function resolveStaleGraph(
   };
 }
 
+/** Says so when the answer is not about a symbol or file with exactly the requested name. */
+function resolveTargetMatch(
+  store: IGraphStore,
+  target: string,
+  isUndefined: boolean,
+): Pick<ImpactResult, "targetUndefined" | "matchedName"> {
+  if (isUndefined) return { targetUndefined: true };
+  const name = store.graph.findNodeByName(target)?.name;
+  return name === undefined || name === target ? {} : { matchedName: name };
+}
+
 /** Issue #626: the additive `missingSubmodules` field, ready to spread. */
 async function resolveMissingSubmodules(
   workspaceRoot: string,
@@ -211,11 +222,12 @@ export class ImpactWorkflow {
       const impactService = docuviaFactory.resolve(TOKENS.ImpactService, {
         logger,
       });
-      const initialBlastRadius = impactService.getBlastRadius(
-        store,
-        target,
-        options,
-      );
+      const undefinedCallers =
+        impactService.getCallersOfUndefinedName?.(store, target) ?? [];
+      const initialBlastRadius =
+        undefinedCallers.length > 0
+          ? undefinedCallers
+          : impactService.getBlastRadius(store, target, options);
 
       if (!initialBlastRadius) {
         await appendImpactLogLine(workspaceRoot, {
@@ -278,6 +290,7 @@ export class ImpactWorkflow {
 
       return {
         blastRadius,
+        ...resolveTargetMatch(store, target, undefinedCallers.length > 0),
         ...resolveCallResolutionBreakdownField(blastRadius),
         ...freshnessField,
         ...dirtyField,

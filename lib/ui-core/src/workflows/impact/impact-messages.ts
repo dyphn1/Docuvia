@@ -17,7 +17,7 @@ export const IMPACT_MESSAGES = {
   /** Issue #192: attached to an empty blast radius whose workspace Tier B coverage is incomplete
    *  -- the graph hasn't looked at every file yet, so "zero dependents" means unknown, not zero. */
   RISK_NOTE_EMPTY_WITH_PARTIAL_COVERAGE: (processed: number, total: number) =>
-    `No dependents found, but only ${processed} of ${total} workspace files have been analyzed -- this is UNKNOWN, not confirmed zero. Run "docuvia analyze" for fuller coverage.`,
+    `No dependents found, but only ${processed} of ${total} workspace files have been checked with a language server -- this is UNKNOWN, not confirmed zero. Run "docuvia analyze --escalate-to-lsp --full" for fuller coverage.`,
   /** Issue #393: target-relevant runtime dependency evidence exists. The sample includes raw
    *  source provenance so a user can inspect why the result is lower-bound. Bounded candidates
    *  are possible runtime targets, not confirmed static edges. */
@@ -71,7 +71,7 @@ export const IMPACT_MESSAGES = {
    *  incomplete -- a partially-populated graph must never read as a complete answer
    *  (self-verification 2026-08-05's "confidently wrong non-empty result" failure mode). */
   RISK_NOTE_PARTIAL_COVERAGE_NON_EMPTY: (processed: number, total: number) =>
-    `Only ${processed} of ${total} workspace files have been analyzed -- this result may be missing dependents from unprocessed files.`,
+    `Only ${processed} of ${total} workspace files have been checked with a language server -- this result may be missing dependents from unprocessed files.`,
 } as const;
 
 /** Structured-log event names appended to `impact.log` by the `impact` workflow. */

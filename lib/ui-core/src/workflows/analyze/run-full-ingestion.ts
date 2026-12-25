@@ -88,6 +88,8 @@ export async function runFullIngestion(deps: {
         .map(({ filePath }) => filePath),
     );
     for (const file of pathsToRetire) retirePath(store, project.id, file);
+    // A hydrated graph can hold nodes of deleted files that have no file row (#618).
+    store.pruneMissingFiles([...currentFiles]);
     removeTierBQueueEntriesForFiles(store, pathsToRetire);
     removeTierCQueueEntriesForFiles(store, pathsToRetire);
   });

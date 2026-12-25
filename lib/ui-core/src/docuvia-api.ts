@@ -304,7 +304,9 @@ export const docuviaApi = {
       }).execute();
     }
 
-    return new AnalyzeWorkflow(workspaceRoot, logger).execute();
+    return new AnalyzeWorkflow(workspaceRoot, logger, {
+      force: docuviaMemory.get<boolean>(scopeId, MemoryKeys.FORCE),
+    }).execute();
   },
 
   /** `analyze <targetPath> --agent-authored --stage` (issue #42 §8.1) -- appends

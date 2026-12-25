@@ -23,9 +23,55 @@ const L3_NODES_ERROR_MESSAGES = {
     `Failed to get l3 nodes for l2_node_id ${l2NodeId}`,
   UPSERT_DECISION_FAILED: "Failed to upsert l3 decision",
   IMPORT_CARD_FAILED: "Failed to import l3 card",
+  REATTACH_FAILED: "Failed to reattach decisions to their files",
   UPDATE_VALIDITY_STATUS_FAILED: (id: number) =>
     `Failed to update validity status for l3 node ${id}`,
 } as const;
+
+/**
+ * Decisions whose l2 node is gone although a file they came from is in the graph (#620). Re-parsing
+ * a file replaces its nodes, so their ids change. Of the rows with the same content only one is
+ * picked, a live one before a superseded one, and none when a live copy is still attached: before
+ * #620 a sync could import a second copy of a detached decision.
+ */
+const REATTACHABLE_IDS_SQL = `
+  SELECT id FROM (
+    SELECT d.id, ROW_NUMBER() OVER (
+      PARTITION BY COALESCE(d.${SchemaColumns.CONTENT_HASH}, d.id)
+      ORDER BY d.validity_status = '${ValidityStatuses.GARBAGE}', d.id
+    ) AS copy
+    FROM ${SchemaTables.L3_NODES} d
+    WHERE d.${SchemaColumns.L2_NODE_ID} NOT IN (SELECT id FROM ${SchemaTables.L2_NODES})
+      AND EXISTS (${sourceFileNodeSql("d")})
+      AND NOT EXISTS (
+        SELECT 1 FROM ${SchemaTables.L3_NODES} a
+        JOIN ${SchemaTables.L2_NODES} n ON n.id = a.${SchemaColumns.L2_NODE_ID}
+        WHERE a.${SchemaColumns.CONTENT_HASH} = d.${SchemaColumns.CONTENT_HASH}
+          AND (
+            a.validity_status <> '${ValidityStatuses.GARBAGE}'
+            OR d.validity_status = '${ValidityStatuses.GARBAGE}'
+          )
+      )
+  ) WHERE copy = 1`;
+
+/** The file node of the first source file that the graph has; decisions are anchored to files. A file
+ *  node is named by its path, which keeps a symbol key such as `a.ts#x` from matching a file name. */
+function sourceFileNodeSql(row: string): string {
+  return `SELECT n.id FROM json_each(CASE WHEN json_valid(${row}.source_files) THEN ${row}.source_files ELSE '[]' END) f
+    JOIN ${SchemaTables.L2_NODES} n ON n.${SchemaColumns.NODE_KEY} = f.value AND n.name = f.value
+    ORDER BY f.key LIMIT 1`;
+}
+
+/** Points detached decisions at the current node of their file. Returns how many were repaired. */
+export function reattachDecisions(db: Database.Database): number {
+  return db
+    .prepare(
+      `UPDATE ${SchemaTables.L3_NODES}
+       SET ${SchemaColumns.L2_NODE_ID} = (${sourceFileNodeSql(SchemaTables.L3_NODES)})
+       WHERE id IN (${REATTACHABLE_IDS_SQL})`,
+    )
+    .run().changes;
+}
 
 /** `l3_nodes.source` value stamped by `IL3NodesRepo.importCard` (phase2-l3-distribution.md L3DIST-007) — distinguishes a row this developer authored locally from one absorbed from a teammate's card via `hydrate`/`sync-knowledge`. */
 const L3_IMPORT_SOURCE = "git-import" as const;
@@ -110,6 +156,30 @@ export class L3NodesRepo implements IL3NodesRepo {
       throw DocuviaError.wrap(
         ErrorCodes.DB_QUERY_FAILED,
         L3_NODES_ERROR_MESSAGES.GET_BY_L2_NODE_ID_FAILED(l2NodeId),
+        err,
+      );
+    }
+  }
+
+  reattachDetached(): number {
+    try {
+      return reattachDecisions(this.db);
+    } catch (err) {
+      throw DocuviaError.wrap(
+        ErrorCodes.DB_QUERY_FAILED,
+        L3_NODES_ERROR_MESSAGES.REATTACH_FAILED,
+        err,
+      );
+    }
+  }
+
+  countReattachable(): number {
+    try {
+      return this.db.prepare(REATTACHABLE_IDS_SQL).all().length;
+    } catch (err) {
+      throw DocuviaError.wrap(
+        ErrorCodes.DB_QUERY_FAILED,
+        L3_NODES_ERROR_MESSAGES.REATTACH_FAILED,
         err,
       );
     }
@@ -204,6 +274,12 @@ export class L3NodesRepo implements IL3NodesRepo {
             JSON.stringify(input.sourceFiles),
             anchorRangesJson,
           );
+        // The anchor was resolved before this transaction; an analysis may have replaced the node
+        // since then (the post-commit hook starts both at once).
+        const anchor = this.db
+          .prepare(`SELECT 1 FROM ${SchemaTables.L2_NODES} WHERE id = ?`)
+          .get(input.l2NodeId);
+        if (!anchor) reattachDecisions(this.db);
         this.db
           .prepare(
             `INSERT INTO ${SchemaTables.DOCUVIA_META} (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,

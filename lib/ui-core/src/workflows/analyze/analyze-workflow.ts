@@ -32,6 +32,7 @@ import {
   type AnalyzeResult,
   type ExtractedDecision,
 } from "./analyze-result.js";
+import { listDirtyFiles } from "../../utils/resolve-dirty-worktree.js";
 import { resolveDbPath } from "../../utils/resolve-db-path.js";
 import { seedProjectRow } from "../init/seed-project-row.js";
 import { runFullIngestion } from "./run-full-ingestion.js";
@@ -50,7 +51,9 @@ import { loadShippedQ1NamedImportCertificationArtifact } from "./call-resolution
 function isAlreadyIngestedHead(
   headSha: string | undefined,
   lastIngestedSha: string | undefined,
+  options: { force?: boolean } | undefined,
 ): headSha is string {
+  if (options?.force) return false;
   return Boolean(headSha && lastIngestedSha && headSha === lastIngestedSha);
 }
 
@@ -184,7 +187,7 @@ export class AnalyzeWorkflow {
    * No-arg `analyze` — auto mode (PLAT-007 Tier A; phase1-decision-integration.md §6). Order of
    * checks, all against one store open/close:
    *   1. Sha fast-path (§6a, "must be the first check"): `HEAD === lastIngestedSourceSha` -> noop
-   *      (2026-07-24 benchmark follow-up: also checks `hasUncommittedChanges` purely to pick the
+   *      (2026-07-24 benchmark follow-up: also checks `listDirtyFiles` purely to pick the
    *      noop message/log line -- a dirty working tree never changes this being a noop).
    *   2. Empty-graph check (no project row or no L2 nodes) -> full ingestion.
    *   3. Otherwise delta: resolve the baseline sha (`lastIngestedSourceSha`, falling back to the
@@ -249,11 +252,8 @@ export class AnalyzeWorkflow {
   ): Promise<AnalyzeResult> {
     const { workspaceRoot, logger } = this;
 
-    const callerPolicyRebuild = await this.rebuildForCallsProjectionPolicy(
-      store,
-      git,
-    );
-    if (callerPolicyRebuild) return callerPolicyRebuild;
+    const requiredRebuild = await this.rebuildWhenRequired(store, git);
+    if (requiredRebuild) return requiredRebuild;
 
     const headSha = await git.getHeadSha(workspaceRoot);
     const lastIngestedSha = store.meta.get(
@@ -267,10 +267,10 @@ export class AnalyzeWorkflow {
     // 1. Sha fast-path — first check, regardless of graph state. Deliberately HEAD-sha-based
     // (§6a), not filesystem-watch-based, so it cannot see uncommitted edits by design (PLAT-007's
     // "Rejected alternatives"). The 2026-07-24 C# benchmark found the resulting silence was a UX
-    // gap for a human running `analyze` interactively -- `hasUncommittedChanges` below only picks
+    // gap for a human running `analyze` interactively -- `listDirtyFiles` below only picks
     // the message/log line, it never changes the noop outcome itself.
-    if (isAlreadyIngestedHead(headSha, lastIngestedSha)) {
-      const dirtyWorktree = await git.hasUncommittedChanges(workspaceRoot);
+    if (isAlreadyIngestedHead(headSha, lastIngestedSha, this.options)) {
+      const dirtyWorktree = (await listDirtyFiles(workspaceRoot)).length > 0;
       logger.info(
         dirtyWorktree
           ? ANALYZE_MESSAGES.AUTO_NOOP_DIRTY_WORKTREE
@@ -399,7 +399,7 @@ export class AnalyzeWorkflow {
 
     const project = await seedProjectRow(store.projects, git, workspaceRoot);
 
-    if (this.callsProjectionPolicyNeedsRebuild(store, project.id)) {
+    if (this.needsFullRebuild(store, project.id)) {
       return await runFullIngestion({ workspaceRoot, logger, store, git });
     }
 
@@ -415,10 +415,9 @@ export class AnalyzeWorkflow {
     });
   }
 
-  private callsProjectionPolicyNeedsRebuild(
-    store: IGraphStore,
-    projectId: number,
-  ): boolean {
+  /** `--force` (#618), or a graph built with another calls caller policy. */
+  private needsFullRebuild(store: IGraphStore, projectId: number): boolean {
+    if (this.options?.force) return true;
     const storedPolicy = store.meta.get(
       `${CALLS_PROJECTION_CALLER_POLICY_META_KEY_PREFIX}${projectId}`,
     );
@@ -430,7 +429,7 @@ export class AnalyzeWorkflow {
     );
   }
 
-  private async rebuildForCallsProjectionPolicy(
+  private async rebuildWhenRequired(
     store: IGraphStore,
     git: IGitProvider,
   ): Promise<AnalyzeResult | undefined> {
@@ -438,13 +437,14 @@ export class AnalyzeWorkflow {
     if (
       !project ||
       store.graph.count().l2Nodes === 0 ||
-      !this.callsProjectionPolicyNeedsRebuild(store, project.id)
+      !this.needsFullRebuild(store, project.id)
     ) {
       return undefined;
     }
 
     const { workspaceRoot, logger } = this;
-    logger.info("Rebuilding graph for calls caller policy", {
+    logger.info("Rebuilding the whole graph", {
+      forced: this.options?.force ?? false,
       projectId: project.id,
       policy: resolveActiveCallsProjectionCallerPolicy(process.env),
     });

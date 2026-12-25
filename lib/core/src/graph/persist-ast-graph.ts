@@ -210,6 +210,7 @@ export class GraphPersisterService implements IGraphPersister {
         this.callsProjectionCallerPolicy,
       );
       this.reattachExternalIncomingLinks(store, externalIncoming);
+      store.l3?.reattachDetached?.();
       if (sourceIndexComplete) {
         store.meta.set(
           `${CALLS_PROJECTION_CALLER_POLICY_META_KEY_PREFIX}${projectId}`,

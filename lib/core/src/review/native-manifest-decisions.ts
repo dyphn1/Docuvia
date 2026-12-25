@@ -247,14 +247,17 @@ function parseCargo(content: string, file: string): NativeManifest {
 const goMajor = (version: string) =>
   semver.major(semver.coerce(version) ?? "0.0.0");
 
-type Move = "added" | "breaking" | "unknown" | "safe";
+type Move = "added" | "breaking" | "downgrade" | "unknown" | "safe";
 
 /** Go promises compatibility inside one major version, and nothing at all below v1. */
 function goMove(from: Dependency, to: Dependency): Move {
   if (from.version === to.version) return "safe";
   const [previous, next] = [goMajor(from.version), goMajor(to.version)];
   if (previous !== next) return "breaking";
-  return next === 0 ? "unknown" : "safe";
+  if (next === 0) return "unknown";
+  // Compatibility is only promised towards newer versions.
+  const [older, newer] = [from.version, to.version].map((v) => semver.parse(v));
+  return older && newer && semver.lt(newer, older) ? "downgrade" : "safe";
 }
 
 const cargoMove = (from: Dependency, to: Dependency): Move =>
@@ -410,7 +413,13 @@ function dependencyChanges({
   return [...after.dependencies]
     .filter(([, { indirect }]) => !indirect)
     .map(([key, dependency]) => {
-      const previous = previousOf(key, dependency, before);
+      const candidate = previousOf(key, dependency, before);
+      // Another major version that stays next to this one was not replaced by it.
+      const stays =
+        candidate !== undefined &&
+        candidate.name !== dependency.name &&
+        after.dependencies.has(candidate.name);
+      const previous = stays ? undefined : candidate;
       if (previous) {
         return {
           move: ecosystem.move(previous, dependency),
@@ -452,6 +461,11 @@ function dependencyDecisions(pair: Pair, unverified: string[]): DecisionItem[] {
     .map(({ dependency }) => dependency.name);
   if (unknown.length > 0) {
     unverified.push(Messages.unjudgedDependencies(sides.file, unknown));
+  }
+  const downgraded = describe("downgrade", (change) =>
+    `${change.dependency.name} ${versionBefore(change)} → ${change.dependency.version}`);
+  if (downgraded.length > 0) {
+    unverified.push(Messages.downgradedDependencies(sides.file, downgraded));
   }
   if (options.length > 0) {
     unverified.push(Messages.dependencyOptions(sides.file, options));
@@ -496,18 +510,25 @@ export function nativeManifestDecisions(
   return manifests.flatMap((sides) => {
     const ecosystem = ECOSYSTEMS[sides.file.split("/").at(-1) ?? ""];
     if (!ecosystem) return [];
-    if (sides.base === undefined || sides.head === undefined) return [];
+    if (sides.head === undefined) {
+      unverified.push(Messages.removedManifest(sides.file));
+      return [];
+    }
     let pair: Pair;
     try {
       pair = {
         sides,
         ecosystem,
-        before: ecosystem.parse(sides.base, sides.file),
+        before: ecosystem.parse(sides.base ?? "", sides.file),
         after: ecosystem.parse(sides.head, sides.file),
       };
     } catch {
       unverified.push(Messages.unreadableManifest(sides.file));
       return [];
+    }
+    if (sides.base === undefined) {
+      unverified.push(Messages.newManifest(sides.file));
+      return dependencyDecisions(pair, unverified);
     }
     otherSettings(pair, unverified);
     return [

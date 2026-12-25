@@ -6,8 +6,8 @@ import { DecisionBriefService } from "./decision-brief.service.js";
 
 function build(
   file: string,
-  base: string,
-  head: string,
+  base: string | undefined,
+  head: string | undefined,
   overrides: Partial<DecisionBriefInput> = {},
 ) {
   return new DecisionBriefService().buildBrief({
@@ -94,6 +94,23 @@ describe("go.mod decisions (#639)", () => {
     ["removed", ["a.b/c v1.2.0"], []],
   ])("[boundary] stays silent for a dependency that is %s", (_, from, to) => {
     expect(mod(go("1.25", ...from), go("1.25", ...to)).decisions).toEqual([]);
+  });
+
+  it("[boundary] a second major version next to the first is an addition, not a move", () => {
+    const [question] = questions(
+      mod(
+        go("1.25", "a.b/c v1.2.0"),
+        go("1.25", "a.b/c v1.2.0", "a.b/c/v2 v2.0.0"),
+      ),
+    );
+    expect(question).toContain("adds a.b/c/v2 v2.0.0");
+    expect(question).not.toContain("moves");
+  });
+
+  it("[state-transition] names a dependency that goes back to an older version", () => {
+    const brief = mod(go("1.25", "a.b/c v1.9.0"), go("1.25", "a.b/c v1.2.0"));
+    expect(brief.decisions).toEqual([]);
+    expect(brief.unverified.join()).toContain("a.b/c v1.9.0 → v1.2.0");
   });
 
   it("[boundary] does not judge v0 modules, and says so", () => {
@@ -214,6 +231,49 @@ describe("Cargo.toml decisions (#639)", () => {
     expect(toml("[package", cargo("1.85")).unverified[0]).toContain(
       "could not be parsed",
     );
+  });
+});
+
+describe("manifests that are new or gone (#643 review)", () => {
+  it.each([
+    ["svc/go.mod", go("1.25", "github.com/a/new v1.0.0"), "github.com/a/new"],
+    ["n/Cargo.toml", cargo("1.85", 'openssl = "0.10"'), "openssl 0.10"],
+  ])(
+    "[happy] %s: asks about what a new one brings in, and says a removed one was not checked",
+    (file, content, dependency) => {
+      const added = build(file, undefined, content);
+      expect(questions(added)[0]).toContain(`adds ${dependency}`);
+      expect(added.decisions[0].evidence).toHaveLength(1);
+      expect(added.unverified.join()).toContain(`${file} is new`);
+
+      const removed = build(file, content, undefined);
+      expect(removed.decisions).toEqual([]);
+      expect(removed.unverified.join()).toContain(`${file} was removed`);
+    },
+  );
+
+  it("[happy] does the same for package.json, except when it is private", () => {
+    const pkg = (base?: string, head?: string) =>
+      build("x", "", "", {
+        nativeManifests: [],
+        manifests: [{ file: "p/package.json", base, head }],
+      });
+    const content = (extra: object) =>
+      JSON.stringify({ name: "p", dependencies: { a: "^1.0.0" }, ...extra });
+
+    expect(questions(pkg(undefined, content({})))[0]).toContain(
+      "adds a ^1.0.0",
+    );
+    expect(pkg(content({}), undefined).unverified.join()).toContain(
+      "p/package.json was removed",
+    );
+    for (const quiet of [
+      pkg(undefined, content({ private: true })),
+      pkg(content({ private: true }), undefined),
+    ]) {
+      expect(quiet.decisions).toEqual([]);
+      expect(quiet.unverified).toHaveLength(1);
+    }
   });
 });
 

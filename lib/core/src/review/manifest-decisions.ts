@@ -237,15 +237,24 @@ export function manifestDecisions(
   unverified: string[],
 ): DecisionItem[] {
   return manifests.flatMap((sides) => {
-    if (sides.base === undefined || sides.head === undefined) return [];
-    const before = parseManifest(sides.base);
-    const after = parseManifest(sides.head);
+    const before = parseManifest(sides.base ?? "{}");
+    const after = parseManifest(sides.head ?? "{}");
     if (!before || !after) {
       unverified.push(Messages.unreadableManifest(sides.file));
       return [];
     }
     if (after.private === true) return [];
     const pair = { sides, name: after.name ?? sides.file, before, after };
+    if (sides.head === undefined) {
+      if (before.private !== true) {
+        unverified.push(Messages.removedManifest(sides.file));
+      }
+      return [];
+    }
+    if (sides.base === undefined) {
+      unverified.push(Messages.newManifest(sides.file));
+      return dependencyDecisions(pair);
+    }
     return [
       ...runtimeRangeDecisions(pair, documents, unverified),
       ...removedExecutables(pair),

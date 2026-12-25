@@ -63,6 +63,12 @@ export const DecisionBriefMessages = {
     `Everyone who builds or imports ${name} gets these. Their licence and supported platforms were not checked.`,
   unjudgedDependencies: (file: string, dependencies: string[]) =>
     `${file} changes these dependencies in a way that states nothing about compatibility: ${dependencies.join(", ")}.`,
+  downgradedDependencies: (file: string, dependencies: string[]) =>
+    `${file} goes back to an older version of ${dependencies.join(", ")}. Whether something still needs the newer one was not checked.`,
+  newManifest: (file: string) =>
+    `${file} is new, so there was no earlier version to compare. Only the dependencies it adds were looked at.`,
+  removedManifest: (file: string) =>
+    `${file} was removed. Who still uses what it described was not checked.`,
   dependencyOptions: (file: string, dependencies: string[]) =>
     `${file} changes options, such as features, of ${dependencies.join(", ")}; what that does was not checked.`,
   otherSettings: (file: string, settings: string[]) =>

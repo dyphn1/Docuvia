@@ -1,9 +1,9 @@
 ---
-id: artifacts/cli/test/integration/commands/impact-uncommitted.integration.test.ts#impact
+id: artifacts/cli/test/integration/commands/impact-uncommitted.integration.test.ts#Impact
 type: symbol
-name: impact
+name: Impact
 filePath: artifacts/cli/test/integration/commands/impact-uncommitted.integration.test.ts
 ---
-# Symbol: impact
+# Symbol: Impact
 
 File: `artifacts/cli/test/integration/commands/impact-uncommitted.integration.test.ts`

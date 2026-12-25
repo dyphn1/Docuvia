@@ -1,5 +1,5 @@
 ---
-id: lib/schema/src/sqlite/graph-store.ts#GraphStore.anonymous@L340
+id: lib/schema/src/sqlite/graph-store.ts#GraphStore.anonymous@L365
 type: symbol
 name: anonymous
 filePath: lib/schema/src/sqlite/graph-store.ts

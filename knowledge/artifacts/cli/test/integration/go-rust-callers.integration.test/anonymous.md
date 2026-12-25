@@ -1,5 +1,5 @@
 ---
-id: artifacts/cli/test/integration/go-rust-callers.integration.test.ts#anonymous@L77
+id: artifacts/cli/test/integration/go-rust-callers.integration.test.ts#anonymous@L94
 type: symbol
 name: anonymous
 filePath: artifacts/cli/test/integration/go-rust-callers.integration.test.ts

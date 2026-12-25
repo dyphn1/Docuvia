@@ -1,5 +1,5 @@
 ---
-id: artifacts/cli/src/commands/impact.ts#anonymous@L87
+id: artifacts/cli/src/commands/impact.ts#anonymous@L77
 type: symbol
 name: anonymous
 filePath: artifacts/cli/src/commands/impact.ts

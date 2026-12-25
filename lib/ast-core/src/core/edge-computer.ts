@@ -716,6 +716,10 @@ function collectGoImportSpecDescriptor(
     });
   } else {
     const segments = pkgPath.split("/");
+    // `example.com/foo/v2` is package `foo`.
+    if (segments.length > 1 && /^v[0-9]+$/.test(segments.at(-1)!)) {
+      segments.pop();
+    }
     const pkgName = segments[segments.length - 1];
     descriptors.push({
       localName: pkgName,
@@ -729,10 +733,8 @@ function collectGoImportDescriptors(
   stmt: Node,
   descriptors: ParsedImportDescriptor[],
 ): void {
-  const specList = stmt.descendantsOfType("import_spec_list")[0];
-  if (!specList) return;
-  const specs = specList.descendantsOfType("import_spec");
-  for (const spec of specs) {
+  // Both `import "x"` and `import ( "x" )`.
+  for (const spec of stmt.descendantsOfType("import_spec")) {
     if (!spec) continue;
     collectGoImportSpecDescriptor(spec, descriptors);
   }

@@ -272,7 +272,7 @@ jobs:
 
           # `status` and `analyze` have no --format flag (verified against
           # `docuvia <cmd> --help`): their stdout is a rendered table for humans, so
-          # they are reported as text. Only review/impact/query emit JSON.
+          # they are reported as text. impact/query emit JSON; review prints the comment itself.
           case "$COMMAND" in
             analyze)
               npx --no-install docuvia analyze --fallback-ast >"$out" 2>"$err"
@@ -285,9 +285,9 @@ jobs:
               format=text
               ;;
             review)
-              npx --no-install docuvia review "origin/$BASE_REF" --format=json >"$out" 2>"$err"
+              npx --no-install docuvia review "origin/$BASE_REF" --head HEAD --format=markdown >"$out" 2>"$err"
               code=$?
-              format=json
+              format=markdown
               ;;
             impact)
               npx --no-install docuvia impact "$ARGS" --format=json >"$out" 2>"$err"
@@ -364,6 +364,11 @@ jobs:
               return;
             }
 
+            if (FORMAT === 'markdown') {
+              await post(`## 🗺️ Docuvia review — \`${shortSha}\`\n\n${stdout}`);
+              return;
+            }
+
             // Text-mode commands: report stdout verbatim rather than mislabelling a
             // rendered table as JSON.
             if (FORMAT !== 'json') {
@@ -382,35 +387,6 @@ jobs:
               await post(
                 `⚠️ **docuvia ${COMMAND}** finished on \`${shortSha}\` but its output was not valid JSON.\n\n` +
                   fence(stdout),
-              );
-              return;
-            }
-
-            if (COMMAND === 'review') {
-              const RISK = { LOW: '🟢', MEDIUM: '🟡', HIGH: '🟠', CRITICAL: '🔴' };
-              const risk = result.riskLevel || 'UNKNOWN';
-              const changed = result.filesChanged || [];
-              const ranked = [...(result.affectedNodes || [])]
-                .filter((n) => n && n.file)
-                .sort((a, b) => (b.impactedBy || []).length - (a.impactedBy || []).length);
-
-              const impact = ranked.length === 0
-                ? '**No local graph impact detected** for the changed files.'
-                : '### Graph impact\n\n| Affected file | Dependents | Top dependents |\n|---|---|---|\n' +
-                  ranked.slice(0, 10).map((n) => {
-                    const by = n.impactedBy || [];
-                    const top = by.slice(0, 4).map((e) => `\`${e.name}\``).join(', ');
-                    return `| \`${n.file}\` | ${by.length} | ${top}${by.length > 4 ? ', …' : ''} |`;
-                  }).join('\n');
-
-              const files = changed.length
-                ? changed.map((f) => `- \`${f.file}\` (${f.status})`).join('\n')
-                : '- (none)';
-
-              await post(
-                `## 🗺️ Knowledge Graph review — \`${shortSha}\`\n\n` +
-                  `**Verdict:** ${RISK[risk] || '⚪️'} **${risk}** · ${changed.length} file(s) vs \`${result.baseRef || BASE_REF}\`\n\n` +
-                  `${impact}\n\n### Changed files\n${files}`,
               );
               return;
             }

@@ -1,0 +1,38 @@
+import type {
+  DecisionBrief,
+  DecisionBriefInput,
+  IDecisionBriefService,
+} from "@workspace/contracts";
+import { cliDecisions } from "./cli-decisions.js";
+import { DecisionBriefMessages as Messages } from "./decision-brief-messages.js";
+import { manifestDecisions } from "./manifest-decisions.js";
+import { migrationDecisions } from "./migration-decisions.js";
+
+function versionGaps({
+  headSha,
+  graphSha,
+}: DecisionBrief["versions"]): string[] {
+  if (headSha === null) return [Messages.UNCOMMITTED];
+  if (graphSha === null) return [Messages.UNKNOWN_GRAPH];
+  return headSha === graphSha
+    ? []
+    : [Messages.graphMismatch(graphSha, headSha)];
+}
+
+/**
+ * Turns the changed files of a review into the questions a person has to answer (#593, #594).
+ * Every statement quotes its source, and what could not be checked is listed, not left out.
+ */
+export class DecisionBriefService implements IDecisionBriefService {
+  buildBrief(input: DecisionBriefInput): DecisionBrief {
+    const { versions, manifests, migrations, commandSources, documents } =
+      input;
+    const unverified = versionGaps(versions);
+    const decisions = [
+      ...manifestDecisions(manifests, documents, unverified),
+      ...cliDecisions(commandSources, documents, unverified),
+      ...migrationDecisions(migrations),
+    ];
+    return { versions, decisions, unverified: [...new Set(unverified)] };
+  }
+}

@@ -29,6 +29,12 @@ vi.mock("../../../src/ui/wizard.js", () => ({
 
 const mockReview = vi.mocked(docuviaApi.review);
 
+const EMPTY_BRIEF = {
+  versions: { baseSha: null, headSha: null, graphSha: null },
+  decisions: [],
+  unverified: [],
+};
+
 describe("reviewCommand", () => {
   beforeEach(() => {
     mockReview.mockReset();
@@ -48,6 +54,8 @@ describe("reviewCommand", () => {
     mockReview.mockResolvedValue({
       baseRef: "main",
       filesChanged: [{ file: "src/a.ts", status: "modified" }],
+      unconfirmedCount: 0,
+      brief: EMPTY_BRIEF,
       affectedNodes: [],
       riskLevel: "LOW",
       analysis: "Base: main\nFiles changed: 1\nRisk level: LOW",
@@ -67,6 +75,8 @@ describe("reviewCommand", () => {
     mockReview.mockResolvedValue({
       baseRef: "main",
       filesChanged: [{ file: "src/a.ts", status: "modified" }],
+      unconfirmedCount: 0,
+      brief: EMPTY_BRIEF,
       affectedNodes: [
         {
           file: "src/a.ts",
@@ -97,6 +107,8 @@ describe("reviewCommand", () => {
     const result = {
       baseRef: "main",
       filesChanged: [{ file: "src/a.ts", status: "modified" }],
+      unconfirmedCount: 0,
+      brief: EMPTY_BRIEF,
       affectedNodes: [],
       riskLevel: "LOW",
       analysis: "Base: main\nFiles changed: 1\nRisk level: LOW",
@@ -116,6 +128,8 @@ describe("reviewCommand", () => {
       return {
         baseRef: "origin/main",
         filesChanged: [],
+        unconfirmedCount: 0,
+        brief: EMPTY_BRIEF,
         affectedNodes: [],
         riskLevel: "LOW",
         analysis: "Base: origin/main\nFiles changed: 0\nRisk level: LOW",
@@ -153,5 +167,44 @@ describe("reviewCommand", () => {
     );
     expect(deleteScopeSpy).toHaveBeenCalledTimes(1);
     expect(process.exitCode).toBe(1);
+  });
+
+  it("prints the decisions with their quoted lines before the risk level", async () => {
+    mockReview.mockResolvedValue({
+      baseRef: "main",
+      filesChanged: [],
+      unconfirmedCount: 0,
+      affectedNodes: [],
+      riskLevel: "LOW",
+      analysis: "",
+      brief: {
+        ...EMPTY_BRIEF,
+        decisions: [
+          {
+            kind: "runtime-range",
+            question: "Stop supporting Node 20?",
+            affected: "Node 20 users",
+            evidence: [
+              { file: "package.json", line: 3, side: "head", text: ">=22" },
+            ],
+            outdated: [
+              { file: "README.md", line: 9, side: "head", text: "Node 20+" },
+            ],
+          },
+        ],
+        unverified: ["the graph is old"],
+      },
+    });
+
+    await reviewCommand("main");
+
+    const printed = vi.mocked(ui.log).mock.calls.map(([line]) => line);
+    const at = (text: string) =>
+      printed.findIndex((line) => line.includes(text));
+    expect(at("Stop supporting Node 20?")).toBeGreaterThanOrEqual(0);
+    expect(at("package.json:3 (head) >=22")).toBeGreaterThan(0);
+    expect(at("README.md:9 Node 20+")).toBeGreaterThan(0);
+    expect(at("the graph is old")).toBeGreaterThan(0);
+    expect(at("Risk level")).toBeGreaterThan(at("the graph is old"));
   });
 });

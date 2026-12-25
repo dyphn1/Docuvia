@@ -1,0 +1,69 @@
+/** One quoted line that backs a statement in the brief. */
+export interface DecisionEvidence {
+  file: string;
+  /** 1-indexed. */
+  line: number;
+  /** Which side of the comparison the line was read from. */
+  side: "base" | "head";
+  text: string;
+}
+
+export const DecisionKinds = {
+  /** A published package's `engines` range no longer accepts versions it used to. */
+  RUNTIME_RANGE: "runtime-range",
+  /** A published package adds a runtime dependency, or moves one to another major version. */
+  DEPENDENCIES: "dependencies",
+  /** A documented command or flag of a shipped CLI is gone. */
+  CLI_REMOVAL: "cli-removal",
+  /** A database migration is added, edited or removed. */
+  MIGRATION: "migration",
+} as const;
+
+export type DecisionKind = (typeof DecisionKinds)[keyof typeof DecisionKinds];
+
+export interface DecisionItem {
+  kind: DecisionKind;
+  /** What the reviewer has to accept or reject, as one question. */
+  question: string;
+  /** Who is affected, and how. */
+  affected: string;
+  evidence: DecisionEvidence[];
+  /** Lines elsewhere that still state the old situation. */
+  outdated: DecisionEvidence[];
+}
+
+export interface DecisionBrief {
+  /** The versions the brief compares. `null` means the working tree, or unknown for `graphSha`. */
+  versions: {
+    baseSha: string | null;
+    headSha: string | null;
+    graphSha: string | null;
+  };
+  decisions: DecisionItem[];
+  /** What was not checked, or could not be. */
+  unverified: string[];
+}
+
+/** One file on both sides of the comparison; a missing side means it does not exist there. */
+export interface FileSides {
+  file: string;
+  base?: string;
+  head?: string;
+}
+
+export interface DecisionBriefInput {
+  versions: DecisionBrief["versions"];
+  /** Changed package manifests. */
+  manifests: FileSides[];
+  /** Changed migration files. */
+  migrations: FileSides[];
+  /** Every source file of the packages that ship a command and were changed, so that a flag that
+   *  only moved to another file is not reported as removed. */
+  commandSources: FileSides[];
+  /** Every Markdown document. */
+  documents: FileSides[];
+}
+
+export interface IDecisionBriefService {
+  buildBrief(input: DecisionBriefInput): DecisionBrief;
+}

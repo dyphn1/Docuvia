@@ -3,13 +3,16 @@ import {
   TOKENS,
   DocuviaError,
   ErrorCodes,
-  type ChangedFileEntry,
   type IGitProvider,
   type ILogger,
 } from "@workspace/contracts";
 import { REVIEW_EVENTS, REVIEW_MESSAGES } from "./review-messages.js";
 import { appendReviewLogLine } from "./review-log-writer.js";
 import type { ReviewResult } from "./review-result.js";
+import {
+  collectBriefInput,
+  type BriefComparison,
+} from "./collect-brief-input.js";
 import { resolveDbPath } from "../../utils/resolve-db-path.js";
 import { ensureHydrated } from "../../utils/ensure-hydrated.js";
 
@@ -28,6 +31,35 @@ async function assertHeadMatchesCheckedOutCommit(
       REVIEW_MESSAGES.HEAD_MUST_MATCH_CHECKED_OUT_HEAD,
     );
   }
+}
+
+/** Resolves both ends of the review and the files changed between them. */
+async function resolveComparison(
+  git: IGitProvider,
+  workspaceRoot: string,
+  baseRef: string | undefined,
+  headRef: string | undefined,
+): Promise<BriefComparison> {
+  if (baseRef && headRef) {
+    const mergeBase = await git.getMergeBase(workspaceRoot, baseRef, headRef);
+    return {
+      baseSha: mergeBase,
+      headSha: (await git.getHeadSha(workspaceRoot)) ?? null,
+      changes: await git.getChangedFilesSince(
+        workspaceRoot,
+        mergeBase,
+        headRef,
+      ),
+    };
+  }
+  const baseSha = baseRef
+    ? await git.getRefSha(workspaceRoot, baseRef)
+    : await git.getHeadSha(workspaceRoot);
+  return {
+    baseSha: baseSha ?? null,
+    headSha: null,
+    changes: await git.getChangedFilesSince(workspaceRoot, baseRef),
+  };
 }
 
 /**
@@ -67,22 +99,13 @@ export class ReviewWorkflow {
       baseRef: baseRef ?? null,
     });
 
-    let rawChanges: ChangedFileEntry[];
-    if (headRef) {
-      const mergeBase = await git.getMergeBase(
-        workspaceRoot,
-        baseRef!,
-        headRef,
-      );
-      rawChanges = await git.getChangedFilesSince(
-        workspaceRoot,
-        mergeBase,
-        headRef,
-      );
-    } else {
-      rawChanges = await git.getChangedFilesSince(workspaceRoot, baseRef);
-    }
-    const filesChanged = rawChanges.map((c) => ({
+    const comparison = await resolveComparison(
+      git,
+      workspaceRoot,
+      baseRef,
+      headRef,
+    );
+    const filesChanged = comparison.changes.map((c) => ({
       file: c.file,
       status: c.status,
     }));
@@ -121,6 +144,11 @@ export class ReviewWorkflow {
         baseRef: baseRef ?? null,
         filesChanged,
       });
+      const brief = docuviaFactory
+        .resolve(TOKENS.DecisionBriefService)
+        .buildBrief(
+          await collectBriefInput(workspaceRoot, git, store, comparison),
+        );
 
       await appendReviewLogLine(workspaceRoot, {
         event: REVIEW_EVENTS.SUMMARY,
@@ -128,9 +156,10 @@ export class ReviewWorkflow {
         riskLevel: result.riskLevel,
         filesChanged: result.filesChanged.length,
         affectedNodes: result.affectedNodes.length,
+        decisions: brief.decisions.length,
       });
 
-      return result;
+      return { ...result, brief };
     } finally {
       await store.close();
     }

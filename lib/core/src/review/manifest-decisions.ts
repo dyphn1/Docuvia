@@ -1,0 +1,235 @@
+import semver from "semver";
+import {
+  DecisionKinds,
+  type DecisionEvidence,
+  type DecisionItem,
+  type FileSides,
+} from "@workspace/contracts";
+import { quoteLines } from "./brief-text.js";
+import { DecisionBriefMessages as Messages } from "./decision-brief-messages.js";
+
+const NODE_ENGINE = "node";
+/** Only bounds the listing of dropped majors. */
+const MAX_LISTED_MAJOR = 40;
+const ANY_VERSION = "*";
+const README = /(^|\/)readme[^/]*$/i;
+
+interface Manifest {
+  name?: string;
+  private?: boolean;
+  bin?: string | Record<string, string>;
+  engines?: Record<string, string>;
+  dependencies?: Record<string, string>;
+}
+
+interface ManifestPair {
+  sides: FileSides;
+  name: string;
+  before: Manifest;
+  after: Manifest;
+}
+
+function parseManifest(content: string): Manifest | undefined {
+  try {
+    const parsed: unknown = JSON.parse(content);
+    return typeof parsed === "object" && parsed !== null
+      ? (parsed as Manifest)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The line that declares `key` inside the top-level `block` of a manifest. */
+function declarationLine(
+  sides: FileSides,
+  side: DecisionEvidence["side"],
+  block: string,
+  key: string,
+): DecisionEvidence[] {
+  const start = (sides[side] ?? "")
+    .split(/\r?\n/)
+    .findIndex((line) => line.includes(`"${block}"`));
+  if (start < 0) return [];
+  return quoteLines(
+    sides,
+    side,
+    (line, index) => index >= start && line.includes(`"${key}"`),
+    1,
+  );
+}
+
+function droppedMajors(base: string, head: string): number[] {
+  return Array.from({ length: MAX_LISTED_MAJOR }, (_, major) => major).filter(
+    (major) =>
+      semver.intersects(`${major}.x`, base) &&
+      !semver.intersects(`${major}.x`, head),
+  );
+}
+
+function outdatedNodeLines(
+  documents: FileSides[],
+  dropped: number[],
+): DecisionEvidence[] {
+  if (dropped.length === 0) return [];
+  // The version has to follow the name directly ("Node.js | 20", "node >= 20", "Node version 20").
+  const promise = new RegExp(
+    `\\bnode(?:\\.?js)?(?:\\s+version)?[^\\w.]*v?(?:${dropped.join("|")})\\b`,
+    "i",
+  );
+  return documents
+    .filter(({ file }) => README.test(file))
+    .flatMap((document) =>
+      quoteLines(document, "head", (line) => promise.test(line)),
+    );
+}
+
+function rangeQuestion(
+  engine: string,
+  previous: string,
+  next: string,
+  dropped: number[],
+  name: string,
+): string {
+  const label = engine === NODE_ENGINE ? Messages.NODE : engine;
+  return dropped.length > 0
+    ? Messages.dropVersions(label, dropped.join(", "), name)
+    : Messages.narrowRange(label, previous, next, name);
+}
+
+function runtimeRangeDecisions(
+  { sides, name, before, after }: ManifestPair,
+  documents: FileSides[],
+  unverified: string[],
+): DecisionItem[] {
+  return Object.entries(after.engines ?? {}).flatMap(([engine, next]) => {
+    const previous = before.engines?.[engine] ?? ANY_VERSION;
+    if (previous === next) return [];
+    if (!semver.validRange(previous) || !semver.validRange(next)) {
+      unverified.push(
+        Messages.unreadableRange(sides.file, engine, previous, next),
+      );
+      return [];
+    }
+    if (semver.subset(previous, next)) return [];
+
+    // Without a previous range every old major counts as dropped; listing them helps nobody.
+    const dropped =
+      previous === ANY_VERSION ? [] : droppedMajors(previous, next);
+    if (engine === NODE_ENGINE) unverified.push(Messages.README_ONLY);
+    return [
+      {
+        kind: DecisionKinds.RUNTIME_RANGE,
+        question: rangeQuestion(engine, previous, next, dropped, name),
+        affected: Messages.runtimeAffected(name, engine, next),
+        evidence: [
+          ...declarationLine(sides, "base", "engines", engine),
+          ...declarationLine(sides, "head", "engines", engine),
+        ],
+        outdated:
+          engine === NODE_ENGINE ? outdatedNodeLines(documents, dropped) : [],
+      },
+    ];
+  });
+}
+
+/** A caret range never crosses a breaking version, so leaving it means a breaking change. */
+function isBreakingMove(previous: string, next: string): boolean {
+  if (!semver.validRange(previous) || !semver.validRange(next)) {
+    return previous !== next;
+  }
+  const from = semver.minVersion(previous);
+  const to = semver.minVersion(next);
+  return (
+    !!from &&
+    !!to &&
+    !semver.satisfies(to, `^${from.version}`) &&
+    !semver.satisfies(from, `^${to.version}`)
+  );
+}
+
+function dependencyDecisions({
+  sides,
+  name,
+  before,
+  after,
+}: ManifestPair): DecisionItem[] {
+  const changes: string[] = [];
+  const evidence: DecisionEvidence[] = [];
+  const line = (side: DecisionEvidence["side"], dependency: string) =>
+    declarationLine(sides, side, "dependencies", dependency);
+
+  const added: string[] = [];
+  const moved: string[] = [];
+  for (const [dependency, next] of Object.entries(after.dependencies ?? {})) {
+    // Local links are bundled or published together, not a third party.
+    if (/^(?:workspace|link|file):/.test(next)) continue;
+    const previous = before.dependencies?.[dependency];
+    if (previous === undefined) {
+      added.push(`${dependency} ${next}`);
+      evidence.push(...line("head", dependency));
+    } else if (isBreakingMove(previous, next)) {
+      moved.push(Messages.movedDependency(dependency, previous, next));
+      evidence.push(...line("base", dependency), ...line("head", dependency));
+    }
+  }
+  if (added.length > 0) changes.push(Messages.addsDependencies(added));
+  if (moved.length > 0) changes.push(Messages.movesDependencies(moved));
+  if (changes.length === 0) return [];
+
+  return [
+    {
+      kind: DecisionKinds.DEPENDENCIES,
+      question: Messages.shipDependencies(name, changes.join("; ")),
+      affected: Messages.dependenciesAffected(name),
+      evidence,
+      outdated: [],
+    },
+  ];
+}
+
+function executables({ bin, name }: Manifest): string[] {
+  if (typeof bin === "string") return name ? [name] : [];
+  return Object.keys(bin ?? {});
+}
+
+function removedExecutables({
+  sides,
+  before,
+  after,
+}: ManifestPair): DecisionItem[] {
+  const kept = new Set(executables(after));
+  return executables(before)
+    .filter((command) => !kept.has(command))
+    .map((command) => ({
+      kind: DecisionKinds.CLI_REMOVAL,
+      question: Messages.removeCommand(command),
+      affected: Messages.cliAffected(command),
+      evidence: declarationLine(sides, "base", "bin", command),
+      outdated: [],
+    }));
+}
+
+/** Decisions stated by the manifests of published packages. */
+export function manifestDecisions(
+  manifests: FileSides[],
+  documents: FileSides[],
+  unverified: string[],
+): DecisionItem[] {
+  return manifests.flatMap((sides) => {
+    if (sides.base === undefined || sides.head === undefined) return [];
+    const before = parseManifest(sides.base);
+    const after = parseManifest(sides.head);
+    if (!before || !after) {
+      unverified.push(Messages.unreadableManifest(sides.file));
+      return [];
+    }
+    if (after.private === true) return [];
+    const pair = { sides, name: after.name ?? sides.file, before, after };
+    return [
+      ...runtimeRangeDecisions(pair, documents, unverified),
+      ...removedExecutables(pair),
+      ...dependencyDecisions(pair),
+    ];
+  });
+}

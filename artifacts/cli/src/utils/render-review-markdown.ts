@@ -6,8 +6,11 @@ import type {
 import type { ReviewResult } from "@workspace/ui-core";
 import { REVIEW_MARKDOWN as TEXT } from "../constants/review-markdown.js";
 
-const MAX_MAP_FILES = 6;
-const MAX_MAP_DEPENDENTS = 5;
+/** More than this and the map no longer fits on a screen. */
+const MAX_MAP_NODES = 12;
+const MAX_MAP_EDGES = 20;
+const MAX_FOLDER_DEPTH = 6;
+const MAX_LISTED_DEPENDENTS = 5;
 const MAX_LISTED = 50;
 const MAX_CODE_LENGTH = 160;
 /** GitHub rejects a comment above 65,536 characters; the caller adds a little of its own. */
@@ -73,46 +76,102 @@ function renderDecision(
 
 const isGuess = (entry: BlastRadiusEntry) => entry.edgeSource !== undefined;
 
-/** The changed files with the most dependents. Solid arrows are confirmed, dotted ones are not. */
-function renderMap(affected: ReviewResult["affectedNodes"]): string {
-  const ranked = [...affected].sort(
-    (a, b) => b.impactedBy.length - a.impactedBy.length,
-  );
-  const ids = new Map<string, string>();
-  const lines: string[] = ["flowchart LR"];
-  const node = (name: string) => {
-    let id = ids.get(name);
-    if (!id) {
-      id = `n${ids.size}`;
-      ids.set(name, id);
-      lines.push(`  ${id}["${label(name)}"]`);
-    }
-    return id;
+interface MapEdge {
+  from: string;
+  to: string;
+  guess: boolean;
+  dependents: Set<string>;
+}
+
+interface ImpactMap {
+  changed: Set<string>;
+  nodes: Set<string>;
+  edges: Map<string, MapEdge>;
+}
+
+function buildMap(
+  affected: ReviewResult["affectedNodes"],
+  group: (file: string) => string,
+): ImpactMap {
+  const map: ImpactMap = {
+    changed: new Set(affected.map(({ file }) => group(file))),
+    nodes: new Set(affected.map(({ file }) => group(file))),
+    edges: new Map(),
   };
-  for (const { file, impactedBy } of ranked.slice(0, MAX_MAP_FILES)) {
-    const source = node(file);
-    lines.push(`  style ${source} stroke-width:3px`);
-    const shown = [...impactedBy]
-      .sort((a, b) => Number(isGuess(a)) - Number(isGuess(b)))
-      .slice(0, MAX_MAP_DEPENDENTS);
-    for (const entry of shown) {
-      lines.push(
-        `  ${source} ${isGuess(entry) ? "-.->" : "-->"} ${node(entry.name)}`,
-      );
-    }
-    const hidden = impactedBy.length - shown.length;
-    if (hidden > 0) {
-      lines.push(`  ${source} --- ${source}m(["${TEXT.more(hidden)}"])`);
+  for (const { file, impactedBy } of affected) {
+    for (const entry of impactedBy) {
+      const [from, to, guess] = [
+        group(file),
+        group(entry.name),
+        isGuess(entry),
+      ];
+      if (from === to) continue;
+      map.nodes.add(to);
+      const key = JSON.stringify([from, to, guess]);
+      const edge = map.edges.get(key) ?? {
+        from,
+        to,
+        guess,
+        dependents: new Set<string>(),
+      };
+      edge.dependents.add(entry.name);
+      map.edges.set(key, edge);
     }
   }
-  const omitted = ranked.length - MAX_MAP_FILES;
+  return map;
+}
+
+/** Files when they fit, otherwise the most detailed folder level that does. */
+function readableMap(affected: ReviewResult["affectedNodes"]): {
+  map: ImpactMap;
+  grouped: boolean;
+} {
+  const files = buildMap(affected, (file) => file);
+  if (files.nodes.size <= MAX_MAP_NODES) return { map: files, grouped: false };
+  const atDepth = (depth: number) =>
+    buildMap(
+      affected,
+      (file) =>
+        file.split("/").slice(0, -1).slice(0, depth).join("/") || TEXT.ROOT,
+    );
+  let map = atDepth(1);
+  for (let depth = 2; depth <= MAX_FOLDER_DEPTH; depth++) {
+    const deeper = atDepth(depth);
+    if (deeper.nodes.size > MAX_MAP_NODES) break;
+    map = deeper;
+  }
+  return { map, grouped: true };
+}
+
+/** Solid arrows are confirmed dependents, dotted ones are only possible. */
+function renderMap(affected: ReviewResult["affectedNodes"]): string {
+  const { map, grouped } = readableMap(affected);
+  const edges = [...map.edges.values()].sort(
+    (a, b) => b.dependents.size - a.dependents.size,
+  );
+  const shown = edges.slice(0, MAX_MAP_EDGES);
+  const names = [...new Set(shown.flatMap(({ from, to }) => [from, to]))];
+  if (names.length === 0) return TEXT.INSIDE_ONE_FOLDER;
+  const id = (name: string) => `n${names.indexOf(name)}`;
+  const lines = [
+    "flowchart LR",
+    ...names.map((name) => `  ${id(name)}["${label(name)}"]`),
+    ...names
+      .filter((name) => map.changed.has(name))
+      .map((name) => `  style ${id(name)} stroke-width:3px`),
+    ...shown.map(({ from, to, guess, dependents }) => {
+      const count = grouped ? `|"${TEXT.files(dependents.size)}"|` : "";
+      return `  ${id(from)} ${guess ? "-.->" : "-->"}${count} ${id(to)}`;
+    }),
+  ];
+  const omitted = edges.length - shown.length;
   return [
-    TEXT.MAP_LEGEND,
+    grouped ? TEXT.MAP_LEGEND_FOLDERS : TEXT.MAP_LEGEND,
     "",
     "```mermaid",
     ...lines,
     "```",
-    ...(omitted > 0 ? ["", TEXT.moreFiles(omitted)] : []),
+    ...(omitted > 0 ? ["", TEXT.moreArrows(omitted)] : []),
   ].join("\n");
 }
 
@@ -130,7 +189,7 @@ export function renderReviewMarkdown(result: ReviewResult): string {
   const { brief, affectedNodes, filesChanged } = result;
   const dependents = affectedNodes.map(({ file, impactedBy }) => {
     const names = impactedBy
-      .slice(0, MAX_MAP_DEPENDENTS)
+      .slice(0, MAX_LISTED_DEPENDENTS)
       .map((entry) => code(entry.name) + (isGuess(entry) ? " (?)" : ""));
     return `- ${code(file)} (${impactedBy.length}): ${names.join(", ")}`;
   });

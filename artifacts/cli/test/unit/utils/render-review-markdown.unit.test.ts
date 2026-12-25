@@ -75,7 +75,7 @@ describe("renderReviewMarkdown()", () => {
     expect(markdown).toContain("`a ' ![x](http://evil) # title`");
   });
 
-  it("[happy] draws confirmed and possible dependents differently, confirmed first", () => {
+  it("[happy] draws confirmed and possible dependents differently", () => {
     const markdown = renderReviewMarkdown(
       result({
         unconfirmedCount: 1,
@@ -94,28 +94,53 @@ describe("renderReviewMarkdown()", () => {
         ],
       }),
     );
-    expect(markdown).toContain('n1["src/real.ts"]\n  n0 --> n1');
-    expect(markdown).toContain('n2["src/guess.ts"]\n  n0 -.-> n2');
+    expect(markdown).toMatch(/n(\d)\["src\/real\.ts"\][^]*n0 --> n\1/);
+    expect(markdown).toMatch(/n(\d)\["src\/guess\.ts"\][^]*n0 -\.-> n\1/);
     expect(markdown).toContain("1 dependents are only possible ones");
   });
 
-  it("[boundary] encodes special file names and caps a large map", () => {
-    const markdown = renderReviewMarkdown(
-      result({
-        affectedNodes: Array.from({ length: 9 }, (_, i) => ({
-          file: `src/[id]"${i}".ts`,
-          impactedBy: Array.from({ length: 8 }, (_, j) => ({
-            name: `d${j}.ts`,
-            type: "module",
-          })),
-        })),
-      }),
+  const mapOf = (affectedNodes: ReviewResult["affectedNodes"]) =>
+    renderReviewMarkdown(result({ affectedNodes }));
+  const module = (name: string) => ({ name, type: "module" });
+
+  it("[boundary] encodes special file names", () => {
+    expect(
+      mapOf([{ file: 'src/[id]"0".ts', impactedBy: [module("a.ts")] }]),
+    ).toContain('n0["src/#91;id#93;#34;0#34;.ts"]');
+  });
+
+  it("[boundary] groups a large map by the most detailed folder level that fits", () => {
+    const markdown = mapOf(
+      Array.from({ length: 9 }, (_, i) => ({
+        file: `lib/core/src/a/f${i}.ts`,
+        impactedBy: [
+          ...Array.from({ length: 8 }, (_, j) => module(`app/cli/x/d${j}.ts`)),
+          module(`lib/core/src/a/inside${i}.ts`),
+        ],
+      })),
     );
-    const map = markdown.split("```mermaid")[1].split("```")[0];
-    expect(map).toContain('n0["src/#91;id#93;#34;0#34;.ts"]');
-    expect(map).toContain("… and 3 more");
-    expect(markdown).toContain("… and 3 more changed files");
-    expect(map.split("\n").length).toBeLessThan(80);
+    const map = markdown.split("```mermaid\n")[1].split("```")[0];
+    expect(map).toBe(
+      [
+        "flowchart LR",
+        '  n0["lib/core/src/a"]',
+        '  n1["app/cli/x"]',
+        "  style n0 stroke-width:3px",
+        '  n0 -->|"8 files"| n1',
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("[boundary] says so when a large change only affects its own folder", () => {
+    const markdown = mapOf(
+      Array.from({ length: 13 }, (_, i) => ({
+        file: `src/f${i}.ts`,
+        impactedBy: [module(`src/g${i}.ts`)],
+      })),
+    );
+    expect(markdown).toContain("in the same folder as the change");
+    expect(markdown).not.toContain("```mermaid");
   });
 
   it("[boundary] stays below the comment size limit", () => {

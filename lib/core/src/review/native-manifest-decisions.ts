@@ -28,6 +28,8 @@ interface Dependency {
   /** Everything else the manifest says about it, such as Cargo features. */
   options: string;
   isLine: LineTest;
+  /** Where it applies, when that is not everywhere: a target or the build script. */
+  place?: string;
   /** Only listed because another dependency needs it. */
   indirect?: boolean;
 }
@@ -40,8 +42,6 @@ interface NativeManifest {
   edition?: Toolchain;
   /** By place and name, so that the same one can be declared for several platforms. */
   dependencies: Map<string, Dependency>;
-  /** Names declared without a version of their own: local crates and inherited versions. */
-  unversioned: Set<string>;
   /** Settings that are compared but not judged. */
   other: Map<string, string>;
 }
@@ -86,7 +86,6 @@ function parseGoMod(content: string, file: string): NativeManifest {
   const manifest: NativeManifest = {
     name: file,
     dependencies: new Map(),
-    unversioned: new Set(),
     other: new Map(),
   };
   for (const { directive, rest, indirect, isLine } of goEntries(content)) {
@@ -116,14 +115,39 @@ const table = (value: unknown): Table =>
   typeof value === "object" && value !== null ? (value as Table) : {};
 
 const CARGO_DEPENDENCIES = ["dependencies", "build-dependencies"];
+/** Compared by a rule of their own, or no concern of the people who use the crate. */
 const CARGO_JUDGED = new Set([
-  "dependencies",
-  "build-dependencies",
+  ...CARGO_DEPENDENCIES,
   "dev-dependencies",
   "target",
   "package",
   "workspace",
 ]);
+const CARGO_PACKAGE_JUDGED = new Set([
+  "rust-version",
+  "edition",
+  "version",
+  "authors",
+  "description",
+  "documentation",
+  "readme",
+  "homepage",
+  "repository",
+  "keywords",
+  "categories",
+]);
+const CARGO_WORKSPACE_JUDGED = new Set(["dependencies", "package"]);
+/** Stands where a version would, for what the manifest states elsewhere. */
+const INHERITED = "(from the workspace)";
+const LOCAL = "(local)";
+/** What Cargo assumes for a package that states no edition. */
+const DEFAULT_EDITION = "2015";
+
+/** The settings of one table that no rule judges, by their full name. */
+const unjudged = (values: Table, judged: ReadonlySet<string>, prefix = "") =>
+  Object.entries(values)
+    .filter(([key]) => !judged.has(key))
+    .map(([key, value]) => [prefix + key, JSON.stringify(value)] as const);
 
 /** Cargo reads `1.2` as `^1.2` and separates conditions with commas; semver does neither. */
 function cargoRange(version: string): string {
@@ -154,35 +178,42 @@ function tomlLine(
       inSection(sections[index].slice(0, -key.length - 1)));
 }
 
+/** Where a Cargo dependency comes from, and the range to compare when it has one. */
+function cargoSource(spec: Table): Pick<Dependency, "version" | "range"> {
+  const { version, path, git, rev, tag, branch, workspace } = spec;
+  const same = (text: string) => ({ version: text, range: text });
+  if (workspace === true) return same(INHERITED);
+  if (path !== undefined) return same(LOCAL);
+  if (git !== undefined) {
+    return same([git, rev ?? tag ?? branch].filter(Boolean).join("#"));
+  }
+  const stated = String(version ?? "*");
+  return { version: stated, range: cargoRange(stated) };
+}
+
+const CARGO_SOURCE_KEYS = new Set([
+  "version",
+  "path",
+  "git",
+  "rev",
+  "tag",
+  "branch",
+  "workspace",
+]);
+
 function cargoDependency(
   name: string,
-  spec: unknown,
+  stated: unknown,
   isLine: LineTest,
-): Dependency | undefined {
-  if (typeof spec === "string") {
-    return {
-      name,
-      version: spec,
-      range: cargoRange(spec),
-      options: "",
-      isLine,
-    };
-  }
-  const { version, path, git, rev, tag, branch, workspace, ...options } =
-    table(spec);
-  // Local crates are built together, not a third party. An inherited version is judged where the
-  // workspace states it.
-  if (path !== undefined || workspace === true) return undefined;
-  const text =
-    git === undefined
-      ? String(version ?? "*")
-      : [git, rev ?? tag ?? branch].filter(Boolean).join("#");
+  place?: string,
+): Dependency {
+  const spec = typeof stated === "string" ? { version: stated } : table(stated);
   return {
     name,
-    version: text,
-    range: git === undefined ? cargoRange(text) : text,
-    options: JSON.stringify(options),
+    ...cargoSource(spec),
+    options: JSON.stringify(unjudged(spec, CARGO_SOURCE_KEYS)),
     isLine,
+    place,
   };
 }
 
@@ -192,55 +223,71 @@ function parseCargo(content: string, file: string): NativeManifest {
   const own = table(root.package);
   const shared = table(workspace.package);
   const dependencies = new Map<string, Dependency>();
-  const unversioned = new Set<string>();
 
   const collect = (
-    place: string,
+    section: string,
+    place: string | undefined,
     specs: unknown,
     inSection: (section: string) => boolean,
   ) => {
     for (const [name, spec] of Object.entries(table(specs))) {
-      const isLine = tomlLine(content, inSection, name);
-      const dependency = cargoDependency(name, spec, isLine);
-      if (dependency) dependencies.set(`${place} ${name}`, dependency);
-      else unversioned.add(name);
+      dependencies.set(
+        `${section} ${name}`,
+        cargoDependency(name, spec, tomlLine(content, inSection, name), place),
+      );
     }
   };
   collect(
     "workspace",
+    undefined,
     workspace.dependencies,
     (section) => section === "workspace.dependencies",
   );
   for (const kind of CARGO_DEPENDENCIES) {
-    collect(kind, root[kind], (section) => section === kind);
+    const forBuild = kind === "dependencies" ? "" : "build script";
+    collect(
+      kind,
+      forBuild || undefined,
+      root[kind],
+      (section) => section === kind,
+    );
     for (const [target, tables] of Object.entries(table(root.target))) {
       collect(
         `${target} ${kind}`,
+        [target, forBuild].filter(Boolean).join(", "),
         table(tables)[kind],
         (section) => section.includes(target) && section.endsWith(`.${kind}`),
       );
     }
   }
 
-  const setting = (key: string): Toolchain | undefined => {
-    // A crate that inherits holds a table here instead of a string.
-    const value = [own[key], shared[key]].find((v) => typeof v === "string");
-    if (typeof value !== "string") return undefined;
+  const isPackage = root.package !== undefined;
+  const setting = (key: string, fallback?: string): Toolchain | undefined => {
+    const stated = own[key] ?? shared[key];
+    if (stated === undefined) {
+      return isPackage && fallback
+        ? { value: fallback, isLine: () => false }
+        : undefined;
+    }
     const inPackage = (section: string) =>
       section === "package" || section === "workspace.package";
-    return { value, isLine: tomlLine(content, inPackage, key) };
+    return {
+      // A crate that inherits holds a table here instead of a string.
+      value: typeof stated === "string" ? stated : INHERITED,
+      isLine: tomlLine(content, inPackage, key),
+    };
   };
   return {
     name: typeof own.name === "string" ? own.name : `the workspace in ${file}`,
     minimum: setting("rust-version"),
-    edition: setting("edition"),
+    edition: setting("edition", DEFAULT_EDITION),
     dependencies,
-    unversioned,
-    other: new Map(
-      Object.entries(root)
-        .filter(([key]) => !CARGO_JUDGED.has(key))
-        .map(([key, value]) => [key, JSON.stringify(value)]),
-    ),
+    other: new Map([
+      ...unjudged(root, CARGO_JUDGED),
+      ...unjudged(own, CARGO_PACKAGE_JUDGED, "package."),
+      ...unjudged(shared, CARGO_PACKAGE_JUDGED, "workspace.package."),
+      ...unjudged(workspace, CARGO_WORKSPACE_JUDGED, "workspace."),
+    ]),
   };
 }
 
@@ -260,8 +307,14 @@ function goMove(from: Dependency, to: Dependency): Move {
   return older && newer && semver.lt(newer, older) ? "downgrade" : "safe";
 }
 
-const cargoMove = (from: Dependency, to: Dependency): Move =>
-  isBreakingMove(from.range, to.range) ? "breaking" : "safe";
+const isElsewhere = ({ version }: Dependency) =>
+  version === INHERITED || version === LOCAL;
+
+function cargoMove(from: Dependency, to: Dependency): Move {
+  if (from.version === to.version) return "safe";
+  if (isElsewhere(from) || isElsewhere(to)) return "unknown";
+  return isBreakingMove(from.range, to.range) ? "breaking" : "safe";
+}
 
 interface Ecosystem {
   toolchain: string;
@@ -318,6 +371,30 @@ function outdatedLines(
     );
 }
 
+/** Both minimums as comparable versions, unless they are equal or cannot be compared. */
+function comparedMinimums(
+  { file }: FileSides,
+  toolchain: string,
+  previous: string,
+  next: string,
+  unverified: string[],
+): { from: semver.SemVer; to: semver.SemVer } | undefined {
+  if (previous === next) return undefined;
+  if (previous === INHERITED || next === INHERITED) {
+    unverified.push(
+      Messages.inheritedSetting(file, `minimum ${toolchain} version`),
+    );
+    return undefined;
+  }
+  // No stated minimum accepts every version.
+  const [from, to] = [previous, next].map((v) => semver.coerce(v || "0"));
+  if (!from || !to) {
+    unverified.push(Messages.unreadableRange(file, toolchain, previous, next));
+    return undefined;
+  }
+  return semver.eq(from, to) ? undefined : { from, to };
+}
+
 function minimumDecision(
   { sides, ecosystem, before, after }: Pair,
   documents: FileSides[],
@@ -326,21 +403,20 @@ function minimumDecision(
   const { toolchain, spoken } = ecosystem;
   const { value: previous = "" } = before.minimum ?? {};
   const { value: next = "" } = after.minimum ?? {};
-  if (previous === next) return [];
+  const compared = comparedMinimums(
+    sides,
+    toolchain,
+    previous,
+    next,
+    unverified,
+  );
+  if (!compared) return [];
+  const kind = DecisionKinds.RUNTIME_RANGE;
   const evidence = [
     ...quoteSetting(sides, "base", before.minimum),
     ...quoteSetting(sides, "head", after.minimum),
   ];
-  // No stated minimum accepts every version.
-  const [from, to] = [previous, next].map((v) => semver.coerce(v || "0"));
-  if (!from || !to) {
-    unverified.push(
-      Messages.unreadableRange(sides.file, toolchain, previous, next),
-    );
-    return [];
-  }
-  const kind = DecisionKinds.RUNTIME_RANGE;
-  if (semver.lte(to, from)) {
+  if (semver.lt(compared.to, compared.from)) {
     return [
       {
         kind,
@@ -363,9 +439,19 @@ function minimumDecision(
   ];
 }
 
-function editionDecision({ sides, before, after }: Pair): DecisionItem[] {
-  if (!before.edition || !after.edition) return [];
-  if (before.edition.value === after.edition.value) return [];
+function editionDecision(
+  { sides, before, after }: Pair,
+  unverified: string[],
+): DecisionItem[] {
+  if (before.edition?.value === after.edition?.value) return [];
+  if (
+    !before.edition ||
+    !after.edition ||
+    [before.edition.value, after.edition.value].includes(INHERITED)
+  ) {
+    unverified.push(Messages.inheritedSetting(sides.file, "edition"));
+    return [];
+  }
   return [
     {
       kind: DecisionKinds.RUNTIME_RANGE,
@@ -384,18 +470,19 @@ function editionDecision({ sides, before, after }: Pair): DecisionItem[] {
   ];
 }
 
-/** The declaration this one replaces: the same one, else another version or place of it. */
+/** The declaration this one replaces: the same one, or another version or place of it that is gone. */
 function previousOf(
   key: string,
   dependency: Dependency,
-  before: NativeManifest,
+  { before, after }: Pair,
 ): Dependency | undefined {
   const base = (name: string) => name.replace(GO_MAJOR_SUFFIX, "");
   return (
     before.dependencies.get(key) ??
-    [...before.dependencies.values()].find(
-      ({ name }) => base(name) === base(dependency.name),
-    )
+    [...before.dependencies].find(
+      ([other, { name }]) =>
+        base(name) === base(dependency.name) && !after.dependencies.has(other),
+    )?.[1]
   );
 }
 
@@ -405,34 +492,42 @@ interface DependencyChange {
   dependency: Dependency;
 }
 
-function dependencyChanges({
-  ecosystem,
-  before,
-  after,
-}: Pair): DependencyChange[] {
-  return [...after.dependencies]
-    .filter(([, { indirect }]) => !indirect)
+const isDirect = ({ indirect }: Dependency) => !indirect;
+
+function dependencyChanges(pair: Pair): DependencyChange[] {
+  return [...pair.after.dependencies]
+    .filter(([, dependency]) => isDirect(dependency))
     .map(([key, dependency]) => {
-      const candidate = previousOf(key, dependency, before);
-      // Another major version that stays next to this one was not replaced by it.
-      const stays =
-        candidate !== undefined &&
-        candidate.name !== dependency.name &&
-        after.dependencies.has(candidate.name);
-      const previous = stays ? undefined : candidate;
+      const previous = previousOf(key, dependency, pair);
       if (previous) {
-        return {
-          move: ecosystem.move(previous, dependency),
-          previous,
-          dependency,
-        };
+        const move = pair.ecosystem.move(previous, dependency);
+        return { move, previous, dependency };
       }
-      const move = before.unversioned.has(dependency.name)
-        ? "unknown"
-        : "added";
-      return { move, dependency };
+      // The workspace states the version, and is judged there.
+      return { move: isElsewhere(dependency) ? "safe" : "added", dependency };
     });
 }
+
+/** Direct dependencies that are gone, or that only another dependency still needs. */
+function droppedDependencies(
+  { before, after }: Pair,
+  changes: DependencyChange[],
+): string[] {
+  const replaced = new Set(changes.map(({ previous }) => previous));
+  return [...before.dependencies]
+    .filter(([key, dependency]) => {
+      const now = after.dependencies.get(key);
+      return (
+        isDirect(dependency) &&
+        !replaced.has(dependency) &&
+        (now === undefined || !isDirect(now))
+      );
+    })
+    .map(([, dependency]) => labelOf(dependency));
+}
+
+const labelOf = ({ name, place }: Dependency) =>
+  place ? `${name} (${place})` : name;
 
 /** `1.2`, or `example.com/lib v1.2.0` when the major version is part of the name. */
 const versionBefore = ({ previous, dependency }: DependencyChange): string =>
@@ -446,24 +541,28 @@ function dependencyDecisions(pair: Pair, unverified: string[]): DecisionItem[] {
   const describe = (wanted: Move, text: (change: DependencyChange) => string) =>
     changes.filter(({ move }) => move === wanted).map(text);
 
-  const added = describe("added", ({ dependency: { name, version } }) =>
-    `${name} ${version}`);
+  const added = describe("added", ({ dependency }) =>
+    `${labelOf(dependency)} ${dependency.version}`);
   const moved = describe("breaking", (change) =>
     Messages.movedDependency(
-      change.dependency.name,
+      labelOf(change.dependency),
       versionBefore(change),
       change.dependency.version,
     ));
   const unknown = describe("unknown", (change) =>
-    `${change.dependency.name} ${versionBefore(change)} → ${change.dependency.version}`);
+    `${labelOf(change.dependency)} ${versionBefore(change)} → ${change.dependency.version}`);
   const options = changes
     .filter((c) => c.previous && c.previous.options !== c.dependency.options)
-    .map(({ dependency }) => dependency.name);
+    .map(({ dependency }) => labelOf(dependency));
+  const dropped = droppedDependencies(pair, changes);
+  if (dropped.length > 0) {
+    unverified.push(Messages.droppedDependencies(sides.file, dropped));
+  }
   if (unknown.length > 0) {
     unverified.push(Messages.unjudgedDependencies(sides.file, unknown));
   }
   const downgraded = describe("downgrade", (change) =>
-    `${change.dependency.name} ${versionBefore(change)} → ${change.dependency.version}`);
+    `${labelOf(change.dependency)} ${versionBefore(change)} → ${change.dependency.version}`);
   if (downgraded.length > 0) {
     unverified.push(Messages.downgradedDependencies(sides.file, downgraded));
   }
@@ -533,7 +632,7 @@ export function nativeManifestDecisions(
     otherSettings(pair, unverified);
     return [
       ...minimumDecision(pair, documents, unverified),
-      ...editionDecision(pair),
+      ...editionDecision(pair, unverified),
       ...dependencyDecisions(pair, unverified),
     ];
   });

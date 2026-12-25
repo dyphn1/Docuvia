@@ -96,6 +96,15 @@ describe("go.mod decisions (#639)", () => {
     expect(mod(go("1.25", ...from), go("1.25", ...to)).decisions).toEqual([]);
   });
 
+  it("[boundary] names a dependency that is gone or only indirect, and ignores 1.22 -> 1.22.0", () => {
+    const base = go("1.22", "a.b/c v1.2.0", "a.b/d v1.0.0");
+    const brief = mod(base, go("1.22.0", "a.b/c v1.2.0 // indirect"));
+    expect(brief.decisions).toEqual([]);
+    expect(brief.unverified.join()).toContain(
+      "no longer asks for a.b/c, a.b/d",
+    );
+  });
+
   it("[boundary] a second major version next to the first is an addition, not a move", () => {
     const [question] = questions(
       mod(
@@ -182,7 +191,10 @@ describe("Cargo.toml decisions (#639)", () => {
     expect(decisions).toHaveLength(1);
     const { question, evidence } = decisions[0];
     expect(question).toContain("adds anyhow 1");
-    for (const move of ["serde from 1 to 2", "nix from 0.28 to 0.29"]) {
+    for (const move of [
+      "serde from 1 to 2",
+      "nix (cfg(unix)) from 0.28 to 0.29",
+    ]) {
       expect(question).toContain(move);
     }
     expect(question).toContain("log from 0.4 to 0.5");
@@ -223,8 +235,75 @@ describe("Cargo.toml decisions (#639)", () => {
     );
     const text = unverified.join("\n");
     expect(text).toContain("of a; what that does was not checked");
-    expect(text).toContain("b ? → 3");
+    expect(text).toContain("b (from the workspace) → 3");
     expect(text).toContain("also changes features");
+  });
+
+  // TDD-SOURCE: advisor review of PR #643, changes that no rule judged were not mentioned
+  it("[boundary] a package without an edition uses 2015", () => {
+    const base = cargo("1.85").replace('edition = "2021"\n', "");
+    expect(questions(toml(base, cargo("1.85")))).toEqual([
+      "Move core from the Rust 2015 edition to 2021?",
+    ]);
+  });
+
+  it("[boundary] keeps the platforms of a dependency apart", () => {
+    const unix = "[target.'cfg(unix)'.dependencies]\nserde = ";
+    const base = cargo("1.85", 'serde = "1"');
+    for (const version of ["1", "2"]) {
+      const [question] = questions(
+        toml(base, cargo("1.85", 'serde = "1"', `${unix}"${version}"\n`)),
+      );
+      expect(question).toContain(`adds serde (cfg(unix)) ${version}`);
+      expect(question).not.toContain("moves");
+    }
+  });
+
+  it.each([
+    ["a removed dependency", 'a = "1"', "", "no longer asks for a"],
+    [
+      "features of an inherited dependency",
+      "a = { workspace = true }",
+      'a = { workspace = true, features = ["x"] }',
+      "of a; what that does was not checked",
+    ],
+    [
+      "a dependency that becomes local",
+      'a = "1"',
+      'a = { path = "../a" }',
+      "a 1 → (local)",
+    ],
+  ])("[boundary] names %s", (_, from, to, expected) => {
+    const brief = toml(cargo("1.85", from), cargo("1.85", to));
+    expect(brief.decisions).toEqual([]);
+    expect(brief.unverified.join("\n")).toContain(expected);
+  });
+
+  it("[boundary] names settings of the package and the workspace that no rule judges", () => {
+    const base = cargo("1.85");
+    const { decisions, unverified } = toml(
+      base,
+      `${base.replace('name = "core"', 'name = "core"\nlinks = "z"')}[workspace]\nresolver = "2"\n`,
+    );
+    expect(decisions).toEqual([]);
+    expect(unverified.join()).toContain(
+      "also changes package.links, workspace.resolver",
+    );
+  });
+
+  it("[state-transition] a version that moves to the workspace is not a dropped promise", () => {
+    const base = cargo("1.85");
+    const brief = toml(
+      base,
+      base
+        .replace('rust-version = "1.85"', "rust-version.workspace = true")
+        .replace('edition = "2021"', "edition.workspace = true"),
+    );
+    expect(brief.decisions).toEqual([]);
+    expect(brief.unverified.join()).toContain(
+      "minimum Rust version comes from",
+    );
+    expect(brief.unverified.join()).toContain("edition comes from");
   });
 
   it("[invalid-input] says so when the file cannot be parsed", () => {

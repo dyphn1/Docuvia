@@ -230,6 +230,19 @@ function removedExecutables({
     }));
 }
 
+function noteDropped(
+  { sides, before, after }: ManifestPair,
+  unverified: string[],
+): void {
+  const kept = after.dependencies ?? {};
+  const dropped = Object.keys(before.dependencies ?? {}).filter(
+    (name) => kept[name] === undefined,
+  );
+  if (dropped.length > 0) {
+    unverified.push(Messages.droppedDependencies(sides.file, dropped));
+  }
+}
+
 /** Decisions stated by the manifests of published packages. */
 export function manifestDecisions(
   manifests: FileSides[],
@@ -255,6 +268,7 @@ export function manifestDecisions(
       unverified.push(Messages.newManifest(sides.file));
       return dependencyDecisions(pair);
     }
+    noteDropped(pair, unverified);
     return [
       ...runtimeRangeDecisions(pair, documents, unverified),
       ...removedExecutables(pair),

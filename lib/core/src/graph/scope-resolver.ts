@@ -1,3 +1,4 @@
+import { PackageCallResolver } from "./package-call-resolver.js";
 import * as path from "path";
 import * as fs from "fs";
 import type { ILogger } from "@workspace/contracts";
@@ -95,11 +96,13 @@ export class ScopeResolver {
   private localsByFile: Map<string, Set<string>> = new Map();
   private tsConfigPaths: Record<string, string[]> = {};
   private goFilesByDirectory: Map<string, Set<string>> = new Map();
+  private readonly packageCalls: PackageCallResolver;
 
   constructor(
     private workspaceRoot: string,
     private readonly logger: ILogger = createNoopLogger(),
   ) {
+    this.packageCalls = new PackageCallResolver(workspaceRoot);
     this.loadTsConfigPaths();
   }
 
@@ -173,7 +176,20 @@ export class ScopeResolver {
     const normalizedPath = filePath.replace(/\\/g, "/");
     this.importsByFile.set(normalizedPath, imports);
     this.exportsByFile.set(normalizedPath, new Set(exports));
-    this.localsByFile.set(normalizedPath, new Set(locals));
+    this.registerSymbols(normalizedPath, new Set(locals));
+  }
+
+  /** A Go or Rust file that is in the graph but not parsed now. Without it, updating one file
+   *  dropped its calls into every file that did not change. */
+  public registerIndexedFile(filePath: string, symbols: ReadonlySet<string>) {
+    if (!this.localsByFile.has(filePath)) {
+      this.registerSymbols(filePath, new Set(symbols));
+    }
+  }
+
+  private registerSymbols(normalizedPath: string, locals: Set<string>) {
+    this.localsByFile.set(normalizedPath, locals);
+    this.packageCalls.register(normalizedPath, locals);
 
     if (normalizedPath.endsWith(GO_FILE_EXTENSION)) {
       const dir = path.posix.dirname(normalizedPath);
@@ -209,6 +225,14 @@ export class ScopeResolver {
       );
       if (resolved) return resolved;
     }
+
+    const viaPackage = this.packageCalls.resolve(
+      normalizedSource,
+      imports,
+      "",
+      callName,
+    );
+    if (viaPackage) return viaPackage;
 
     // 3. Go packages are directory-scoped: check for a same-directory sibling `.go` file that
     // declares this symbol with no explicit import (see resolveGoSamePackageCall's doc comment).
@@ -295,13 +319,34 @@ export class ScopeResolver {
       calleeName,
     );
     if (viaImport) return viaImport;
+    const viaPackage = this.packageCalls.resolve(
+      normalizedSource,
+      this.importsByFile.get(normalizedSource) ?? [],
+      receiverText,
+      calleeName,
+    );
+    if (viaPackage) return viaPackage;
 
     // 3. Same-file static/local-object heuristic.
-    if (this.localsByFile.get(normalizedSource)?.has(calleeName)) {
-      return { targetFile: normalizedSource, targetSymbol: calleeName };
-    }
+    return this.isForeignRustType(normalizedSource, receiverText)
+      ? null
+      : this.sameFileSymbol(normalizedSource, calleeName);
+  }
 
-    return null;
+  private sameFileSymbol(sourceFile: string, name: string) {
+    return this.localsByFile.get(sourceFile)?.has(name)
+      ? { targetFile: sourceFile, targetSymbol: name }
+      : null;
+  }
+
+  /** `Vec::new()` in a file with its own `new`: the type is not from this file. */
+  private isForeignRustType(sourceFile: string, receiver: string): boolean {
+    return (
+      sourceFile.endsWith(".rs") &&
+      /^[A-Z]/.test(receiver) &&
+      receiver !== "Self" &&
+      !this.localsByFile.get(sourceFile)?.has(receiver)
+    );
   }
 
   /** Ladder step 2 of `resolveMemberCall`: when the receiver identifier is a known import

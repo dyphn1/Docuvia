@@ -1,3 +1,4 @@
+import { PackageCallResolver } from "../graph/package-call-resolver.js";
 import type {
   BlastRadiusEntry,
   IGraphStore,
@@ -119,6 +120,8 @@ function getCallResolutionsByCallerId(
   return byCallerId;
 }
 
+const MAX_ADDED_UNCONFIRMED_CALLERS = 20;
+
 /**
  * Blast-radius resolution + risk scoring — the "calculating blast radius"/"risk scoring" example
  * named directly in docs/gitbook/architecture/virtual-contracts-architecture.md's Domain Core
@@ -183,12 +186,11 @@ export class ImpactService implements IImpactService {
     // dynamic-loading dependents (runtime-variable plugin paths, computed `import()` specifiers)
     // hide. The ast_call_sites reverse read is keyed by symbol name, so file targets use the
     // contained-symbol aggregation above instead of an ineffective file-path call-site lookup.
-    if (!this.isFileNode(node) && !this.hasStaticCallerEdge(store, node.id)) {
-      const staticNames = new Set(blastRadius.map((entry) => entry.name));
-      const fallbackEntries = this.resolveCallSiteFallback(
+    if (!this.isFileNode(node)) {
+      const fallbackEntries = this.resolveUnconfirmedCallers(
         store,
         node,
-        staticNames,
+        blastRadius,
       );
       if (fallbackEntries.length > 0) {
         this.logger.debug(ImpactMessages.LSP_FALLBACK_APPLIED, {
@@ -439,6 +441,33 @@ export class ImpactService implements IImpactService {
     return store.graph
       .getIncomingRelations(nodeId)
       .some((relation) => !StructuralLinkTypes.includes(relation.linkType));
+  }
+
+  /**
+   * Files that only call something of the same name. Go and Rust methods are often not resolved, so
+   * one confirmed caller does not mean the others were found; for those languages the remaining
+   * files are listed as well.
+   */
+  private resolveUnconfirmedCallers(
+    store: IGraphStore,
+    node: { id: number; name: string; type: string; filePath?: string },
+    confirmed: readonly BlastRadiusEntry[],
+  ): BlastRadiusEntry[] {
+    const known = new Set(confirmed.map((entry) => entry.name));
+    if (!this.hasStaticCallerEdge(store, node.id)) {
+      return this.resolveCallSiteFallback(store, node, known);
+    }
+    if (!node.filePath || !PackageCallResolver.supports(node.filePath)) {
+      return [];
+    }
+    for (const { id } of store.graph.getIncomingRelations(node.id)) {
+      const file = store.graph.getNodeKeyById?.(id)?.split("#")[0];
+      if (file) known.add(file);
+    }
+    const entries = this.resolveCallSiteFallback(store, node, known);
+    // shortcut: a name this common says nothing about the target, so its files are left out; rank
+    // them by receiver type when that is recorded.
+    return entries.length > MAX_ADDED_UNCONFIRMED_CALLERS ? [] : entries;
   }
 
   /** Issue #217: reverse-reads `ast_call_sites` for call sites naming the target symbol and

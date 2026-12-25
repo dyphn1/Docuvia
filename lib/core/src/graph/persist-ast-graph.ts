@@ -1,3 +1,4 @@
+import { PackageCallResolver } from "./package-call-resolver.js";
 import {
   type ExternalIncomingLink,
   type CallSiteResolutionProjectionCallerInput,
@@ -151,6 +152,9 @@ export class GraphPersisterService implements IGraphPersister {
     return store.withTransaction(() => {
       const resolver = new ScopeResolver(workspaceRoot);
       this.registerResolverFiles(resolver, parsedResults);
+      if (!sourceIndexComplete) {
+        this.registerIndexedFiles(store, resolver, parsedResults);
+      }
 
       // #508 Phase 3 D9: incoming edges from files outside this batch point at node ids the
       // per-file replace below is about to delete. Capture them by node_key first and re-attach
@@ -257,6 +261,28 @@ export class GraphPersisterService implements IGraphPersister {
   /** Registers every parsed file's imports/locals with the resolver up front, so cross-file
    *  call/implements/extends resolution below can see the whole batch, not just files processed
    *  so far. */
+  /** Adds the Go and Rust files of the graph, when a file of those languages is parsed again. */
+  private registerIndexedFiles(
+    store: IGraphStore,
+    resolver: ScopeResolver,
+    parsedResults: ParsedAstFileResult[],
+  ): void {
+    if (!parsedResults.some(({ file }) => PackageCallResolver.supports(file))) {
+      return;
+    }
+    const symbolsByFile = new Map<string, Set<string>>();
+    for (const { name, node_key: key } of store.graph.getAllNodes() ?? []) {
+      const file = key?.split("#")[0];
+      if (!file || !PackageCallResolver.supports(file)) continue;
+      const symbols = symbolsByFile.get(file) ?? new Set();
+      if (name !== file) symbols.add(name);
+      symbolsByFile.set(file, symbols);
+    }
+    for (const [file, symbols] of symbolsByFile) {
+      resolver.registerIndexedFile(file, symbols);
+    }
+  }
+
   private registerResolverFiles(
     resolver: ScopeResolver,
     parsedResults: ParsedAstFileResult[],

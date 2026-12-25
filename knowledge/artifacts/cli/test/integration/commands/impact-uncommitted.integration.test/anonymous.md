@@ -1,5 +1,5 @@
 ---
-id: artifacts/cli/test/integration/commands/impact-uncommitted.integration.test.ts#anonymous@L96
+id: artifacts/cli/test/integration/commands/impact-uncommitted.integration.test.ts#anonymous@L210
 type: symbol
 name: anonymous
 filePath: artifacts/cli/test/integration/commands/impact-uncommitted.integration.test.ts
@@ -7,4 +7,3 @@ filePath: artifacts/cli/test/integration/commands/impact-uncommitted.integration
 # Symbol: anonymous
 
 File: `artifacts/cli/test/integration/commands/impact-uncommitted.integration.test.ts`
-

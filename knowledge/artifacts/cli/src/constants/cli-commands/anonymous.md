@@ -1,5 +1,5 @@
 ---
-id: artifacts/cli/src/constants/cli-commands.ts#anonymous@L170
+id: artifacts/cli/src/constants/cli-commands.ts#anonymous@L172
 type: symbol
 name: anonymous
 filePath: artifacts/cli/src/constants/cli-commands.ts

@@ -18,7 +18,7 @@
     },
     {
       "filePath": "artifacts/cli/src/cli.ts",
-      "contentHash": "d9ce654e88977de98cc8dc41cc0dc319c909a9ec64672d63cfc739cb38b562a2",
+      "contentHash": "a0b9c18edce1e8b2b75d107829303f17cd2a4fde",
       "lastTierBProcessedAt": "2026-12-25 12:39:32",
       "lastTierBCommitSha": "118f63f6f7f34f5c1f2faa7acb4a7aad13be45b0"
     },
@@ -150,7 +150,7 @@
     },
     {
       "filePath": "artifacts/cli/src/constants/cli-commands.ts",
-      "contentHash": "f96a3783e87cfd73853ba207e71a64dff801eae3",
+      "contentHash": "3d2c93e4086ad590c5fa352d5022e273ebb7a4ca",
       "lastTierBProcessedAt": "2026-12-25 12:39:32",
       "lastTierBCommitSha": "118f63f6f7f34f5c1f2faa7acb4a7aad13be45b0"
     },
@@ -180,13 +180,13 @@
     },
     {
       "filePath": "artifacts/cli/src/constants/init-templates.ts",
-      "contentHash": "6341ee29f256b18734fc19e23604ddf1963a55e7",
+      "contentHash": "edfcc355af82a2497652e3bad161b6c07fe0ed99",
       "lastTierBProcessedAt": "2026-12-25 12:39:32",
       "lastTierBCommitSha": "118f63f6f7f34f5c1f2faa7acb4a7aad13be45b0"
     },
     {
       "filePath": "artifacts/cli/src/constants/review-markdown.ts",
-      "contentHash": "6cd274e92494b69c2145ab9b60188c6abede3c50",
+      "contentHash": "8618b0401b732cde680514558196fa9e1c744c3f",
       "lastTierBProcessedAt": "2026-12-25 12:39:32",
       "lastTierBCommitSha": "118f63f6f7f34f5c1f2faa7acb4a7aad13be45b0"
     },
@@ -198,7 +198,7 @@
     },
     {
       "filePath": "artifacts/cli/src/constants/ui-messages.ts",
-      "contentHash": "71d6c5bcc2e416183082f91dfaed35c8012f3b22",
+      "contentHash": "5fa9f64e86c84a7e7e4cb7f73f7bf6f4bca3d090",
       "lastTierBProcessedAt": "2026-12-25 13:18:44",
       "lastTierBCommitSha": "20fd663e843d4663bb8feed4d903276966a2ecc0"
     },
@@ -414,7 +414,7 @@
     },
     {
       "filePath": "artifacts/cli/src/utils/render-review-markdown.ts",
-      "contentHash": "1407fd16bd09dafa877a4faaa2df72e520c66a8b",
+      "contentHash": "b7c8c4474679c57a669f0005be3b40c534b911df",
       "lastTierBProcessedAt": "2026-12-25 12:39:32",
       "lastTierBCommitSha": "118f63f6f7f34f5c1f2faa7acb4a7aad13be45b0"
     },
@@ -660,7 +660,7 @@
     },
     {
       "filePath": "artifacts/cli/test/integration/submodules.integration.test.ts",
-      "contentHash": "a5ee906071a621390b0957f2bc32ff522f3a0744",
+      "contentHash": "a749408ca05b9dcf7ec3663ce05304b066651fd7",
       "lastTierBProcessedAt": "2026-12-25 12:39:32",
       "lastTierBCommitSha": "118f63f6f7f34f5c1f2faa7acb4a7aad13be45b0"
     },
@@ -990,7 +990,7 @@
     },
     {
       "filePath": "artifacts/cli/test/unit/utils/render-review-markdown.unit.test.ts",
-      "contentHash": "9add6113959a66463e5f1c42e6f19d561923249a",
+      "contentHash": "970e4bfe507b0789545e8694a1779c5a4ad29573",
       "lastTierBProcessedAt": "2026-12-25 12:39:32",
       "lastTierBCommitSha": "118f63f6f7f34f5c1f2faa7acb4a7aad13be45b0"
     },
@@ -1440,7 +1440,7 @@
     },
     {
       "filePath": "lib/contracts/src/interfaces/decision-brief.interfaces.ts",
-      "contentHash": "5343cd274d615e20779be25f07b6a33a1fe6ce5c",
+      "contentHash": "c3078d73e02fa7e83ee7d35985045f5781f09d45",
       "lastTierBProcessedAt": "2026-12-25 12:39:32",
       "lastTierBCommitSha": "118f63f6f7f34f5c1f2faa7acb4a7aad13be45b0"
     },
@@ -2765,26 +2765,32 @@
       "lastTierBCommitSha": "118f63f6f7f34f5c1f2faa7acb4a7aad13be45b0"
     },
     {
+      "filePath": "lib/core/src/review/coverage-gaps.ts",
+      "contentHash": "494827ae41a0297aa4f0fca3722e970026fbf03a",
+      "lastTierBProcessedAt": null,
+      "lastTierBCommitSha": null
+    },
+    {
       "filePath": "lib/core/src/review/decision-brief-messages.ts",
-      "contentHash": "e76909074667ba880dd2bd6b94fff71f1759ed2c",
+      "contentHash": "d1a9a405c85a92e69e823920c3986fd00412f10e",
       "lastTierBProcessedAt": "2026-12-25 12:39:32",
       "lastTierBCommitSha": "118f63f6f7f34f5c1f2faa7acb4a7aad13be45b0"
     },
     {
       "filePath": "lib/core/src/review/decision-brief.service.ts",
-      "contentHash": "133a89a589042cdb9b9419602de70a0ae8c7afec",
+      "contentHash": "3ef43c9ec009fcce52e44a54530139affd3b4c53",
       "lastTierBProcessedAt": "2026-12-25 12:39:32",
       "lastTierBCommitSha": "118f63f6f7f34f5c1f2faa7acb4a7aad13be45b0"
     },
     {
       "filePath": "lib/core/src/review/decision-brief.service.unit.test.ts",
-      "contentHash": "92aa439b7fba33cda6e04e1d82378d7e44d0629b",
+      "contentHash": "7c2488af81ace92797d64b027b548f9e7b9131e6",
       "lastTierBProcessedAt": "2026-12-25 12:39:32",
       "lastTierBCommitSha": "118f63f6f7f34f5c1f2faa7acb4a7aad13be45b0"
     },
     {
       "filePath": "lib/core/src/review/manifest-decisions.ts",
-      "contentHash": "2a32fc9e55013f71969d36b12d015587813fae68",
+      "contentHash": "52db888ac8b42f6e4602ab7c769b6de2fa355277",
       "lastTierBProcessedAt": "2026-12-25 12:39:32",
       "lastTierBCommitSha": "118f63f6f7f34f5c1f2faa7acb4a7aad13be45b0"
     },
@@ -2793,6 +2799,18 @@
       "contentHash": "df3df200b4e4614a059e9d6e911fa45ee2550644",
       "lastTierBProcessedAt": "2026-12-25 12:39:32",
       "lastTierBCommitSha": "118f63f6f7f34f5c1f2faa7acb4a7aad13be45b0"
+    },
+    {
+      "filePath": "lib/core/src/review/native-manifest-decisions.ts",
+      "contentHash": "d123344f8b99934e26461942d57dc24935454b18",
+      "lastTierBProcessedAt": null,
+      "lastTierBCommitSha": null
+    },
+    {
+      "filePath": "lib/core/src/review/native-manifest-decisions.unit.test.ts",
+      "contentHash": "0624f866173bc6ed263b5192a2564e9f37b7b06d",
+      "lastTierBProcessedAt": null,
+      "lastTierBCommitSha": null
     },
     {
       "filePath": "lib/core/src/semantic/call-resolution-configured-path-alias.integration.test.ts",
@@ -4674,7 +4692,7 @@
     },
     {
       "filePath": "lib/ui-core/src/workflows/review/collect-brief-input.ts",
-      "contentHash": "001aabb4c37d4b373aaf848697a07b4606155171",
+      "contentHash": "0ec4678f676f9ed89304ea53f41742ae4021e7a5",
       "lastTierBProcessedAt": "2026-12-25 12:39:32",
       "lastTierBCommitSha": "118f63f6f7f34f5c1f2faa7acb4a7aad13be45b0"
     },
@@ -5741,7 +5759,7 @@
       "lastTierBCommitSha": "118f63f6f7f34f5c1f2faa7acb4a7aad13be45b0"
     }
   ],
-  "lastIngestedSourceSha": "20fd663e843d4663bb8feed4d903276966a2ecc0",
+  "lastIngestedSourceSha": "3440918ea30806e8b9ae7c5eb911b4dc1df2f7cf",
   "snapshotVersion": 1,
   "capabilities": {
     "dynamicDependencyEvidence": {

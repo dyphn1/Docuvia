@@ -1,5 +1,5 @@
 ---
-id: artifacts/cli/test/integration/commands/impact-commonjs.integration.test.ts#anonymous@L94
+id: artifacts/cli/test/integration/commands/impact-commonjs.integration.test.ts#anonymous@L72
 type: symbol
 name: anonymous
 filePath: artifacts/cli/test/integration/commands/impact-commonjs.integration.test.ts
@@ -7,3 +7,4 @@ filePath: artifacts/cli/test/integration/commands/impact-commonjs.integration.te
 # Symbol: anonymous
 
 File: `artifacts/cli/test/integration/commands/impact-commonjs.integration.test.ts`
+

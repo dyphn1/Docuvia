@@ -6,6 +6,7 @@ import {
   createMockLogger,
   DEFAULT_HOOKS_CONFIG,
   HookNames,
+  type HookName,
 } from "@workspace/contracts";
 import { readHooksConfig, writeHookEnabled } from "./hooks-config-store.js";
 
@@ -87,12 +88,41 @@ describe("hooks-config-store", () => {
       expect(config).toEqual({
         [HookNames.CONTEXT_INJECTION]: true,
         [HookNames.COMMIT_L3_WRITE]: false,
-        [HookNames.TIER_B_C_PREPUSH]: true,
+        [HookNames.TIER_B_C_PREPUSH]: false,
       });
     });
   });
 
   describe("writeHookEnabled()", () => {
+    // TDD-SOURCE: advisor review of #640, older versions stored every default on any change
+    it("[state-transition] sharing stored by an older version stays off until someone turns it on", async () => {
+      const dir = path.join(tmpDir, ".docuvia");
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, "hooks-config.json"),
+        JSON.stringify({
+          [HookNames.CONTEXT_INJECTION]: false,
+          [HookNames.COMMIT_L3_WRITE]: true,
+          [HookNames.TIER_B_C_PREPUSH]: true,
+        }),
+      );
+      const read = () => readHooksConfig(tmpDir, createMockLogger());
+      const set = (name: HookName, enabled: boolean) =>
+        writeHookEnabled(tmpDir, name, enabled, createMockLogger());
+      const expected = {
+        [HookNames.CONTEXT_INJECTION]: false,
+        [HookNames.COMMIT_L3_WRITE]: true,
+        [HookNames.TIER_B_C_PREPUSH]: false,
+      };
+      expect(await read()).toEqual(expected);
+
+      await set(HookNames.COMMIT_L3_WRITE, true);
+      expect(await read()).toEqual(expected);
+
+      await set(HookNames.TIER_B_C_PREPUSH, true);
+      expect((await read())[HookNames.TIER_B_C_PREPUSH]).toBe(true);
+    });
+
     it("creates .docuvia/ and the file when neither exists yet", async () => {
       await writeHookEnabled(
         tmpDir,
@@ -105,9 +135,10 @@ describe("hooks-config-store", () => {
       expect(fs.existsSync(filePath)).toBe(true);
       const written = JSON.parse(fs.readFileSync(filePath, "utf-8"));
       expect(written).toEqual({
+        version: 2,
         [HookNames.CONTEXT_INJECTION]: true,
         [HookNames.COMMIT_L3_WRITE]: false,
-        [HookNames.TIER_B_C_PREPUSH]: true,
+        [HookNames.TIER_B_C_PREPUSH]: false,
       });
     });
 
@@ -154,7 +185,7 @@ describe("hooks-config-store", () => {
       expect(config).toEqual({
         [HookNames.CONTEXT_INJECTION]: false,
         [HookNames.COMMIT_L3_WRITE]: true,
-        [HookNames.TIER_B_C_PREPUSH]: true,
+        [HookNames.TIER_B_C_PREPUSH]: false,
       });
     });
   });

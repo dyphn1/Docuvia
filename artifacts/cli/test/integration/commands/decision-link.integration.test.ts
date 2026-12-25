@@ -59,6 +59,32 @@ describe("a decision stays linked to its file (#620)", () => {
   }, SUBPROCESS_TEST_TIMEOUT_MS);
   afterEach(() => sandbox.teardown(), SUBPROCESS_TEST_TIMEOUT_MS);
 
+  // TDD-SOURCE: issue #644 query found a decision by its words, but not by the code it is about
+  it(
+    "[happy] query shows the decisions recorded about a file and what it defines, and no others",
+    async () => {
+      await record("src/target.ts", "Constant on purpose");
+      await record("src/caller.ts", "Unrelated wording");
+      const titles = async (target: string) =>
+        JSON.parse(
+          (await sandbox.runCli(["query", target, "--format=json"])).stdout,
+        ).l3.map(({ title }: { title: string }) => title);
+
+      expect(await titles("src/target.ts")).toEqual(["Constant on purpose"]);
+      expect(await titles("run")).toEqual(["Constant on purpose"]);
+      // It was recorded on the file, and only part of a name is not a match.
+      const prompt = async (target: string) =>
+        (await sandbox.runCli(["query", target, "--format=prompt"])).stdout;
+      expect(await prompt("run")).toContain('recorded_on="src/target.ts"');
+      expect(await prompt("ru")).not.toMatch(/match_type="exact"|l3_decision/);
+      expect(await titles("src/caller.ts")).toEqual(["Unrelated wording"]);
+
+      sql((db) => db.exec("UPDATE l3_nodes SET validity_status = 'garbage'"));
+      expect(await titles("src/target.ts")).toEqual([]);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
   it(
     "[happy] an edited file keeps its decision in the graph, impact and the shared snapshot",
     async () => {

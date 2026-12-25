@@ -26,6 +26,12 @@ export const UI_MESSAGES = {
   INIT_LOCK_WAITING:
     "Another `docuvia init` is already running in this workspace; waiting for it to finish...",
 
+  /** Issue #640: what leaves the machine is said, not assumed. */
+  INIT_SHARING_OFF:
+    "The graph stays on this machine. To share it with your team on every git push (branch docuvia-knowledge: file paths, code structure, recorded decisions), run: docuvia hooks enable tier-b-c-prepush",
+  INIT_SHARING_ON:
+    "Every git push also sends the branch docuvia-knowledge (file paths, code structure, recorded decisions) to the remote. To stop: docuvia hooks disable tier-b-c-prepush",
+
   // Init Agent Hooks
   INIT_HOOKS_CONFIG_MCP: "Configuring MCP Servers...",
   INIT_HOOKS_REGISTERED_MCP: "Registered MCP server in: ",

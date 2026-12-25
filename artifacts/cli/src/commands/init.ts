@@ -2,6 +2,7 @@ import process from "process";
 import crypto from "node:crypto";
 import { z } from "zod";
 import {
+  HookNames,
   docuviaMemory,
   DocuviaError,
   MemoryKeys,
@@ -49,6 +50,12 @@ async function runDatabaseInit(cwd: string): Promise<void> {
     } else {
       spinner.succeed(result.message);
     }
+    const hooks = await docuviaApi.listHooks(scopeId, logger);
+    ui.info(
+      hooks[HookNames.TIER_B_C_PREPUSH]
+        ? UI_MESSAGES.INIT_SHARING_ON
+        : UI_MESSAGES.INIT_SHARING_OFF,
+    );
   } catch (error: unknown) {
     const errorMessage =
       error instanceof DocuviaError || error instanceof Error

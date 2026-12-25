@@ -29,14 +29,14 @@ describe("hooks-workflow (thin pass-through)", () => {
     const result = await setHookEnabled(
       tmpDir,
       HookNames.TIER_B_C_PREPUSH,
-      false,
+      true,
       createMockLogger(),
     );
 
     expect(result).toEqual({
       [HookNames.CONTEXT_INJECTION]: true,
       [HookNames.COMMIT_L3_WRITE]: true,
-      [HookNames.TIER_B_C_PREPUSH]: false,
+      [HookNames.TIER_B_C_PREPUSH]: true,
     });
 
     // Confirms it's a genuine re-read, not just an echoed-back input.

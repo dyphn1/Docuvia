@@ -408,3 +408,7 @@ Full monorepo build and test suite green after every slice. Open follow-on items
 optimizations, the embedded-LLM-model seam, Phase 2/3 design work) are tracked in
 [Roadmap & Open Items](../../analysis/roadmap-and-open-items.md), not in this ADR — this document
 describes what shipped, not what's still under discussion.
+
+- **Amendment (2026-12-25, issue #640)**: the pre-push batch (Tier B, `snapshot`, `sync-knowledge`)
+  is off by default. It pushes the knowledge branch to the remote, which a team has to choose.
+  `docuvia hooks enable tier-b-c-prepush` turns it on.

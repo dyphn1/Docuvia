@@ -5,21 +5,24 @@ status: active
 
 # Docuvia Docs
 
-> Universal VCS Knowledge Graph Engine: ingest Git history, documents, and code, construct a queryable three-tier knowledge graph (L1 → L2 → L3), and expose it via a CLI and an MCP server.
+> See what a change needs you to decide, before you merge it.
 
-Docuvia mines commit history, diffs, and spec documents alongside static code to surface the _why_ behind every decision — not just the _what_ — so AI agents and engineers stop re-deriving context that already exists in the repo's history.
+Docuvia reads a change and tells the person responsible for it what they have to decide, what the change can affect, and what could not be verified. Start with [`docuvia review`](user-guide/cli/review.md).
 
 ```mermaid
 graph TD
-    GIT[Git History + Docs] -->|Ingest| AST[AST Worker Pool]
-    AST -->|Extract| DB[(Knowledge Graph)]
-    DB -->|Agentic RAG| MCP[MCP Server]
-    MCP --> IDE[AI IDEs / VS Code]
+    DIFF[Branch or pull request] --> REVIEW[docuvia review]
+    GRAPH[(Local graph: dependents and recorded decisions)] --> REVIEW
+    REVIEW --> DECIDE[What you need to decide]
+    REVIEW --> AFFECT[What it can affect]
+    REVIEW --> GAP[Not verified]
 ```
 
-## Welcome to Docuvia2
+It does not detect changed permission or security rules, or changed defaults and behaviour, and it does not infer what the author intended. The brief lists what was not checked.
 
-This space serves as the primary documentation for **Docuvia2** — the next-generation, refactored version of the knowledge graph engine. Our architecture focuses on an isomorphic AST microkernel, centralized schema, and robust composition.
+The same local graph also offers code lookup for AI agents, as an add-on, through [`docuvia query`](user-guide/cli/query.md) and [`docuvia mcp`](user-guide/cli/mcp.md).
+
+## Contents
 
 Explore the documentation by topic:
 

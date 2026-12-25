@@ -1,7 +1,7 @@
 {
   "name": "docuvia",
   "version": "1.29.0",
-  "description": "Codebase Knowledge Evolver — maintains a local knowledge graph of your workspace: modules, dependencies, blast radius, and recorded architectural decisions.",
+  "description": "Shows what a code change needs you to decide, what it can affect, and what could not be verified. Runs locally on your Git repository.",
   "license": "MIT",
   "type": "module",
   "bin": {

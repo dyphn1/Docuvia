@@ -7,14 +7,14 @@ import { CLI_FLAGS } from "./cli-flags.js";
  * commands can be added as one more entry in a later pass, without restructuring dispatch.
  */
 export const CLI_COMMANDS = {
+  REVIEW: "review",
+  IMPACT: "impact",
   INIT: "init",
   MCP: "mcp",
   CLEAN: "clean",
   STATUS: "status",
   PUBLISH: "publish",
   ANALYZE: "analyze",
-  REVIEW: "review",
-  IMPACT: "impact",
   QUERY: "query",
   EXPORT_TOPOLOGY: "export-topology",
   SNAPSHOT: "snapshot",
@@ -29,7 +29,8 @@ export const CLI_COMMANDS = {
 export type CliCommand = (typeof CLI_COMMANDS)[keyof typeof CLI_COMMANDS];
 
 export const CLI_COMMAND_DESCRIPTIONS: Record<CliCommand, string> = {
-  [CLI_COMMANDS.INIT]: "Initialize local project and agent hooks",
+  [CLI_COMMANDS.INIT]:
+    "Set up Docuvia in this repository (graph, Git hooks, agent integrations)",
   [CLI_COMMANDS.MCP]: "Start the local MCP stdio server",
   [CLI_COMMANDS.CLEAN]: "Wipe the local Docuvia SQLite database",
   [CLI_COMMANDS.STATUS]: "Show local knowledge graph row counts",
@@ -37,11 +38,12 @@ export const CLI_COMMAND_DESCRIPTIONS: Record<CliCommand, string> = {
     "Push locally-generated decisions to the remote backend",
   [CLI_COMMANDS.ANALYZE]:
     "Detect project type/tags and run full AST ingestion into the knowledge graph",
-  [CLI_COMMANDS.REVIEW]: "Detect changed-file blast radius and risk level",
+  [CLI_COMMANDS.REVIEW]:
+    "Show what a change needs you to decide, what it can affect, and what was not verified",
   [CLI_COMMANDS.IMPACT]:
-    "Show the blast radius/risk level for a symbol or module",
+    "Show what depends on a symbol or file before you change it",
   [CLI_COMMANDS.QUERY]:
-    "Query the local knowledge graph (keyword + structural search)",
+    "Search the local graph for code and recorded decisions",
   [CLI_COMMANDS.EXPORT_TOPOLOGY]:
     "Export the knowledge graph as topology.json/topology.html",
   [CLI_COMMANDS.SNAPSHOT]:

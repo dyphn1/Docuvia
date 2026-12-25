@@ -2,6 +2,16 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+# [1.28.0](https://github.com/dyphn1/Docuvia/compare/v1.27.0...v1.28.0) (2026-12-25)
+
+### Bug Fixes
+
+- **graph:** confirm a go or rust caller only when one file fits ([178d942](https://github.com/dyphn1/Docuvia/commit/178d9428cd3aa27e5bab8c987e267ffd0d72e613)), closes [#631](https://github.com/dyphn1/Docuvia/issues/631)
+
+### Features
+
+- **graph:** confirm go and rust callers through packages and modules ([58bcf54](https://github.com/dyphn1/Docuvia/commit/58bcf54983327a7e9a4c37a49b33eba9cd83b813)), closes [#631](https://github.com/dyphn1/Docuvia/issues/631)
+
 # [1.27.0](https://github.com/dyphn1/Docuvia/compare/v1.26.2...v1.27.0) (2026-12-25)
 
 ### Bug Fixes

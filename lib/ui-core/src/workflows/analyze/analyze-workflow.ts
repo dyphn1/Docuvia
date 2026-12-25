@@ -249,11 +249,8 @@ export class AnalyzeWorkflow {
   ): Promise<AnalyzeResult> {
     const { workspaceRoot, logger } = this;
 
-    const callerPolicyRebuild = await this.rebuildForCallsProjectionPolicy(
-      store,
-      git,
-    );
-    if (callerPolicyRebuild) return callerPolicyRebuild;
+    const requiredRebuild = await this.rebuildWhenRequired(store, git);
+    if (requiredRebuild) return requiredRebuild;
 
     const headSha = await git.getHeadSha(workspaceRoot);
     const lastIngestedSha = store.meta.get(
@@ -399,7 +396,7 @@ export class AnalyzeWorkflow {
 
     const project = await seedProjectRow(store.projects, git, workspaceRoot);
 
-    if (this.callsProjectionPolicyNeedsRebuild(store, project.id)) {
+    if (this.needsFullRebuild(store, project.id)) {
       return await runFullIngestion({ workspaceRoot, logger, store, git });
     }
 
@@ -415,10 +412,9 @@ export class AnalyzeWorkflow {
     });
   }
 
-  private callsProjectionPolicyNeedsRebuild(
-    store: IGraphStore,
-    projectId: number,
-  ): boolean {
+  /** `--force` (#618), or a graph built with another calls caller policy. */
+  private needsFullRebuild(store: IGraphStore, projectId: number): boolean {
+    if (this.options?.force) return true;
     const storedPolicy = store.meta.get(
       `${CALLS_PROJECTION_CALLER_POLICY_META_KEY_PREFIX}${projectId}`,
     );
@@ -430,7 +426,7 @@ export class AnalyzeWorkflow {
     );
   }
 
-  private async rebuildForCallsProjectionPolicy(
+  private async rebuildWhenRequired(
     store: IGraphStore,
     git: IGitProvider,
   ): Promise<AnalyzeResult | undefined> {
@@ -438,13 +434,14 @@ export class AnalyzeWorkflow {
     if (
       !project ||
       store.graph.count().l2Nodes === 0 ||
-      !this.callsProjectionPolicyNeedsRebuild(store, project.id)
+      !this.needsFullRebuild(store, project.id)
     ) {
       return undefined;
     }
 
     const { workspaceRoot, logger } = this;
-    logger.info("Rebuilding graph for calls caller policy", {
+    logger.info("Rebuilding the whole graph", {
+      forced: this.options?.force ?? false,
       projectId: project.id,
       policy: resolveActiveCallsProjectionCallerPolicy(process.env),
     });

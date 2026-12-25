@@ -500,6 +500,11 @@ export interface IL3NodesRepo {
    * changed" node list (roadmap item "Surface L3 'why' data in review/impact output").
    */
   getByL2NodeId(l2NodeId: number): L3NodeRow[];
+  /** Points decisions whose node was replaced at the current node of their file (#620); returns how
+   *  many. Call it after replacing nodes. Optional for alternate stores and test doubles. */
+  reattachDetached?(): number;
+  /** How many decisions `reattachDetached` would repair. */
+  countReattachable?(): number;
   /**
    * Content-hash upsert for `analyze <targetPath>`'s LLM decision-extraction pipeline
    * (phase1-decision-integration.md §3c; PLAT-007 Tier C point 1), also used by the

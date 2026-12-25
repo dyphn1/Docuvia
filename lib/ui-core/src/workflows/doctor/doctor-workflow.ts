@@ -206,6 +206,9 @@ export class DoctorWorkflow {
       // file -- no db, no git, no LLM -- so it is gated on nothing and still reports when the
       // graph is unopenable, which is exactly when a stranded write matters most.
       await this.runStagedL3Diagnostic(diagnostics),
+      await this.runOrSkip(skipDb, () =>
+        this.runDetachedDecisionsDiagnostic(diagnostics),
+      ),
       // Issue #137: per-worktree knowledge-graph fragmentation -- git-only, gated on skipGit.
       await this.runOrSkip(skipGit, () =>
         this.runWorktreeDivergenceDiagnostic(diagnostics),
@@ -1301,6 +1304,39 @@ export class DoctorWorkflow {
     } catch {
       // db not found/unopenable (already covered by db_found's own FAIL) -- silently skipped,
       // never a doctor crash.
+      return true;
+    } finally {
+      await store?.close();
+    }
+  }
+
+  /** Issue #620: decisions that no longer point at a node although their file is in the graph. A
+   *  store that cannot be opened is `db_found`'s failure, so it is skipped here. */
+  private async runDetachedDecisionsDiagnostic(
+    diagnostics: Record<string, DiagnosticResult>,
+  ): Promise<boolean> {
+    if (!docuviaFactory.has(TOKENS.GraphStoreOpener)) return true;
+    let store: IGraphStore | undefined;
+    try {
+      store = await docuviaFactory.resolve(TOKENS.GraphStoreOpener)({
+        dbPath: resolveDbPath(this.workspaceRoot),
+        readonly: true,
+      });
+      const count = store.l3.countReattachable?.();
+      if (count === undefined) return true;
+      diagnostics[DOCTOR_DIAGNOSTIC_KEYS.DETACHED_DECISIONS] =
+        count === 0
+          ? {
+              status: DiagnosticStatus.PASS,
+              message: DOCTOR_MESSAGES.DETACHED_DECISIONS_OK,
+            }
+          : {
+              status: DiagnosticStatus.FAIL,
+              message: DOCTOR_MESSAGES.DETACHED_DECISIONS_FOUND(count),
+              suggestion: DOCTOR_MESSAGES.DETACHED_DECISIONS_SUGGESTION,
+            };
+      return count === 0;
+    } catch {
       return true;
     } finally {
       await store?.close();

@@ -43,6 +43,8 @@ export const DOCTOR_DIAGNOSTIC_KEYS = {
    *  failure mode is the opposite kind of silent -- not "the bridge is down" but "the flush
    *  condition never became true and nothing said so". */
   STAGED_L3_DECISIONS: "staged_l3_decisions",
+  /** Issue #620: decisions that lost the link to their file. */
+  DETACHED_DECISIONS: "detached_decisions",
   /** Issue #135: L2 semantic coverage -- % of `l2_nodes` rows carrying a non-empty `description`.
    *  Tier C (the LLM enrichment pass) is the writer; 0/6285 is the "structurally correct but
    *  semantically empty" state issue #135 documents, which `graph_empty` (count-only) can't see. */
@@ -244,6 +246,13 @@ export const DOCTOR_MESSAGES = {
     `${stranded} agent-authored decision(s) stranded in the staging file -- the oldest has waited ${ageDays} day(s), anchored to \`${oldestFile}\`. \`--stage\` only flushes when a later commit's diff contains that exact file, so these will never land on their own.`,
   STAGED_L3_STRANDED_SUGGESTION:
     "Write them directly with `docuvia analyze <file> --agent-authored` (the default path -- it lands in one pass, no LLM call, no scheduling), then clear `.docuvia/pending-l3-decisions.json`",
+
+  DETACHED_DECISIONS_OK:
+    "Every decision about a file in the graph is linked to it.",
+  DETACHED_DECISIONS_FOUND: (count: number) =>
+    `${count} decision(s) lost the link to their file, so impact and snapshot leave them out.`,
+  DETACHED_DECISIONS_SUGGESTION:
+    "Run `docuvia analyze --force` to link them again",
 
   /** Issue #135: L2 semantic coverage (see `L2_SEMANTIC_COVERAGE`'s key doc comment). */
   L2_SEMANTIC_COVERAGE_OK: (described: number, total: number) =>

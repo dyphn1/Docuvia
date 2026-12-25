@@ -51,7 +51,9 @@ import { loadShippedQ1NamedImportCertificationArtifact } from "./call-resolution
 function isAlreadyIngestedHead(
   headSha: string | undefined,
   lastIngestedSha: string | undefined,
+  options: { force?: boolean } | undefined,
 ): headSha is string {
+  if (options?.force) return false;
   return Boolean(headSha && lastIngestedSha && headSha === lastIngestedSha);
 }
 
@@ -267,7 +269,7 @@ export class AnalyzeWorkflow {
     // "Rejected alternatives"). The 2026-07-24 C# benchmark found the resulting silence was a UX
     // gap for a human running `analyze` interactively -- `listDirtyFiles` below only picks
     // the message/log line, it never changes the noop outcome itself.
-    if (isAlreadyIngestedHead(headSha, lastIngestedSha)) {
+    if (isAlreadyIngestedHead(headSha, lastIngestedSha, this.options)) {
       const dirtyWorktree = (await listDirtyFiles(workspaceRoot)).length > 0;
       logger.info(
         dirtyWorktree

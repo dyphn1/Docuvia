@@ -30,24 +30,35 @@ const L3_NODES_ERROR_MESSAGES = {
 
 /**
  * Decisions whose l2 node is gone although a file they came from is in the graph (#620). Re-parsing
- * a file replaces its nodes, so their ids change. Rows with the same content count once, and not at
- * all when a copy is still attached: before #620 a sync could import a second copy of a detached one.
+ * a file replaces its nodes, so their ids change. Of the rows with the same content only one is
+ * picked, a live one before a superseded one, and none when a live copy is still attached: before
+ * #620 a sync could import a second copy of a detached decision.
  */
 const REATTACHABLE_IDS_SQL = `
-  SELECT MIN(d.id) FROM ${SchemaTables.L3_NODES} d
-  WHERE d.${SchemaColumns.L2_NODE_ID} NOT IN (SELECT id FROM ${SchemaTables.L2_NODES})
-    AND EXISTS (${sourceFileNodeSql("d")})
-    AND NOT EXISTS (
-      SELECT 1 FROM ${SchemaTables.L3_NODES} a
-      JOIN ${SchemaTables.L2_NODES} n ON n.id = a.${SchemaColumns.L2_NODE_ID}
-      WHERE a.${SchemaColumns.CONTENT_HASH} = d.${SchemaColumns.CONTENT_HASH}
-    )
-  GROUP BY COALESCE(d.${SchemaColumns.CONTENT_HASH}, d.id)`;
+  SELECT id FROM (
+    SELECT d.id, ROW_NUMBER() OVER (
+      PARTITION BY COALESCE(d.${SchemaColumns.CONTENT_HASH}, d.id)
+      ORDER BY d.validity_status = '${ValidityStatuses.GARBAGE}', d.id
+    ) AS copy
+    FROM ${SchemaTables.L3_NODES} d
+    WHERE d.${SchemaColumns.L2_NODE_ID} NOT IN (SELECT id FROM ${SchemaTables.L2_NODES})
+      AND EXISTS (${sourceFileNodeSql("d")})
+      AND NOT EXISTS (
+        SELECT 1 FROM ${SchemaTables.L3_NODES} a
+        JOIN ${SchemaTables.L2_NODES} n ON n.id = a.${SchemaColumns.L2_NODE_ID}
+        WHERE a.${SchemaColumns.CONTENT_HASH} = d.${SchemaColumns.CONTENT_HASH}
+          AND (
+            a.validity_status <> '${ValidityStatuses.GARBAGE}'
+            OR d.validity_status = '${ValidityStatuses.GARBAGE}'
+          )
+      )
+  ) WHERE copy = 1`;
 
-/** The file node of the first source file that the graph has; decisions are anchored to files. */
+/** The file node of the first source file that the graph has; decisions are anchored to files. A file
+ *  node is named by its path, which keeps a symbol key such as `a.ts#x` from matching a file name. */
 function sourceFileNodeSql(row: string): string {
   return `SELECT n.id FROM json_each(CASE WHEN json_valid(${row}.source_files) THEN ${row}.source_files ELSE '[]' END) f
-    JOIN ${SchemaTables.L2_NODES} n ON n.${SchemaColumns.NODE_KEY} = f.value
+    JOIN ${SchemaTables.L2_NODES} n ON n.${SchemaColumns.NODE_KEY} = f.value AND n.name = f.value
     ORDER BY f.key LIMIT 1`;
 }
 
@@ -263,6 +274,12 @@ export class L3NodesRepo implements IL3NodesRepo {
             JSON.stringify(input.sourceFiles),
             anchorRangesJson,
           );
+        // The anchor was resolved before this transaction; an analysis may have replaced the node
+        // since then (the post-commit hook starts both at once).
+        const anchor = this.db
+          .prepare(`SELECT 1 FROM ${SchemaTables.L2_NODES} WHERE id = ?`)
+          .get(input.l2NodeId);
+        if (!anchor) reattachDecisions(this.db);
         this.db
           .prepare(
             `INSERT INTO ${SchemaTables.DOCUVIA_META} (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,

@@ -119,6 +119,33 @@ describe("analyze --force (#618)", () => {
   );
 
   it(
+    "[state-diff] fills an empty graph and drops a deleted file that has no file record",
+    async () => {
+      await start(FILES);
+      dropFromGraph("src/");
+      const db = new Database(dbPath());
+      db.prepare(
+        "INSERT INTO l2_nodes (project_id, name, path_patterns, node_key) SELECT id, 'gone.ts', '[\"gone.ts\"]', 'gone.ts' FROM projects",
+      ).run();
+      db.close();
+      await sandbox.runCli(["analyze", "--force"]);
+      expect(await dependents()).toEqual(["src/caller.ts"]);
+      const after = sandbox.getDb();
+      const names = after
+        .prepare("SELECT name FROM l2_nodes WHERE name LIKE '%.ts' ORDER BY 1")
+        .pluck()
+        .all();
+      after.close();
+      expect(names).toEqual(["src/caller.ts", "src/target.ts"]);
+
+      dropFromGraph("src/");
+      await sandbox.runCli(["analyze", "--force"]);
+      expect(await dependents()).toEqual(["src/caller.ts"]);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
     "[invalid-input] a file that does not parse does not stop the rebuild",
     async () => {
       await start({ ...FILES, "src/broken.ts": "export function (((\n" });

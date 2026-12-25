@@ -1,4 +1,12 @@
-import type { IGitProvider, L3AnchorRange } from "@workspace/contracts";
+import type {
+  IAstProcessor,
+  IGitProvider,
+  L3AnchorRange,
+} from "@workspace/contracts";
+import {
+  readFunctionSignatures,
+  signaturesTouching,
+} from "../../utils/function-signatures.js";
 import { lineFingerprints } from "../../utils/line-fingerprints.js";
 
 /**
@@ -20,11 +28,12 @@ import { lineFingerprints } from "../../utils/line-fingerprints.js";
  */
 export async function captureAnchorRanges(deps: {
   git: IGitProvider;
+  parser: IAstProcessor;
   workspaceRoot: string;
   commitSha: string | null | undefined;
   sourceFiles: string[];
 }): Promise<L3AnchorRange[] | null> {
-  const { git, workspaceRoot, commitSha, sourceFiles } = deps;
+  const { git, parser, workspaceRoot, commitSha, sourceFiles } = deps;
   if (!commitSha || sourceFiles.length === 0) return null;
 
   const parentRef = `${commitSha}^`;
@@ -39,17 +48,20 @@ export async function captureAnchorRanges(deps: {
     if (ranges.length === 0) continue;
     const content = await git.readFileAtRef(workspaceRoot, commitSha, file);
     const lines = content?.split(/\r?\n/);
-    for (const range of ranges) {
+    const functions =
+      content === undefined
+        ? null
+        : await readFunctionSignatures(parser, workspaceRoot, file, content);
+    for (const { startRow, endRow } of ranges) {
       anchors.push({
         path: file,
-        startRow: range.startRow,
-        endRow: range.endRow,
+        startRow,
+        endRow,
         ...(lines
-          ? {
-              lines: lineFingerprints(
-                lines.slice(range.startRow, range.endRow + 1),
-              ),
-            }
+          ? { lines: lineFingerprints(lines.slice(startRow, endRow + 1)) }
+          : {}),
+        ...(functions
+          ? { functions: signaturesTouching(functions, { startRow, endRow }) }
           : {}),
       });
     }

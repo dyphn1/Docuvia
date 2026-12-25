@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type {
   ChangedFileEntry,
+  IAstProcessor,
   IGraphStore,
   L3NodeRow,
   ValidityStatus,
@@ -19,7 +20,34 @@ const REGION = [
 
 const text = (...parts: string[][]) => parts.flat().join("\n");
 const ANCHOR = { path: FILE, startRow: 2, endRow: 4 };
-const WITH_LINES = { ...ANCHOR, lines: lineFingerprints(REGION) };
+const WITH_LINES = {
+  ...ANCHOR,
+  lines: lineFingerprints(REGION),
+  functions: ["issueToken(user)"],
+};
+
+/** Stands in for tree-sitter: `function name(parameters) {` up to a closing brace in column 0. */
+const parser: IAstProcessor = {
+  processFiles: async (_root, [{ file, code }]) => {
+    const rows = code.split("\n");
+    const functions = rows.flatMap((row, startLine) => {
+      const match = /^function (\w+)(\(.*?\)) \{/.exec(row);
+      if (!match) return [];
+      const endLine = rows.indexOf("}", startLine);
+      return [{ name: match[1], parameters: match[2], startLine, endLine }];
+    });
+    return {
+      parsed: [
+        {
+          file,
+          hash: "",
+          data: { imports: [], exports: [], functions, classes: [], calls: [] },
+        },
+      ],
+      failures: [],
+    };
+  },
+};
 
 interface Setup {
   anchors?: object[] | null;
@@ -57,7 +85,8 @@ function setup({
     readFileAtRef: async (_cwd: string, ref: string, path: string) =>
       files[`${ref}:${path}`],
   };
-  const run = () => runL3ValidityPass({ workspaceRoot: "/ws", store, git });
+  const run = () =>
+    runL3ValidityPass({ workspaceRoot: "/ws", store, git, parser });
   return { run, updateValidityStatus, set };
 }
 
@@ -93,6 +122,48 @@ describe("runL3ValidityPass()", () => {
           status: "pending",
           files: { [HEAD_FILE]: text(BEFORE, REGION) },
         }),
+      ).toBe("active");
+    });
+  });
+
+  describe("[happy] same name and parameters, same feature (#612)", () => {
+    const body = Array.from(
+      { length: 40 },
+      (_, i) => `  const old${i} = ${i};`,
+    );
+    const long = (name: string, lines: string[]) =>
+      text([`function ${name} {`], lines, ["}"]);
+    const inside = {
+      path: FILE,
+      startRow: 5,
+      endRow: 8,
+      lines: lineFingerprints(body.slice(4, 8)),
+      functions: ["issueToken(user)"],
+    };
+    const rewritten = ["  return delegate(user);"];
+
+    it.each([
+      ["a rewritten body keeps it", "issueToken(user)", "still active"],
+      ["other parameters end it", "issueToken(user, scope)", "garbage"],
+      ["another name ends it", "issueSession(user)", "garbage"],
+    ])("%s", async (_, name, expected) => {
+      expect(
+        await verdict({
+          anchors: [inside],
+          files: { [HEAD_FILE]: long(name, rewritten) },
+        }),
+      ).toBe(expected);
+    });
+
+    it("reads the function back from the commit for older rows", async () => {
+      const older = { path: FILE, startRow: 5, endRow: 8 };
+      const files = {
+        [`${WRITER}:${FILE}`]: long("issueToken(user)", body),
+        [HEAD_FILE]: long("issueToken(user)", rewritten),
+      };
+      expect(await verdict({ anchors: [older], files })).toBe("still active");
+      expect(
+        await verdict({ anchors: [older], files, status: "garbage" }),
       ).toBe("active");
     });
   });
@@ -154,7 +225,7 @@ describe("runL3ValidityPass()", () => {
     const lines = lineFingerprints(['return "a  b";']);
     expect(
       await verdict({
-        anchors: [{ ...ANCHOR, lines }],
+        anchors: [{ ...ANCHOR, lines, functions: [] }],
         files: { [HEAD_FILE]: 'return "a b";' },
       }),
     ).toBe("garbage");

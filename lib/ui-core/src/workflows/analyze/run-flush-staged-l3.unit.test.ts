@@ -154,6 +154,12 @@ function registerPersistenceMocks(
   docuviaFactory.register(TOKENS.GitProvider, () =>
     makeMockGitProvider(gitOverrides),
   );
+  // Reading function signatures is extra: without a parser every decision is still written.
+  docuviaFactory.register(TOKENS.AstProcessor, () => ({
+    processFiles: async () => {
+      throw new Error("the parser is unavailable");
+    },
+  }));
   return { openStoreSpy };
 }
 

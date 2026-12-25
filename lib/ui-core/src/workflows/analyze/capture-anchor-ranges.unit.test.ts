@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import type { IGitProvider } from "@workspace/contracts";
+import type { IAstProcessor, IGitProvider } from "@workspace/contracts";
 import { lineFingerprints } from "../../utils/line-fingerprints.js";
 import { captureAnchorRanges } from "./capture-anchor-ranges.js";
 
@@ -18,6 +18,34 @@ function makeGit(
   } as unknown as IGitProvider;
 }
 
+const parser: IAstProcessor = {
+  processFiles: async (_root, [{ file }]) => ({
+    parsed: [
+      {
+        file,
+        hash: "",
+        data: {
+          imports: [],
+          exports: [],
+          classes: [],
+          calls: [],
+          functions: [
+            { name: "first", parameters: "()", startLine: 0, endLine: 0 },
+            {
+              name: "second",
+              containerName: "Auth",
+              parameters: "(a,b)",
+              startLine: 1,
+              endLine: 2,
+            },
+          ],
+        },
+      },
+    ],
+    failures: [],
+  }),
+};
+
 const SHA = "abc1234abc1234abc1234abc1234abc1234abc1234";
 
 describe("captureAnchorRanges()", () => {
@@ -31,6 +59,7 @@ describe("captureAnchorRanges()", () => {
 
     const anchors = await captureAnchorRanges({
       git,
+      parser,
       workspaceRoot: "/ws",
       commitSha: SHA,
       sourceFiles: ["src/auth.ts"],
@@ -52,6 +81,7 @@ describe("captureAnchorRanges()", () => {
   it("returns null when there is no commit to diff against (unknown region, not an empty confirmed one)", async () => {
     const anchors = await captureAnchorRanges({
       git: makeGit({}),
+      parser,
       workspaceRoot: "/ws",
       commitSha: null,
       sourceFiles: ["src/auth.ts"],
@@ -63,6 +93,7 @@ describe("captureAnchorRanges()", () => {
   it("degrades a file git yields no hunks for to 'no anchor', keeping the other files' ranges", async () => {
     const anchors = await captureAnchorRanges({
       git: makeGit({ "src/a.ts": [{ startRow: 0, endRow: 3 }] }),
+      parser,
       workspaceRoot: "/ws",
       commitSha: SHA,
       sourceFiles: ["src/a.ts", "src/deleted-by-commit.ts"],
@@ -76,6 +107,7 @@ describe("captureAnchorRanges()", () => {
 
     await captureAnchorRanges({
       git,
+      parser,
       workspaceRoot: "/ws",
       commitSha: SHA,
       sourceFiles: ["src/win.ts"],
@@ -97,11 +129,13 @@ describe("captureAnchorRanges()", () => {
           { "src/a.ts": [{ startRow: 1, endRow: 2 }] },
           lines.join("\n"),
         ),
+        parser,
         workspaceRoot: "/ws",
         commitSha: SHA,
         sourceFiles: ["src/a.ts"],
       })) ?? [];
 
     expect(anchor.lines).toEqual(lineFingerprints(["const answer = 42;"]));
+    expect(anchor.functions).toEqual(["Auth.second(a,b)"]);
   });
 });

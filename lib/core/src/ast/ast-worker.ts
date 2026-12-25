@@ -83,6 +83,7 @@ export interface AstParseResponse {
       endLine: number;
       declarationSpan?: AstUtf16Span;
       contentHash?: string;
+      parameters?: string;
       containerName?: string; // NEW — the enclosing class/struct name, or undefined for a top-level function
     }>;
     classes: Array<{

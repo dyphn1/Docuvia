@@ -179,6 +179,28 @@ describe("GitLocalProvider (integration, real git shell-outs)", () => {
     SUBPROCESS_TEST_TIMEOUT_MS,
   );
 
+  // Creating a symbolic link needs extra rights on Windows.
+  it.skipIf(process.platform === "win32")(
+    "[state-transition] deleteHookFile deletes a file, but only empties what a link points to (#642)",
+    async () => {
+      const dir = path.join(tmpDir, "linkedhooks");
+      fs.mkdirSync(dir);
+      await git(tmpDir, ["config", "core.hooksPath", "linkedhooks"]);
+      const hook = path.join(dir, HOOK_NAME);
+
+      fs.writeFileSync(hook, "x");
+      await provider.deleteHookFile(tmpDir, HOOK_NAME);
+      expect(fs.existsSync(hook)).toBe(false);
+
+      const target = path.join(tmpDir, "shared-hook");
+      fs.writeFileSync(target, "x");
+      fs.symlinkSync(target, hook);
+      await provider.deleteHookFile(tmpDir, HOOK_NAME);
+      expect(fs.readlinkSync(hook)).toBe(target);
+      expect(fs.readFileSync(target, "utf8")).toBe("");
+    },
+  );
+
   it("resolveHooksDir/appendHookFile honor a plain custom core.hooksPath (not the default .git/hooks)", async () => {
     fs.mkdirSync(path.join(tmpDir, "customhooks"), { recursive: true });
     await git(tmpDir, ["config", "core.hooksPath", "customhooks"]);

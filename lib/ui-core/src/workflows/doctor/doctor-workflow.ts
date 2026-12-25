@@ -81,6 +81,9 @@ export interface DoctorOptions {
   llmModel?: string;
 }
 
+/** Any line that a run of the language server or LLM step leaves in `analyze.log`. */
+const OPTIONAL_STEP_EVENT = /"event":\s*"analyze\.tier[BC]\./;
+
 export class DoctorWorkflow {
   constructor(
     private readonly workspaceRoot: string,
@@ -893,6 +896,14 @@ export class DoctorWorkflow {
       });
 
       const { totalFiles, processedFiles } = store.files.getTierBCoverage();
+      if (await this.hasNeverEnriched(store)) {
+        diagnostics[DOCTOR_DIAGNOSTIC_KEYS.TIER_B_COVERAGE] = {
+          status: DiagnosticStatus.PASS,
+          message: DOCTOR_MESSAGES.TIER_B_NOT_ENABLED(totalFiles),
+          suggestion: DOCTOR_MESSAGES.TIER_B_NOT_ENABLED_SUGGESTION,
+        };
+        return true;
+      }
       const coverage = totalFiles > 0 ? processedFiles / totalFiles : 1;
       const belowThreshold =
         coverage < GitConstants.DEFAULT_TIER_B_COVERAGE_FAIL_THRESHOLD;
@@ -1105,6 +1116,13 @@ export class DoctorWorkflow {
       }
 
       const lastDrain = await this.readLastTierCDrainOutcome();
+      if (!lastDrain && (await this.hasNeverEnriched(store))) {
+        diagnostics[DOCTOR_DIAGNOSTIC_KEYS.TIER_C_QUEUE] = {
+          status: DiagnosticStatus.PASS,
+          message: DOCTOR_MESSAGES.TIER_C_QUEUE_NOT_ENABLED(queued),
+        };
+        return true;
+      }
       if (!lastDrain) {
         diagnostics[DOCTOR_DIAGNOSTIC_KEYS.TIER_C_QUEUE] = {
           status: DiagnosticStatus.FAIL,
@@ -1200,6 +1218,38 @@ export class DoctorWorkflow {
     return false;
   }
 
+  /** `.docuvia/logs/analyze.log`, without content when no run has written one. */
+  private async readAnalyzeLog(): Promise<
+    { content?: string } | { unreadable: true }
+  > {
+    try {
+      const file = path.join(
+        this.workspaceRoot,
+        DOCUVIA_DIR_NAME,
+        DOCUVIA_LOGS_DIR_NAME,
+        ANALYZE_LOG_FILE_NAME,
+      );
+      return { content: await fs.readFile(file, UTF8_ENCODING) };
+    } catch (err) {
+      const isMissing = (err as NodeJS.ErrnoException).code === "ENOENT";
+      return isMissing ? {} : { unreadable: true };
+    }
+  }
+
+  /**
+   * Nobody has started the optional steps (language server, LLM) yet (#641). A run that failed on
+   * every file leaves nothing processed either, so the log decides whether there was one.
+   */
+  private async hasNeverEnriched(store: IGraphStore): Promise<boolean> {
+    const { totalFiles, processedFiles } = store.files.getTierBCoverage();
+    if (totalFiles === 0 || processedFiles > 0) return false;
+    const log = await this.readAnalyzeLog();
+    // What cannot be read is unknown, not "never".
+    return (
+      !("unreadable" in log) && !OPTIONAL_STEP_EVENT.test(log.content ?? "")
+    );
+  }
+
   /** The last completed Tier C drain's outcome, parsed from `.docuvia/logs/analyze.log`: the most
    *  recent `tierC.summary` entry's `processed` count plus the last `tierC.item_failed` reason
    *  seen (so a bridge-unreachable queue reads as such). `undefined` when no summary has ever been
@@ -1207,19 +1257,9 @@ export class DoctorWorkflow {
   private async readLastTierCDrainOutcome(): Promise<
     { processed: number; reason?: string } | undefined
   > {
-    const logPath = path.join(
-      this.workspaceRoot,
-      DOCUVIA_DIR_NAME,
-      DOCUVIA_LOGS_DIR_NAME,
-      ANALYZE_LOG_FILE_NAME,
-    );
-
-    let content: string;
-    try {
-      content = await fs.readFile(logPath, UTF8_ENCODING);
-    } catch {
-      return undefined;
-    }
+    const log = await this.readAnalyzeLog();
+    if (!("content" in log) || log.content === undefined) return undefined;
+    const { content } = log;
 
     let lastSummary: { processed: number } | undefined;
     let lastFailureReason: string | undefined;
@@ -1266,6 +1306,16 @@ export class DoctorWorkflow {
       });
 
       const { totalNodes, describedNodes } = store.graph.getSemanticCoverage();
+      if (llmBaseUrl && (await this.hasNeverEnriched(store))) {
+        diagnostics[DOCTOR_DIAGNOSTIC_KEYS.L2_SEMANTIC_COVERAGE] = {
+          status: DiagnosticStatus.PASS,
+          message: DOCTOR_MESSAGES.L2_SEMANTIC_COVERAGE_NOT_ENABLED(
+            describedNodes,
+            totalNodes,
+          ),
+        };
+        return true;
+      }
       const coverage = totalNodes > 0 ? describedNodes / totalNodes : 1;
       const belowThreshold =
         coverage < GitConstants.DEFAULT_L2_SEMANTIC_COVERAGE_FAIL_THRESHOLD;

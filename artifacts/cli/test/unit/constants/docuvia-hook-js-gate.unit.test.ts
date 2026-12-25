@@ -78,7 +78,10 @@ describe("DOCUVIA_HOOK_JS's isEnabled() gate", () => {
     fs.writeFileSync(scriptPath, DOCUVIA_HOOK_JS);
     const output = execFileSync(process.execPath, [scriptPath], {
       cwd: tmpDir,
-      input: JSON.stringify({ args: { query: "foo" } }),
+      input: JSON.stringify({
+        tool_name: "Grep",
+        tool_input: { pattern: "foo" },
+      }),
       encoding: "utf-8",
     });
 

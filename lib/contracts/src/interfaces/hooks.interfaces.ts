@@ -21,12 +21,11 @@ export type HookName = (typeof HookNames)[keyof typeof HookNames];
 export type HooksConfig = Record<HookName, boolean>;
 
 /** Per Decision 2/roadmap item 34: `commit-l3-write` ships enabled by default (matches Docuvia's
- *  incremental-accumulation philosophy). `context-injection` and `tier-b-c-prepush` are pre-
- *  existing, always-on behaviors this issue is retrofitting a toggle onto -- also default enabled,
- *  so `docuvia hooks list` on an already-set-up repo reports the status quo, not a surprise
- *  opt-out. */
+ *  incremental-accumulation philosophy). `context-injection` was always on before it had a toggle
+ *  and stays on. `tier-b-c-prepush` pushes the knowledge branch to the remote, so it is off until
+ *  someone asks for it (issue #640). */
 export const DEFAULT_HOOKS_CONFIG: HooksConfig = {
   [HookNames.CONTEXT_INJECTION]: true,
   [HookNames.COMMIT_L3_WRITE]: true,
-  [HookNames.TIER_B_C_PREPUSH]: true,
+  [HookNames.TIER_B_C_PREPUSH]: false,
 };

@@ -241,7 +241,10 @@ describe("packed npm distribution", () => {
       expect((await git(app, "status", "--porcelain")).stdout).toBe("");
 
       const inner = join(app, "libs", "core lib");
-      await writeFile(join(inner, "new.go"), "package p\n\nfunc Hooked() {}\n");
+      await writeFile(
+        join(inner, "new.go"),
+        "package p\n\nfunc Hooked() {}\n\nfunc Uses() {\n\tHooked()\n}\n",
+      );
       await git(inner, "add", "-A");
       await git(inner, "commit", "-qm", "new");
       await git(app, "commit", "-qam", "update submodule");
@@ -265,6 +268,25 @@ describe("packed npm distribution", () => {
       );
       expect(doctor.stdout).toMatch(/git_hook\s*│\s*✓ PASS/);
       expect(doctor.stdout).toMatch(/pre_push_hook\s*│\s*✓ PASS/);
+
+      // The installed Claude Code hook answers a search through the globally installed package.
+      await docuvia("init", "--platform=claude");
+      const hook = await execa(
+        process.execPath,
+        [join(app, ".claude", "hooks", "docuvia-hook.js")],
+        {
+          cwd: inner,
+          env: { ...env, CLAUDE_PROJECT_DIR: app },
+          input: JSON.stringify({
+            hook_event_name: "PreToolUse",
+            tool_name: "Grep",
+            tool_input: { pattern: "Hooked" },
+          }),
+        },
+      );
+      expect(
+        JSON.parse(hook.stdout).hookSpecificOutput.additionalContext,
+      ).toMatch(/libs\/core lib\/new\.go[^]*<caller name="Uses"/);
     },
     SUBPROCESS_TEST_TIMEOUT_MS * 2,
   );

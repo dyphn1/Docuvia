@@ -16,6 +16,25 @@ const HOOKS_CONFIG_STORE_MESSAGES = {
     `Could not parse ${filePath} -- falling back to the default hooks config`,
 } as const;
 
+/**
+ * Files without a version were written when sharing was on by default, and every write stored all
+ * defaults. A `true` for sharing in them is therefore no sign that anyone asked for it (#640).
+ */
+const CONFIG_VERSION = 2;
+const CONFIG_VERSION_KEY = "version";
+
+function isStoredDefault(
+  hookName: HookName,
+  value: boolean,
+  config: Record<string, unknown>,
+): boolean {
+  return (
+    hookName === HookNames.TIER_B_C_PREPUSH &&
+    value &&
+    config[CONFIG_VERSION_KEY] !== CONFIG_VERSION
+  );
+}
+
 function resolveHooksConfigPath(workspaceRoot: string): string {
   return path.join(workspaceRoot, DOCUVIA_DIR_NAME, HOOKS_CONFIG_FILE_NAME);
 }
@@ -70,8 +89,13 @@ export async function readHooksConfig(
 
   const merged: HooksConfig = { ...DEFAULT_HOOKS_CONFIG };
   for (const hookName of Object.values(HookNames)) {
-    const value = (parsed as Record<string, unknown>)[hookName];
-    if (typeof value === "boolean") merged[hookName] = value;
+    const value = parsed[hookName];
+    if (
+      typeof value === "boolean" &&
+      !isStoredDefault(hookName, value, parsed)
+    ) {
+      merged[hookName] = value;
+    }
   }
   return merged;
 }
@@ -96,7 +120,7 @@ export async function writeHookEnabled(
   });
   await fs.writeFile(
     resolveHooksConfigPath(workspaceRoot),
-    `${JSON.stringify(next, null, 2)}\n`,
+    `${JSON.stringify({ [CONFIG_VERSION_KEY]: CONFIG_VERSION, ...next }, null, 2)}\n`,
     UTF8_ENCODING,
   );
 }

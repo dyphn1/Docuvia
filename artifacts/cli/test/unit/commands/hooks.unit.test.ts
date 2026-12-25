@@ -112,6 +112,18 @@ describe("hooksCommand", () => {
     expect(ui.success).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["tier-b-c-prepush", 1],
+    ["commit-l3-write", 0],
+  ])(
+    "[error-handling] check: %s falls back to its default when the config cannot be read",
+    async (name, code) => {
+      mockListHooks.mockRejectedValue(new Error("unreadable"));
+      await hooksCommand("check", name, "/workspace");
+      expect(process.exitCode).toBe(code);
+    },
+  );
+
   it("check: exits 1 when the named hook is disabled", async () => {
     mockListHooks.mockResolvedValue({
       "context-injection": true,

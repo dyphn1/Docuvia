@@ -4,6 +4,7 @@ import {
   docuviaMemory,
   DocuviaError,
   MemoryKeys,
+  DEFAULT_HOOKS_CONFIG,
   HookNames,
   createNoopLogger,
   type HookName,
@@ -121,10 +122,8 @@ async function setHookEnabledSubcommand(
  * `run-flush-staged-l3.ts` conceptually mirrors internally. Exit code only: `0` enabled, `1`
  * disabled or an invalid/missing hook name -- no stdout for the happy path, matching a shell
  * `&&` chain's contract. Uses a noop logger (not the real Pino-backed one) so a corrupt-config
- * warn from `readHooksConfig` can never leak console output into that chain. A read failure
- * (missing `.docuvia/`, unreadable file) fails *open* (`exitCode = 0`) -- this verb's whole job is
- * gating an automatic trigger, and it must never be the reason a healthy pipeline stops running
- * (mirrors `PRE_PUSH_HOOK_CONTENT`'s own "never block a push" reliability requirement).
+ * warn from `readHooksConfig` can never leak console output into that chain. After a
+ * read failure the hook's default applies, so nothing is pushed that nobody asked for (#640).
  */
 async function checkHookSubcommand(
   cwd: string,
@@ -143,7 +142,7 @@ async function checkHookSubcommand(
     const config = await docuviaApi.listHooks(scopeId, createNoopLogger());
     process.exitCode = config[hookName] ? 0 : 1;
   } catch {
-    process.exitCode = 0;
+    process.exitCode = DEFAULT_HOOKS_CONFIG[hookName] ? 0 : 1;
   } finally {
     docuviaMemory.deleteScope(scopeId);
   }

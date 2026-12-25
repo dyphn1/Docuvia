@@ -107,6 +107,8 @@ export interface LocalQueryResultL3Entry {
   commitHash?: string | null;
   validityStatus?: ValidityStatus;
   createdAt?: string;
+  /** The file or symbol it was recorded on; absent when it was only found by its words. */
+  recordedOn?: string;
 }
 
 export interface LocalQueryResult {

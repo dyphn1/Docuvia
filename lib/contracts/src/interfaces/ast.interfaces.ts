@@ -56,6 +56,8 @@ export interface AstImportDescriptor {
   isCombinedDefaultImport?: boolean;
   /** True for an ordinary standalone `import X from "..."` default binding. */
   isDefaultImport?: boolean;
+  /** True for a CommonJS `require("...")` (#609); the static call proofs only cover ESM. */
+  viaRequire?: boolean;
 }
 
 export interface AstExportDescriptor {

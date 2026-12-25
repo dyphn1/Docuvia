@@ -210,6 +210,8 @@ export interface L3AnchorRange {
   path: string;
   startRow: number;
   endRow: number;
+  /** Fingerprints of the lines at write time (#587); absent on rows written before that. */
+  lines?: string[];
 }
 
 /**
@@ -488,6 +490,8 @@ export interface IL3NodesRepo {
    * used by `export-topology` (mirrors old Docuvia's `TopologyExportService.isExportableStatus`).
    */
   getAllExportable(): L3NodeRow[];
+  /** Decisions whose code region is known, whatever their status, for the validity pass. */
+  getAllAnchored(): L3NodeRow[];
   /**
    * `l3_nodes` rows for a single `l2_node_id` — the "why" data behind one blast-radius/changed-
    * file node, used by `review`/`impact` to surface L3 decisions/context alongside the "what

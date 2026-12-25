@@ -64,6 +64,7 @@ export function makeMockStore(
     l3: {
       getById: vi.fn(),
       getAllExportable: vi.fn().mockReturnValue([]),
+      getAllAnchored: vi.fn().mockReturnValue([]),
       getByL2NodeId: vi.fn(),
       upsertDecision: vi.fn(),
       importCard: vi.fn(),

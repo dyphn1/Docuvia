@@ -1,0 +1,14 @@
+{
+  "id": "run-test-quality-gate-before-push",
+  "scope": "repo",
+  "status": "active",
+  "address": {
+    "phase": ["pre-action"],
+    "action": ["Bash"],
+    "command": "\\bgit\\s+push\\b",
+    "command_not": "test-quality-gate"
+  },
+  "text": "The pre-push hook runs the test quality gate last, after the full suite. When tests changed, run it first and check its exit code: CATEGORY_HEAD_REF=$(git rev-parse HEAD) CATEGORY_BASE_REF=$(git merge-base HEAD origin/main) bash scripts/test-quality-gate.sh",
+  "witness": "2026-12-25: two pushes of PR #608 passed 3,592 tests and were then rejected by this gate",
+  "source": "PR #608"
+}

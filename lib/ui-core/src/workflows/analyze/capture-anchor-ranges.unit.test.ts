@@ -1,9 +1,11 @@
 import { describe, it, expect, vi } from "vitest";
 import type { IGitProvider } from "@workspace/contracts";
+import { lineFingerprints } from "../../utils/line-fingerprints.js";
 import { captureAnchorRanges } from "./capture-anchor-ranges.js";
 
 function makeGit(
   rangesByFile: Record<string, Array<{ startRow: number; endRow: number }>>,
+  content?: string,
 ): IGitProvider {
   return {
     getChangedLineRanges: vi
@@ -12,6 +14,7 @@ function makeGit(
         (_cwd: string, _fromRef: string, _toRef: string, filePath: string) =>
           rangesByFile[filePath] ?? [],
       ),
+    readFileAtRef: vi.fn().mockResolvedValue(content),
   } as unknown as IGitProvider;
 }
 
@@ -84,5 +87,21 @@ describe("captureAnchorRanges()", () => {
       SHA,
       "src/win.ts",
     );
+  });
+
+  it("records what the lines say, so that they can be found again after they move", async () => {
+    const lines = ["function first() {}", "}", "  const answer = 42;"];
+    const [anchor] =
+      (await captureAnchorRanges({
+        git: makeGit(
+          { "src/a.ts": [{ startRow: 1, endRow: 2 }] },
+          lines.join("\n"),
+        ),
+        workspaceRoot: "/ws",
+        commitSha: SHA,
+        sourceFiles: ["src/a.ts"],
+      })) ?? [];
+
+    expect(anchor.lines).toEqual(lineFingerprints(["const answer = 42;"]));
   });
 });

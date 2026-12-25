@@ -110,7 +110,7 @@ export class SyncKnowledgeWorkflow {
     }
   }
 
-  /** Issue #68's blame-based validity judgment over `local.db`, against the current HEAD tree.
+  /** Issue #68's validity judgment over `local.db`, against the current HEAD tree.
    *  Opens its own store (same pattern as `importL3Cards`) -- it writes `validity_status` and
    *  the judged-sha cursor, so it must not share a store instance with the import's
    *  knowledge-locked scope. */
@@ -124,10 +124,8 @@ export class SyncKnowledgeWorkflow {
     try {
       const result = await runL3ValidityPass({
         workspaceRoot,
-        logger,
         store,
         git: docuviaFactory.resolve(TOKENS.GitProvider),
-        blame: docuviaFactory.resolve(TOKENS.LineBlameProvider),
       });
       if (result.baseline) {
         logger.info(SYNC_KNOWLEDGE_MESSAGES.VALIDITY_PASS_BASELINE);

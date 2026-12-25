@@ -180,7 +180,7 @@ function renderUnverified(result: ReviewResult): string {
   if (result.unconfirmedCount > 0) {
     lines.push(TEXT.unconfirmed(result.unconfirmedCount));
   }
-  lines.push(TEXT.STATIC_ONLY);
+  lines.push(TEXT.NOT_COVERED, TEXT.STATIC_ONLY);
   return lines.map((line) => `- ${plain(line)}`).join("\n");
 }
 

@@ -2567,6 +2567,7 @@ describe("DoctorWorkflow", () => {
           }),
         },
         l3: {
+          getAllAnchored: vi.fn().mockReturnValue([]),
           getAllExportable: vi.fn().mockReturnValue(
             Array.from({ length: agentAuthoredL3 }, () => ({
               source: L3DecisionSources.AGENT_AUTHORED,

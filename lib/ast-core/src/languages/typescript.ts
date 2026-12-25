@@ -47,7 +47,7 @@ export const typescriptConfig: LanguageConfig = {
     // walks with a single native query pass (docs/cli-test-analysis/typescript-cli-benchmark.md,
     // Open Findings §3).
     functions: `(${LanguageNodeTypes.FUNCTION_DECLARATION}) @${QueryCaptureName.FUNCTION} (${LanguageNodeTypes.METHOD_DEFINITION}) @${QueryCaptureName.FUNCTION} (${LanguageNodeTypes.ARROW_FUNCTION}) @${QueryCaptureName.FUNCTION} (${LanguageNodeTypes.FUNCTION_EXPRESSION}) @${QueryCaptureName.FUNCTION} (${LanguageNodeTypes.GENERATOR_FUNCTION_DECLARATION}) @${QueryCaptureName.FUNCTION} (${LanguageNodeTypes.GENERATOR_FUNCTION}) @${QueryCaptureName.FUNCTION}`,
-    imports: `(${LanguageNodeTypes.IMPORT_STATEMENT}) @${QueryCaptureName.IMPORT} (${TreeSitterNodeTypes.EXPORT_STATEMENT} source: (string)) @${QueryCaptureName.IMPORT}`,
+    imports: `(${LanguageNodeTypes.IMPORT_STATEMENT}) @${QueryCaptureName.IMPORT} (${TreeSitterNodeTypes.EXPORT_STATEMENT} source: (string)) @${QueryCaptureName.IMPORT} ((${LanguageNodeTypes.CALL_EXPRESSION} function: (${LanguageNodeTypes.IDENTIFIER}) @_loader arguments: (arguments . (string))) @${QueryCaptureName.IMPORT} (#eq? @_loader "require"))`,
     // Issue #192 gap 1: exported `const X = ...` declarations become indexable symbols so
     // `impact <constName>` resolves. Captures the variable_declarator (not the whole export
     // statement) since that's where the name field lives; arrow-function/function-expression

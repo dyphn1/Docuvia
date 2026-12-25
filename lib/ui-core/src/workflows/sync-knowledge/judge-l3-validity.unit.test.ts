@@ -1,200 +1,215 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type {
+  ChangedFileEntry,
   IGraphStore,
-  IGitProvider,
   L3NodeRow,
+  ValidityStatus,
 } from "@workspace/contracts";
+import { lineFingerprints } from "../../utils/line-fingerprints.js";
 import { runL3ValidityPass } from "./judge-l3-validity.js";
 
-const HEAD = "head-sha-2";
-const PREV = "head-sha-1";
+const WRITER = "writer-sha";
+const FILE = "src/auth.ts";
+const BEFORE = ["import a from 'a';", "import b from 'b';"];
+const REGION = [
+  "function issueToken(user) {",
+  "  return sign(user.id, SECRET);",
+  "}",
+];
 
-function makeRow(overrides: Partial<L3NodeRow> = {}): L3NodeRow {
-  return {
-    id: 1,
-    l2_node_id: 10,
-    title: "switched to JWT",
-    content: "stateless auth",
-    node_type: "decision",
-    source_commits: JSON.stringify([PREV]),
-    commit_hash: PREV,
-    ai_generated: 1,
-    confidence: 0.9,
-    noise_score: null,
-    created_at: "2026-08-23 00:00:00",
-    last_verified_at: null,
-    occurrence_count: 1,
-    introduced_in_commit: null,
-    verified_until_commit: null,
-    validity_status: "pending",
-    source: "agent-authored",
-    content_hash: null,
-    extraction_model: null,
-    source_files: null,
-    initial_source_commits: null,
-    anchor_ranges: JSON.stringify([
-      { path: "src/auth.ts", startRow: 9, endRow: 14 },
-    ]),
-    ...overrides,
-  };
-}
+const text = (...parts: string[][]) => parts.flat().join("\n");
+const ANCHOR = { path: FILE, startRow: 2, endRow: 4 };
+const WITH_LINES = { ...ANCHOR, lines: lineFingerprints(REGION) };
 
-interface DepsOverrides {
-  store?: Partial<IGraphStore>;
-  headSha?: string | undefined;
-  changedFiles?: string[];
-  blameByFile?: Record<string, Map<number, string>>;
-  rows?: L3NodeRow[];
+interface Setup {
+  anchors?: object[] | null;
+  status?: ValidityStatus;
+  /** File contents by `ref:path`. */
+  files?: Record<string, string>;
+  changes?: ChangedFileEntry[];
   cursor?: string;
 }
 
-function makeDeps(overrides: DepsOverrides = {}) {
-  const meta = { get: vi.fn().mockReturnValue(overrides.cursor), set: vi.fn() };
-  const l3 = {
-    getAllExportable: vi.fn().mockReturnValue(overrides.rows ?? [makeRow()]),
-    updateValidityStatus: vi.fn(),
+function setup({
+  anchors = [WITH_LINES],
+  status = "active",
+  files = {},
+  changes = [{ file: FILE, status: "modified" }],
+  cursor = "previous-sha",
+}: Setup) {
+  const row = {
+    id: 1,
+    commit_hash: WRITER,
+    source_commits: null,
+    initial_source_commits: null,
+    validity_status: status,
+    anchor_ranges: anchors && JSON.stringify(anchors),
+  } as unknown as L3NodeRow;
+  const updateValidityStatus = vi.fn();
+  const set = vi.fn();
+  const store = {
+    meta: { get: () => cursor || undefined, set },
+    l3: { getAllAnchored: () => [row], updateValidityStatus },
+  } as unknown as IGraphStore;
+  const git = {
+    getHeadSha: async () => "head-sha",
+    getChangedFilesSince: async () => changes,
+    readFileAtRef: async (_cwd: string, ref: string, path: string) =>
+      files[`${ref}:${path}`],
   };
-  // The pass only touches `meta` and `l3` on the store interface.
-  const store = { meta, l3 } as unknown as IGraphStore;
-  return {
-    workspaceRoot: "/ws",
-    logger: { warn: vi.fn(), info: vi.fn() } as never,
-    store,
-    git: {
-      getHeadSha: vi.fn().mockResolvedValue(overrides.headSha ?? HEAD),
-      getChangedFilesSince: vi.fn().mockResolvedValue(
-        (overrides.changedFiles ?? ["src/auth.ts"]).map((file) => ({
-          file,
-          status: "M",
-        })),
-      ),
-    } as unknown as Pick<IGitProvider, "getHeadSha" | "getChangedFilesSince">,
-    blame: {
-      getBlameLineOwners: vi
-        .fn()
-        .mockImplementation(
-          async (_c, filePath) =>
-            overrides.blameByFile?.[filePath] ?? new Map(),
-        ),
-    },
-  };
+  const run = () => runL3ValidityPass({ workspaceRoot: "/ws", store, git });
+  return { run, updateValidityStatus, set };
+}
+
+async function verdict(options: Setup): Promise<string> {
+  const { run, updateValidityStatus } = setup(options);
+  await run();
+  const [call] = updateValidityStatus.mock.calls;
+  return call ? call[1] : `still ${options.status ?? "active"}`;
 }
 
 describe("runL3ValidityPass()", () => {
-  let deps: ReturnType<typeof makeDeps>;
+  const HEAD_FILE = `HEAD:${FILE}`;
+  const REWRITTEN = text(BEFORE, ["function issueSession() {", "  store();"]);
+  const SHIFTED = text(
+    Array.from({ length: 10 }, (_, i) => `const added${i} = ${i};`),
+    BEFORE,
+    REGION,
+  );
 
-  beforeEach(() => {
-    deps = makeDeps();
+  describe("[happy] the four cases of #587", () => {
+    it.each([
+      ["unchanged code", text(BEFORE, REGION), "still active"],
+      ["code that only moved down", SHIFTED, "still active"],
+      ["rewritten code", REWRITTEN, "garbage"],
+    ])("%s", async (_, head, expected) => {
+      expect(await verdict({ files: { [HEAD_FILE]: head } })).toBe(expected);
+    });
+
+    it("a rewritten commit sha changes nothing", async () => {
+      // The writing commit is gone from the repository; only HEAD can be read.
+      expect(
+        await verdict({
+          status: "pending",
+          files: { [HEAD_FILE]: text(BEFORE, REGION) },
+        }),
+      ).toBe("active");
+    });
   });
 
-  it("first-ever run stamps the baseline cursor and judges nothing", async () => {
-    const result = await runL3ValidityPass(deps);
+  it("[state-diff] brings back a decision that was wrongly discarded, even on an unchanged file", async () => {
+    expect(
+      await verdict({
+        status: "garbage",
+        changes: [],
+        files: { [HEAD_FILE]: SHIFTED },
+      }),
+    ).toBe("active");
+    expect(
+      await verdict({
+        status: "garbage",
+        changes: [],
+        files: { [HEAD_FILE]: REWRITTEN },
+      }),
+    ).toBe("still garbage");
+  });
 
-    expect(result).toMatchObject({
-      baseline: true,
+  it("[state-diff] reads rows without fingerprints back from their own commit", async () => {
+    const original = { [`${WRITER}:${FILE}`]: text(BEFORE, REGION) };
+    expect(
+      await verdict({
+        anchors: [ANCHOR],
+        files: { ...original, [HEAD_FILE]: REWRITTEN },
+      }),
+    ).toBe("garbage");
+    expect(
+      await verdict({
+        anchors: [ANCHOR],
+        status: "garbage",
+        files: { ...original, [HEAD_FILE]: SHIFTED },
+      }),
+    ).toBe("active");
+  });
+
+  it("[state-diff] follows a renamed file", async () => {
+    expect(
+      await verdict({
+        changes: [{ file: "src/token.ts", status: "renamed", oldFile: FILE }],
+        files: { "HEAD:src/token.ts": REWRITTEN },
+      }),
+    ).toBe("garbage");
+  });
+
+  it("[boundary] one rewritten hunk does not discard a decision that mostly stands", async () => {
+    const other = { path: FILE, startRow: 0, endRow: 0, lines: ["gone"] };
+    expect(
+      await verdict({
+        anchors: [WITH_LINES, other],
+        files: { [HEAD_FILE]: text(BEFORE, REGION) },
+      }),
+    ).toBe("still active");
+  });
+
+  it("[boundary] a change inside a string is a change", async () => {
+    const lines = lineFingerprints(['return "a  b";']);
+    expect(
+      await verdict({
+        anchors: [{ ...ANCHOR, lines }],
+        files: { [HEAD_FILE]: 'return "a b";' },
+      }),
+    ).toBe("garbage");
+  });
+
+  it.each([
+    ["the original commit is gone", [ANCHOR], { [HEAD_FILE]: REWRITTEN }],
+    ["the file no longer exists", [WITH_LINES], {}],
+    [
+      "the region only had trivial lines",
+      [{ ...ANCHOR, lines: [] }],
+      { [HEAD_FILE]: REWRITTEN },
+    ],
+  ])(
+    "[error-handling] never discards or revives a decision when %s",
+    async (_, anchors, files) => {
+      expect(await verdict({ anchors, files })).toBe("still active");
+      expect(await verdict({ anchors, files, status: "garbage" })).toBe(
+        "still garbage",
+      );
+    },
+  );
+
+  it("[invalid-input] skips drafts, unreadable anchors and untouched files", async () => {
+    const files = { [HEAD_FILE]: REWRITTEN };
+    expect(await verdict({ files, status: "draft" })).toBe("still draft");
+    expect(await verdict({ files, anchors: [] })).toBe("still active");
+    expect(
+      await verdict({
+        files,
+        changes: [{ file: "src/other.ts", status: "modified" }],
+      }),
+    ).toBe("still active");
+  });
+
+  it("[state-diff] the first run only records where it starts", async () => {
+    const { run, updateValidityStatus, set } = setup({
+      cursor: "",
+      files: { [HEAD_FILE]: REWRITTEN },
+    });
+    expect(await run()).toEqual({
       activated: 0,
       superseded: 0,
+      baseline: true,
     });
-    expect(deps.store.meta.set).toHaveBeenCalledWith(
-      "l3ValidityJudgedSha",
-      HEAD,
-    );
-    expect(deps.store.l3.updateValidityStatus).not.toHaveBeenCalled();
+    expect(updateValidityStatus).not.toHaveBeenCalled();
+    expect(set).toHaveBeenCalledWith("l3ValidityJudgedSha", "head-sha");
   });
 
-  it("no-op when HEAD equals the cursor", async () => {
-    const sameCursor = makeDeps({ cursor: HEAD });
-    const result = await runL3ValidityPass(sameCursor);
-
-    expect(result.baseline).toBe(false);
-    expect(sameCursor.store.l3.updateValidityStatus).not.toHaveBeenCalled();
-  });
-
-  it("activates a pending row whose anchor lines still blame to its own commit", async () => {
-    // Lines 10..15 (1-indexed view of rows 9..14) owned by the writing commit.
-    const owners = new Map<number, string>();
-    for (let l = 10; l <= 15; l++) owners.set(l, PREV);
-    const judging = makeDeps({
-      cursor: PREV,
-      blameByFile: { "src/auth.ts": owners },
+  it("[boundary] does nothing when HEAD was already judged", async () => {
+    const { run, updateValidityStatus } = setup({
+      cursor: "head-sha",
+      files: { [HEAD_FILE]: REWRITTEN },
     });
-
-    const result = await runL3ValidityPass(judging);
-
-    expect(result.activated).toBe(1);
-    expect(judging.store.l3.updateValidityStatus).toHaveBeenCalledWith(
-      1,
-      "active",
-    );
-  });
-
-  it("demotes a row whose whole region was re-owned by later commits (dead/superseded)", async () => {
-    const owners = new Map<number, string>();
-    for (let l = 10; l <= 15; l++) owners.set(l, "later-commit");
-    const judging = makeDeps({
-      cursor: PREV,
-      blameByFile: { "src/auth.ts": owners },
-    });
-
-    const result = await runL3ValidityPass(judging);
-
-    expect(result.superseded).toBe(1);
-    expect(judging.store.l3.updateValidityStatus).toHaveBeenCalledWith(
-      1,
-      "garbage",
-    );
-  });
-
-  it("keeps the row alive when any line in the region still blames to it (partial edit)", async () => {
-    const owners = new Map<number, string>();
-    for (let l = 10; l <= 15; l++) owners.set(l, "later-commit");
-    owners.set(12, PREV); // one original line survived
-    const judging = makeDeps({
-      cursor: PREV,
-      blameByFile: { "src/auth.ts": owners },
-    });
-
-    const result = await runL3ValidityPass(judging);
-
-    expect(result.activated).toBe(1);
-  });
-
-  it("skips rows whose anchored files were untouched since the cursor", async () => {
-    const untouched = makeDeps({
-      cursor: PREV,
-      changedFiles: ["src/other.ts"],
-    });
-    const result = await runL3ValidityPass(untouched);
-
-    expect(untouched.blame.getBlameLineOwners).not.toHaveBeenCalled();
-    expect(result.activated + result.superseded).toBe(0);
-  });
-
-  it("never resurrects garbage rows, even when blame would call them alive", async () => {
-    const resurrect = makeDeps({
-      cursor: PREV,
-      rows: [makeRow({ validity_status: "garbage" })],
-    });
-    await runL3ValidityPass(resurrect);
-
-    expect(resurrect.store.l3.updateValidityStatus).not.toHaveBeenCalled();
-  });
-
-  it("skips rows without anchors (unknown region -- file-level fallback is out of scope)", async () => {
-    const noAnchors = makeDeps({
-      cursor: PREV,
-      rows: [makeRow({ anchor_ranges: null })],
-    });
-    const result = await runL3ValidityPass(noAnchors);
-
-    expect(noAnchors.blame.getBlameLineOwners).not.toHaveBeenCalled();
-    expect(result.activated + result.superseded).toBe(0);
-  });
-
-  it("treats an unblameable file as surviving (unknown ownership is not evidence of death)", async () => {
-    const unblameable = makeDeps({ cursor: PREV, blameByFile: {} });
-    const result = await runL3ValidityPass(unblameable);
-
-    expect(result.activated).toBe(1);
+    expect((await run()).superseded).toBe(0);
+    expect(updateValidityStatus).not.toHaveBeenCalled();
   });
 });

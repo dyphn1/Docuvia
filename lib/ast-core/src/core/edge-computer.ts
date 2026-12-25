@@ -58,6 +58,8 @@ export interface ParsedImportDescriptor {
   isCombinedDefaultImport?: boolean;
   /** True for an ordinary standalone `import X from "..."` default binding. */
   isDefaultImport?: boolean;
+  /** True for a CommonJS `require("...")` (#609); the static call proofs only cover ESM. */
+  viaRequire?: boolean;
 }
 
 /**
@@ -100,7 +102,37 @@ export function parseImportDescriptors(
     collectFallbackImportDescriptors(stmt, descriptors);
   }
 
-  return descriptors;
+  return withoutGuessedRequires(descriptors);
+}
+
+/**
+ * Descriptors belong to the whole file, so two things about `require` cannot be told apart here:
+ * a file that imports its own function of that name loads nothing with it, and one name bound to
+ * different modules in different functions says nothing about which one a call means. The latter
+ * keep their file link and lose the name.
+ */
+function withoutGuessedRequires(
+  descriptors: ParsedImportDescriptor[],
+): ParsedImportDescriptor[] {
+  if (descriptors.some((d) => !d.viaRequire && d.localName === "require")) {
+    return descriptors.filter((d) => !d.viaRequire);
+  }
+  const modules = new Map<string, Set<string>>();
+  for (const { localName, modulePath } of descriptors) {
+    modules.set(
+      localName,
+      (modules.get(localName) ?? new Set()).add(modulePath),
+    );
+  }
+  return descriptors.map((d) =>
+    d.viaRequire && (modules.get(d.localName)?.size ?? 0) > 1
+      ? {
+          ...d,
+          localName: `require("${d.modulePath}")`,
+          originalName: WILDCARD_IMPORT_MARKER,
+        }
+      : d,
+  );
 }
 
 /**
@@ -123,6 +155,7 @@ const SINGLE_TYPE_IMPORT_HANDLERS: Record<
   [TreeSitterNodeTypes.USING_DECLARATION]:
     collectCppUsingDeclarationDescriptors,
   [TreeSitterNodeTypes.CALL]: collectRubyRequireDescriptors,
+  [TreeSitterNodeTypes.CALL_EXPRESSION]: collectCommonJsRequireDescriptors,
   [TreeSitterNodeTypes.USING_DIRECTIVE]: collectCSharpUsingDescriptors,
 };
 
@@ -148,6 +181,79 @@ function collectTsJsImportDescriptors(
     return;
   }
   collectDefaultImport(stmt, srcText, statementIsTypeOnly, descriptors);
+}
+
+/**
+ * CommonJS `require("./x")`. A loaded module that is used without a name of its own
+ * (`require("./x").run()`, or for its side effects) is bound to the text of the call, which is
+ * also the receiver text of a method call on it.
+ */
+function collectCommonJsRequireDescriptors(
+  call: Node,
+  descriptors: ParsedImportDescriptor[],
+): void {
+  const source = call.childForFieldName("arguments")?.namedChildren[0];
+  if (!source) return;
+  const modulePath = source.text.replace(/['"]/g, "");
+  for (const [localName, originalName] of requireBindings(call)) {
+    descriptors.push({ localName, originalName, modulePath, viaRequire: true });
+  }
+}
+
+type RequireBinding = [localName: string, originalName: string];
+
+function requireBindings(call: Node): RequireBinding[] {
+  const parent = call.parent;
+  if (parent?.type === "member_expression") {
+    // const run = require("./x").run
+    const name = declaredName(parent.parent);
+    const property = parent.childForFieldName("property");
+    if (name?.type === "identifier" && property) {
+      return [[name.text, property.text]];
+    }
+  }
+  const name = declaredName(parent);
+  if (name?.type === "identifier") return [[name.text, WILDCARD_IMPORT_MARKER]];
+  if (name?.type === "object_pattern") {
+    return name.namedChildren.flatMap(destructuredBinding);
+  }
+  return [[call.text, WILDCARD_IMPORT_MARKER]];
+}
+
+function declaredName(node: Node | null): Node | null {
+  return node?.type === "variable_declarator"
+    ? node.childForFieldName("name")
+    : null;
+}
+
+/** One entry of `const { a, b: c, d = 1 } = require("./x")`. */
+function destructuredBinding(property: Node | null): RequireBinding[] {
+  switch (property?.type) {
+    case "shorthand_property_identifier_pattern":
+      return [[property.text, property.text]];
+    case "object_assignment_pattern":
+      return withoutDefault(property.childForFieldName("left"), undefined);
+    case "pair_pattern":
+      return withoutDefault(
+        property.childForFieldName("value"),
+        property.childForFieldName("key")?.text,
+      );
+    default:
+      return [];
+  }
+}
+
+function withoutDefault(
+  value: Node | null,
+  key: string | undefined,
+): RequireBinding[] {
+  const name =
+    value?.type === "assignment_pattern"
+      ? value.childForFieldName("left")
+      : value;
+  return name && /^[\w$]+$/.test(name.text)
+    ? [[name.text, key ?? name.text]]
+    : [];
 }
 
 function collectNamespaceImport(

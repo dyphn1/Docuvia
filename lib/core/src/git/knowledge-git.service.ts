@@ -369,8 +369,8 @@ export class KnowledgeGitService implements IKnowledgeGitService {
    * Docuvia block content via the same exact-content-match technique the install path's legacy
    * upgrade already uses (decision 1f: this is the established, accepted, best-effort technique;
    * `doctor`'s detection/repair is the safety net for whatever a hand-edited block causes it to
-   * miss). Preserves any non-Docuvia content in the file byte-for-byte; never deletes the file
-   * itself (`IGitProvider` has no delete primitive). Non-fatal by design.
+   * miss). Preserves any non-Docuvia content in the file byte-for-byte, and deletes a file that
+   * held nothing else. Non-fatal by design.
    */
   public async removePostCommitHook(
     cwd: string,
@@ -393,6 +393,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
         let remainder = recheckHook!;
         for (const content of [
           GitConstants.POST_COMMIT_HOOK_CONTENT,
+          GitConstants.PRE_NOHUP_POST_COMMIT_HOOK_CONTENT,
           GitConstants.PRE_FLUSH_L3_POST_COMMIT_HOOK_CONTENT,
           GitConstants.LEGACY_POST_COMMIT_HOOK_CONTENT,
         ]) {
@@ -400,7 +401,11 @@ export class KnowledgeGitService implements IKnowledgeGitService {
             remainder = remainder.split(content).join("");
           }
         }
-        await this.git.writeHookFile(cwd, hookName, remainder);
+        if (remainder === recheckHook) {
+          this.logger.warn(GitMessages.HOOK_EDITED_BY_HAND(hookName));
+          return { removed: false };
+        }
+        await this.writeRemainder(cwd, hookName, remainder);
       } catch (err) {
         this.logger.warn(GitMessages.FAILED_TO_REMOVE_POST_COMMIT_HOOK, {
           error: err instanceof Error ? err.message : String(err),
@@ -411,6 +416,19 @@ export class KnowledgeGitService implements IKnowledgeGitService {
       this.logger.info(GitMessages.REMOVED_POST_COMMIT_HOOK);
       return { removed: true };
     });
+  }
+
+  /** Writes back what is not Docuvia's, or deletes the hook when that is nothing (#642). */
+  private async writeRemainder(
+    cwd: string,
+    hookName: string,
+    remainder: string,
+  ): Promise<void> {
+    if (remainder.trim() === "") {
+      await this.git.deleteHookFile(cwd, hookName);
+    } else {
+      await this.git.writeHookFile(cwd, hookName, remainder);
+    }
   }
 
   private hasAnyPostCommitMarker(hook: string | undefined): boolean {
@@ -455,7 +473,11 @@ export class KnowledgeGitService implements IKnowledgeGitService {
             remainder = remainder.split(content).join("");
           }
         }
-        await this.git.writeHookFile(cwd, hookName, remainder);
+        if (remainder === recheckHook) {
+          this.logger.warn(GitMessages.HOOK_EDITED_BY_HAND(hookName));
+          return { removed: false };
+        }
+        await this.writeRemainder(cwd, hookName, remainder);
       } catch (err) {
         this.logger.warn(GitMessages.FAILED_TO_REMOVE_PRE_PUSH_HOOK, {
           error: err instanceof Error ? err.message : String(err),

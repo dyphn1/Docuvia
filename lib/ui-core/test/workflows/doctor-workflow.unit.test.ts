@@ -431,6 +431,30 @@ describe("DoctorWorkflow", () => {
       expect(store.close).toHaveBeenCalled();
     });
 
+    // TDD-SOURCE: issue #641 optional steps nobody has run looked like faults
+    it("[boundary] says 'Not enabled' instead of FAIL when the analysis has never run, and FAIL after one file", async () => {
+      vi.mocked(fs.readFile).mockRejectedValue(new Error("ENOENT"));
+      registerPassingDbAndGitRunners();
+      const check = async (processedFiles: number) => {
+        const store = makeMockStore({ totalFiles: 484, processedFiles });
+        docuviaFactory.register(TOKENS.GraphStoreOpener, () =>
+          vi.fn().mockResolvedValue(store),
+        );
+        const wf = new DoctorWorkflow("/test", logger);
+        const result = await wf.execute({ skipLogs: true });
+        return { ...result.diagnostics["tier_b_coverage"], ...result };
+      };
+      expect(await check(0)).toMatchObject({
+        status: DiagnosticStatus.PASS,
+        message: expect.stringContaining("Not enabled"),
+        allPassed: true,
+      });
+      expect(await check(1)).toMatchObject({
+        status: DiagnosticStatus.FAIL,
+        allPassed: false,
+      });
+    });
+
     it("reports FAIL with an actionable message/suggestion when coverage is below the threshold", async () => {
       registerPassingDbAndGitRunners();
       const store = makeMockStore({ totalFiles: 484, processedFiles: 74 });
@@ -2191,6 +2215,32 @@ describe("DoctorWorkflow", () => {
       expect(result.allPassed).toBe(false);
     });
 
+    it("[boundary] says 'Not enabled' when items wait but nothing has ever run (#641)", async () => {
+      registerPassingDbRunners();
+      const store = registerStore([
+        {
+          kind: TierCCandidateKinds.COMMIT_MESSAGE,
+          target: "sha1",
+          commitSha: "sha1",
+          message: "feat: add x",
+        },
+      ]);
+      store.files.getTierBCoverage.mockReturnValue({
+        totalFiles: 1,
+        processedFiles: 0,
+      });
+      vi.mocked(fs.readFile).mockRejectedValue(new Error("ENOENT"));
+
+      const wf = new DoctorWorkflow("/test", logger);
+      const result = await wf.execute({ skipGit: true, skipLogs: true });
+
+      expect(result.diagnostics["tier_c_queue"]).toMatchObject({
+        status: DiagnosticStatus.PASS,
+        message: expect.stringContaining("Not enabled: 1 item(s)"),
+      });
+      expect(result.allPassed).toBe(true);
+    });
+
     it("reports FAIL (stuck) when the queue is non-empty and the last drain processed 0, surfacing the item_failed reason -- issue #134's exact `bridge-unreachable` repro", async () => {
       registerPassingDbRunners();
       registerStore([
@@ -2374,6 +2424,54 @@ describe("DoctorWorkflow", () => {
         DOCTOR_MESSAGES.L2_SEMANTIC_COVERAGE_LOW_SUGGESTION,
       );
       expect(result.allPassed).toBe(false);
+    });
+
+    it("[error-handling] stays FAIL when the steps ran and failed on every file (#641)", async () => {
+      registerPassingDbRunners();
+      const store = registerStore({ totalNodes: 6285, describedNodes: 0 });
+      store.files.getTierBCoverage.mockReturnValue({
+        totalFiles: 1,
+        processedFiles: 0,
+      });
+      vi.mocked(fs.readFile).mockResolvedValue(
+        `${JSON.stringify({ event: ANALYZE_EVENTS.TIER_B_START })}\n`,
+      );
+
+      const wf = new DoctorWorkflow("/test", logger);
+      const { diagnostics } = await wf.execute({
+        skipGit: true,
+        skipLogs: true,
+        skipLlm: true,
+        llmBaseUrl: "http://127.0.0.1:8317",
+      });
+
+      for (const key of ["l2_semantic_coverage", "tier_b_coverage"]) {
+        expect(diagnostics[key].status).toBe(DiagnosticStatus.FAIL);
+      }
+    });
+
+    it("[boundary] says 'Not enabled' when an LLM is configured but the step has never run (#641)", async () => {
+      vi.mocked(fs.readFile).mockRejectedValue(new Error("ENOENT"));
+      registerPassingDbRunners();
+      const store = registerStore({ totalNodes: 6285, describedNodes: 0 });
+      store.files.getTierBCoverage.mockReturnValue({
+        totalFiles: 1,
+        processedFiles: 0,
+      });
+
+      const wf = new DoctorWorkflow("/test", logger);
+      const result = await wf.execute({
+        skipGit: true,
+        skipLogs: true,
+        skipLlm: true,
+        llmBaseUrl: "http://127.0.0.1:8317",
+      });
+
+      expect(result.diagnostics["l2_semantic_coverage"]).toMatchObject({
+        status: DiagnosticStatus.PASS,
+        message: expect.stringContaining("Not enabled: 0/6285"),
+      });
+      expect(result.allPassed).toBe(true);
     });
 
     it("reports a visible PASS for low coverage when Tier C is NOT configured -- structural-only is a legitimate state (descriptions can't be written without an LLM bridge), never a permanent red", async () => {

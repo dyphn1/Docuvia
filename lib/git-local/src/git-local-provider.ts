@@ -508,6 +508,25 @@ export class GitLocalProvider implements IGitProvider {
     }
   }
 
+  public async deleteHookFile(cwd: string, hookName: string): Promise<void> {
+    try {
+      const hooksDir = await this.resolveHooksDir(cwd);
+      const hookPath = resolveHookPathWithinDir(hooksDir, hookName);
+      // Someone linked the hook to a file of their own: empty that file, but leave the link.
+      if ((await fs.lstat(hookPath)).isSymbolicLink()) {
+        await fs.writeFile(hookPath, "");
+      } else {
+        await fs.rm(hookPath);
+      }
+    } catch (err) {
+      throw DocuviaError.wrap(
+        ErrorCodes.GIT_HOOK_INSTALL_FAILED,
+        GIT_PROVIDER_ERROR_MESSAGES.HOOK_FILE_WRITE_FAILED,
+        err,
+      );
+    }
+  }
+
   public async makeHookExecutable(
     cwd: string,
     hookName: string,

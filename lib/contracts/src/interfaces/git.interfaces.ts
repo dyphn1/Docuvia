@@ -71,6 +71,8 @@ export interface IGitProvider {
    *  already computed the full replacement content (old Docuvia block removed, new block
    *  appended, any other user content preserved) and just needs it written back atomically. */
   writeHookFile(cwd: string, hookName: string, content: string): Promise<void>;
+  /** Deletes the hook file. A symbolic link stays, and only the file behind it is emptied. */
+  deleteHookFile(cwd: string, hookName: string): Promise<void>;
   makeHookExecutable(cwd: string, hookName: string): Promise<void>;
 
   listTrackedFilesWithBlobHash(cwd: string): Promise<Map<string, string>>;

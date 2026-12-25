@@ -67,7 +67,7 @@ describe("Command: docuvia uninstall", () => {
    * Docuvia content in both the post-commit and pre-push hook files it installed.
    */
   it(
-    "leaves zero Docuvia-authored content in both the post-commit and pre-push hook files real init installed",
+    "removes the post-commit and pre-push hook files real init installed",
     async () => {
       const postCommitPath = resolve(
         sandbox.dir,
@@ -94,16 +94,26 @@ describe("Command: docuvia uninstall", () => {
       const result = await sandbox.runCli(["uninstall"]);
       expect(result.exitCode).toBe(0);
 
-      const postCommitContent = readFileSync(postCommitPath, "utf8");
-      expect(postCommitContent).not.toContain(
-        GitConstants.POST_COMMIT_HOOK_MARKER,
-      );
-      expect(postCommitContent).not.toContain(
-        GitConstants.LEGACY_POST_COMMIT_HOOK_MARKER,
-      );
+      // Nothing else was in them, so no empty files stay behind (#642).
+      expect(existsSync(postCommitPath)).toBe(false);
+      expect(existsSync(prePushPath)).toBe(false);
+    },
+    REAL_SUBPROCESS_TEST_TIMEOUT_MS,
+  );
 
-      const prePushContent = readFileSync(prePushPath, "utf8");
-      expect(prePushContent).not.toContain(GitConstants.PRE_PUSH_HOOK_MARKER);
+  it(
+    "keeps the user's own lines in a hook file",
+    async () => {
+      const hook = resolve(
+        sandbox.dir,
+        ".git",
+        "hooks",
+        GitConstants.PRE_PUSH_HOOK_NAME,
+      );
+      const own = "#!/bin/sh\necho mine\n";
+      writeFileSync(hook, own + readFileSync(hook, "utf8"));
+      await sandbox.runCli(["uninstall"]);
+      expect(readFileSync(hook, "utf8")).toBe(own);
     },
     REAL_SUBPROCESS_TEST_TIMEOUT_MS,
   );

@@ -364,7 +364,7 @@ export const UI_MESSAGES = {
     postCommitRemoved: boolean,
     prePushRemoved: boolean,
   ) =>
-    `Removed git hooks (post-commit: ${postCommitRemoved ? "removed" : "not present"}, pre-push: ${prePushRemoved ? "removed" : "not present"}).`,
+    `Removed git hooks (post-commit: ${postCommitRemoved ? "removed" : "not removed"}, pre-push: ${prePushRemoved ? "removed" : "not removed"}).`,
   UNINSTALL_GIT_HOOKS_FAIL: "Failed to remove git hooks: ",
   UNINSTALL_GIT_HOOKS_FAIL_LOG: "uninstall's git hooks removal failed",
   UNINSTALL_GIT_HOOKS_FAILURE_NAME: "git hooks removal",

@@ -22,6 +22,12 @@ module.exports = { save, load, drop };
   "lib/lonely.js": `function save() {}\nmodule.exports = {};\n`,
 };
 
+const HUB_USERS = Array.from({ length: 60 }, (_, i) => `users/u${i}.js`).sort();
+FILES["lib/hub.js"] = "function hub() {}\nmodule.exports = { hub };\n";
+for (const file of HUB_USERS) {
+  FILES[file] = "const { hub } = require('../lib/hub');\nhub();\n";
+}
+
 describe("docuvia impact on a CommonJS project (#609)", () => {
   const sandbox = new TestSandbox();
 
@@ -84,6 +90,31 @@ describe("docuvia impact on a CommonJS project (#609)", () => {
       for (const file of ["missing", "other", "computed"]) {
         expect(reached).not.toContain(`lib/${file}.js`);
       }
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[stress] every one of many requiring files is reported once",
+    async () => {
+      expect(await dependents("lib/hub.js")).toEqual(HUB_USERS);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[state-diff] the link goes away once the require is removed",
+    async () => {
+      await writeFile(resolve(sandbox.dir, "lib/effect.js"), "// nothing\n");
+      await execa("git", ["commit", "-qam", "drop", "--no-verify"], {
+        cwd: sandbox.dir,
+      });
+      await sandbox.runCli(["analyze", "--fallback-ast"]);
+      expect(await dependents("lib/store.js")).toEqual([
+        "lib/inline.js",
+        "lib/named.js",
+        "lib/whole.js",
+      ]);
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );

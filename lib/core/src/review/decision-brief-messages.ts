@@ -65,6 +65,13 @@ export const DecisionBriefMessages = {
     `${file} changes these dependencies in a way that states nothing about compatibility: ${dependencies.join(", ")}.`,
   droppedDependencies: (file: string, dependencies: string[]) =>
     `${file} no longer asks for ${dependencies.join(", ")}. Whether something still uses it was not checked.`,
+  sameMinimum: (
+    file: string,
+    toolchain: string,
+    previous: string,
+    next: string,
+  ) =>
+    `${file} changes the minimum ${toolchain} version from ${previous} to ${next}. That difference was not judged.`,
   inheritedSetting: (file: string, setting: string) =>
     `${file} changes where its ${setting} comes from, so the old and the new value were not compared.`,
   downgradedDependencies: (file: string, dependencies: string[]) =>
@@ -74,7 +81,7 @@ export const DecisionBriefMessages = {
   removedManifest: (file: string) =>
     `${file} was removed. Who still uses what it described was not checked.`,
   dependencyOptions: (file: string, dependencies: string[]) =>
-    `${file} changes options, such as features, of ${dependencies.join(", ")}; what that does was not checked.`,
+    `${file} changes options, such as features or a local path, of ${dependencies.join(", ")}; what that does was not checked.`,
   otherSettings: (file: string, settings: string[]) =>
     `${file} also changes ${settings.join(", ")}, which was not checked.`,
   unreadableFiles: (files: string[]) =>

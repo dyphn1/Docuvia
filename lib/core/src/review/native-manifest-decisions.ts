@@ -34,12 +34,18 @@ interface Dependency {
   indirect?: boolean;
 }
 
-/** What `go.mod` and `Cargo.toml` have in common. */
-interface NativeManifest {
+/** The toolchain settings of one project. */
+interface Requirements {
   name: string;
   /** Lowest supported toolchain version. */
   minimum?: Toolchain;
   edition?: Toolchain;
+}
+
+/** What `go.mod` and `Cargo.toml` have in common. */
+interface NativeManifest extends Requirements {
+  /** What a Cargo workspace offers its members; a package does not take it over by itself. */
+  workspace?: Requirements;
   /** By place and name, so that the same one can be declared for several platforms. */
   dependencies: Map<string, Dependency>;
   /** Settings that are compared but not judged. */
@@ -211,7 +217,10 @@ function cargoDependency(
   return {
     name,
     ...cargoSource(spec),
-    options: JSON.stringify(unjudged(spec, CARGO_SOURCE_KEYS)),
+    // Where a local crate is, and the version it has when published, are only named, not judged.
+    options: JSON.stringify(
+      unjudged(spec, spec.path === undefined ? CARGO_SOURCE_KEYS : new Set()),
+    ),
     isLine,
     place,
   };
@@ -261,26 +270,38 @@ function parseCargo(content: string, file: string): NativeManifest {
     }
   }
 
-  const isPackage = root.package !== undefined;
-  const setting = (key: string, fallback?: string): Toolchain | undefined => {
-    const stated = own[key] ?? shared[key];
-    if (stated === undefined) {
-      return isPackage && fallback
-        ? { value: fallback, isLine: () => false }
-        : undefined;
-    }
-    const inPackage = (section: string) =>
-      section === "package" || section === "workspace.package";
+  const requirements = (
+    name: string,
+    stated: Table,
+    section: string,
+    edition?: string,
+  ): Requirements => {
+    const setting = (key: string, fallback?: string): Toolchain | undefined => {
+      const value = stated[key] ?? fallback;
+      return value === undefined
+        ? undefined
+        : {
+            // A crate that inherits holds a table here instead of a string.
+            value: typeof value === "string" ? value : INHERITED,
+            isLine: tomlLine(content, (inside) => inside === section, key),
+          };
+    };
     return {
-      // A crate that inherits holds a table here instead of a string.
-      value: typeof stated === "string" ? stated : INHERITED,
-      isLine: tomlLine(content, inPackage, key),
+      name,
+      minimum: setting("rust-version"),
+      edition: setting("edition", edition),
     };
   };
+  const workspaceName = `the workspace in ${file}`;
+  const name = typeof own.name === "string" ? own.name : workspaceName;
   return {
-    name: typeof own.name === "string" ? own.name : `the workspace in ${file}`,
-    minimum: setting("rust-version"),
-    edition: setting("edition", DEFAULT_EDITION),
+    ...requirements(
+      name,
+      own,
+      "package",
+      root.package === undefined ? undefined : DEFAULT_EDITION,
+    ),
+    workspace: requirements(workspaceName, shared, "workspace.package"),
     dependencies,
     other: new Map([
       ...unjudged(root, CARGO_JUDGED),
@@ -392,11 +413,18 @@ function comparedMinimums(
     unverified.push(Messages.unreadableRange(file, toolchain, previous, next));
     return undefined;
   }
-  return semver.eq(from, to) ? undefined : { from, to };
+  if (semver.eq(from, to)) {
+    // `1.22rc1` and `1.22` against `1.22.0`: Go tells them apart, the comparison above does not.
+    unverified.push(Messages.sameMinimum(file, toolchain, previous, next));
+    return undefined;
+  }
+  return { from, to };
 }
 
 function minimumDecision(
-  { sides, ecosystem, before, after }: Pair,
+  { sides, ecosystem }: Pair,
+  before: Requirements,
+  after: Requirements,
   documents: FileSides[],
   unverified: string[],
 ): DecisionItem[] {
@@ -440,7 +468,9 @@ function minimumDecision(
 }
 
 function editionDecision(
-  { sides, before, after }: Pair,
+  { sides }: Pair,
+  before: Requirements,
+  after: Requirements,
   unverified: string[],
 ): DecisionItem[] {
   if (before.edition?.value === after.edition?.value) return [];
@@ -630,9 +660,17 @@ export function nativeManifestDecisions(
       return dependencyDecisions(pair, unverified);
     }
     otherSettings(pair, unverified);
+    const { before, after } = pair;
+    const none = { name: after.name };
+    const projects = [
+      [before, after],
+      [before.workspace ?? none, after.workspace ?? none],
+    ] as const;
     return [
-      ...minimumDecision(pair, documents, unverified),
-      ...editionDecision(pair, unverified),
+      ...projects.flatMap(([old, current]) => [
+        ...minimumDecision(pair, old, current, documents, unverified),
+        ...editionDecision(pair, old, current, unverified),
+      ]),
       ...dependencyDecisions(pair, unverified),
     ];
   });

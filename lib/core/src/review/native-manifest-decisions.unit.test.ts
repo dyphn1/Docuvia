@@ -96,13 +96,14 @@ describe("go.mod decisions (#639)", () => {
     expect(mod(go("1.25", ...from), go("1.25", ...to)).decisions).toEqual([]);
   });
 
-  it("[boundary] names a dependency that is gone or only indirect, and ignores 1.22 -> 1.22.0", () => {
+  it("[boundary] names a dependency that is gone or only indirect, and does not judge 1.22 -> 1.22.0", () => {
     const base = go("1.22", "a.b/c v1.2.0", "a.b/d v1.0.0");
     const brief = mod(base, go("1.22.0", "a.b/c v1.2.0 // indirect"));
     expect(brief.decisions).toEqual([]);
     expect(brief.unverified.join()).toContain(
       "no longer asks for a.b/c, a.b/d",
     );
+    expect(brief.unverified.join()).toContain("from 1.22 to 1.22.0");
   });
 
   it("[boundary] a second major version next to the first is an addition, not a move", () => {
@@ -247,6 +248,18 @@ describe("Cargo.toml decisions (#639)", () => {
     ]);
   });
 
+  it("[boundary] a package does not take over what its workspace offers", () => {
+    const base =
+      '[package]\nname = "core"\n\n[workspace.package]\nedition = "2024"\nrust-version = "1.85"\n';
+    const own = base.replace('"core"\n', '"core"\nedition = "2021"\n');
+    expect(questions(toml(base, own))).toEqual([
+      "Move core from the Rust 2015 edition to 2021?",
+    ]);
+    expect(questions(toml(base, base.replace("1.85", "1.90")))).toEqual([
+      "Require Rust 1.90 or newer for the workspace in Cargo.toml, up from 1.85?",
+    ]);
+  });
+
   it("[boundary] keeps the platforms of a dependency apart", () => {
     const unix = "[target.'cfg(unix)'.dependencies]\nserde = ";
     const base = cargo("1.85", 'serde = "1"');
@@ -266,6 +279,18 @@ describe("Cargo.toml decisions (#639)", () => {
       "a = { workspace = true }",
       'a = { workspace = true, features = ["x"] }',
       "of a; what that does was not checked",
+    ],
+    [
+      "the path of a local crate",
+      'a = { path = "../a", version = "1" }',
+      'a = { path = "../b", version = "1" }',
+      "local path, of a;",
+    ],
+    [
+      "the version of a local crate",
+      'a = { path = "../a", version = "1" }',
+      'a = { path = "../a", version = "2" }',
+      "local path, of a;",
     ],
     [
       "a dependency that becomes local",

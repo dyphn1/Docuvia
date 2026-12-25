@@ -2,6 +2,18 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+# [1.24.0](https://github.com/dyphn1/Docuvia/compare/v1.23.0...v1.24.0) (2026-12-25)
+
+### Bug Fixes
+
+- **review:** close the gaps an independent review found ([ff08b32](https://github.com/dyphn1/Docuvia/commit/ff08b3237b727f9890e054379257db80e63a30b1))
+
+### Features
+
+- **impact:** name every reason a result is a lower bound ([ee52a2c](https://github.com/dyphn1/Docuvia/commit/ee52a2c639c9d63e526e4fb38054a732c8db5f04))
+- **review:** group a large impact map by folder ([8bcf288](https://github.com/dyphn1/Docuvia/commit/8bcf2886315cc4bb782da64e0048c56d26dc2e3d))
+- **review:** lead with what the reviewer has to decide ([29d143f](https://github.com/dyphn1/Docuvia/commit/29d143f5675385449310ec95152c05c645834fb7)), closes [#593](https://github.com/dyphn1/Docuvia/issues/593)
+
 # [1.23.0](https://github.com/dyphn1/Docuvia/compare/v1.22.3...v1.23.0) (2026-12-25)
 
 ### Features

@@ -24,6 +24,8 @@ function build(
   return new DecisionBriefService().buildBrief({
     versions: { baseSha: "b", headSha: "h", graphSha: "h" },
     manifests: [{ file: FILE, base, head }],
+    changes: [],
+    nativeManifests: [],
     migrations: [],
     commandSources: [],
     executables: ["tool"],
@@ -129,7 +131,7 @@ describe("DecisionBriefService.buildBrief()", () => {
       versions: { baseSha: "b", headSha: "head123", graphSha: "old4567" },
       manifests: [],
     });
-    expect(brief.unverified).toEqual([expect.stringContaining("old4567")]);
+    expect(brief.unverified[0]).toContain("old4567");
   });
 
   describe("dependencies", () => {
@@ -292,7 +294,11 @@ describe("DecisionBriefService.buildBrief()", () => {
     it("[error-handling] says so when the source was too large to compare", () => {
       expect(
         only({ skipped: { commandSources: true, documents: true } }).unverified,
-      ).toHaveLength(2);
+      ).toEqual([
+        expect.stringContaining("Too many source files"),
+        expect.stringContaining("Too many documents"),
+        expect.stringContaining("Not looked for"),
+      ]);
     });
   });
 

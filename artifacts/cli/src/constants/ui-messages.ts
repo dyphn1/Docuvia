@@ -6,7 +6,7 @@
  */
 export const UI_MESSAGES = {
   // General CLI
-  CLI_HEADER: "Docuvia Knowledge Graph",
+  CLI_HEADER: "Docuvia",
   CLI_PROMPT_ACTION: "What would you like to do?",
   CLI_UNKNOWN_COMMAND: "Unknown command: ",
   CLI_FATAL_ERROR: "Fatal error: ",
@@ -287,7 +287,8 @@ export const UI_MESSAGES = {
   REVIEW_AGAINST: " against ",
   REVIEW_FAIL: "Review failed: ",
   REVIEW_DECISIONS_HEADER: "What you need to decide",
-  REVIEW_NO_DECISIONS: "Nothing found that needs a decision.",
+  REVIEW_NO_DECISIONS:
+    "Nothing found that needs a decision, in what was checked: versions and dependencies in package.json, go.mod and Cargo.toml, removed commands and flags in JavaScript and TypeScript, and database migrations. What was not checked is listed below.",
   REVIEW_OUTDATED_PREFIX: "Still says otherwise: ",
   REVIEW_UNVERIFIED_HEADER: "Not verified",
   REVIEW_FILES_CHANGED: "Files changed: ",

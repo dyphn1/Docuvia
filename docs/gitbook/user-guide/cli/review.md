@@ -4,14 +4,20 @@ The `review` command reads a Git diff and tells the reviewer what they have to d
 
 ## What it asks you to decide
 
-| Kind               | Reported when                                                                                                                            |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Runtime versions   | A published package's `engines` range accepts fewer or more versions. README lines that still promise a dropped Node version are listed. |
-| Dependencies       | A published package adds a runtime dependency, or moves one to another major version.                                                    |
-| Commands and flags | A documented flag, a documented command, or an executable of a shipped CLI is gone.                                                      |
-| Migrations         | A database migration is added, edited or removed. Statements that delete or rewrite data are quoted.                                     |
+| Kind               | Reported when                                                                                                                                                                                     |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Runtime versions   | A published npm package's `engines` range, the `go` line of a `go.mod`, or the `rust-version` or `edition` of a `Cargo.toml` changes. README lines that still promise the old version are listed. |
+| Dependencies       | A published npm package, a Go module or a Rust crate adds a dependency, or moves one to a version that may break it.                                                                              |
+| Commands and flags | A documented flag, a documented command, or an executable of a shipped npm CLI is gone. Other languages are not checked.                                                                          |
+| Migrations         | A database migration is added, edited or removed. Statements that delete or rewrite data are quoted.                                                                                              |
 
-Every item quotes its file and line. Private packages, development dependencies and comment-only edits are ignored.
+Every item quotes its file and line. Private npm packages, development dependencies and comment-only edits are ignored.
+
+What counts as breaking follows each ecosystem: npm and Cargo treat a new `0.x` minor version as breaking; Go promises nothing below v1, so those moves are listed under "Not verified".
+
+## What it says it did not check
+
+The brief ends with the gaps that apply to this change, for example manifests it cannot read (`pyproject.toml`, `pom.xml` and others), flags in Go or Rust code, `replace` lines in `go.mod`, Cargo features, and submodules that could not be read. Changed permission or security rules and changed defaults are never looked for, and the brief says so every time.
 
 > **Note on Docuvia2:** This command performs file-level change detection and risk scoring. It is completely unrelated to the deferred "Parallel Swarm Review" concept.
 

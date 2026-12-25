@@ -96,6 +96,44 @@ describe("a superproject with submodules (#626)", () => {
     SUBPROCESS_TEST_TIMEOUT_MS,
   );
 
+  // TDD-SOURCE: issue #639 a version change inside a submodule was not listed as a decision
+  it(
+    "[happy] review lists the decisions of a submodule before and after its pointer moves",
+    async () => {
+      const module = (version: string) =>
+        `module example.com/core\n\ngo ${version}\n`;
+      await write("app/libs/core/go.mod", module("1.22"));
+      await commit("app/libs/core");
+      await commit("app");
+      await git("app", "tag", "before");
+      await cli("init", "--platform=");
+      const decisions = async (...args: string[]) =>
+        (
+          await json<{
+            brief: {
+              decisions: Array<{
+                question: string;
+                evidence: Array<{ file: string }>;
+              }>;
+            };
+          }>("review", ...args)
+        ).brief.decisions.map(
+          ({ question, evidence }) => `${evidence[0].file}: ${question}`,
+        );
+      const expected = [
+        "libs/core/go.mod: Require Go 1.25 or newer for example.com/core, up from 1.22?",
+      ];
+
+      await write("app/libs/core/go.mod", module("1.25"));
+      await commit("app/libs/core");
+      expect(await decisions("before")).toEqual(expected);
+
+      await commit("app");
+      expect(await decisions("before", "--head", "HEAD")).toEqual(expected);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
   it(
     "[state-diff] edits, commits and pointer updates inside submodules are followed",
     async () => {

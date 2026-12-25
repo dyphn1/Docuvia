@@ -24,6 +24,7 @@
     "lru-cache": "^11.5.1",
     "p-limit": "^7.3.0",
     "semver": "^7.8.5",
+    "smol-toml": "^1.6.1",
     "tree-sitter-wasms": "^0.1.13",
     "web-tree-sitter": "^0.25.9"
   },

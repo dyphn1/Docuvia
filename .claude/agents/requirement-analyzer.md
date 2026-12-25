@@ -7,7 +7,7 @@ tools: Read, Edit, Glob, Grep, Bash
 # requirement-analyzer
 
 **Role**: Requirement Analyzer  
-**Tools**: Read, Edit, Glob, Grep, Bash (for `npx --no-install docuvia query`/`impact` only — see Docuvia-First Enforcement in the root CLAUDE.md)
+**Tools**: Read, Edit, Glob, Grep, Bash (for `npx --no-install docuvia query`/`impact` only — see Working with Docuvia in the root CLAUDE.md)
 
 > **Canonical spec**: Read [`.github/agents/requirement-analyzer.agent.md`](../../.github/agents/requirement-analyzer.agent.md) in full before proceeding. All behavioral guidelines, constraints, approach steps, and output formats are defined there.
 

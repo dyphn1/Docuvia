@@ -41,9 +41,9 @@ AST parsing (Tier A) covers every language below out of the box. LSP escalation 
 
 | Requirement            | Minimum Version                | Why                                                                                      |
 | ---------------------- | ------------------------------ | ---------------------------------------------------------------------------------------- |
-| Node.js                | 20 LTS+                        | Runs the CLI, MCP server, and all TypeScript packages                                    |
+| Node.js                | 22 LTS+                        | Runs the CLI, MCP server, and all TypeScript packages                                    |
 | pnpm                   | 9.15.9+ (`packageManager` pin) | Workspace-aware install/build/test across `lib/*`                                        |
-| Git                    | 2.30+                          | Powers history ingestion (`libgit2`-backed)                                              |
+| Git                    | 2.30+                          | Powers history ingestion (system `git` CLI)                                              |
 | Per-language toolchain | See table above                | Only needed for that language's LSP escalation (Tier B); AST parsing needs nothing extra |
 
 ### Environment Setup
@@ -120,15 +120,16 @@ Docuvia2 is self-hosted — it uses its own knowledge graph to develop and verif
 - **`post-commit`**: fires `docuvia analyze` in the background (Tier A — deterministic AST delta, sub-second, never blocks the commit).
 - **`pre-push`**: runs `docuvia analyze --escalate-to-lsp --fallback-ast && docuvia snapshot && docuvia sync-knowledge` synchronously (Tier B — LSP-precision cross-file edges), so pushed code always carries corrected knowledge. `--fallback-ast` degrades to AST-only precision instead of failing when the LSP environment isn't ready — a manual `analyze --escalate-to-lsp` (without that flag) fails outright instead, so run `doctor` first. This never blocks the push on failure; see [PLAT-007: Tiered Background Knowledge Evolution](docs/gitbook/adr/platform/PLAT-007-tiered-background-knowledge-evolution.md).
 
-Before exploring the codebase or making structural changes (by hand or via an AI agent), query the local knowledge graph to understand architectural boundaries, historical decisions, and blast radius:
+Before making structural changes (by hand or via an AI agent), check the blast radius, and query the graph for the decisions behind the code:
 
 ```bash
+npx --no-install docuvia impact <symbolOrFile>
 npx --no-install docuvia query "<concept_or_file>" --format=prompt
 ```
 
 ## For AI Agents and Developers
 
-Before contributing, please read [AGENTS.md](AGENTS.md) carefully to understand the strict architectural constraints of this repository, the project structure, and the mandatory Docuvia-first exploration workflow. It also carries the same Docuvia query instructions above, so agent platforms that load `AGENTS.md` directly (e.g. Codex) pick them up automatically.
+Before contributing, please read [AGENTS.md](AGENTS.md) carefully to understand the strict architectural constraints of this repository, the project structure, and how to use Docuvia while working on it. It also carries the same Docuvia instructions above, so agent platforms that load `AGENTS.md` directly (e.g. Codex) pick them up automatically.
 
 ## License
 

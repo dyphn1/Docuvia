@@ -8,7 +8,7 @@ This directory contains consolidated learnings, architectural decisions, and err
 
 ## Memory Categories
 
-- **[Architecture & Design](architecture.md)**: Docuvia2's verified package layout, the `GraphStore` memory layer, the composition-root DI convention, the schema single source of truth, and the Phase 1 tiered background-knowledge-evolution rollout (Tier A/B/C, `docuvia_meta` state pattern, slice order, Tier A's node-key-format and backward-`HEAD` ancestry guards).
+- **[Architecture & Design](architecture.md)**: Docuvia2's verified package layout, the `GraphStore` memory layer, the `docuviaFactory` wiring, the schema single source of truth, and the Phase 1 tiered background-knowledge-evolution rollout (Tier A/B/C, `docuvia_meta` state pattern, slice order, Tier A's node-key-format and backward-`HEAD` ancestry guards).
 - **[Common Errors & Traps](common_errors.md)**: Recurring bugs, API gotchas, and specific coding anti-patterns to avoid — including the delta-ingestion backward-`HEAD` data-corruption bug (found + fixed 2026-08-04) and the general git-history-ordering-assumption lesson it left behind.
 - **[Conventions & Best Practices](conventions.md)**: Project-specific standards for documentation, testing, implementation, CLI-command convergence (no new commands when an existing one fits), and the invariant-violation guard idiom (detect → log → fall back to full re-computation).
 - **[Development Guardrails](development_guardrails.md)**: Two-pass self-audit loop and positive reference patterns for virtual contracts, constants, database configuration, and quality gates.

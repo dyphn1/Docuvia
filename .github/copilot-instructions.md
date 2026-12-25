@@ -2,17 +2,19 @@
 
 # Docuvia — Codebase Knowledge Evolver
 
-This project uses Docuvia to manage architectural context and prevent blast-radius regressions.
-Grep/Glob/Read are the most expensive tools available to you — before reaching for them to explore the codebase, query the local knowledge graph instead, and before editing a symbol or file, check its blast radius:
+This project uses Docuvia to show who depends on a piece of code and why it is the way it is.
+Find code with Grep/Glob/Read as usual. Before editing a symbol or file, check its blast radius, and query the graph when you need recorded decisions or structure that text search does not show:
 
-Run: `npx --no-install docuvia query "<concept_or_file>" --format=prompt`
 Run: `npx --no-install docuvia impact <symbolOrFile>`
+Run: `npx --no-install docuvia query "<concept_or_file>" --format=prompt`
 
-Use the results to understand architectural boundaries, historical decisions, and potential blast radius before modifying code. Only fall back to Grep/Glob/Read when the graph returns nothing, the target is flagged `tier_b_status="unprocessed"` (unknown, not zero), you need exact source text/formatting a structural query can't capture, or `query` returns a non-`exact` `match_type` (keyword/neighbor) for what should be a well-known symbol or file.
+Treat an empty graph result, `tier_b_status="unprocessed"`, or a non-`exact` `match_type` (keyword/neighbor) as unknown, not zero: confirm it with Grep.
 
-After making a code change that reflects a real architectural decision, rule, or notable rationale, stage it so the graph picks it up without a separate write step:
+After making a code change that reflects a real architectural decision, rule, or notable rationale, write it straight into the graph:
 
-Run: `npx --no-install docuvia analyze <file> --agent-authored --stage`
+Run: `npx --no-install docuvia analyze <file> --agent-authored`
 
-Pipe a JSON payload on stdin (default) — `{"decisions":[{"title":string,"content":string,"nodeType":"change"|"rule"|"decision"|"context","confidence":number}]}` — or pass `--decisions-file=<path>` instead. Put `--agent-authored`/`--stage` after the positional `<file>`, not before — a flag preceding the path silently swallows it as the flag's own value. Staged decisions flush into the knowledge graph automatically the next time you commit a change touching that file — nothing else to run.
+Pipe a JSON payload on stdin (default) — `{"decisions":[{"title":string,"content":string,"nodeType":"change"|"rule"|"decision"|"context","confidence":number}]}` — or pass `--decisions-file=<path>` instead. Put `--agent-authored` after the positional `<file>`, not before — a flag preceding the path silently swallows it as the flag's own value. The write lands immediately, in one pass, with no LLM call and no scheduling.
+
+`--stage` is a conditional variant, not the default: it defers the write until a later commit whose diff contains that exact file, so a decision about a file you do not touch again waits indefinitely and silently. Only use it when the write genuinely cannot happen now.
 <!-- docuvia:end -->

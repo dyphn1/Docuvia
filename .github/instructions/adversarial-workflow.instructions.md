@@ -1,20 +1,20 @@
 ---
-description: Use when executing roadmap tasks, developing new features, or fixing complex bugs.
+description: Use for architecture changes and major bugs (Tier 1/2 in .github/memory/workflow.md).
 applyTo: "**/*"
 ---
 
 # Adversarial Implementation Protocol (The Team Falsification Loop)
 
-When the user asks you to implement a feature, process checklist items, or resolve a bug, you MUST execute the following pipeline strictly, without skipping the debate phase.
+This pipeline applies to architecture changes and major bugs (Tier 1/2). For those, do not skip the debate phase. Minor features and small fixes (Tier 3/4) follow the lighter process in `.github/memory/workflow.md` instead.
 
 ## 1. Product Alignment Check
 
 Before proposing any solution, silently recall Docuvia's core positioning:
 
-- Local-First UX with Centralized Server Gatekeeper
+- Local-first CLI and embedded MCP server, with no central server
 - Git-Isomorphic Knowledge Graph
 - Human-in-the-loop Review
-- No heavy infrastructure (No Redis/Kafka; rely on Postgres/SQLite & Node.js).
+- No heavy infrastructure (No Redis/Kafka; rely on SQLite & Node.js).
 
 ## 2. Summon the Team (The Debate)
 
@@ -36,6 +36,5 @@ Commit the changes using Conventional Commits.
 
 You are not done until the knowledge artifacts are updated:
 
-1. Update `docs/gitbook/roadmap/roadmap_checklist.md`.
-2. Generate/Update the verification report in `docs/gitbook/roadmap/reports/` with the debate summary.
-3. Update `docs/gitbook/architecture/` (Arc42 / ADRs) so the architectural baseline matches the new reality.
+1. Update `docs/gitbook/analysis/roadmap-and-open-items.md` if the task was tracked there.
+2. Update `docs/gitbook/architecture/` and `docs/gitbook/adr/` so the architectural baseline matches the new reality.

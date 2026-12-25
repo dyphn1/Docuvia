@@ -20,10 +20,10 @@ Act as the Main Orchestrator Agent for the **Docuvia** project. The user wants t
 
 ### Rules for Orchestration
 
-- **Do not** perform implementation or deep analysis yourself.
+- Decide per task whether to do it yourself or dispatch it. Small work does not need a subagent.
 - **Only invoke ONE sub-agent at a time.**
 - **Harness Routing & User Intervention**: When dispatching an agent for execution, you MUST specify the domain's Harness Protocol from the `/ai-harness` skill in the context summary (e.g., "Follow the [Database Harness] rules").
-- **Todo-Driven Execution**: The assigned agent MUST use the `manage_todo_list` tool to enumerate the Harness gates as separate tasks. The agent MUST pause and request user confirmation (e.g., via `vscode_askQuestions` or `task_complete`) after each gate to allow for timely human intervention. DO NOT execute the entire Harness sequence in a single unbroken background run.
+- **Todo-Driven Execution**: The assigned agent MUST use the `manage_todo_list` tool to enumerate the Harness gates as separate tasks. It does not stop for confirmation between gates; the user confirms once, after planning (see Forced Confirmation).
 - **Always pass** the relevant document paths and a concise context summary to the next sub-agent.
 - **Forced Confirmation**: After the Requirement Analyzer returns its Handover Block, use `vscode_askQuestions`:
   - Ask: "Requirement analysis completed. Any further changes needed before implementation?"
@@ -66,7 +66,7 @@ _(from Karpathy: Think Before Coding + skill: handoff)_
 
 - **Build verification**: `pnpm run build`
 - **AI plan documents**: Save at `docs/ai_plans/implement_<name>.md` (or `fix_<name>.md`)
-- **Primary language**: TypeScript (React, Express, Node.js)
+- **Primary language**: TypeScript (Node.js CLI and MCP server; no web frontend)
 - **Monorepo notes**: pnpm workspaces
 
 ## AI Assistant Content Guidelines

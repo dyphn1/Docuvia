@@ -199,12 +199,15 @@ describe("reviewCommand", () => {
     await reviewCommand("main");
 
     const printed = vi.mocked(ui.log).mock.calls.map(([line]) => line);
-    const at = (text: string) =>
-      printed.findIndex((line) => line.includes(text));
-    expect(at("Stop supporting Node 20?")).toBeGreaterThanOrEqual(0);
-    expect(at("package.json:3 (head) >=22")).toBeGreaterThan(0);
-    expect(at("README.md:9 Node 20+")).toBeGreaterThan(0);
-    expect(at("the graph is old")).toBeGreaterThan(0);
-    expect(at("Risk level")).toBeGreaterThan(at("the graph is old"));
+    expect(printed.slice(1, printed.indexOf("Files changed: 0") + 2)).toEqual([
+      "Stop supporting Node 20?",
+      "  Node 20 users",
+      "  package.json:3 (head) >=22",
+      "  Still says otherwise: README.md:9 Node 20+",
+      "  the graph is old",
+      "",
+      "Files changed: 0",
+      "Risk level: LOW",
+    ]);
   });
 });

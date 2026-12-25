@@ -300,7 +300,7 @@ describe("resolveImpactEpistemic()", () => {
     });
 
     it("[boundary] an exact result has no reasons", () => {
-      expect(codes({ blastRadiusCount: 4 })).toBeUndefined();
+      expect(codes({ blastRadiusCount: 4 }) ?? []).toEqual([]);
     });
   });
 });

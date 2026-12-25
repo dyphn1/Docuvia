@@ -76,7 +76,7 @@ Run: `npx --no-install docuvia impact <symbolOrFile>`
 
 Use the results to understand architectural boundaries, historical decisions, and potential blast radius before modifying code. Only fall back to Grep/Glob/Read when the graph returns nothing, the target is flagged `tier_b_status="unprocessed"` (unknown, not zero), you need exact source text/formatting a structural query can't capture, or `query` returns a non-`exact` `match_type` (keyword/neighbor) for what should be a well-known symbol or file.
 
-After making a code change that reflects a real architectural decision, rule, or notable rationale, stage it so the graph picks it up without a separate write step:
+After making a code change that reflects a real architectural decision, rule, or notable rationale, write it straight into the graph:
 
 Run: `npx --no-install docuvia analyze <file> --agent-authored`
 

@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, it, expect } from "vitest";
+import { AGENT_INSTRUCTIONS } from "../../../src/constants/init-templates.js";
 import {
   DOCUVIA_SKILL_TEMPLATES,
   SKILLS_DIR_NAME,
@@ -81,5 +84,44 @@ describe("DOCUVIA_SKILL_TEMPLATES", () => {
 describe("SKILLS_DIR_NAME", () => {
   it("is docuvia", () => {
     expect(SKILLS_DIR_NAME).toBe("docuvia");
+  });
+});
+
+const REPO_ROOT = resolve(__dirname, "../../../../..");
+const COPIES = ["AGENTS.md", "CLAUDE.md", ".github/copilot-instructions.md"];
+const STAGED_COMMAND = "--agent-authored --stage";
+
+/** The marked block only; blank lines are dropped because Prettier adds them to the .md copies. */
+function instructionBlock(text: string): string[] {
+  const start = text.indexOf("<!-- docuvia:start -->");
+  const end = text.indexOf("<!-- docuvia:end -->");
+  expect(start).toBeGreaterThanOrEqual(0);
+  expect(end).toBeGreaterThan(start);
+  return text
+    .slice(start, end)
+    .split(/\r?\n/)
+    .filter((line) => line.trim() !== "");
+}
+
+describe("agent instruction copies", () => {
+  it.each(COPIES)("%s matches the init template", (file) => {
+    const copy = readFileSync(resolve(REPO_ROOT, file), "utf-8");
+    expect(instructionBlock(copy)).toEqual(
+      instructionBlock(AGENT_INSTRUCTIONS),
+    );
+  });
+
+  it("never shows the deferred write as the command to run", () => {
+    expect(AGENT_INSTRUCTIONS).not.toContain(STAGED_COMMAND);
+    for (const { dirName, content } of DOCUVIA_SKILL_TEMPLATES) {
+      if (dirName === "docuvia-agent-authored") {
+        // The one skill that documents both must lead with the direct write.
+        expect(
+          content.indexOf("analyze <file> --agent-authored\n"),
+        ).toBeLessThan(content.indexOf(STAGED_COMMAND));
+      } else {
+        expect(content).not.toContain(STAGED_COMMAND);
+      }
+    }
   });
 });

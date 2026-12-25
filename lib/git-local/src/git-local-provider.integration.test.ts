@@ -321,6 +321,44 @@ describe("GitLocalProvider (integration, real git shell-outs)", () => {
     }
   });
 
+  it("[happy] every path-reading method returns a non-ASCII path as it is on disk (#616)", async () => {
+    const write = (file: string, content: string) =>
+      fs.writeFileSync(path.join(tmpDir, file), content);
+    await git(tmpDir, ["commit", "-q", "--allow-empty", "-m", "root"]);
+    fs.mkdirSync(path.join(tmpDir, "資料"));
+    write("呼叫.ts", "one\n");
+    write("資料/é.ts", "two\n");
+    await git(tmpDir, ["add", "-A"]);
+    await git(tmpDir, ["commit", "-q", "-m", "files"]);
+    const first = (await provider.getHeadSha(tmpDir))!;
+
+    expect([
+      ...(await provider.listTrackedFilesWithBlobHash(tmpDir)).keys(),
+    ]).toEqual(expect.arrayContaining(["呼叫.ts", "資料/é.ts"]));
+    expect(await provider.getFilesChangedByCommit(tmpDir, first)).toEqual(
+      expect.arrayContaining(["呼叫.ts", "資料/é.ts"]),
+    );
+    expect(await provider.listFilesAtRef(tmpDir, "HEAD", "資料")).toEqual([
+      "資料/é.ts",
+    ]);
+    expect(await provider.getRecentChangedFilePaths(tmpDir, 5)).toContain(
+      "呼叫.ts",
+    );
+
+    write("呼叫.ts", "one\nmore\n");
+    write("新檔.ts", "three\n");
+    await git(tmpDir, ["mv", "資料/é.ts", "資料/ü.ts"]);
+    expect(await provider.listModifiedFiles(tmpDir)).toEqual(["呼叫.ts"]);
+    expect(await provider.listUntrackedFiles(tmpDir)).toEqual(["新檔.ts"]);
+    expect(await provider.getChangedFilesSince(tmpDir)).toEqual(
+      expect.arrayContaining([
+        { file: "呼叫.ts", status: "modified" },
+        { file: "新檔.ts", status: "added" },
+        { file: "資料/ü.ts", oldFile: "資料/é.ts", status: "renamed" },
+      ]),
+    );
+  });
+
   it("listTrackedFilesWithBlobHash / listUntrackedFiles / listModifiedFiles reflect working tree state", async () => {
     fs.writeFileSync(path.join(tmpDir, "tracked.ts"), "export const a = 1;\n");
     await git(tmpDir, ["add", "tracked.ts"]);

@@ -1,6 +1,6 @@
 {
   "name": "docuvia",
-  "version": "1.29.1",
+  "version": "1.30.0",
   "description": "Shows what a code change needs you to decide, what it can affect, and what could not be verified. Runs locally on your Git repository.",
   "license": "MIT",
   "type": "module",

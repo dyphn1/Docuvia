@@ -2,6 +2,19 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+# [1.30.0](https://github.com/dyphn1/Docuvia/compare/v1.29.1...v1.30.0) (2026-12-25)
+
+### Bug Fixes
+
+- **review:** keep a package apart from its workspace, and name local crate changes ([c6119c5](https://github.com/dyphn1/Docuvia/commit/c6119c52d3ed6f5b4597fe1559fbaa20ac6742bd)), closes [#639](https://github.com/dyphn1/Docuvia/issues/639)
+- **review:** name every manifest change that no rule judges ([1f8ad1b](https://github.com/dyphn1/Docuvia/commit/1f8ad1b7583481837a11f1df688f9392508b3851)), closes [#639](https://github.com/dyphn1/Docuvia/issues/639)
+- **review:** say what a new or removed manifest brings, and name downgrades ([32fad00](https://github.com/dyphn1/Docuvia/commit/32fad008b043f29e156b39d80ca22a230ab7cbbe)), closes [#639](https://github.com/dyphn1/Docuvia/issues/639)
+- **review:** say where a cargo dependency applies ([4e2e6e2](https://github.com/dyphn1/Docuvia/commit/4e2e6e216376c4e1773f12cc92716a99f0a0f437)), closes [#639](https://github.com/dyphn1/Docuvia/issues/639)
+
+### Features
+
+- **review:** list go and rust version and dependency decisions, and say what was not checked ([3b91cb1](https://github.com/dyphn1/Docuvia/commit/3b91cb1901b06448537b4df7b70c77cb4f496114)), closes [#639](https://github.com/dyphn1/Docuvia/issues/639)
+
 ## [1.29.1](https://github.com/dyphn1/Docuvia/compare/v1.29.0...v1.29.1) (2026-12-25)
 
 ### Bug Fixes

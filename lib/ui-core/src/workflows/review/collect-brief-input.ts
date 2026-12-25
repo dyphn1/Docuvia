@@ -14,8 +14,9 @@ const MANIFEST = "package.json";
 const MIGRATION =
   /(?:^|\/)migrations?\/(?:.*\/)?[^/]+\.(?:sql|[cm]?[jt]s|py|rb|go|php|java|kt|cs)$/;
 const SOURCE = /\.[cm]?[jt]sx?$/;
-const TEST =
-  /(?:^|\/)(?:tests?|__tests__|fixtures)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/;
+const TEST_FOLDER = /(?:^|\/)(?:tests?|__tests__|fixtures)\//;
+const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
+const isTest = (file: string) => TEST_FOLDER.test(file) || TEST_FILE.test(file);
 const DOCUMENT = /\.mdx?$/i;
 /** Documents that record the past are right to name what no longer exists. */
 const HISTORY = /(?:^|\/)(?:changelog[^/]*|adrs?\/.*)$/i;
@@ -133,7 +134,7 @@ async function findCommands(
   changed: string[],
   reader: SideReader,
 ): Promise<{ executables: string[]; sources: string[] }> {
-  const isSource = (file: string) => SOURCE.test(file) && !TEST.test(file);
+  const isSource = (file: string) => SOURCE.test(file) && !isTest(file);
   if (!changed.some(isSource)) return { executables: [], sources: [] };
   const packages = (
     await reader.read(
@@ -197,7 +198,7 @@ export async function collectBriefInput(
       changed.filter((file) => path.posix.basename(file) === MANIFEST),
     ),
     migrations: await reader.read(
-      changed.filter((file) => MIGRATION.test(file) && !TEST.test(file)),
+      changed.filter((file) => MIGRATION.test(file) && !isTest(file)),
     ),
     executables,
     // Part of the sources would make flags declared in the rest look removed.

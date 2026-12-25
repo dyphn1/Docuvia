@@ -362,6 +362,8 @@ export class CallSiteResolutionsRepo implements ICallSiteResolutionsRepo {
   getForFile(projectId: number, filePath: string): CallSiteResolutionRecord[] {
     assertProjectId(projectId);
     assertWorkspacePath(filePath);
+    // `+` and CROSS JOIN make SQLite start from the file index. Left to the ORDER BY, it read every
+    // row of the project for each file.
     try {
       const rows = this.db
         .prepare(
@@ -375,7 +377,7 @@ export class CallSiteResolutionsRepo implements ICallSiteResolutionsRepo {
            LEFT JOIN ${SchemaTables.CALL_SITE_RESOLUTION_CANDIDATES} c
              ON c.project_id = r.project_id AND c.call_site_key = r.call_site_key
            WHERE r.project_id = ? AND r.file_path = ?
-           ORDER BY r.call_site_key COLLATE BINARY, c.ordinal`,
+           ORDER BY +r.call_site_key COLLATE BINARY, c.ordinal`,
         )
         .all(projectId, filePath) as ResolutionDbRow[];
 
@@ -422,8 +424,8 @@ export class CallSiteResolutionsRepo implements ICallSiteResolutionsRepo {
       const dependencyRows = this.db
         .prepare(
           `SELECT d.call_site_key, d.dependency_path, d.content_hash
-           FROM ${SchemaTables.CALL_SITE_RESOLUTION_DEPENDENCIES} d
-           JOIN ${SchemaTables.CALL_SITE_RESOLUTIONS} r
+           FROM ${SchemaTables.CALL_SITE_RESOLUTIONS} r
+           CROSS JOIN ${SchemaTables.CALL_SITE_RESOLUTION_DEPENDENCIES} d
              ON r.project_id = d.project_id AND r.call_site_key = d.call_site_key
            WHERE r.project_id = ? AND r.file_path = ?
            ORDER BY d.call_site_key COLLATE BINARY, d.dependency_path COLLATE BINARY`,

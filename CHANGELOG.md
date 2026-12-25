@@ -2,6 +2,21 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+# [1.27.0](https://github.com/dyphn1/Docuvia/compare/v1.26.2...v1.27.0) (2026-12-25)
+
+### Bug Fixes
+
+- **ast:** record rust calls made through a path ([b87c2cd](https://github.com/dyphn1/Docuvia/commit/b87c2cdfc3d1a5ebb5dc7479e863134665b3a31b)), closes [#625](https://github.com/dyphn1/Docuvia/issues/625)
+- **git:** follow submodules by commit and never pass off unread changes as safe ([78d0e15](https://github.com/dyphn1/Docuvia/commit/78d0e15bbc762eab53ee404983c299d7b7764095))
+
+### Features
+
+- **git:** read a superproject and its submodules as one tree ([a7ea93a](https://github.com/dyphn1/Docuvia/commit/a7ea93ad501921dbfc3736d0b73ce4db521ecf45)), closes [#626](https://github.com/dyphn1/Docuvia/issues/626)
+
+### Performance Improvements
+
+- **schema:** look up a file's nodes and call resolutions by index ([2280ee0](https://github.com/dyphn1/Docuvia/commit/2280ee0ca58835f0fc72b639405cdb9268531838)), closes [#623](https://github.com/dyphn1/Docuvia/issues/623)
+
 ## [1.26.2](https://github.com/dyphn1/Docuvia/compare/v1.26.1...v1.26.2) (2026-12-25)
 
 ### Bug Fixes

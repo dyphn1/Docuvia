@@ -55,6 +55,16 @@ describe("renderReviewMarkdown()", () => {
     );
   });
 
+  it("[error-handling] quotes without a link when the reviewed commit is unknown", () => {
+    vi.stubEnv("GITHUB_SERVER_URL", "https://github.com");
+    vi.stubEnv("GITHUB_REPOSITORY", "o/r");
+    const review = withDecision("x.sql", "DROP");
+    review.brief.versions.headSha = null;
+    const markdown = renderReviewMarkdown(review);
+    expect(markdown).toContain("- After: `x.sql:7`: `DROP`");
+    expect(markdown).not.toContain("/blob/");
+  });
+
   it("[invalid-input] keeps text from the pull request from acting as markup or a mention", () => {
     const markdown = renderReviewMarkdown(
       withDecision("x.sql", "a ` ![x](http://evil)\n# title"),

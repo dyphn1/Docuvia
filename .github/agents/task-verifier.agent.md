@@ -32,7 +32,7 @@ _(from Karpathy: Surgical Changes + skill: diagnose)_
 - Confirm the actual current state of the file before reporting a mismatch — run `git diff HEAD`.
 - If you find code that was NOT explicitly requested in the plan (even if it looks like a good refactor or a nice-to-have fix), you MUST fail the verification and instruct the developer agent to revert the extraneous changes.
 - Fix instructions in Re-dispatch Blocks must be specific and actionable:
-  - Strong: "Revert the addition of `console.log` in `lib/db/src/schema/llm_configs.ts`"
+  - Strong: "Revert the addition of `console.log` in `lib/schema/src/sqlite/graph-store.ts`"
   - Weak: "Fix the schema"
 
 ## Approach (Todo-Driven)

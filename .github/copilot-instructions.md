@@ -2,13 +2,13 @@
 
 # Docuvia — Codebase Knowledge Evolver
 
-This project uses Docuvia to manage architectural context and prevent blast-radius regressions.
-Grep/Glob/Read are the most expensive tools available to you — before reaching for them to explore the codebase, query the local knowledge graph instead, and before editing a symbol or file, check its blast radius:
+This project uses Docuvia to show who depends on a piece of code and why it is the way it is.
+Find code with Grep/Glob/Read as usual. Before editing a symbol or file, check its blast radius, and query the graph when you need recorded decisions or structure that text search does not show:
 
-Run: `npx --no-install docuvia query "<concept_or_file>" --format=prompt`
 Run: `npx --no-install docuvia impact <symbolOrFile>`
+Run: `npx --no-install docuvia query "<concept_or_file>" --format=prompt`
 
-Use the results to understand architectural boundaries, historical decisions, and potential blast radius before modifying code. Only fall back to Grep/Glob/Read when the graph returns nothing, the target is flagged `tier_b_status="unprocessed"` (unknown, not zero), you need exact source text/formatting a structural query can't capture, or `query` returns a non-`exact` `match_type` (keyword/neighbor) for what should be a well-known symbol or file.
+Treat an empty graph result, `tier_b_status="unprocessed"`, or a non-`exact` `match_type` (keyword/neighbor) as unknown, not zero: confirm it with Grep.
 
 After making a code change that reflects a real architectural decision, rule, or notable rationale, write it straight into the graph:
 

@@ -1,7 +1,7 @@
 # Docuvia2 — AI Developer Guide
 
 > **CRITICAL INSTRUCTION FOR ALL AI AGENTS & DEVELOPERS:**
-> Docuvia2 is built on a strict, non-negotiable **Two-Layer Virtual Contracts Architecture**. Do not write a single line of implementation code without reading and understanding the architecture guides in `docs/gitbook/architecture/`, and without querying the local knowledge graph first (see [Docuvia-First Development Workflow](#-docuvia-first-development-workflow-mandatory) below).
+> Docuvia2 is built on a strict, non-negotiable **Two-Layer Virtual Contracts Architecture**. Do not write a single line of implementation code without reading and understanding the architecture guides in `docs/gitbook/architecture/`, and checking the blast radius of what you change (see [Working with Docuvia](#-working-with-docuvia) below).
 
 ## Installation
 
@@ -22,11 +22,11 @@ Docuvia2 is a pnpm workspace (`lib/*`, `artifacts/*`). Every package maps to exa
 | ----------------------------------- | ------------------------ | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `lib/contracts`                     | `@workspace/contracts`   | Virtual Contracts   | Interfaces, error codes, factory/logging/memory contracts. Zero runtime logic.                                                                                                                                  |
 | `lib/schema`                        | `@workspace/schema`      | Technology Provider | SQLite schema, migrations, typed repos — the knowledge graph's storage engine.                                                                                                                                  |
-| `lib/git-local`                     | `@workspace/git-local`   | Technology Provider | Local Git history ingestion (`libgit2`-backed), fast-import.                                                                                                                                                    |
+| `lib/git-local`                     | `@workspace/git-local`   | Technology Provider | Local Git history ingestion through the system `git` CLI, fast-import.                                                                                                                                          |
 | `lib/llm-api`                       | `@workspace/llm-api`     | Technology Provider | LLM API client wrapper.                                                                                                                                                                                         |
 | `lib/remote-api`                    | `@workspace/remote-api`  | Technology Provider | Remote backend client used by `publish` / `sync-knowledge`.                                                                                                                                                     |
 | `lib/ast-core`                      | `@workspace/ast-core`    | Technology Provider | AST microkernel: tree-sitter bridge, traversal, edge computation, compression, language detection.                                                                                                              |
-| `lib/plugins-ast`                   | `@workspace/plugins-ast` | Domain Core         | Per-language AST extraction plugins — one file per supported language (`lib/plugins-ast/src/languages/`).                                                                                                       |
+| `lib/plugins-ast`                   | `@workspace/plugins-ast` | Domain Core         | Backward-compatible re-exports; the per-language configs live in `lib/ast-core/src/languages/`.                                                                                                                 |
 | `lib/core`                          | `@workspace/core`        | Domain Core         | Business logic: AST worker pool/ingestion, git diff detection, graph persistence, blast-radius/impact scoring, LSP escalation, FTS5 query, topology export.                                                     |
 | `lib/ui-core`                       | `@workspace/ui-core`     | Orchestration Layer | Workflows, `docuviaFactory` / `docuviaMemory`, wizard UI, the `docuvia-api` facade.                                                                                                                             |
 | `artifacts/cli`                     | `docuvia`                | Presentation Layer  | The `docuvia` CLI — argument parsing, per-platform `init` installers, output formatting. Published to npm as [`docuvia`](https://www.npmjs.com/package/docuvia); version is release-managed (semantic-release). |
@@ -91,11 +91,11 @@ Full docs live in `docs/gitbook/` — [table of contents](docs/gitbook/SUMMARY.m
 - [Architecture Decision Records](docs/gitbook/adr/README.md) — the historical _why_, organized by domain (`graph`, `impact`, `interface`, `legacy`, `llm`, `platform`, `retrieval`, `storage`)
 - [Roadmap & Open Items](docs/gitbook/analysis/roadmap-and-open-items.md)
 
-## 🧭 Docuvia-First Development Workflow (Mandatory)
+## 🧭 Working with Docuvia
 
-Docuvia2 is self-hosted: its own knowledge graph is the primary tool for understanding itself, for both human and AI contributors. `Grep`, `Glob`, and `Read` are the most expensive tools available to an agent working in this repo — each one scans or loads raw files with no structural awareness. Query the graph first; only fall back to raw file exploration when the graph can't answer the question.
+Find code with `Grep`, `Glob` and `Read`. Docuvia2 is self-hosted, so its graph is also available here for what text search does not show: who depends on a symbol, and the recorded decisions behind it.
 
-**Before exploring the codebase**, query the local knowledge graph instead of grepping/globbing/reading blind:
+**When you need recorded decisions or structure**, query the graph:
 
 ```bash
 npx --no-install docuvia query "<concept_or_file>" --format=prompt
@@ -125,26 +125,26 @@ This lands in `l3_nodes` immediately, in one pass. It starts no LLM call and nee
 
 `--stage` is the conditional variant, not the normal one. It appends to `.docuvia/pending-l3-decisions.json` and defers the write until a later commit whose diff contains that exact file — so a decision about a file you do not touch again waits indefinitely, silently (`flushed: 0` is not an error and no diagnostic reports it). Use it only when the write genuinely cannot happen now, and never as the default path for content you already have.
 
-Only fall back to `Grep`/`Glob`/`Read` when:
+Do not rely on the graph alone; confirm with `Grep`/`Read` when:
 
 - `query`/`impact` returns empty, or the target is flagged `tier_b_status="unprocessed"` — the graph hasn't seen it yet, which means _unknown_, not _zero_. Run `docuvia analyze --escalate-to-lsp --full` (or check `docuvia doctor`) before trusting an empty result.
 - you need exact source text, formatting, or a diff — the graph indexes structure (nodes/edges), not literal file contents.
-- the dependency is one of `impact`'s blind spots: a plugin path built from a runtime variable, `import()` with a computed specifier, or `child_process` spawning another project file. The call-site fallback does **not** recover these (all three measure 0.000 precision/recall in the eval corpus) — none of them names the target at a call site, so there is no row to reverse-look-up. Use Grep for these. What the fallback _does_ recover is a **bare-identifier** call the static resolver could not link; those appear as lower-confidence dependents labeled `lsp-fallback` in the Source column (`edgeSource` in JSON) — read them as "a call to this name exists here" and cross-check before relying on them. Method calls written `obj.method()` are **not** recovered today: the call site is stored as `obj.method` while the lookup matches `method`. See [`impact`'s "What counts as a dependency edge"](docs/gitbook/user-guide/cli/impact.md#what-counts-as-a-dependency-edge).
+- the dependency is one of `impact`'s blind spots: a plugin path built from a runtime variable, `import()` with a computed specifier, or `child_process` spawning another project file. The call-site fallback does **not** recover these (all three measure 0.000 precision/recall in the eval corpus) — none of them names the target at a call site, so there is no row to reverse-look-up. Use Grep for these. What the fallback _does_ recover is a call the static resolver could not link, either a **bare identifier** or a receiver call such as `obj.method()` when the reverse lookup recovers the target name; those appear as lower-confidence dependents labeled `lsp-fallback` in the Source column (`edgeSource` in JSON) — read them as "a call to this name exists here" and cross-check before relying on them. See [`impact`'s "What counts as a dependency edge"](docs/gitbook/user-guide/cli/impact.md#what-counts-as-a-dependency-edge).
 - `query` returns a non-empty result whose `match_type` is `"keyword"` or `"neighbor"` rather than `"exact"` for what should be a well-known symbol or file — treat it as a lower-confidence hit and cross-check with Grep/Glob before relying on it as complete, the same way an `"unprocessed"` flag is treated as unknown, not zero.
 
-The block below is the platform-agnostic version of this mandate, kept in sync across `AGENTS.md`, `CLAUDE.md`, and `.github/copilot-instructions.md` by `docuvia init`'s template (`artifacts/cli/src/constants/init-templates.ts`) — edit the template, not just one copy, if you change the wording.
+The block below is the platform-agnostic version of this guidance, kept in sync across `AGENTS.md`, `CLAUDE.md`, and `.github/copilot-instructions.md` by `docuvia init`'s template (`artifacts/cli/src/constants/init-templates.ts`) — edit the template, not just one copy, if you change the wording.
 
 <!-- docuvia:start -->
 
 # Docuvia — Codebase Knowledge Evolver
 
-This project uses Docuvia to manage architectural context and prevent blast-radius regressions.
-Grep/Glob/Read are the most expensive tools available to you — before reaching for them to explore the codebase, query the local knowledge graph instead, and before editing a symbol or file, check its blast radius:
+This project uses Docuvia to show who depends on a piece of code and why it is the way it is.
+Find code with Grep/Glob/Read as usual. Before editing a symbol or file, check its blast radius, and query the graph when you need recorded decisions or structure that text search does not show:
 
-Run: `npx --no-install docuvia query "<concept_or_file>" --format=prompt`
 Run: `npx --no-install docuvia impact <symbolOrFile>`
+Run: `npx --no-install docuvia query "<concept_or_file>" --format=prompt`
 
-Use the results to understand architectural boundaries, historical decisions, and potential blast radius before modifying code. Only fall back to Grep/Glob/Read when the graph returns nothing, the target is flagged `tier_b_status="unprocessed"` (unknown, not zero), you need exact source text/formatting a structural query can't capture, or `query` returns a non-`exact` `match_type` (keyword/neighbor) for what should be a well-known symbol or file.
+Treat an empty graph result, `tier_b_status="unprocessed"`, or a non-`exact` `match_type` (keyword/neighbor) as unknown, not zero: confirm it with Grep.
 
 After making a code change that reflects a real architectural decision, rule, or notable rationale, write it straight into the graph:
 

@@ -5,12 +5,12 @@ export const MCP_SERVER_NAME = "docuvia-local-mcp";
 export const MCP_SERVER_VERSION = getPackageVersion();
 
 /** Sent during the MCP initialize handshake (issue #190) — the agent-invocation-rate lever:
- *  clients surface these instructions to the model, so this is where the Docuvia-First workflow
+ *  clients surface these instructions to the model, so this is where the Docuvia workflow
  *  gets advertised at connection time, not just via per-tool descriptions. */
 export const MCP_SERVER_INSTRUCTIONS = [
   "Docuvia maintains a local knowledge graph of this workspace: modules, dependencies, blast radius, and recorded architectural decisions ('why' rationale).",
   "Workflow:",
-  "1. Before exploring code structure with Grep/Glob/Read, call docuvia_query — it returns structural context those tools cannot.",
+  "1. Find code with your usual search tools. Call docuvia_query when you need recorded decisions or structure that text search does not show.",
   "2. Before editing or deleting a symbol/file, call docuvia_impact to see who depends on it.",
   "3. After finishing edits, call docuvia_detect_changes as a pre-commit risk check.",
   "4. If results look empty or suspicious, call docuvia_status — incomplete Tier B coverage means partial answers.",

@@ -7,36 +7,24 @@ Docuvia2 is a from-scratch rebuild of only the local-SQLite-backed CLI and its e
 ## 🛡️ Core Architectural Invariants (Verified)
 
 1. **`GraphStore` is the one shared memory/state layer**
-   - `lib/core/src/memory/graph-store.ts` opens exactly one `better-sqlite3` connection per process invocation — not one connection per service, as old Docuvia had with 9 independent connections.
+   - `lib/schema/src/sqlite/graph-store.ts` opens exactly one `better-sqlite3` connection per process invocation — not one connection per service, as old Docuvia had with 9 independent connections.
    - It runs schema migrations on open (via `@workspace/schema`) and owns a `ReadWriteLock` instance (writer-exclusive / multi-reader serialization) as an instance field.
-   - It exposes only narrow, typed repos under `lib/core/src/memory/repos/` (`projects-repo.ts`, `files-repo.ts`, `tags-repo.ts`, `graph-repo.ts`, `fts-repo.ts`). There is NO generic raw-SQL escape hatch on its public interface — every query is a named repo method.
+   - It exposes only narrow, typed repos under `lib/schema/src/sqlite/repos/`. There is NO generic raw-SQL escape hatch on its public interface — every query is a named repo method.
 
 2. **Schema single source of truth: `lib/schema`**
    - `lib/schema` (`@workspace/schema`) owns hand-written, versioned SQL migration files (`lib/schema/src/sqlite/migrations/0001_init.sql`), a small hand-written migration runner (`migration-runner.ts`, no external library), and hand-written row types (`types.ts`).
    - There is NO Drizzle ORM anywhere in this workspace — deliberately dropped. Old Docuvia had two parallel schema definitions (a raw-SQL file and a separate Drizzle query-builder layer) that could drift out of sync; Docuvia2 has exactly one.
 
-3. **Composition-root functions, no DI container**
-   - Each command capability gets exactly one composition-root function. `lib/core/src/composition/build-init-capability.ts` is the ONLY place in production code allowed to directly construct service classes (`new WorkspaceGitService()`, etc.) for the `init` capability.
-   - There is deliberately NO `di/container.ts`, NO `DI_TOKENS`, NO `resolveConfiguredService`. Old Docuvia had those (a 17-line flat `Map<symbol, instance>`), but every production call site bypassed it anyway via hardcoded constructor defaults, so it was not ported.
-   - Rule going forward: every service dependency is a required constructor parameter (no defaults), and no service constructs its own dependencies internally.
+3. **`docuviaFactory` wires implementations**
+   - Implementation packages self-register to `docuviaFactory` (`lib/contracts/src/factory/`) in their own `register.ts`, and the Orchestration layer (`lib/ui-core`) instantiates them. See the Lifecycle & State mandate in `AGENTS.md`.
+   - Interfaces live in `lib/contracts/src/interfaces/`. Implementation packages do not import each other.
 
-4. **Constructor-injection interfaces are real, not decoration**
-   - `lib/core/src/interfaces/` (`IWorkspaceGitService`, `IFileDiscovery`, `IAstProcessor`, `IConfigScanner`, `IVcsScanner`) are actually used as production constructor-injection points — not just test-mocking decoration, as in old Docuvia.
-
-5. **CLI and MCP both call the same composition root**
-   - `artifacts/cli/src/commands/init.ts` and `artifacts/cli/src/mcp/tools/init.ts` both call the same `buildInitCapability(...)`. This fixes old Docuvia's asymmetry, where the MCP server never used the CLI's DI setup (it did `new Service()` directly) and where MCP's `query` tool reached into the CLI package's command file for shared formatting logic instead of both consuming shared `@workspace/core`.
+4. **CLI and MCP both call `docuviaApi`**
+   - Commands in `artifacts/cli/src/commands/` and tools in `artifacts/cli/src/mcp/tools/` both go through `lib/ui-core/src/docuvia-api.ts`.
 
 ## 📦 Packages (pnpm workspace)
 
-- `lib/ast-core`, `lib/plugins-ast` — tree-sitter parsing engine + language grammars, lifted verbatim from old Docuvia (self-contained, unmodified).
-- `lib/schema` (`@workspace/schema`) — the SQLite schema SSOT (see invariant 2).
-- `lib/core` (`@workspace/core`) — the real core:
-  - `memory/` — `GraphStore` + repos (invariant 1).
-  - `interfaces/` — production DI seams (invariant 4).
-  - `services/` — `WorkspaceGitService`, `VcsScannerService` (lifted as-is), `FileDiscoveryService` (rewired to take a `GraphStore`/`ProjectFilesRepo` instead of opening its own connection), `AstProcessingService` + `AstWorkerPool` + `ast-worker.ts` (lifted with only construction-pattern changes — the worker-pool parsing logic and its documented shutdown-vs-crash regression fix are untouched), `ConfigScannerService` (rewritten from scratch as a data-driven rule table, replacing an untested 168-line if/else string-matching chain).
-  - `services/init/` — the `InitCommand` orchestrator decomposed into small, independently-testable step files (`ensure-git-branch-and-hooks.ts`, `seed-project-row.ts`, `run-discovery-pipeline.ts`, `run-parse-and-persist.ts`, `init-temp-lifecycle.ts`, `init-result.ts`), replacing old Docuvia's 136-line `InitService.init()` god-method that mixed raw DDL execution, three separate DB connections, idempotency logic, and process-lifecycle management inline in one method.
-  - `composition/` — composition-root functions (invariant 3).
-- `artifacts/cli` (`@workspace/cli`) — the CLI + its embedded MCP server, both genuinely thin: they call into `@workspace/core` via composition-root functions rather than containing business logic themselves (invariant 5).
+The package table with each layer's responsibility is in `AGENTS.md` (Project Structure). It is not repeated here, so that the two cannot drift apart.
 
 ## 🌊 Tiered Background Knowledge Evolution (Phase 1 rollout)
 
@@ -46,7 +34,7 @@ Docuvia2 is a from-scratch rebuild of only the local-SQLite-backed CLI and its e
 - **Tier B** — batched LSP-escalation pass with a commit-cap throttle (`run-tier-b-batch.ts`), wired into `analyze --escalate-to-lsp`.
 - **Tier C** — budgeted, async LLM decision-extraction queue (`lib/ui-core/src/workflows/analyze/tier-c-*.ts`: `tier-c-queue`, `tier-c-budget`, `tier-c-throttle`, `tier-c-commit-filter`, `tier-c-candidates`, `run-tier-c-drain`, plus shared `decision-parsing.ts`), draining commit-message and contract-symbol decision rows into L3 persistence. Consumption is folded into the existing `analyze --escalate-to-lsp && snapshot` pre-push composition with a wall-clock cap — deliberately NO new CLI command or flag (see `conventions.md`).
 
-Key decisions, each recorded as a lettered section in `docs/gitbook/analysis/phase1-decision-integration.md` (§7/§8 = Tier B, §9 = Tier C):
+Key decisions (governing ADR: `docs/gitbook/adr/platform/PLAT-007-tiered-background-knowledge-evolution.md`):
 
 - **State persistence pattern**: tier queues/budgets (`tierBQueue`, `tierCQueue`, `tierCBudget`) live as JSON keys inside the existing `docuvia_meta` row — no new tables. Budget resets are lazy (checked/reset to a fresh UTC-date window on read), not cron-driven.
 - **Embedded in-process LLM model is deferred, not built.** Tier C calls whatever `ILlmClient` bridge is already configured; a local/embedded model is parked behind named measured-pain re-entry triggers rather than being spec'd speculatively.

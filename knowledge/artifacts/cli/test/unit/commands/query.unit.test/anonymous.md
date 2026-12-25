@@ -1,5 +1,5 @@
 ---
-id: artifacts/cli/test/unit/commands/query.unit.test.ts#anonymous@L471
+id: artifacts/cli/test/unit/commands/query.unit.test.ts#anonymous@L511
 type: symbol
 name: anonymous
 filePath: artifacts/cli/test/unit/commands/query.unit.test.ts

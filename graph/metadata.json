@@ -1038,7 +1038,7 @@
     },
     {
       "filePath": "lib/ast-core/src/constants/language-node-types.ts",
-      "contentHash": "f74881c17911c856950021528200b55e7ad61b86",
+      "contentHash": "bcb893ca9a729669c134db67fde2f1683cf5d877",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -1182,7 +1182,7 @@
     },
     {
       "filePath": "lib/ast-core/src/languages/rust.ts",
-      "contentHash": "e718c8b8296284c856e2dc6c8769d6f12cbed4fa",
+      "contentHash": "0720935af18e1470ce20458cc178fb7adba34520",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -1817,14 +1817,8 @@
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
     {
-      "filePath": "lib/core/src/ast/ast-worker.rust-calls.integration.test.ts",
-      "contentHash": "3e8db4c7234c851a6e9a9de3a7c88b0a8127254f",
-      "lastTierBProcessedAt": null,
-      "lastTierBCommitSha": null
-    },
-    {
       "filePath": "lib/core/src/ast/ast-worker.ts",
-      "contentHash": "015b7bfb66b7cff053a1ad9b4f4b0d1dfa914336",
+      "contentHash": "6fac8d217b4f7d3f5da382b641af7601f519ada8",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -5687,7 +5681,7 @@
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     }
   ],
-  "lastIngestedSourceSha": "80912250c800299ad5de4e903cc20c6002985f8c",
+  "lastIngestedSourceSha": "50c2acf24e03a2532fed046dd2570fe5be03e750",
   "snapshotVersion": 1,
   "capabilities": {
     "dynamicDependencyEvidence": {

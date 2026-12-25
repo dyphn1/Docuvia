@@ -175,7 +175,7 @@ describe("Go and Rust callers in other files", () => {
       const file = resolve(sandbox.dir, "svc/auth/auth.go");
       await writeFile(
         file,
-        "package auth\n\nfunc Check() {}\n\nfunc helper() {}\n\nfunc BenchmarkVerify() {}\n",
+        "package auth\n\nfunc Check() {}\n\nfunc helper() {}\n\nfunc BenchmarkVerify() {}\n\ntype T struct{}\n\nfunc (t T) Close() {}\n",
       );
       await rm(resolve(sandbox.dir, "svc/other"), { recursive: true });
       await sandbox.runGit(["commit", "-qam", "rename", "--no-verify"]);
@@ -191,6 +191,10 @@ describe("Go and Rust callers in other files", () => {
       expect(old.blastRadius.map(({ name }) => name)).toEqual([
         "svc/cmd/main.go",
       ]);
+      expect(JSON.stringify(old)).not.toContain("BenchmarkVerify");
+      // Defined as a member, so it is not a name that nothing defines.
+      const member = await impact("x.Close");
+      expect(member === null || !member.targetUndefined).toBe(true);
       expect((await impact("enchmarkVer")).matchedName).toBe("BenchmarkVerify");
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
@@ -209,6 +213,9 @@ describe("Go and Rust callers in other files", () => {
       expect(unknown.riskLevel).toBe("UNKNOWN");
       expect(unknown.analysis).toContain("does not mean there are none");
       expect((await review("svc/go.mod")).riskLevel).toBe("LOW");
+      await sandbox.runGit(["mv", "svc/cmd/closer.go", "svc/cmd/closer.txt"]);
+      const { stdout } = await sandbox.runCli(["review", "--format=json"]);
+      expect(JSON.parse(stdout).riskLevel).toBe("UNKNOWN");
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );

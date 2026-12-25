@@ -224,8 +224,15 @@ export class ImpactService implements IImpactService {
     store: IGraphStore,
     target: string,
   ): BlastRadiusEntry[] {
-    const name = store.graph.findNodeByName(target)?.name;
-    if (name === target || name?.endsWith(`.${target}`)) return [];
+    // `store.save` or `Type::save` names the member `save` of something.
+    const member = target.split(/\.|::/).at(-1)!;
+    if (
+      !store.graph.hasSymbolNamed ||
+      store.graph.findNodeByName(target)?.name === target ||
+      store.graph.hasSymbolNamed(member)
+    ) {
+      return [];
+    }
     return this.resolveCallSiteFallback(
       store,
       { id: -1, name: target, type: "" },

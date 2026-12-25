@@ -374,6 +374,8 @@ export interface IGraphNodesRepo {
    * old Docuvia's `SyncService.readLocalCandidates`).
    */
   findNodesForChangedFiles(changedFiles: string[]): L2NodeWithL3Children[];
+  /** Whether a symbol, not a file, has this name, on its own or as a member (`Type.name`). */
+  hasSymbolNamed?(name: string): boolean;
   /**
    * Resolves a node by name for `query`/`impact`/`review`'s blast-radius lookups: exact match
    * first, falling back to a `LIKE %target%` match (mirrors old Docuvia's

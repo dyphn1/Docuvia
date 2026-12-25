@@ -84,6 +84,44 @@ async function resolveStaleGraph(
   };
 }
 
+/** Finds the dependents, and the store to use for everything else said about the target. */
+function lookUp(
+  impactService: IImpactService,
+  store: IGraphStore,
+  target: string,
+  options: ImpactOptions | undefined,
+) {
+  const callers =
+    impactService.getCallersOfUndefinedName?.(store, target) ?? [];
+  return callers.length > 0
+    ? {
+        store: withoutName(store, target),
+        isUndefined: true,
+        initialBlastRadius: callers,
+      }
+    : {
+        store,
+        isUndefined: false,
+        initialBlastRadius: impactService.getBlastRadius(
+          store,
+          target,
+          options,
+        ),
+      };
+}
+
+/** The same store, where a name that nothing defines is not matched to one that contains it. Notes
+ *  about that other symbol would otherwise be added to the answer. */
+function withoutName(store: IGraphStore, target: string): IGraphStore {
+  const graph = Object.create(store.graph, {
+    findNodeByName: {
+      value: (name: string) =>
+        name === target ? undefined : store.graph.findNodeByName(name),
+    },
+  }) as IGraphStore["graph"];
+  return Object.create(store, { graph: { value: graph } }) as IGraphStore;
+}
+
 /** Says so when the answer is not about a symbol or file with exactly the requested name. */
 function resolveTargetMatch(
   store: IGraphStore,
@@ -212,7 +250,7 @@ export class ImpactWorkflow {
 
   /** Answers from one graph and closes it. */
   private async answer(
-    store: IGraphStore,
+    graphStore: IGraphStore,
     target: string,
     options: ImpactOptions | undefined,
     includesWorktree: boolean,
@@ -222,12 +260,12 @@ export class ImpactWorkflow {
       const impactService = docuviaFactory.resolve(TOKENS.ImpactService, {
         logger,
       });
-      const undefinedCallers =
-        impactService.getCallersOfUndefinedName?.(store, target) ?? [];
-      const initialBlastRadius =
-        undefinedCallers.length > 0
-          ? undefinedCallers
-          : impactService.getBlastRadius(store, target, options);
+      const { store, isUndefined, initialBlastRadius } = lookUp(
+        impactService,
+        graphStore,
+        target,
+        options,
+      );
 
       if (!initialBlastRadius) {
         await appendImpactLogLine(workspaceRoot, {
@@ -290,7 +328,7 @@ export class ImpactWorkflow {
 
       return {
         blastRadius,
-        ...resolveTargetMatch(store, target, undefinedCallers.length > 0),
+        ...resolveTargetMatch(store, target, isUndefined),
         ...resolveCallResolutionBreakdownField(blastRadius),
         ...freshnessField,
         ...dirtyField,
@@ -313,7 +351,7 @@ export class ImpactWorkflow {
         )),
       };
     } finally {
-      await store.close();
+      await graphStore.close();
     }
   }
 

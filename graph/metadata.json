@@ -42,7 +42,7 @@
     },
     {
       "filePath": "artifacts/cli/src/commands/doctor-report.ts",
-      "contentHash": "04b81789fed3b05d45db78515f48391ec39bd1cd",
+      "contentHash": "498e0eb11aaac98e1ce6ed780a2148c8e01dee66",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -485,6 +485,12 @@
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
     {
+      "filePath": "artifacts/cli/test/integration/commands/analyze-force.integration.test.ts",
+      "contentHash": "b3f581056e9e08221fd28a1ff89415ef6674ad5d",
+      "lastTierBProcessedAt": null,
+      "lastTierBCommitSha": null
+    },
+    {
       "filePath": "artifacts/cli/test/integration/commands/analyze-snapshot-concurrency.test.ts",
       "contentHash": "76f869575eec9d0d96ffd2c2ba8ca5c351925163",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
@@ -495,6 +501,12 @@
       "contentHash": "487e00585272b0de964317d5d8207632bbaec9b5",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
+    },
+    {
+      "filePath": "artifacts/cli/test/integration/commands/decision-link.integration.test.ts",
+      "contentHash": "9b64158c5e806adbfd4a4626781217aab8f31698",
+      "lastTierBProcessedAt": null,
+      "lastTierBCommitSha": null
     },
     {
       "filePath": "artifacts/cli/test/integration/commands/doctor-fix-git-hook.test.ts",
@@ -1458,7 +1470,7 @@
     },
     {
       "filePath": "lib/contracts/src/interfaces/graph-store.interfaces.ts",
-      "contentHash": "bacfa7c95a9f08ffeecfa2e8b47700ea1b2e5272",
+      "contentHash": "781a749c36ec00913f2ab990f1d1b9ac4a6fa1de",
       "lastTierBProcessedAt": "2026-10-07 15:09:10",
       "lastTierBCommitSha": "e4d3f8a2f9c26554856f59ab8b6f2e242a67fe16"
     },
@@ -2100,7 +2112,7 @@
     },
     {
       "filePath": "lib/core/src/graph/persist-ast-graph.ts",
-      "contentHash": "35c857d0403d551dd4043644acc9ab707215ab6b",
+      "contentHash": "aca7845b854cc3bceb4cda1e8bf0bf45ec5d4288",
       "lastTierBProcessedAt": "2026-10-07 14:02:54",
       "lastTierBCommitSha": "995a2b52afca7d0212f3746e57b3c10475dc00a2"
     },
@@ -2784,7 +2796,7 @@
     },
     {
       "filePath": "lib/core/src/semantic/call-resolution-hypothesis-index.ts",
-      "contentHash": "aa7b5fd9528dba3be2f737bc1033883947c98ffa",
+      "contentHash": "4a31740b51a38dde9caab83c063c2930f501778c",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -2808,13 +2820,13 @@
     },
     {
       "filePath": "lib/core/src/semantic/call-resolution-hypothesis.service.integration.test.ts",
-      "contentHash": "f895d5e434305b5771c093cf070caa4ae6362c60",
+      "contentHash": "c953d2422c33325c597c3f714d721239a2fb6274",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
     {
       "filePath": "lib/core/src/semantic/call-resolution-hypothesis.service.ts",
-      "contentHash": "74cdffc0b98949e3f0a39be2f16bc7e9c9638d80",
+      "contentHash": "cbe89fb4a2f00898f72a05d0c0bbce475b42f437",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -2838,7 +2850,7 @@
     },
     {
       "filePath": "lib/core/src/semantic/call-resolution-q3-receiver-proof.ts",
-      "contentHash": "95f2bca6aff5463f242765cf4702cbd5f1b9df83",
+      "contentHash": "cc81ce7cf5054abdc456956457889020015dd87c",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -2850,13 +2862,13 @@
     },
     {
       "filePath": "lib/core/src/semantic/call-resolution-reexport-proof.ts",
-      "contentHash": "2905408f8be764c55ac868a65aad57889ebc40f6",
+      "contentHash": "86389f1cff4b3c30f396d3381b832c613caef478",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
     {
       "filePath": "lib/core/src/semantic/call-resolution-strict-proof.ts",
-      "contentHash": "42b24a6d6e4ca78443ab427c5a0cb8a00aec285f",
+      "contentHash": "81c8e5985598603ed6baf25ea0c04c2855dbbdc7",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -3672,7 +3684,7 @@
     },
     {
       "filePath": "lib/schema/src/sqlite/migration-runner.unit.test.ts",
-      "contentHash": "4ef60accaf803afbcca57b0f366b095595ce0f30",
+      "contentHash": "eb73e5c3c62392b914d8dcb02c546042341324bd",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -3708,7 +3720,7 @@
     },
     {
       "filePath": "lib/schema/src/sqlite/repos/call-site-resolutions-repo.ts",
-      "contentHash": "861d96653de25fd9c543c078b8f29fa5927306de",
+      "contentHash": "80a7174c07443673a30615b44550f143c02dc48c",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -3738,13 +3750,13 @@
     },
     {
       "filePath": "lib/schema/src/sqlite/repos/graph-repo.ts",
-      "contentHash": "af80e281b1f3e508b9dde63746a625aaa0fa62a6",
+      "contentHash": "07166f8ae2793e4c647ce7a9f5f47c950572afd4",
       "lastTierBProcessedAt": "2026-10-07 15:09:10",
       "lastTierBCommitSha": "e4d3f8a2f9c26554856f59ab8b6f2e242a67fe16"
     },
     {
       "filePath": "lib/schema/src/sqlite/repos/l3-nodes-repo.ts",
-      "contentHash": "044ac873593fbe056abdf5af87eed4bf7e8f44b5",
+      "contentHash": "724c5fd11df5420c5689c29399a7523fa8d53ea4",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -3755,10 +3767,22 @@
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
     {
+      "filePath": "lib/schema/src/sqlite/repos/per-file-query-plans.unit.test.ts",
+      "contentHash": "61a05e29a9c2e242a22c4b88482a0d2a964a6eae",
+      "lastTierBProcessedAt": null,
+      "lastTierBCommitSha": null
+    },
+    {
       "filePath": "lib/schema/src/sqlite/repos/projects-repo.ts",
       "contentHash": "19b5b2bfedc3370660eee021ea7ed745e7373e1a",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
+    },
+    {
+      "filePath": "lib/schema/src/sqlite/repos/reattach-decisions.unit.test.ts",
+      "contentHash": "d563330c1d6979de357075e8386e32d4a8c1f5ec",
+      "lastTierBProcessedAt": null,
+      "lastTierBCommitSha": null
     },
     {
       "filePath": "lib/schema/src/sqlite/repos/tags-repo.ts",
@@ -3810,7 +3834,7 @@
     },
     {
       "filePath": "lib/ui-core/src/docuvia-api.ts",
-      "contentHash": "bd2c6851220f357335be060a71c514eee368af2f",
+      "contentHash": "69e127b45927190f4a308b41d05efdcfd27ab1bf",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -3930,13 +3954,13 @@
     },
     {
       "filePath": "lib/ui-core/src/workflows/analyze/analyze-workflow.ts",
-      "contentHash": "e4a61025376f07357c90daa588af1ae6822b350a",
+      "contentHash": "ca098a9e1b2ae5a3cfd5dccc468149b23628ee76",
       "lastTierBProcessedAt": "2026-10-07 14:02:54",
       "lastTierBCommitSha": "995a2b52afca7d0212f3746e57b3c10475dc00a2"
     },
     {
       "filePath": "lib/ui-core/src/workflows/analyze/analyze-workflow.unit.test.ts",
-      "contentHash": "7ab1d5a1ad6e5e14c58a6f8eb9c0bd808429cf17",
+      "contentHash": "e985eb2e7e1d66e5013a17fc5acba9c5fd584293",
       "lastTierBProcessedAt": "2026-10-07 15:38:18",
       "lastTierBCommitSha": "f4486667417aaa9539ed86ac0cd2fccdb1c570d9"
     },
@@ -4122,7 +4146,7 @@
     },
     {
       "filePath": "lib/ui-core/src/workflows/analyze/run-full-ingestion.ts",
-      "contentHash": "6954aae0cdd59b06787fce9157be39f5df62f8ae",
+      "contentHash": "fd9fc169211fad18cc43a9703112062a3d833ec0",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -4302,7 +4326,7 @@
     },
     {
       "filePath": "lib/ui-core/src/workflows/doctor/doctor-messages.ts",
-      "contentHash": "33f48d1f0aff6aaa5804e927dbb21825cb91c7e4",
+      "contentHash": "10cece5e0f5f441b8b82d4c3d054fd7c613da2b6",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -4314,7 +4338,7 @@
     },
     {
       "filePath": "lib/ui-core/src/workflows/doctor/doctor-workflow.ts",
-      "contentHash": "cf567bde5d88948fbf9a98b78512d82a1ae69a25",
+      "contentHash": "98e0140114d96974c68acb32de80f59d20bc7000",
       "lastTierBProcessedAt": "2026-10-07 10:14:01",
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     },
@@ -5663,7 +5687,7 @@
       "lastTierBCommitSha": "fc1ed2f8ed45e38d3e7e860c9acbd2a76994f442"
     }
   ],
-  "lastIngestedSourceSha": "332594eed9128e714c3318ce0092700f765e1490",
+  "lastIngestedSourceSha": "0b8e678504e45f4c3a8aa2d20053bf29ad18df78",
   "snapshotVersion": 1,
   "capabilities": {
     "dynamicDependencyEvidence": {

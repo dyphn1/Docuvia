@@ -1,5 +1,5 @@
 ---
-id: lib/ui-core/src/utils/line-fingerprints.ts#anonymous@L13
+id: lib/ui-core/src/utils/line-fingerprints.ts#anonymous@L12
 type: symbol
 name: anonymous
 filePath: lib/ui-core/src/utils/line-fingerprints.ts

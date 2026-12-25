@@ -1,5 +1,5 @@
 ---
-id: artifacts/cli/src/cli.ts#anonymous@L353
+id: artifacts/cli/src/cli.ts#anonymous@L456
 type: symbol
 name: anonymous
 filePath: artifacts/cli/src/cli.ts

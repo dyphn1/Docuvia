@@ -2,6 +2,15 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.24.1](https://github.com/dyphn1/Docuvia/compare/v1.24.0...v1.24.1) (2026-12-25)
+
+### Bug Fixes
+
+- **graph:** do not guess which module a require() name means ([ba64840](https://github.com/dyphn1/Docuvia/commit/ba64840141f8a591caf7e109cc8a7409b8ce1e24))
+- **graph:** see modules loaded with require() ([e42653a](https://github.com/dyphn1/Docuvia/commit/e42653ae7c2ee502fd7e2ba50e11e5563b959102))
+- **l3:** judge decisions by content instead of git blame ([d97930e](https://github.com/dyphn1/Docuvia/commit/d97930e9c7aa32b2962c1d5ce2405e17c761e715))
+- **review:** say what the brief does not look for ([4ac83cc](https://github.com/dyphn1/Docuvia/commit/4ac83cc134693fae8d192ebbeb6642e3486a780c))
+
 # [1.24.0](https://github.com/dyphn1/Docuvia/compare/v1.23.0...v1.24.0) (2026-12-25)
 
 ### Bug Fixes

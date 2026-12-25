@@ -2,6 +2,16 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+# [1.25.0](https://github.com/dyphn1/Docuvia/compare/v1.24.1...v1.25.0) (2026-12-25)
+
+### Bug Fixes
+
+- **review:** trim a wide impact map instead of collapsing it ([591c412](https://github.com/dyphn1/Docuvia/commit/591c41217b03a7cac729d6c70e439d4609e84a4f))
+
+### Features
+
+- **l3:** a function that keeps its name and parameters keeps its decision ([058e493](https://github.com/dyphn1/Docuvia/commit/058e493962604897935a5acafba33d4f6a79925c))
+
 ## [1.24.1](https://github.com/dyphn1/Docuvia/compare/v1.24.0...v1.24.1) (2026-12-25)
 
 ### Bug Fixes

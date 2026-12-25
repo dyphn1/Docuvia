@@ -1,5 +1,5 @@
 ---
-id: scripts/semantic-corpus/tier-a.mts#anonymous@L88
+id: scripts/semantic-corpus/tier-a.mts#anonymous@L100
 type: symbol
 name: anonymous
 filePath: scripts/semantic-corpus/tier-a.mts

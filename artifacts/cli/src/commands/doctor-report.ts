@@ -70,7 +70,7 @@ const CATEGORY_RULES: CategoryRule[] = [
   {
     category: UI_MESSAGES.DOCTOR_CATEGORY_AGENT_ADOPTION,
     // Issue #139: docuvia-first workflow adoption -- a soft, informational diagnostic.
-    test: (k) => k === "agent_authored_adoption",
+    test: (k) => k === "agent_authored_adoption" || k === "detached_decisions",
   },
 ];
 

@@ -12,6 +12,7 @@ import {
   LinkTypes,
 } from "@workspace/contracts";
 import { SchemaTables, SchemaColumns } from "../constants.js";
+import { reattachDecisions } from "./l3-nodes-repo.js";
 
 const GRAPH_REPO_ERROR_MESSAGES = {
   COUNT_FAILED: "Failed to count l2/l3 nodes",
@@ -693,6 +694,7 @@ export class GraphNodesRepo implements IGraphNodesRepo {
           `INSERT INTO ${SchemaTables.L2_NODES_FTS}(${SchemaTables.L2_NODES_FTS}) VALUES('rebuild')`,
         );
         this.db.exec(FTS_TRIGGER_RECREATE_SQL);
+        reattachDecisions(this.db);
 
         return { nodesLoaded: input.nodes.length, edgesLoaded, edgesDropped };
       });

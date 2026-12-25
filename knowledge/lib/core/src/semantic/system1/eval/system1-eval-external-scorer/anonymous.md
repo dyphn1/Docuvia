@@ -1,5 +1,5 @@
 ---
-id: lib/core/src/semantic/system1/eval/system1-eval-external-scorer.ts#anonymous@L62
+id: lib/core/src/semantic/system1/eval/system1-eval-external-scorer.ts#anonymous@L154
 type: symbol
 name: anonymous
 filePath: lib/core/src/semantic/system1/eval/system1-eval-external-scorer.ts
@@ -7,4 +7,3 @@ filePath: lib/core/src/semantic/system1/eval/system1-eval-external-scorer.ts
 # Symbol: anonymous
 
 File: `lib/core/src/semantic/system1/eval/system1-eval-external-scorer.ts`
-

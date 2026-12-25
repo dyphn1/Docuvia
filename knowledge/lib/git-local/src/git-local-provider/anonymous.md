@@ -1,5 +1,5 @@
 ---
-id: lib/git-local/src/git-local-provider.ts#GitLocalProvider.anonymous@L703
+id: lib/git-local/src/git-local-provider.ts#GitLocalProvider.anonymous@L969
 type: symbol
 name: anonymous
 filePath: lib/git-local/src/git-local-provider.ts

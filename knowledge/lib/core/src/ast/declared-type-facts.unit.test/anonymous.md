@@ -1,5 +1,5 @@
 ---
-id: lib/core/src/ast/declared-type-facts.unit.test.ts#anonymous@L367
+id: lib/core/src/ast/declared-type-facts.unit.test.ts#anonymous@L395
 type: symbol
 name: anonymous
 filePath: lib/core/src/ast/declared-type-facts.unit.test.ts

@@ -1,5 +1,5 @@
 ---
-id: scripts/semantic-corpus/prelabel-collect.mts#anonymous@L291
+id: scripts/semantic-corpus/prelabel-collect.mts#anonymous@L232
 type: symbol
 name: anonymous
 filePath: scripts/semantic-corpus/prelabel-collect.mts

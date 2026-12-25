@@ -1,3 +1,4 @@
+import type { DirtyWorktree } from "../../utils/resolve-dirty-worktree.js";
 import type { LowerBoundReason } from "./resolve-impact-epistemic.js";
 import type {
   BlastRadiusEntry,
@@ -15,6 +16,13 @@ export interface ImpactGraphFreshness {
   /** `lastIngestedSourceSha` -- the commit the graph was built from. */
   graphSourceSha: string;
   headSha: string;
+}
+
+/** Issue #523: uncommitted changes, which the graph does not reflect. */
+export interface ImpactDirtyWorktree extends DirtyWorktree {
+  /** Changed files that are the target's own or a direct dependent's; these make the result a
+   *  lower bound. */
+  relevantFiles: string[];
 }
 
 export interface ImpactResult {
@@ -55,4 +63,6 @@ export interface ImpactResult {
   /** Issue #192: partial coverage flag -- true when the edge graph is known to have incomplete
    *  Tier B coverage for this symbol's blast radius. Omitted when coverage is complete or unknown. */
   partialCoverage?: boolean;
+  /** Issue #523: omitted when the working tree is clean or the check is turned off. */
+  dirtyWorktree?: ImpactDirtyWorktree;
 }

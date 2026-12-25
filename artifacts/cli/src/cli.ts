@@ -91,7 +91,9 @@ async function handleClean(ctx: CommandContext): Promise<void> {
 
 async function handleStatus(ctx: CommandContext): Promise<void> {
   ctx.parser.checkUnknownFlags(CLI_COMMAND_FLAGS[CLI_COMMANDS.STATUS]);
-  await statusCommand(ctx.workspaceRoot);
+  await statusCommand(ctx.workspaceRoot, {
+    ignoreUncommitted: ctx.parser.hasFlag(CLI_FLAGS.IGNORE_UNCOMMITTED),
+  });
 }
 
 async function handlePublish(ctx: CommandContext): Promise<void> {
@@ -171,6 +173,7 @@ async function handleImpact(ctx: CommandContext): Promise<void> {
     target,
     {
       format,
+      ignoreUncommitted: ctx.parser.hasFlag(CLI_FLAGS.IGNORE_UNCOMMITTED),
       explainResolution: ctx.parser.hasFlag(CLI_FLAGS.EXPLAIN_RESOLUTION),
     },
     ctx.workspaceRoot,

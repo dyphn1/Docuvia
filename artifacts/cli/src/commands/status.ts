@@ -13,7 +13,10 @@ import { createPinoBackedLogger } from "../logging/create-logger.js";
 import { UI_MESSAGES } from "../constants/ui-messages.js";
 
 /** Thin caller of `docuviaApi.status()` — mirrors `init.ts`'s Presentation-layer responsibilities. */
-export async function statusCommand(cwd: string = process.cwd()) {
+export async function statusCommand(
+  cwd: string = process.cwd(),
+  options: { ignoreUncommitted?: boolean } = {},
+) {
   const spinner = ui.spinner(UI_MESSAGES.STATUS_START).start();
   const scopeId = crypto.randomUUID();
   const logger = createPinoBackedLogger();
@@ -23,6 +26,11 @@ export async function statusCommand(cwd: string = process.cwd()) {
 
   docuviaMemory.createScope(scopeId);
   docuviaMemory.set(scopeId, MemoryKeys.WORKSPACE_ROOT, cwd);
+  docuviaMemory.set(
+    scopeId,
+    MemoryKeys.IGNORE_UNCOMMITTED,
+    options.ignoreUncommitted,
+  );
 
   try {
     const status = await docuviaApi.status(scopeId, logger);
@@ -56,6 +64,14 @@ export async function statusCommand(cwd: string = process.cwd()) {
               ? UI_MESSAGES.STATUS_FRESHNESS_STALE
               : UI_MESSAGES.STATUS_FRESHNESS_UNKNOWN,
         ],
+        ...(status.dirtyWorktree
+          ? [
+              [
+                UI_MESSAGES.STATUS_METRIC_UNCOMMITTED,
+                String(status.dirtyWorktree.changedFiles),
+              ],
+            ]
+          : []),
       ],
     );
   } catch (error: unknown) {

@@ -134,7 +134,12 @@ export const docuviaApi = {
       scopeId,
       MemoryKeys.WORKSPACE_ROOT,
     );
-    return new StatusWorkflow(workspaceRoot, logger).execute();
+    return new StatusWorkflow(workspaceRoot, logger).execute({
+      ignoreUncommitted: docuviaMemory.get<boolean>(
+        scopeId,
+        MemoryKeys.IGNORE_UNCOMMITTED,
+      ),
+    });
   },
 
   async listCallResolutionQuarantines(
@@ -366,6 +371,10 @@ export const docuviaApi = {
     );
     return new ImpactWorkflow(workspaceRoot, logger).execute(target, {
       explainResolution,
+      ignoreUncommitted: docuviaMemory.get<boolean>(
+        scopeId,
+        MemoryKeys.IGNORE_UNCOMMITTED,
+      ),
     });
   },
 

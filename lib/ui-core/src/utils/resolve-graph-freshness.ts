@@ -26,7 +26,8 @@ const UNKNOWN: ResolvedGraphFreshness = { state: GraphFreshnessStates.UNKNOWN };
 /**
  * Issue #193 (shared by `status` and, since #508 Phase 3 D8, `impact`): the cheap
  * HEAD-vs-last-ingested comparison. Freshness is HEAD-sha based by design (PLAT-007's rejected
- * alternatives): an uncommitted working-tree edit is not staleness. Fail-open to `unknown` on any
+ * alternatives): an uncommitted working-tree edit is not staleness, it is reported separately
+ * (`resolve-dirty-worktree.ts`, #523). Fail-open to `unknown` on any
  * missing input or error -- freshness must never crash the command that asks for it.
  */
 export async function resolveGraphFreshness(

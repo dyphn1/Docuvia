@@ -18,11 +18,13 @@ docuvia impact <target>
 
 - `--format=<human|json>`: Specify the output format. `human` (default) renders the blast-radius table and risk level; `json` emits the structured `ImpactResult` verbatim (`blastRadius`, `riskLevel`, optional `epistemic`/`riskNote`/`dynamicEvidence`/`dynamicEvidenceUnavailable`/`tierBCoverage`/`coverageNote`) as pure JSON on stdout with the banner/spinner suppressed. When the target doesn't resolve, `--format=json` prints the JSON literal `null` (exit `0`), so a consumer can distinguish "not found" from "found but zero dependents". An unknown value fails fast with a list of the available formats.
 - `--explain-resolution`: Include complete per-call-site resolver, verification, dependency, and candidate evidence on call edges. By default, call edges expose a bounded certainty summary; MCP impact accepts the equivalent `explainResolution: true` detail parameter.
+- `--ignore-uncommitted`: Compare the graph with `HEAD` only and leave uncommitted changes out of the answer. MCP impact and status accept `ignoreUncommitted: true`.
 
 ## Empty results are UNKNOWN, not zero (issue #192)
 
 An empty blast radius is reported as `Risk level: UNKNOWN` — never `LOW`. For a symbol target the table always lists the symbol's own containing file (IMPT-001); that context row is not a dependent, so a symbol whose only entry is its own file is treated as empty too (issue #508) — `UNKNOWN`, lower-bound — while the risk band of a symbol with real dependents is unchanged. Absence of static edges is **not** evidence that no code depends on the target: the edge graph only models `calls`/`implements`/`extends` (+ worker spawns), so runtime-variable imports, computed `import()` specifiers, and `child_process` spawns produce no edge no matter how complete ingestion was. Every non-exact result carries an `epistemic: "lower-bound"` flag plus a human-readable `riskNote` explaining which coverage gap applies:
 
+- **Uncommitted changes** (issue #523) — the target's own file or a confirmed direct dependent differs from `HEAD` on disk, so the graph may not include the change. `dirtyWorktree: { "changedFiles": N, "relevantFiles": [...] }` appears whenever anything is uncommitted, including untracked files; only `relevantFiles` make the result a lower bound. A new dependent in another changed file is not in the graph and is not detected.
 - **Partial Tier B ingestion** — "only N of M workspace files have been analyzed"; re-run `docuvia analyze --escalate-to-lsp --full`.
 - **Registry-mediated dependents** (issue #136) — the target's own file resolves dependencies through the `docuviaFactory`/`TOKENS` registry.
 - **Static-edges-only caveat** — full coverage, but dynamic-loading patterns remain invisible by design.

@@ -10,6 +10,8 @@ export const GitMessages = {
   analysisRiskLevel: (riskLevel: string) => `Risk level: ${riskLevel}`,
   analysisImpactedNodes: (totalImpacted: number, fileCount: number) =>
     `Impacted nodes: ${totalImpacted} across ${fileCount} changed file(s).`,
+  analysisUnconfirmed: (count: number) =>
+    `Unconfirmed: ${count} possible dependent(s), not counted in the risk level.`,
   analysisAffectedFileLine: (file: string, depCount: number, names: string) =>
     `  - ${file}: ${depCount} dependent(s) [${names}]`,
 

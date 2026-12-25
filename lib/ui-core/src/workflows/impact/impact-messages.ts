@@ -39,6 +39,9 @@ export const IMPACT_MESSAGES = {
   /** Issue #192: attached to an empty blast radius even at full Tier B coverage -- the static
    *  edge graph only models calls/implements/extends, so dynamic-loading patterns produce no
    *  edge no matter how complete ingestion was (AGENTS.md's documented impact blind spots). */
+  /** Issue #592: only guesses were found, so the risk stays UNKNOWN. */
+  RISK_NOTE_UNCONFIRMED_ONLY: (count: number) =>
+    `No confirmed dependents. ${count} possible dependent(s) contain a call with the same name; check them before relying on this result.`,
   RISK_NOTE_EMPTY_STATIC_EDGES_ONLY:
     "No static dependents found. The edge graph models calls/extends/implements only -- runtime-variable imports, computed import() specifiers, and child_process spawns are invisible, so absence of edges is not evidence of no dependents.",
   /** Issue #221 P2': attached to an empty blast radius when the target's own file's Tier A

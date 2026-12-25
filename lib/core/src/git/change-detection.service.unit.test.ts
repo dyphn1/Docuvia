@@ -1,11 +1,14 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "fs";
 import os from "os";
 import path from "path";
 import { GraphStore } from "@workspace/schema";
-import { RiskLevels } from "@workspace/contracts";
+import { BlastRadiusEdgeSources, RiskLevels } from "@workspace/contracts";
 import { ChangeDetectionService } from "./change-detection.service.js";
-import { IMPACT_RISK_THRESHOLDS } from "../impact/impact.service.js";
+import {
+  IMPACT_RISK_THRESHOLDS,
+  ImpactService,
+} from "../impact/impact.service.js";
 
 describe("ChangeDetectionService.detectChanges()", () => {
   let tmpDir: string;
@@ -167,5 +170,55 @@ describe("ChangeDetectionService.detectChanges()", () => {
     });
 
     expect(result.riskLevel).toBe(RiskLevels.CRITICAL);
+  });
+
+  it("reports guessed dependents as unconfirmed and leaves them out of the risk level", () => {
+    const guessed = Array.from(
+      { length: IMPACT_RISK_THRESHOLDS.CRITICAL_MIN },
+      (_, i) => ({
+        name: `src/guess${i}.ts`,
+        type: "module",
+        edgeSource: BlastRadiusEdgeSources.LSP_FALLBACK,
+      }),
+    );
+    const impact = new ImpactService();
+    vi.spyOn(impact, "getBlastRadius").mockReturnValue([
+      { name: "src/real.ts", type: "module" },
+      ...guessed,
+    ]);
+
+    const result = new ChangeDetectionService(impact).detectChanges({
+      store,
+      baseRef: null,
+      filesChanged: [{ file: "src/a.ts", status: "modified" }],
+    });
+
+    expect(result.riskLevel).toBe(RiskLevels.MEDIUM);
+    expect(result.unconfirmedCount).toBe(guessed.length);
+    expect(result.affectedNodes[0].impactedBy).toHaveLength(1 + guessed.length);
+    expect(result.analysis).toContain(
+      "Impacted nodes: 1 across 1 changed file(s).",
+    );
+    expect(result.analysis).toContain(`Unconfirmed: ${guessed.length}`);
+  });
+
+  it("does not raise the risk level when every dependent is a guess", () => {
+    const impact = new ImpactService();
+    vi.spyOn(impact, "getBlastRadius").mockReturnValue([
+      {
+        name: "src/guess.ts",
+        type: "module",
+        edgeSource: BlastRadiusEdgeSources.DYNAMIC_CANDIDATE,
+      },
+    ]);
+
+    const result = new ChangeDetectionService(impact).detectChanges({
+      store,
+      baseRef: null,
+      filesChanged: [{ file: "src/a.ts", status: "modified" }],
+    });
+
+    expect(result.riskLevel).toBe(RiskLevels.LOW);
+    expect(result.unconfirmedCount).toBe(1);
   });
 });

@@ -495,8 +495,10 @@ describe("ImpactWorkflow.execute()", () => {
         createMockLogger(),
       ).execute("evalTarget");
 
-      expect(result?.riskLevel).toBe("MEDIUM");
-      expect(result).not.toHaveProperty("epistemic");
+      // Issue #592: a same-named call is a guess, so it earns no risk band and is named as such.
+      expect(result?.riskLevel).toBe("UNKNOWN");
+      expect(result?.epistemic).toBe("lower-bound");
+      expect(result?.riskNote).toContain("1 possible dependent");
     });
   });
 

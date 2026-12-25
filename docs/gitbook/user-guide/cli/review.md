@@ -22,7 +22,7 @@ docuvia review [baseRef] [--head <ref>]
 
 ### Flags
 
-- `--format=<human|json>`: Specify the output format. `human` (default) renders the risk level and analysis summary; `json` emits the structured `ChangeDetectionResult` verbatim (`baseRef`, `filesChanged`, `affectedNodes`, `riskLevel`, `analysis`) as pure JSON on stdout with the banner/spinner suppressed. An unknown value fails fast with a list of the available formats.
+- `--format=<human|json>`: Specify the output format. `human` (default) renders the risk level and analysis summary; `json` emits the structured `ChangeDetectionResult` verbatim (`baseRef`, `filesChanged`, `affectedNodes`, `riskLevel`, `unconfirmedCount`, `analysis`) as pure JSON on stdout with the banner/spinner suppressed. An unknown value fails fast with a list of the available formats.
 
 Without `--head`, review keeps its local working-tree semantics: it compares the supplied
 `baseRef` directly against the current working tree, so uncommitted tracked edits are included.
@@ -39,7 +39,7 @@ When you run `docuvia review`:
    resolves `merge-base([baseRef], HEAD)` and calculates the strict two-ref diff from that merge
    base to `HEAD`.
 2. **Blast Radius Overlay**: For each changed file, it queries the SQLite `node_links` table to find incoming edges (dependents).
-3. **Risk Scoring**: It flags changes as `LOW`, `MEDIUM`, `HIGH`, or `CRITICAL` depending on how many core nodes (L1 tags) are affected by the changes.
+3. **Risk Scoring**: It flags changes as `LOW`, `MEDIUM`, `HIGH`, or `CRITICAL` depending on how many confirmed dependents the changed files have, scaled to the size of the graph. Dependents that are only guesses are listed and counted in `unconfirmedCount`; they never raise the risk.
 4. **Command Logging**: A structured JSONL log is written to `.docuvia/logs/review.log`.
 
 ## Examples

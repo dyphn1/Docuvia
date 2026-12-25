@@ -20,6 +20,8 @@ export interface ImpactEpistemicInput {
   /** Number of confirmed incoming-edge dependents. Issue #393 dynamic candidates are deliberately
    *  excluded: a possible runtime target is not evidence that the dependency definitely occurs. */
   blastRadiusCount: number;
+  /** Issue #592: listed dependents that are only guesses. */
+  unconfirmedCount?: number;
   /** Risk band already derived from confirmed `blastRadiusCount` -- passed through unchanged
    *  unless the confirmed result is empty (then overridden to UNKNOWN). */
   computedRiskLevel: RiskLevel;
@@ -123,6 +125,7 @@ function pickEmptyRiskNote(
   dynamicEvidence: DynamicDependencyEvidence[] | undefined,
   unavailableReason: string | undefined,
   callSiteFallbackUnavailableReason: string | undefined,
+  unconfirmedCount: number,
 ): string {
   if (isCoverageIncomplete(workspaceFilesProcessed, workspaceFilesTotal)) {
     return IMPACT_MESSAGES.RISK_NOTE_EMPTY_WITH_PARTIAL_COVERAGE(
@@ -139,6 +142,9 @@ function pickEmptyRiskNote(
   if (callSiteNote) return callSiteNote;
   const dynamicNote = dynamicRiskNote(dynamicEvidence, unavailableReason);
   if (dynamicNote) return dynamicNote;
+  if (unconfirmedCount > 0) {
+    return IMPACT_MESSAGES.RISK_NOTE_UNCONFIRMED_ONLY(unconfirmedCount);
+  }
   const resolutionNote = lowResolutionRiskNote(targetFileResolution);
   if (resolutionNote) return resolutionNote;
   return IMPACT_MESSAGES.RISK_NOTE_EMPTY_STATIC_EDGES_ONLY;
@@ -194,6 +200,7 @@ export function resolveImpactEpistemic(
         input.dynamicEvidence,
         input.dynamicEvidenceUnavailableReason,
         input.callSiteFallbackUnavailableReason,
+        input.unconfirmedCount ?? 0,
       ),
     };
   }

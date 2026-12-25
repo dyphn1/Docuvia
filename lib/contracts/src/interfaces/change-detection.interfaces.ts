@@ -10,7 +10,10 @@ export interface ChangeDetectionResult {
   baseRef: string | null;
   filesChanged: Array<{ file: string; status: string }>;
   affectedNodes: Array<{ file: string; impactedBy: BlastRadiusEntry[] }>;
+  /** Derived from confirmed dependents only. */
   riskLevel: RiskLevel;
+  /** Listed dependents that are guesses (`edgeSource` set); they never raise `riskLevel`. */
+  unconfirmedCount: number;
   /** Human-readable summary — the `review` command prints this as-is. */
   analysis: string;
 }

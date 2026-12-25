@@ -2,6 +2,12 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+# [1.23.0](https://github.com/dyphn1/Docuvia/compare/v1.22.3...v1.23.0) (2026-12-25)
+
+### Features
+
+- **impact:** keep guessed dependents out of the risk level ([bb774cd](https://github.com/dyphn1/Docuvia/commit/bb774cdae4296d5238e7a726dfa2812b9ac003b6))
+
 ## [1.22.3](https://github.com/dyphn1/Docuvia/compare/v1.22.2...v1.22.3) (2026-12-25)
 
 ### Bug Fixes

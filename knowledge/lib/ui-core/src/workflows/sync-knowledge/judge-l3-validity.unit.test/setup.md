@@ -1,9 +1,9 @@
 ---
-id: lib/ui-core/src/workflows/sync-knowledge/judge-l3-validity.unit.test.ts#setup
+id: lib/ui-core/src/workflows/sync-knowledge/judge-l3-validity.unit.test.ts#Setup
 type: symbol
-name: setup
+name: Setup
 filePath: lib/ui-core/src/workflows/sync-knowledge/judge-l3-validity.unit.test.ts
 ---
-# Symbol: setup
+# Symbol: Setup
 
 File: `lib/ui-core/src/workflows/sync-knowledge/judge-l3-validity.unit.test.ts`

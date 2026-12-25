@@ -1,5 +1,5 @@
 ---
-id: lib/ui-core/src/utils/function-signatures.ts#anonymous@L52
+id: lib/ui-core/src/utils/function-signatures.ts#anonymous@L51
 type: symbol
 name: anonymous
 filePath: lib/ui-core/src/utils/function-signatures.ts

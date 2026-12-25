@@ -457,7 +457,9 @@ describe("AnalyzeWorkflow.execute() — auto mode (no targetPath)", () => {
     docuviaFactory.register(TOKENS.GitProvider, () =>
       makeMockGitProvider({
         getHeadSha: vi.fn().mockResolvedValue("same-sha"),
-        hasUncommittedChanges: vi.fn().mockResolvedValue(true),
+        getChangedFilesSince: vi
+          .fn()
+          .mockResolvedValue([{ file: "a.ts", status: "modified" }]),
       }),
     );
     docuviaFactory.register(TOKENS.KnowledgeGitService, () =>

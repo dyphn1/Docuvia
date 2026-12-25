@@ -93,6 +93,20 @@ describe("analyze --force (#618)", () => {
   );
 
   it(
+    "[boundary] Docuvia's own files are not reported as uncommitted changes",
+    async () => {
+      await start(FILES);
+      const clean = await sandbox.runCli(["analyze"]);
+      expect(clean.stderr).toContain("Already up to date.");
+      expect(clean.stderr).not.toContain("uncommitted");
+      await writeFile(resolve(sandbox.dir, "src/new.ts"), "export {};\n");
+      const dirty = await sandbox.runCli(["analyze"]);
+      expect(dirty.stderr).toContain("uncommitted");
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
     "[state-diff] drops a file that a new commit removed",
     async () => {
       await start(FILES);

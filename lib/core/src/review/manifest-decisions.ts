@@ -12,7 +12,7 @@ const NODE_ENGINE = "node";
 /** Only bounds the listing of dropped majors. */
 const MAX_LISTED_MAJOR = 40;
 const ANY_VERSION = "*";
-const README = /(^|\/)readme[^/]*$/i;
+export const README = /(^|\/)readme[^/]*$/i;
 
 interface Manifest {
   name?: string;
@@ -152,7 +152,7 @@ function runtimeRangeDecisions(
  * A move is safe when the new range only allows versions the old one allowed, or when both stay
  * inside one caret range, which never crosses a breaking version.
  */
-function isBreakingMove(previous: string, next: string): boolean {
+export function isBreakingMove(previous: string, next: string): boolean {
   if (!semver.validRange(previous) || !semver.validRange(next)) {
     return previous !== next;
   }

@@ -42,8 +42,11 @@ describe("renderReviewMarkdown()", () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it("[happy] says plainly that nothing needs a decision, and what was checked", () => {
-    const markdown = renderReviewMarkdown(result());
+    const review = result();
+    review.brief.unverified = ["Not looked for: changed permission rules."];
+    const markdown = renderReviewMarkdown(review);
     expect(markdown).toMatch(/^### What you need to decide\n\nNothing found/);
+    expect(markdown).toContain("package.json, go.mod and Cargo.toml");
     expect(markdown).toContain("That does not prove there are none.");
     expect(markdown).toContain("Not looked for: changed permission");
   });

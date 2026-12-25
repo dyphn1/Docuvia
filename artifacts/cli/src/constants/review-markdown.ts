@@ -1,8 +1,9 @@
+import { UI_MESSAGES } from "./ui-messages.js";
+
 /** Text of `docuvia review --format=markdown`. */
 export const REVIEW_MARKDOWN = {
   DECISIONS: "What you need to decide",
-  NO_DECISIONS:
-    "Nothing found that needs a decision. Checked: supported runtime versions, runtime dependencies, removed commands and flags, and database migrations.",
+  NO_DECISIONS: UI_MESSAGES.REVIEW_NO_DECISIONS,
   BEFORE: "Before:",
   AFTER: "After:",
   OUTDATED: "Still says otherwise:",
@@ -19,8 +20,6 @@ export const REVIEW_MARKDOWN = {
   UNVERIFIED: "Not verified",
   STATIC_ONLY:
     "Effects through shared state, configuration, stored data or computed file paths are not in the map.",
-  NOT_COVERED:
-    "Not looked for: changed permission or security rules, and changed defaults or behaviour.",
   TRUNCATED: "The rest was cut because it is too long.",
   more: (count: number) => `… and ${count} more`,
   moreArrows: (count: number) => `… and ${count} smaller arrows not drawn`,

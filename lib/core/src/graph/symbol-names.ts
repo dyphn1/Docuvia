@@ -1,7 +1,4 @@
-import {
-  NODE_KEY_SYMBOL_SEPARATOR,
-  type ParsedAstFileResult,
-} from "@workspace/contracts";
+import { splitNodeKey, type ParsedAstFileResult } from "@workspace/contracts";
 
 export interface SymbolNames {
   /** Every name, members also without their type: `new` and `Glob.new`. */
@@ -35,7 +32,7 @@ export function indexSymbolNodes(
 ): Map<string, number> {
   const ids = new Map<string, number>();
   for (const { id, nodeKey } of nodes) {
-    const exact = exactName(nodeKey);
+    const exact = splitNodeKey(nodeKey).symbol;
     if (exact && !ids.has(exact)) ids.set(exact, id);
   }
   const members = new Map<string, number | undefined>();
@@ -47,10 +44,4 @@ export function indexSymbolNodes(
     if (only !== undefined && !ids.has(name)) ids.set(name, only);
   }
   return ids;
-}
-
-/** The part of a node key after the file, without the line that tells overloads apart. */
-export function exactName(nodeKey: string): string {
-  const start = nodeKey.indexOf(NODE_KEY_SYMBOL_SEPARATOR);
-  return start < 0 ? "" : nodeKey.slice(start + 1).replace(/@L\d+(#\d+)?$/, "");
 }

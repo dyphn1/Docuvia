@@ -13,3 +13,17 @@ export const CURRENT_NODE_KEY_FORMAT_VERSION = "2";
 
 /** Separates a source file path from the symbol name in a symbol node key (`<file>#<symbol>`). */
 export const NODE_KEY_SYMBOL_SEPARATOR = "#";
+
+/** The file and the symbol of a node key; the symbol is empty for the file itself. The line that
+ *  tells overloads apart (`@L12`) is left out. */
+export function splitNodeKey(nodeKey: string): {
+  file: string;
+  symbol: string;
+} {
+  const end = nodeKey.indexOf(NODE_KEY_SYMBOL_SEPARATOR);
+  if (end < 0) return { file: nodeKey, symbol: "" };
+  return {
+    file: nodeKey.slice(0, end),
+    symbol: nodeKey.slice(end + 1).replace(/@L\d+(#\d+)?$/, ""),
+  };
+}

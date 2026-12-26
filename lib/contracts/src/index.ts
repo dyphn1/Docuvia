@@ -457,6 +457,7 @@ export {
 export {
   CURRENT_NODE_KEY_FORMAT_VERSION,
   NODE_KEY_SYMBOL_SEPARATOR,
+  splitNodeKey,
 } from "./constants/node-keys.js";
 export {
   KNOWLEDGE_SNAPSHOT_FORMAT_VERSION,

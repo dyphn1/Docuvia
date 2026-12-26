@@ -49,6 +49,7 @@ import {
   collectContractSymbolCandidates,
 } from "./tier-c-candidates.js";
 import { AnalyzeResultKind, type AutoModeResult } from "./analyze-result.js";
+import { rememberCallers } from "./relink-callers.js";
 
 /**
  * `analyze` auto mode's delta-ingestion branch (§6b) — the graph already has data and `HEAD` has
@@ -489,12 +490,28 @@ async function persistDelta(
   },
 ): Promise<{ failures: AstParseFailure[]; filesParsed: number }> {
   const filesToPersist = await prepareDeltaFiles(deps, work);
+  const callersToRelink = rememberCallers(deps.store, [
+    ...work.pathsToRetire,
+    ...filesToPersist.map(({ file }) => file),
+  ]);
   await retireDeltaPaths(deps, work.pathsToRetire);
   const { failures, callResolutionByFile } = await parseDeltaFiles(
     deps,
     filesToPersist,
     work.pathsToRetire,
   );
+  const callers = await collectDependentCallerFiles(
+    deps,
+    callersToRelink(),
+    work.pathsToRetire,
+    filesToPersist,
+  );
+  if (callers.length > 0) {
+    const relinked = await parseDeltaFiles(deps, callers, new Set());
+    failures.push(...relinked.failures);
+    filesToPersist.push(...callers);
+    Object.assign(callResolutionByFile ?? {}, relinked.callResolutionByFile);
+  }
   await recordDeltaCallResolution(
     deps,
     work.pathsToRetire,

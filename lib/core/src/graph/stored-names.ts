@@ -1,18 +1,14 @@
 import path from "node:path";
 import {
   LinkTypes,
-  NODE_KEY_SYMBOL_SEPARATOR,
+  splitNodeKey,
   type IGraphStore,
   type ParsedAstFileResult,
 } from "@workspace/contracts";
 import { isPythonFile } from "./language-import-paths.js";
 import { PackageCallResolver } from "./package-call-resolver.js";
 import type { ScopeResolver } from "./scope-resolver.js";
-import {
-  exactName,
-  indexSymbolNodes,
-  type SymbolNames,
-} from "./symbol-names.js";
+import { indexSymbolNodes, type SymbolNames } from "./symbol-names.js";
 
 const PASSES_ON: ReadonlySet<string> = new Set([
   LinkTypes.IMPORTS,
@@ -50,9 +46,8 @@ export class StoredNames {
   public originOf(file: string, name: string): string | undefined {
     const id = this.origins(file).get(name);
     if (id === undefined) return undefined;
-    return this.store.graph
-      .getNodeKeyById?.(id)
-      ?.split(NODE_KEY_SYMBOL_SEPARATOR)[0];
+    const nodeKey = this.store.graph.getNodeKeyById?.(id);
+    return nodeKey && splitNodeKey(nodeKey).file;
   }
 
   /** The files that `file` imports as a whole, such as `use module::*`. */
@@ -103,7 +98,7 @@ export function registerIndexedFiles(
   ])) {
     const symbols = symbolsByFile.get(file) ?? { all: [], exact: [] };
     if (name !== file) {
-      const exact = exactName(nodeKey);
+      const exact = splitNodeKey(nodeKey).symbol;
       symbols.all.push(name, exact);
       symbols.exact.push(exact);
     }

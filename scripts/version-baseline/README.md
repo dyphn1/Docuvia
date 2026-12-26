@@ -19,9 +19,11 @@ It needs Node, Git and npm, and keeps projects and versions in `~/.cache/docuvia
 
 ## Replacing the baseline
 
-1. No line says `WORSE`. Measure a doubtful one again: 1.34.7 itself took 1,632 and 1,872 MB in two measurements.
-2. Links that are gone were wrong, and a sample of the new ones is right.
-3. At least one thing got better.
-4. Put the new version into `baseline.json`, with the numbers from the report.
+A new version becomes the baseline when it has been reviewed and improves more than it worsens (owner decision, 2026-12-26).
+
+1. Someone other than the author has reviewed it.
+2. Every line that says `WORSE` is measured again if in doubt, and weighed against what got better. 1.34.7 itself took 1,632 and 1,872 MB in two measurements.
+3. Links that are gone were wrong, and a sample of the new ones is right.
+4. Put the new version into `baseline.json` with the numbers from the report, and say in the pull request what got better and what got worse.
 
 Numbers from different machines cannot be compared; the script always measures both versions.

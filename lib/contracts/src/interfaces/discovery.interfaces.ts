@@ -12,6 +12,8 @@ export interface DiscoveryResult {
   existingHashes: Map<string, string>;
   skippedCount: number;
   skippedOversized: { file: string; sizeBytes: number }[];
+  /** Source files with uncommitted changes, which were read as they are in HEAD. */
+  uncommittedCount?: number;
 }
 
 /** Narrow read/write surface `IFileDiscovery` needs from the files table — kept separate from

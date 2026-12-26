@@ -15,6 +15,7 @@ import {
   createNoopLogger,
   DOCUVIA_DIR_NAME,
   ENCODING_HEX,
+  GitConstants,
   HASH_ALGO_SHA256,
   UTF8_ENCODING,
 } from "@workspace/contracts";
@@ -38,6 +39,8 @@ interface FileResolutionContext {
   usingGit: boolean;
   gitBlobHashes: Map<string, string>;
   dirtyFiles: Set<string>;
+  /** Files whose committed text differs from the one on disk, or that are gone from it. */
+  uncommittedFiles: Set<string>;
   existingHashes: Map<string, string>;
 }
 
@@ -62,12 +65,14 @@ export class FileDiscoveryService implements IFileDiscovery {
     const { onlyIndexed = false } = options;
     const gitBlobHashes = new Map<string, string>();
     const dirtyFiles = new Set<string>();
+    const uncommittedFiles = new Set<string>();
 
     const { allFiles, usingGit } = await this.resolveCandidateFiles(
       workspaceRoot,
       onlyIndexed,
       gitBlobHashes,
       dirtyFiles,
+      uncommittedFiles,
     );
 
     const existingHashes = this.buildExistingHashesMap(filesRepo);
@@ -78,6 +83,7 @@ export class FileDiscoveryService implements IFileDiscovery {
       usingGit,
       gitBlobHashes,
       dirtyFiles,
+      uncommittedFiles,
       existingHashes,
     };
 
@@ -96,6 +102,8 @@ export class FileDiscoveryService implements IFileDiscovery {
       existingHashes,
       skippedCount,
       skippedOversized,
+      uncommittedCount: allFiles.filter((file) => uncommittedFiles.has(file))
+        .length,
     };
   }
 
@@ -105,6 +113,7 @@ export class FileDiscoveryService implements IFileDiscovery {
     onlyIndexed: boolean,
     gitBlobHashes: Map<string, string>,
     dirtyFiles: Set<string>,
+    uncommittedFiles: Set<string>,
   ): Promise<{ allFiles: string[]; usingGit: boolean }> {
     let usingGit = await this.git.isGitRepository(workspaceRoot);
     let allFiles: string[] = [];
@@ -116,6 +125,7 @@ export class FileDiscoveryService implements IFileDiscovery {
         onlyIndexed,
         gitBlobHashes,
         dirtyFiles,
+        uncommittedFiles,
       );
       if (gitFiles) {
         allFiles = gitFiles;
@@ -145,6 +155,7 @@ export class FileDiscoveryService implements IFileDiscovery {
     onlyIndexed: boolean,
     gitBlobHashes: Map<string, string>,
     dirtyFiles: Set<string>,
+    uncommittedFiles: Set<string>,
   ): Promise<string[] | null> {
     try {
       const trackedHashes =
@@ -155,6 +166,14 @@ export class FileDiscoveryService implements IFileDiscovery {
 
       const untracked = await this.git.listUntrackedFiles(workspaceRoot);
       const modified = await this.git.listModifiedFiles(workspaceRoot);
+
+      if (!onlyIndexed && (await this.git.getHeadSha(workspaceRoot))) {
+        for (const file of await this.listUncommittedFiles(workspaceRoot)) {
+          uncommittedFiles.add(file);
+          gitBlobHashes.delete(file);
+        }
+        return [...gitBlobHashes.keys(), ...uncommittedFiles];
+      }
 
       if (!onlyIndexed) {
         [...untracked, ...modified].forEach((f: string) => {
@@ -171,6 +190,15 @@ export class FileDiscoveryService implements IFileDiscovery {
       });
       return null;
     }
+  }
+
+  /** The graph is shared as the one of HEAD, so it must not hold what is not committed (#635).
+   *  `impact` and `review` add uncommitted changes themselves. */
+  private async listUncommittedFiles(workspaceRoot: string): Promise<string[]> {
+    const changes = await this.git.getChangedFilesSince(workspaceRoot);
+    return changes.flatMap(({ file, oldFile }) =>
+      oldFile ? [oldFile, file] : [file],
+    );
   }
 
   /** Glob-based candidate scan used when no git repository is available (or git ops failed): honors `.gitignore` and treats every match as dirty so its hash is always computed manually. */
@@ -311,7 +339,7 @@ export class FileDiscoveryService implements IFileDiscovery {
   ): Promise<FileOutcome | null> {
     const readsIndexedBlob =
       ctx.onlyIndexed && ctx.usingGit && ctx.gitBlobHashes.has(file);
-    if (readsIndexedBlob) return null;
+    if (readsIndexedBlob || ctx.uncommittedFiles.has(file)) return null;
 
     try {
       const { size } = await fs.stat(path.join(ctx.workspaceRoot, file));
@@ -354,7 +382,19 @@ export class FileDiscoveryService implements IFileDiscovery {
   ): Promise<{ code: string; hash: string } | null> {
     try {
       let code: string;
-      if (ctx.onlyIndexed && ctx.usingGit && ctx.gitBlobHashes.has(file)) {
+      if (ctx.uncommittedFiles.has(file)) {
+        const committed = await this.git.readFileAtRef(
+          ctx.workspaceRoot,
+          GitConstants.HEAD_REF,
+          file,
+        );
+        if (committed === undefined) return null; // Only added so far.
+        code = committed;
+      } else if (
+        ctx.onlyIndexed &&
+        ctx.usingGit &&
+        ctx.gitBlobHashes.has(file)
+      ) {
         const blobSha = ctx.gitBlobHashes.get(file)!;
         code = await this.git.readBlobContent(ctx.workspaceRoot, blobSha);
       } else {

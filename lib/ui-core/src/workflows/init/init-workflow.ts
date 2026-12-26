@@ -282,6 +282,7 @@ export class InitWorkflow {
           failures,
           filesSkippedOversized,
           missingSubmodules: await listMissingSubmodules(workspaceRoot),
+          uncommittedCount: discoveryResult.uncommittedCount,
         });
 
         await writeInitSummary(workspaceRoot, {

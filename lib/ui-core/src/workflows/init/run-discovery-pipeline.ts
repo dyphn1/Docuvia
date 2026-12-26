@@ -11,6 +11,7 @@ export interface DiscoveryPipelineResult {
   /** Discoverable candidates before hash, size, and read checks. */
   candidateFileCount?: number;
   skippedOversized: { file: string; sizeBytes: number }[];
+  uncommittedCount?: number;
   /** Merged config-scan + VCS-hotspot tags (per-file language tags are added later, once parsing has actually run — see `run-parse-and-persist.ts`). */
   tags: Set<string>;
   projectType: string;
@@ -36,6 +37,7 @@ export async function runDiscoveryPipeline(deps: {
     filesToParse: discovery.filesToParse,
     candidateFileCount: discovery.candidateFileCount,
     skippedOversized: discovery.skippedOversized,
+    uncommittedCount: discovery.uncommittedCount,
     tags,
     projectType: configResult.projectType,
   };

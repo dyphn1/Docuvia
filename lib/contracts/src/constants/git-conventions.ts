@@ -230,6 +230,9 @@ export const GitConstants = {
    * `toReparse` filter, so docs/binaries are excluded for free.
    */
   META_KEY_TIER_B_CHANGED_BYTES: "tierBChangedBytes",
+  /** "true" while an update writes to the graph; still so afterwards when it did not reach its
+   *  end, and then the next one looks for all callers again. */
+  META_KEY_UPDATE_STARTED: "updateStarted",
   /**
    * Default Tier B commit-cap trigger threshold, in cumulative changed-file bytes (§9m item 1) —
    * config-tunable via `DOCUVIA_TIER_B_COMMIT_CAP` (read by the Presentation layer only, per the

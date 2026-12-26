@@ -118,12 +118,14 @@ export class PackageCallResolver {
     if (!imported) return null;
     const directory = this.goPackageDirectory(sourceFile, imported.modulePath);
     if (directory === undefined) return null;
+    // shortcut: `f_linux.go` and `f_windows.go` both fit; always the first by name (#711).
+    let first: ResolvedCall | null = null;
     for (const file of this.goFilesByDirectory.get(directory) ?? []) {
       if (file.endsWith(GO_TEST_SUFFIX)) continue;
-      const found = this.at(file, callee);
-      if (found) return found;
+      if (first && file > first.targetFile) continue;
+      first = this.at(file, callee) ?? first;
     }
-    return null;
+    return first;
   }
 
   /** `util := T{}`: from there on, `util.Run()` is not the package. Refused for the whole file. */

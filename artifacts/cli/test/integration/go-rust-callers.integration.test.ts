@@ -1,5 +1,6 @@
 import { appendFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SUBPROCESS_TEST_TIMEOUT_MS } from "@workspace/contracts/testing/timeouts";
 import { TestSandbox } from "../support/sandbox.js";
@@ -294,6 +295,125 @@ describe("Go and Rust callers in other files", () => {
       );
       expect(await byFile("engine/src/build.rs")).toEqual([
         "engine/src/walk.rs",
+      ]);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[state-diff] an update finds calls of a new function and of names that a module passes on (#710, #715, #724)",
+    async () => {
+      const commit = async (files: Record<string, string>) => {
+        for (const [file, text] of Object.entries(files)) {
+          await writeFile(resolve(sandbox.dir, file), text);
+        }
+        await sandbox.runGit(["add", "-A"]);
+        await sandbox.runGit(["commit", "-qm", "step", "--no-verify"]);
+        await sandbox.runCli(["analyze"]);
+      };
+      const confirmed = async (file: string) => (await callers(file)).confirmed;
+      const lib = (passedOn: string) =>
+        `mod a;\nmod b;\nmod user;\n${passedOn}\npub fn own() { f(); }\n`;
+
+      await commit({
+        "svc/auth/early.go": "package auth\n\nfunc early() {\n\tLater()\n}\n",
+        "engine/src/a.rs": "pub fn f() {}\npub struct Kind;\n",
+        "engine/src/b.rs": "pub fn f() {}\n",
+        "engine/src/user.rs":
+          "use crate::a::Kind;\npub fn u() { crate::f(); Other::Kind(1); }\n",
+        "engine/src/lib.rs": lib("pub use a::f;"),
+      });
+      expect(await confirmed("engine/src/a.rs")).toEqual([
+        "engine/src/lib.rs",
+        "engine/src/user.rs",
+      ]);
+      expect(await confirmed("Kind")).toEqual([
+        "engine/src/a.rs",
+        "engine/src/user.rs",
+      ]);
+
+      // Neither the caller in Go nor user.rs changes from here on.
+      await commit({
+        "svc/auth/later.go": "package auth\n\nfunc Later() {}\n",
+        "engine/src/lib.rs": lib("pub use b::f;"),
+      });
+      expect(await confirmed("svc/auth/later.go")).toEqual([
+        "svc/auth/early.go",
+      ]);
+      expect(await confirmed("engine/src/b.rs")).toEqual([
+        "engine/src/lib.rs",
+        "engine/src/user.rs",
+      ]);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS * 2,
+  );
+
+  it(
+    "[state-diff] TypeScript aliases and chains of Python modules lead to the new place after an update",
+    async () => {
+      const commit = async (files: Record<string, string>) => {
+        for (const [file, text] of Object.entries(files)) {
+          await mkdir(resolve(sandbox.dir, file, ".."), { recursive: true });
+          await writeFile(resolve(sandbox.dir, file), text);
+        }
+        await sandbox.runGit(["add", "-A"]);
+        await sandbox.runGit(["commit", "-qm", "step", "--no-verify"]);
+        await sandbox.runCli(["analyze"]);
+      };
+      const users = async (file: string) =>
+        (await callers(file)).confirmed.filter((name) => /use|main/.test(name));
+
+      await commit({
+        "ts/a.ts": "export function hit() {}\n",
+        "ts/b.ts": "export function hit() {}\n",
+        "ts/bar.ts": 'export { hit as alias } from "./a";\n',
+        "ts/use.ts":
+          'import { alias } from "./bar";\nexport function use() { alias(); }\n',
+        "pkg/a.py": "def ping():\n    pass\n",
+        "pkg/b.py": "def ping():\n    pass\n",
+        "pkg/mid.py": "from .a import ping\n",
+        "pkg/__init__.py": "from .mid import ping\n",
+        "main.py": "from pkg import ping\n\ndef run():\n    ping()\n",
+      });
+      const inA = [["ts/use.ts"], ["main.py"], [], []];
+      const inB = [[], [], ["ts/use.ts"], ["main.py"]];
+      const now = async () => [
+        await users("ts/a.ts"),
+        await users("pkg/a.py"),
+        await users("ts/b.ts"),
+        await users("pkg/b.py"),
+      ];
+      expect(await now()).toEqual(inA);
+      for (const [place, expected] of [
+        ["b", inB],
+        ["a", inA],
+      ] as const) {
+        await commit({
+          "ts/bar.ts": `export { hit as alias } from "./${place}";\n`,
+          "pkg/mid.py": `from .${place} import ping\n`,
+        });
+        expect(await now()).toEqual(expected);
+      }
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS * 2,
+  );
+
+  it(
+    "[error-handling] after an update that stopped halfway, the next one finds the callers again",
+    async () => {
+      const db = new Database(resolve(sandbox.dir, ".docuvia/local.db"));
+      // As when the process ends after the first files are written: their links are gone.
+      db.prepare("DELETE FROM node_links WHERE link_type = 'calls'").run();
+      db.prepare(
+        "INSERT OR REPLACE INTO docuvia_meta (key, value) VALUES ('updateStarted', 'true')",
+      ).run();
+      db.close();
+      await appendFile(resolve(sandbox.dir, "svc/auth/auth.go"), "\n");
+      await sandbox.runGit(["commit", "-qam", "touch", "--no-verify"]);
+      await sandbox.runCli(["analyze"]);
+      expect((await callers("svc/auth/auth.go")).confirmed).toEqual([
+        "svc/auth/same.go",
+        "svc/cmd/main.go",
       ]);
     },
     SUBPROCESS_TEST_TIMEOUT_MS,

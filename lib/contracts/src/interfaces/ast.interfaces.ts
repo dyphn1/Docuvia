@@ -50,6 +50,8 @@ export interface AstImportDescriptor {
    *  persist-ast-graph links these as file-level `depends_on` edges (a barrel depends on its
    *  source even though it has no call sites). */
   viaReexport?: boolean;
+  /** True for a Rust `pub use`: other files can take the name from this one. */
+  isPassedOn?: boolean;
   /** True for TS `import type` and `import { type X }` bindings. */
   isTypeOnly?: boolean;
   /** True only for the default binding in an ordinary `import X, { y }` statement. */

@@ -3,12 +3,15 @@ import type { Node } from "web-tree-sitter";
 
 /** A variable whose type cannot be read from this file. */
 const UNKNOWN_TYPE = "";
+/** `a.b.c` and `x := y.f()` lead from one expression to the next; generated code can go on. */
+const MAX_DEPTH = 64;
 
 interface Variable {
   name: string;
   type: string;
-  /** Visible from here to the end of its block. */
+  /** Where it is visible in its block. */
   from: number;
+  to: number;
 }
 
 /** With `result`, the type of that result of a call that returns several. */
@@ -26,6 +29,8 @@ interface Syntax {
   /** The name of a struct, and the node that holds its fields. */
   struct(node: Node): { name: string; body: Node } | undefined;
   readonly structType: string;
+  /** The nodes that declare any type. */
+  readonly typeTypes: string[];
   readonly functionTypes: string[];
   /** The type that a method belongs to; empty for a function. */
   ownerOf(fn: Node): string;
@@ -120,6 +125,7 @@ const GO: Syntax = {
       ? { name: fieldText(node, "name"), body: type }
       : undefined;
   },
+  typeTypes: ["type_spec", "type_alias"],
   functionTypes: ["function_declaration", "method_declaration"],
   ownerOf(fn) {
     const [receiver] = named(fn.childForFieldName("receiver"));
@@ -221,6 +227,7 @@ const RUST: Syntax = {
     const body = node.childForFieldName("body");
     return body ? { name: fieldText(node, "name"), body } : undefined;
   },
+  typeTypes: ["struct_item", "enum_item", "union_item", "type_item"],
   functionTypes: ["function_item"],
   ownerOf(fn) {
     const block = fn.parent?.parent;
@@ -269,7 +276,9 @@ function inPattern(pattern: Node | null, type: string) {
  * of that type and not to one with the same name (#713, #718).
  */
 export class ReceiverTypes {
-  private readonly variables = new Map<number, Variable[]>();
+  private readonly variables = new Map<number, Map<string, Variable[]>>();
+  private localTypes: ReadonlySet<string> | undefined;
+  private depth = 0;
   private fieldsByStruct: Map<string, Map<string, string>> | undefined;
   private resultsByFunction: Map<string, string[]> | undefined;
 
@@ -288,13 +297,36 @@ export class ReceiverTypes {
   public receiverTypeOf(callee: Node): string | undefined {
     if (callee.type !== this.syntax.fieldAccess) return undefined;
     const receiver = named(callee)[0];
-    if (!receiver) return undefined;
-    if (receiver.type === "identifier") return this.typeOfVariable(receiver);
-    return receiver.type === "self" ? undefined : this.typeOf(receiver);
+    if (!receiver || receiver.type === "self") return undefined;
+    const type =
+      receiver.type === "identifier"
+        ? this.typeOfVariable(receiver)
+        : this.typeOf(receiver);
+    // A type declared in a function hides one of the file, which the graph knows.
+    return type && this.typesInFunctions().has(type) ? UNKNOWN_TYPE : type;
+  }
+
+  private typesInFunctions(): ReadonlySet<string> {
+    this.localTypes ??= new Set(
+      this.root
+        .descendantsOfType(this.syntax.functionTypes)
+        .flatMap((fn) => fn?.descendantsOfType(this.syntax.typeTypes) ?? [])
+        .flatMap((type) => (type ? fieldText(type, "name") : [])),
+    );
+    return this.localTypes;
   }
 
   private typeOf(expression: Node | null, result = 0): string {
-    if (!expression) return UNKNOWN_TYPE;
+    if (!expression || this.depth >= MAX_DEPTH) return UNKNOWN_TYPE;
+    this.depth++;
+    try {
+      return this.readType(expression, result);
+    } finally {
+      this.depth--;
+    }
+  }
+
+  private readType(expression: Node, result: number): string {
     switch (expression.type) {
       case "self":
         return "Self";
@@ -304,8 +336,8 @@ export class ReceiverTypes {
         return this.typeOfField(expression);
       case "call_expression":
         return (
-          this.syntax.created(expression) ||
-          this.returned(expression.childForFieldName("function"), result)
+          this.returned(expression.childForFieldName("function"), result) ??
+          this.syntax.created(expression)
         );
       default:
         return this.syntax.created(expression);
@@ -313,9 +345,10 @@ export class ReceiverTypes {
   }
 
   /** What a function of this file returns: `f()`, `a.f()` or `Type::f()`. */
-  private returned(callee: Node | null, result: number): string {
+  private returned(callee: Node | null, result: number): string | undefined {
     const name = callee && this.functionName(callee);
-    return (name && this.results().get(name)?.[result]) || UNKNOWN_TYPE;
+    const results = name ? this.results().get(name) : undefined;
+    return results && (results[result] ?? UNKNOWN_TYPE);
   }
 
   private functionName(callee: Node): string | undefined {
@@ -375,14 +408,15 @@ export class ReceiverTypes {
 
   private typeOfVariable(identifier: Node): string | undefined {
     const position = identifier.startIndex;
+    const name = identifier.text;
     let scope: Node | null = identifier.parent;
     while (scope) {
       if (this.syntax.scopes.has(scope.type)) {
         const isFile = scope.id === this.root.id;
         const found = this.variablesOf(scope)
-          .filter(
-            ({ name, from }) =>
-              name === identifier.text && (isFile || from <= position),
+          .get(name)
+          ?.filter(
+            ({ from, to }) => isFile || (from <= position && position < to),
           )
           .at(-1);
         if (found) return found.type;
@@ -392,26 +426,39 @@ export class ReceiverTypes {
     return undefined;
   }
 
-  private variablesOf(scope: Node): Variable[] {
+  private variablesOf(scope: Node): Map<string, Variable[]> {
     const known = this.variables.get(scope.id);
     if (known) return known;
-    const variables: Variable[] = [];
+    const variables = new Map<string, Variable[]>();
     // Set first: reading the type of `x := x.y` asks for the variables before it.
     this.variables.set(scope.id, variables);
-    this.collect(scope, scope, variables);
+    // What `if let` binds is not visible in `else`.
+    const to = (scope.childForFieldName("consequence") ?? scope).endIndex;
+    // The variable of a `for` or a `match` arm is visible in the node itself.
+    this.declare(scope, scope.startIndex, to, variables);
+    // No recursion: an expression can be nested deeper than the stack allows.
+    const nodes = named(scope).reverse();
+    for (let node = nodes.pop(); node; node = nodes.pop()) {
+      if (this.syntax.scopes.has(node.type)) continue;
+      this.declare(node, node.endIndex, to, variables);
+      nodes.push(...named(node).reverse());
+    }
     return variables;
   }
 
-  private collect(node: Node, scope: Node, variables: Variable[]): void {
-    // The variable of a `for` or a `match` arm is visible in the node itself.
-    const isScope = node.id === scope.id;
-    if (isScope || !this.syntax.scopes.has(node.type)) {
-      const from = isScope ? node.startIndex : node.endIndex;
-      const declared = this.syntax.declared(node, (value, result) =>
-        this.typeOf(value, result),
-      );
-      variables.push(...declared.map((variable) => ({ ...variable, from })));
-      for (const child of named(node)) this.collect(child, scope, variables);
+  private declare(
+    node: Node,
+    from: number,
+    to: number,
+    variables: Map<string, Variable[]>,
+  ): void {
+    const declared = this.syntax.declared(node, (value, result) =>
+      this.typeOf(value, result),
+    );
+    for (const { name, type } of declared) {
+      const all = variables.get(name) ?? [];
+      all.push({ name, type, from, to });
+      variables.set(name, all);
     }
   }
 

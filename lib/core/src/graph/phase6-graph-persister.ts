@@ -170,8 +170,13 @@ export class GraphPersisterService implements IGraphPersister {
     if (descriptor.viaReexport) return;
     // Go imports a package, never a symbol; one of that name in the same folder is another thing.
     if (result.file.endsWith(".go")) return;
-    if (this.hasStrongerSymbolRelationship(result, descriptor.localName))
+    // An update finds what a file passes on by this link, so a call does not replace it (#710).
+    if (
+      !descriptor.isPassedOn &&
+      this.hasStrongerSymbolRelationship(result, descriptor.localName)
+    ) {
       return;
+    }
 
     // `#include <string>` in a file with its own `string` is no import of that symbol.
     const resolved = resolver.resolveImport(
@@ -193,7 +198,9 @@ export class GraphPersisterService implements IGraphPersister {
     return (
       (result.data.calls ?? []).some(
         (call) =>
-          call.calleeName === localName || call.targetFunction === localName,
+          call.targetFunction === localName ||
+          // `Other::Name()` is no call of an imported `Name` (#724).
+          (call.calleeName === localName && !call.receiverText),
       ) ||
       (result.data.implements ?? []).some(
         (edge) => edge.targetInterface === localName,

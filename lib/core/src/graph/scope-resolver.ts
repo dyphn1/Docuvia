@@ -686,7 +686,17 @@ export class ScopeResolver {
   private storedReexport(file: string, targetSymbol: string) {
     if (this.importsByFile.has(file)) return null;
     const targetFile = this.storedNames?.originOf(file, targetSymbol);
-    return targetFile ? { targetFile, targetSymbol } : null;
+    if (targetFile) return { targetFile, targetSymbol };
+    const original = this.nameBeforeAlias(file, targetSymbol);
+    const origin = original && this.storedNames?.originOf(file, original);
+    return origin ? { targetFile: origin, targetSymbol: original } : null;
+  }
+
+  /** `f` for the `g` of `export { f as g }`. The graph has only `f`, so the file is read (#705). */
+  private nameBeforeAlias(file: string, alias: string): string | undefined {
+    if (!this.storedNames || !/^\w+$/.test(alias)) return undefined;
+    const text = readFileWithinRoot(this.workspaceRoot, file) ?? "";
+    return new RegExp(`(\\w+)\\s+as\\s+${alias}\\b`).exec(text)?.[1];
   }
 
   /** Go packages are directory-scoped: any function/type declared in *any* `.go` file in the
@@ -706,6 +716,7 @@ export class ScopeResolver {
     const dir = path.posix.dirname(normalizedSource);
     const siblings = this.goFilesByDirectory.get(dir);
     if (!siblings) return null;
+    let first: string | undefined;
     for (const file of siblings) {
       if (file === normalizedSource) continue;
       // Only test files can call what a test file declares.
@@ -715,11 +726,12 @@ export class ScopeResolver {
       ) {
         continue;
       }
-      if (this.packageCalls.declares(file, callName)) {
-        return { targetFile: file, targetSymbol: callName };
-      }
+      if (first !== undefined && file > first) continue;
+      if (this.packageCalls.declares(file, callName)) first = file;
     }
-    return null;
+    return first === undefined
+      ? null
+      : { targetFile: first, targetSymbol: callName };
   }
 
   /**

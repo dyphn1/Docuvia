@@ -338,16 +338,17 @@ function getCallSitePosition(node: Node): { row: number; column: number } {
 /** Shape of a fully-populated `AstParseResponse["data"]` (i.e. the non-optional variant produced once parsing has actually run). */
 type AstExtractionResult = NonNullable<AstParseResponse["data"]>;
 
-/** The most calls that are kept of a bundled or minified file: links inside one say little. Other
- *  files have no limit (#722); their size is limited before they are parsed. */
+/** A bundled or minified file: links inside one say little. */
 const MAX_CALLS_OF_MINIFIED_FILE = 1000;
+/** Written code stays far below (#722); more would only take memory. */
+const MAX_CALLS = 20_000;
 /** Characters a line; written code has about 40, bundles more than 1,000. */
 const MINIFIED_LINE_LENGTH = 500;
 
 function maxCallsOf(root: Node): number {
   const isMinified =
     root.endIndex > MINIFIED_LINE_LENGTH * (root.endPosition.row + 1);
-  return isMinified ? MAX_CALLS_OF_MINIFIED_FILE : Infinity;
+  return isMinified ? MAX_CALLS_OF_MINIFIED_FILE : MAX_CALLS;
 }
 
 /** Extracts call-site edges via the provider, attributing each call to its enclosing function (or "anonymous"). */

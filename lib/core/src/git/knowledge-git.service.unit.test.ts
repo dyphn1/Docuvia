@@ -1201,6 +1201,29 @@ describe("KnowledgeGitService.packSnapshotToKnowledgeBranch()", () => {
     );
   });
 
+  it("[state-diff] stamps the given source commit and its time instead of HEAD (#652)", async () => {
+    const getCommitTimestamp = vi.fn().mockResolvedValue(42);
+    const git = makeMockGitProvider({ getCommitTimestamp });
+    const built = "b".repeat(40);
+
+    await new KnowledgeGitService(git).packSnapshotToKnowledgeBranch(
+      "/workspace",
+      "/tmp/snapshot-render",
+      undefined,
+      built,
+    );
+
+    expect(getCommitTimestamp).toHaveBeenCalledWith("/workspace", built);
+    expect(git.packDirectoryToBranch).toHaveBeenCalledWith(
+      "/workspace",
+      "/tmp/snapshot-render",
+      GitConstants.KNOWLEDGE_ROOT,
+      `Snapshot [bbbbbbb]\n\nDocuvia-Source: ${built}`,
+      42,
+      true,
+    );
+  });
+
   it("falls back to an unstamped message on an unborn HEAD (no source commits yet)", async () => {
     const git = makeMockGitProvider({
       getHeadSha: vi.fn().mockResolvedValue(undefined),

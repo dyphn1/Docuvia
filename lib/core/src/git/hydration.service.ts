@@ -465,6 +465,7 @@ function isSnapshotCallResolutionsPayloadAvailable(
 }
 
 interface ParsedSnapshot {
+  sourceSha: string | undefined;
   nodes: ReturnType<typeof parseNodesJsonl>;
   edges: ReturnType<typeof parseEdgesJsonl>;
   metadata: ParsedSnapshotMetadata | undefined;
@@ -616,6 +617,7 @@ export class HydrationService implements IHydrationService {
     const callSites = parseCallSitesJsonl(callSitesJsonl);
     const callResolutions = parseCallResolutionsJsonl(callResolutionsJsonl);
 
+    const snapshotSha = await this.sourceShaOf(cwd, knowledgeSha, metadata);
     const force = options?.force ?? false;
     const localSha = store.meta.get(
       GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA,
@@ -629,7 +631,6 @@ export class HydrationService implements IHydrationService {
         });
         return refused(refusal.reason);
       }
-      const snapshotSha = await this.sourceShaOf(cwd, knowledgeSha, metadata);
       if (
         snapshotSha &&
         (await this.keepsLocalGraph(cwd, store, snapshotSha))
@@ -647,6 +648,7 @@ export class HydrationService implements IHydrationService {
           localSha
           ? undefined
           : this.loadSnapshot(store, {
+              sourceSha: snapshotSha,
               nodes,
               edges,
               metadata,
@@ -678,12 +680,21 @@ export class HydrationService implements IHydrationService {
       knowledgeSha,
       ...bulkResult,
     });
-    return { hydrated: true, knowledgeSha, ...bulkResult };
+    return {
+      hydrated: true,
+      knowledgeSha,
+      sourceSha: snapshotSha,
+      ...bulkResult,
+    };
   }
 
   private loadSnapshot(store: IGraphStore, snapshot: ParsedSnapshot) {
     const { nodes, edges, metadata, callSites, callResolutions } = snapshot;
-    const projectId = this.restoreSnapshotMetadata(store, metadata);
+    const projectId = this.restoreSnapshotMetadata(
+      store,
+      metadata,
+      snapshot.sourceSha,
+    );
     store.callSiteResolutions?.invalidateAll(projectId);
     this.restoreSnapshotCallSites(store, projectId, metadata, callSites);
     const loaded = store.graph.bulkLoadGraph({ projectId, nodes, edges });
@@ -776,16 +787,17 @@ export class HydrationService implements IHydrationService {
   private restoreSnapshotMetadata(
     store: IGraphStore,
     metadata: ParsedSnapshotMetadata | undefined,
+    sourceSha: string | undefined,
   ): number {
     const projectId = this.resolveHydratedProjectId(store, metadata?.project);
     for (const file of metadata?.files ?? []) {
       this.restoreFileMetadata(store, projectId, file);
     }
-    if (metadata?.lastIngestedSourceSha) {
-      store.meta.set(
-        GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA,
-        metadata.lastIngestedSourceSha,
-      );
+    // Always replaced: the old value belongs to the graph that is being replaced (#652).
+    if (sourceSha) {
+      store.meta.set(GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA, sourceSha);
+    } else {
+      store.meta.delete?.(GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA);
     }
     store.meta.set(
       `${CALLS_PROJECTION_CALLER_POLICY_META_KEY_PREFIX}${projectId}`,

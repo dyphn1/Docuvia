@@ -78,11 +78,12 @@ export interface IKnowledgeGitService {
    * when the re-check finds nothing to repair. Never throws.
    */
   repairDuplicatePostCommitHook(cwd: string): Promise<{ repaired: boolean }>;
-  /** Packs a rendered snapshot directory (see `ISnapshotRenderer`) onto the hidden knowledge branch, wholesale replacing its tree. */
+  /** Packs a rendered snapshot directory (see `ISnapshotRenderer`) onto the hidden knowledge branch, wholesale replacing its tree. `sourceSha` is the commit the graph was built from; `HEAD` when it is not known. */
   packSnapshotToKnowledgeBranch(
     cwd: string,
     sourceDir: string,
     branchName?: string,
+    sourceSha?: string,
   ): Promise<void>;
   /**
    * Cross-clone reconciliation (STOR-001 point 3): fetches `origin`'s copy of the knowledge

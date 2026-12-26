@@ -684,6 +684,7 @@ describe("AnalyzeWorkflow.execute() — auto mode (no targetPath)", () => {
       hydrate: vi.fn().mockResolvedValue({
         hydrated: true,
         knowledgeSha: "knowledge-sha-1",
+        sourceSha: "old-sha",
         nodesLoaded: 10,
         edgesLoaded: 4,
         edgesDropped: 0,
@@ -709,6 +710,76 @@ describe("AnalyzeWorkflow.execute() — auto mode (no targetPath)", () => {
     );
     expect(result.kind).toBe("autoDelta");
   });
+
+  it.each([["loaded-sha"], [undefined]])(
+    "[state-diff] continues from the commit that was loaded (%s), not from the one looked up before the branch moved (#651)",
+    async (sourceSha) => {
+      const store = makeMockStore({
+        projects: {
+          getFirst: vi.fn().mockReturnValue(undefined),
+          insert: vi.fn(),
+          getOrInsert: vi.fn().mockReturnValue({ id: 1 } as any),
+          count: vi.fn(),
+        },
+        graph: {
+          ...makeMockStore().graph,
+          count: vi.fn().mockReturnValue({ l2Nodes: 0, l3Nodes: 0 }),
+        },
+        meta: {
+          get: vi
+            .fn()
+            .mockImplementation((key: string) =>
+              key === `${CALLS_PROJECTION_CALLER_POLICY_META_KEY_PREFIX}1`
+                ? DEFAULT_CALLS_PROJECTION_CALLER_POLICY
+                : undefined,
+            ),
+          set: vi.fn(),
+        },
+      });
+      registerDefaultPersistenceMocks(store);
+      docuviaFactory.register(TOKENS.GitProvider, () =>
+        makeMockGitProvider({
+          getHeadSha: vi.fn().mockResolvedValue("new-sha"),
+          getCommitLog: vi.fn().mockResolvedValue([
+            {
+              sha: "knowledge-sha-1",
+              message: `Snapshot [old-sha]\n\n${GitConstants.SOURCE_COMMIT_TRAILER_KEY}: old-sha`,
+            },
+          ]),
+        }),
+      );
+      docuviaFactory.register(TOKENS.KnowledgeGitService, () =>
+        makeMockKnowledgeGit(),
+      );
+      const hydrationService = makeMockHydrationService({
+        resolveHydrationCommit: vi.fn().mockResolvedValue("knowledge-sha-1"),
+        hydrate: vi.fn().mockResolvedValue({
+          hydrated: true,
+          knowledgeSha: "knowledge-sha-2",
+          sourceSha,
+          nodesLoaded: 10,
+          edgesLoaded: 4,
+          edgesDropped: 0,
+        }),
+        importL3Cards: vi
+          .fn()
+          .mockResolvedValue({ cardsFound: 0, imported: 0 }),
+      });
+      docuviaFactory.register(TOKENS.HydrationService, () => hydrationService);
+      docuviaFactory.lock();
+
+      await new AnalyzeWorkflow(tmpDir, createMockLogger()).execute();
+
+      if (sourceSha) {
+        expect(runDeltaIngestion).toHaveBeenCalledWith(
+          expect.objectContaining({ fromSha: sourceSha, headSha: "new-sha" }),
+        );
+      } else {
+        expect(runDeltaIngestion).not.toHaveBeenCalled();
+        expect(runFullIngestion).toHaveBeenCalled();
+      }
+    },
+  );
 
   it("roadmap item #11 (hydrate-then-delta): falls back to runFullIngestion unchanged when the knowledge branch has nothing to hydrate from yet", async () => {
     const store = makeMockStore({

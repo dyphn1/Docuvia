@@ -129,7 +129,9 @@ export class CallSitesRepo implements ICallSitesRepo {
     >();
     if (targetFunctions.length === 0) return result;
 
-    const placeholders = targetFunctions.map(() => "?").join(",");
+    // One parameter for all names: a file can have more of them than SQLite takes parameters.
+    const names = JSON.stringify(targetFunctions);
+    const isNamed = "IN (SELECT value FROM json_each(?))";
     // Issue #192: match the terminal callee_name too -- member calls persisted with a raw
     // `receiver.method` target_function were invisible to this lookup before 0012 even though
     // the callee identifier matched exactly.
@@ -137,9 +139,9 @@ export class CallSitesRepo implements ICallSitesRepo {
       .prepare(
         `SELECT ${SchemaColumns.FILE_PATH}, ${SchemaColumns.START_LINE}, ${SchemaColumns.START_COLUMN}
          FROM ${SchemaTables.AST_CALL_SITES}
-         WHERE ${SchemaColumns.PROJECT_ID} = ? AND (${SchemaColumns.TARGET_FUNCTION} IN (${placeholders}) OR ${SchemaColumns.CALLEE_NAME} IN (${placeholders}))`,
+         WHERE ${SchemaColumns.PROJECT_ID} = ? AND (${SchemaColumns.TARGET_FUNCTION} ${isNamed} OR ${SchemaColumns.CALLEE_NAME} ${isNamed})`,
       )
-      .all(projectId, ...targetFunctions, ...targetFunctions) as Pick<
+      .all(projectId, names, names) as Pick<
       AstCallSiteRow,
       "file_path" | "start_line" | "start_column"
     >[];

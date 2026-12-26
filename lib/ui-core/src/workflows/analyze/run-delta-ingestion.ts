@@ -49,7 +49,7 @@ import {
   collectContractSymbolCandidates,
 } from "./tier-c-candidates.js";
 import { AnalyzeResultKind, type AutoModeResult } from "./analyze-result.js";
-import { rememberCallers } from "./relink-callers.js";
+import { rememberCallers, type RelinkOptions } from "./relink-callers.js";
 
 /**
  * `analyze` auto mode's delta-ingestion branch (§6b) — the graph already has data and `HEAD` has
@@ -490,29 +490,40 @@ async function persistDelta(
   },
 ): Promise<{ failures: AstParseFailure[]; filesParsed: number }> {
   const filesToPersist = await prepareDeltaFiles(deps, work);
-  const callersToRelink = rememberCallers(
-    deps.store,
-    deps.projectId,
-    [...work.pathsToRetire, ...filesToPersist.map(({ file }) => file)],
-    (file) => hasOrHadPubUse(deps, file),
-  );
+  const isInterrupted = await markStarted(deps.store);
+  const relink: RelinkOptions = {
+    store: deps.store,
+    projectId: deps.projectId,
+    isInterrupted,
+    readVersions: (file) => readVersions(deps, file),
+  };
+  let affectedCallers = rememberCallers(relink, [
+    ...work.pathsToRetire,
+    ...filesToPersist.map(({ file }) => file),
+  ]);
   await retireDeltaPaths(deps, work.pathsToRetire);
-  const { failures, callResolutionByFile } = await parseDeltaFiles(
+  const { failures, callResolutionByFile = {} } = await parseDeltaFiles(
     deps,
     filesToPersist,
     work.pathsToRetire,
   );
-  const callers = await collectDependentCallerFiles(
-    deps,
-    await callersToRelink(),
-    work.pathsToRetire,
-    filesToPersist,
-  );
-  if (callers.length > 0) {
+  // A caller can itself pass on names to further files. Ends, because no file is parsed twice.
+  for (;;) {
+    const callers = await collectDependentCallerFiles(
+      deps,
+      await affectedCallers(),
+      work.pathsToRetire,
+      filesToPersist,
+    );
+    if (callers.length === 0) break;
+    affectedCallers = rememberCallers(
+      { ...relink, isInterrupted: false },
+      callers.map(({ file }) => file),
+    );
     const relinked = await parseDeltaFiles(deps, callers, new Set());
     failures.push(...relinked.failures);
     filesToPersist.push(...callers);
-    Object.assign(callResolutionByFile ?? {}, relinked.callResolutionByFile);
+    Object.assign(callResolutionByFile, relinked.callResolutionByFile);
   }
   await recordDeltaCallResolution(
     deps,
@@ -524,13 +535,21 @@ async function persistDelta(
   return { failures, filesParsed: filesToPersist.length };
 }
 
-/** Whether a Rust file passes on names, before or after the change. */
-async function hasOrHadPubUse(deps: DeltaDeps, file: string): Promise<boolean> {
-  for (const sha of [deps.headSha, deps.fromSha]) {
-    const code = await deps.git.readFileAtRef(deps.workspaceRoot, sha, file);
-    if (code && /\bpub(\s*\([^)]*\))?\s+use\b/.test(code)) return true;
-  }
-  return false;
+/** Marks the update as started, and tells whether the last one did not reach its end. */
+async function markStarted(store: IGraphStore): Promise<boolean> {
+  const key = GitConstants.META_KEY_UPDATE_STARTED;
+  const isInterrupted = store.meta.get(key) === "true";
+  await store.withWriteLock(() => store.meta.set(key, "true"));
+  return isInterrupted;
+}
+
+async function readVersions(deps: DeltaDeps, file: string): Promise<string[]> {
+  const versions = await Promise.all(
+    [deps.fromSha, deps.headSha].map((sha) =>
+      deps.git.readFileAtRef(deps.workspaceRoot, sha, file),
+    ),
+  );
+  return versions.filter((text) => text !== undefined);
 }
 
 async function prepareDeltaFiles(
@@ -667,5 +686,6 @@ async function commitDeltaMetadata(
       );
     }
     store.meta.set(GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA, headSha);
+    store.meta.set(GitConstants.META_KEY_UPDATE_STARTED, "false");
   });
 }

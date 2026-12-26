@@ -163,6 +163,31 @@ describe("types of variables in Go and Rust (#713, #718)", () => {
     expect([call?.receiverText, call?.receiverType]).toEqual(["x", undefined]);
   });
 
+  it("[boundary] a wrong type is never given: local types, own `new`, `else`", async () => {
+    const go = [
+      "package a",
+      "type A struct{}",
+      "func local() { type A struct{}; x := A{}; x.f() }",
+      "func other(b B) { b.f() }",
+    ];
+    expect(await types("go", go)).toEqual([
+      ["x", ""],
+      ["b", "B"],
+    ]);
+    const rust = [
+      "impl A { fn new() -> B { B } }",
+      "fn m(y: Option<B>, x: C) {",
+      "  let a = A::new(); a.f();",
+      "  if let Some(x) = y { x.f() } else { x.f() }",
+      "}",
+    ];
+    expect(await types("rust", rust)).toEqual([
+      ["a", "B"],
+      ["x", ""],
+      ["x", "C"],
+    ]);
+  });
+
   it("[state-diff] the types of one file are not used for the next", async () => {
     const call = ["func m() {", "  x.f()", "}"];
     const before = await types("go", ["package a", "var x Leaf", ...call]);
@@ -184,6 +209,30 @@ describe("types of variables in Go and Rust (#713, #718)", () => {
       ["z", ""],
     ]).flat();
     expect(await types("go", code)).toEqual(expected);
+  });
+
+  it("[stress] a very long function and a very deep chain keep their calls", async () => {
+    const lines = Array.from(
+      { length: 5000 },
+      (_, at) => `v${at} := x; v${at}.f()`,
+    );
+    const started = performance.now();
+    const long = await types("go", [
+      "package a",
+      "func m(x T) {",
+      ...lines,
+      "}",
+    ]);
+    expect([long.length, long.at(-1)]).toEqual([5000, ["v4999", "T"]]);
+    // 4,000 lines took 1.2 s when every call searched the whole function.
+    expect(performance.now() - started).toBeLessThan(5000);
+
+    const deep = await types("go", [
+      "package a",
+      `func m(x T) { x${".a".repeat(2000)}.f() }`,
+      "func n(y T) { y.f() }",
+    ]);
+    expect(deep.map(([, type]) => type)).toEqual(["", "T"]);
   });
 
   it("[error-handling] broken code gives no types and does not fail", async () => {

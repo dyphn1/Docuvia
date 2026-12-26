@@ -1787,6 +1787,20 @@ describe("GraphStore (integration, real temp SQLite file)", () => {
     ]);
   });
 
+  it("callSites repo: getByTargetFunctions() takes the names of a file with 40,000 functions", () => {
+    const project = store.projects.insert({
+      name: "demo",
+      repoUrl: "file:///demo",
+    });
+    store.callSites.insertMany(project.id, "src/use.ts", [
+      { targetFunction: "f39999", startLine: 1, startColumn: 2 },
+    ]);
+    const names = Array.from({ length: 40_000 }, (_, at) => `f${at}`);
+    expect(store.callSites.getByTargetFunctions(project.id, names)).toEqual(
+      new Map([["src/use.ts", [{ startLine: 1, startColumn: 2 }]]]),
+    );
+  });
+
   it("callSites repo: getByTargetFunctions() scopes by projectId -- a call site inserted for one project is invisible to another", () => {
     const projectA = store.projects.insert({
       name: "a",

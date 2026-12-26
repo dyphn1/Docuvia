@@ -10,76 +10,141 @@ interface FileNames {
   symbols: ReadonlySet<string>;
   /** Imported or passed-on name -> the node key that it leads to. */
   origins: ReadonlyMap<string, string>;
+  /** Node key -> the files that import it: a name above, or this file as a whole. */
+  importers: ReadonlyMap<string, readonly string[]>;
 }
 
-const PYTHON_PACKAGE_FILE = "__init__.py";
+const NOTHING: FileNames = {
+  symbols: new Set(),
+  origins: new Map(),
+  importers: new Map(),
+};
+const PYTHON_EXTENSION = ".py";
 const RUST_EXTENSION = ".rs";
+
+export interface RelinkOptions {
+  store: IGraphStore;
+  projectId: number;
+  /** The last update stopped halfway: what the files offered before is not known any more. */
+  isInterrupted: boolean;
+  /** The text of a file before and after the change. */
+  readVersions: (file: string) => Promise<string[]>;
+}
 
 /**
  * Remembers what the files offer that an update parses again or removes. Afterwards, the returned
- * function names the files whose calls may lead elsewhere now, although they did not change: a
+ * function names the files whose links may lead elsewhere now, although they did not change: a
  * function was added, moved or removed, its file was renamed, a second method got the same name, or
  * a file passes on other names (#710, #715).
  */
 export function rememberCallers(
-  store: IGraphStore,
-  projectId: number,
+  options: RelinkOptions,
   files: readonly string[],
-  /** Whether a Rust file has or had a `pub use`; asked only when its imports changed. */
-  hasPubUse: (file: string) => Promise<boolean>,
 ): () => Promise<string[]> {
-  const before = new Map(files.map((file) => [file, namesOf(store, file)]));
-
+  const { store, isInterrupted } = options;
+  const before = new Map(
+    files.map((file) => [file, isInterrupted ? NOTHING : namesOf(store, file)]),
+  );
   return async () => {
     const callers = new Set<string>();
     for (const [file, old] of before) {
-      const now = namesOf(store, file);
-      const changed = changedSymbols(old.symbols, now.symbols);
-      const moved = changedOrigins(old.origins, now.origins);
-      if (
-        moved.length > 0 &&
-        (!file.endsWith(RUST_EXTENSION) || (await hasPubUse(file)))
-      ) {
-        for (const nodeKey of moved) {
-          for (const name of namesBehind(store, nodeKey)) changed.add(name);
-        }
-      }
-      const sites = store.callSites.getByTargetFunctions(projectId, [
-        ...changed,
-      ]);
-      for (const caller of sites.keys()) {
-        if (mayCall(caller, file)) callers.add(caller);
+      for (const caller of await callersAffectedBy(options, file, old)) {
+        callers.add(caller);
       }
     }
     return [...callers];
   };
 }
 
+async function callersAffectedBy(
+  { store, projectId, readVersions }: RelinkOptions,
+  file: string,
+  old: FileNames,
+): Promise<string[]> {
+  const now = namesOf(store, file);
+  const changed = changedSymbols(old.symbols, now.symbols);
+  const moved = changedOrigins(old.origins, now.origins);
+  if (moved.length > 0) {
+    const versions = await readVersions(file);
+    if (mayPassOn(file, versions)) {
+      for (const nodeKey of moved) {
+        for (const name of namesBehind(store, nodeKey)) changed.add(name);
+      }
+      for (const alias of versions.flatMap(aliasesIn)) changed.add(alias);
+    }
+  }
+  if (changed.size === 0) return [];
+  const sites = store.callSites.getByTargetFunctions(projectId, [...changed]);
+  const importers = [...moved, ...missingImports(file)].flatMap((nodeKey) => [
+    ...(old.importers.get(nodeKey) ?? []),
+    ...(now.importers.get(nodeKey) ?? []),
+  ]);
+  return [...sites.keys(), ...importers].filter((caller) =>
+    isSameLanguage(caller, file),
+  );
+}
+
+/** An import of a name that a file does not have leads to the file. In Rust that is mostly an import
+ *  of the module, which many files have, and stays right. */
+function missingImports(file: string): string[] {
+  return file.endsWith(RUST_EXTENSION) ? [] : [file];
+}
+
+/** In Rust a name needs `pub use` to be passed on; elsewhere each import can be. */
+function mayPassOn(file: string, versions: readonly string[]): boolean {
+  if (!file.endsWith(RUST_EXTENSION)) return true;
+  return versions.some((text) => /\bpub(\s*\([^)]*\))?\s+use\b/.test(text));
+}
+
+/** The graph keeps `f` of `export { f as g }`, but the calls name `g`. */
+function aliasesIn(text: string): string[] {
+  return [...text.matchAll(/\bas\s+(\w+)/g)].map(([, alias]) => alias);
+}
+
 function namesOf(store: IGraphStore, file: string): FileNames {
   const { graph } = store;
   const nodes = graph.getSymbolNodes?.(file) ?? [];
   const fileId = graph.findNodeIdByName(file, file);
-  const relations =
-    fileId === undefined ? [] : graph.getOutgoingRelations(fileId);
+  const relations = (
+    fileId === undefined ? [] : graph.getOutgoingRelations(fileId)
+  ).filter(({ linkType }) => passesOn(file, linkType));
+  const origins = relations.map(({ id, name }) => ({
+    id,
+    name,
+    nodeKey: graph.getNodeKeyById?.(id) ?? "",
+  }));
+  const imported = [
+    ...(fileId === undefined ? [] : [{ id: fileId, nodeKey: file }]),
+    ...origins,
+  ];
   return {
     symbols: new Set(
       nodes.map(({ nodeKey }) => splitNodeKey(nodeKey).symbol).filter(Boolean),
     ),
-    origins: new Map(
-      relations
-        .filter(({ linkType }) => passesOn(file, linkType))
-        .map(({ id, name }) => [name, graph.getNodeKeyById?.(id) ?? ""]),
+    origins: new Map(origins.map(({ name, nodeKey }) => [name, nodeKey])),
+    importers: new Map(
+      imported.map(({ id, nodeKey }) => [nodeKey, importersOf(store, id)]),
     ),
   };
 }
 
-/** `export … from`, and the imports of files that others import from. */
+/** The files with an `import` or `export … from` that leads to this node. */
+function importersOf(store: IGraphStore, nodeId: number): string[] {
+  return store.graph
+    .getIncomingRelations(nodeId)
+    .filter(
+      ({ linkType }) =>
+        linkType === LinkTypes.IMPORTS || linkType === LinkTypes.DEPENDS_ON,
+    )
+    .map(({ name }) => name);
+}
+
+/** `export … from`, and in Rust and Python the imports, which others can import from here. */
 function passesOn(file: string, linkType: string): boolean {
   if (linkType === LinkTypes.DEPENDS_ON) return true;
   return (
     linkType === LinkTypes.IMPORTS &&
-    (file.endsWith(RUST_EXTENSION) ||
-      path.posix.basename(file) === PYTHON_PACKAGE_FILE)
+    (file.endsWith(RUST_EXTENSION) || file.endsWith(PYTHON_EXTENSION))
   );
 }
 
@@ -122,7 +187,7 @@ const SCRIPT = /\.[cm]?[jt]sx?$/;
 const C_FAMILY = /\.(c|h|cc|cpp|cxx|hh|hpp|hxx)$/;
 
 /** Calls are only resolved within a language. */
-function mayCall(caller: string, file: string): boolean {
+function isSameLanguage(caller: string, file: string): boolean {
   for (const family of [SCRIPT, C_FAMILY]) {
     if (family.test(file)) return family.test(caller);
   }

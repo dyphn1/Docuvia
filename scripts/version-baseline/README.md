@@ -1,0 +1,27 @@
+# Version baseline
+
+`baseline.json` names the version that every later version is compared with. It stays the baseline until a better version takes its place (owner decision, 2026-12-26).
+
+```sh
+node scripts/version-baseline/compare.mjs 1.35.0                     # a version on npm
+node scripts/version-baseline/compare.mjs artifacts/cli/dist/cli.js  # a local build
+node scripts/version-baseline/compare.mjs 1.35.0 --only=hugo,ripgrep # some of the projects
+```
+
+It needs Node, Git and npm, and keeps projects and versions in `~/.cache/docuvia-version-baseline` (`--work=<folder>` changes that). All projects take about five minutes. Run nothing else meanwhile.
+
+| Measured                     | How                                                                 |
+| ---------------------------- | ------------------------------------------------------------------- |
+| Time and memory of `init`    | Median of three, on six public projects at a fixed tag              |
+| Time and memory of an update | Median of three commits that each change one file                   |
+| Links lost or wrong          | The updated graph against a fresh `init` of the same commit         |
+| Links gone or new            | The candidate against the baseline; a person decides which is right |
+
+## Replacing the baseline
+
+1. No line says `WORSE`. Measure a doubtful one again: 1.34.7 itself took 1,632 and 1,872 MB in two measurements.
+2. Links that are gone were wrong, and a sample of the new ones is right.
+3. At least one thing got better.
+4. Put the new version into `baseline.json`, with the numbers from the report.
+
+Numbers from different machines cannot be compared; the script always measures both versions.

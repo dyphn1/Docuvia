@@ -4,6 +4,20 @@ import { resolveDbPath } from "./resolve-db-path.js";
 const ENSURE_HYDRATED_REFUSED_MESSAGE =
   "ensureHydrated: automatic hydration refused; local.db left untouched (see reason)";
 
+const ENSURE_HYDRATED_BUSY_MESSAGE =
+  "Another command is updating local.db, so a newer snapshot was not loaded yet; using the current graph";
+
+const SQLITE_BUSY = "SQLITE_BUSY";
+
+/** Whether another process held the write lock for longer than the busy timeout. */
+function isDatabaseBusy(error: unknown): boolean {
+  for (let cause = error; cause instanceof Error; cause = cause.cause) {
+    const { code } = cause as { code?: unknown };
+    if (typeof code === "string" && code.startsWith(SQLITE_BUSY)) return true;
+  }
+  return false;
+}
+
 /**
  * Staleness-check auto-trigger (STOR-002) — called by every read-path workflow (`query`,
  * `impact`, `status`, `review`) before it opens its own readonly store, so a stale or missing
@@ -46,6 +60,10 @@ export async function ensureHydrated(
         });
       }
     }
+  } catch (error: unknown) {
+    if (!isDatabaseBusy(error)) throw error;
+    // Usually the analysis that follows a commit. The next command tries again (#634).
+    logger.warn(ENSURE_HYDRATED_BUSY_MESSAGE);
   } finally {
     await store.close();
   }

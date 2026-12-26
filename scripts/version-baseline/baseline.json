@@ -1,0 +1,59 @@
+{
+  "version": "1.34.7",
+  "recorded": "2026-12-26",
+  "system": "darwin arm64, Node 24.22.1, 16 GB",
+  "projects": {
+    "fmt": {
+      "init": {
+        "seconds": 1.4,
+        "megabytes": 1520
+      },
+      "update": {
+        "seconds": 0.54,
+        "megabytes": 340
+      },
+      "links": 668,
+      "updateLost": 0,
+      "updateWrong": 0
+    },
+    "ripgrep": {
+      "init": {
+        "seconds": 1.03,
+        "megabytes": 517
+      },
+      "update": {
+        "seconds": 0.23,
+        "megabytes": 141
+      },
+      "links": 1751,
+      "updateLost": 0,
+      "updateWrong": 0
+    },
+    "hugo": {
+      "init": {
+        "seconds": 12.44,
+        "megabytes": 866
+      },
+      "update": {
+        "seconds": 0.34,
+        "megabytes": 181
+      },
+      "links": 7882,
+      "updateLost": 0,
+      "updateWrong": 0
+    },
+    "docuvia": {
+      "init": {
+        "seconds": 15.21,
+        "megabytes": 1632
+      },
+      "update": {
+        "seconds": 0.43,
+        "megabytes": 1416
+      },
+      "links": 13096,
+      "updateLost": 38,
+      "updateWrong": 4
+    }
+  }
+}

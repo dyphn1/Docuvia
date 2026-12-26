@@ -12,6 +12,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const RUNS = 3;
+/** Short runs vary more. */
+const RUNS_WHEN_SHORT = 5;
+const SHORT_SECONDS = 5;
 /** How much the same version differs between runs: at least `least`, or this share. */
 const NOISE = {
   seconds: { least: 0.2, share: 0.1 },
@@ -164,10 +167,21 @@ const medians = (runs) => ({
 });
 const minus = (a, b) => [...a].filter((link) => !b.has(link));
 
-function measure(cli, Database, name) {
+/** The versions take turns, so that something else on the machine slows down both. */
+function measureInits(clis, name) {
+  const dir = checkout(name);
+  const inits = clis.map((cli) => [freshInit(cli, dir)]);
+  const runs = inits[0][0].seconds < SHORT_SECONDS ? RUNS_WHEN_SHORT : RUNS;
+  for (let done = 1; done < runs; done++) {
+    clis.forEach((cli, index) => inits[index].push(freshInit(cli, dir)));
+  }
+  return inits;
+}
+
+function measure(cli, inits, Database, name) {
   const dir = checkout(name);
   const [, , file, comment] = PROJECTS[name];
-  const inits = Array.from({ length: RUNS }, () => freshInit(cli, dir));
+  freshInit(cli, dir);
   const links = readLinks(Database, dir);
 
   const updates = Array.from({ length: RUNS }, (_, index) => {
@@ -201,10 +215,16 @@ const report = {
 };
 const worse = [];
 for (const name of names) {
-  const old = measure(versions.baseline, Database, name);
-  const next = measure(versions.candidate, Database, name);
+  const clis = [versions.baseline, versions.candidate];
+  const [old, next] = measureInits(clis, name).map((inits, index) =>
+    measure(clis[index], inits, Database, name),
+  );
   const lost = minus(old.links, next.links);
   const added = minus(next.links, old.links);
+  for (const [kind, links] of Object.entries({ gone: lost, new: added })) {
+    const list = path.join(work, `links-${name}-${kind}.txt`);
+    fs.writeFileSync(list, `${links.toSorted().join("\n")}\n`);
+  }
   report.projects[name] = {
     baseline: old.result,
     candidate: next.result,
@@ -245,5 +265,7 @@ console.log(
     ? "Nothing measured got worse."
     : `Worse:\n${worse.map((line) => `  ${line}`).join("\n")}`,
 );
-console.log(`Look at links that are gone or new yourself. Report: ${file}`);
+console.log(
+  `Look at links that are gone or new yourself: links-*.txt in ${work}. Report: ${file}`,
+);
 process.exitCode = worse.length === 0 ? 0 : 1;

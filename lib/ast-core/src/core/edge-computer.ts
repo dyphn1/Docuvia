@@ -78,13 +78,6 @@ export function parseImportDescriptors(
 ): ParsedImportDescriptor[] {
   const descriptors: ParsedImportDescriptor[] = [];
 
-  // NOTE: the original hand-written chain of `if (stmtType === "...")` checks had two
-  // provably unreachable branches, preserved here only in this comment for the record:
-  //   - a Python "dotted import" check gated on `stmtType === "import_statement"` — dead,
-  //     because the TS/JS `import_statement` branch above it always hit `continue`.
-  //   - a Java `import_declaration` check — dead, because the Go `import_declaration`
-  //     branch above it always hit `continue`.
-  // Both were unreachable for every input, so omitting them here changes no behavior.
   for (const stmt of importStatements) {
     const stmtType = stmt.type;
 
@@ -165,7 +158,11 @@ function collectTsJsImportDescriptors(
   descriptors: ParsedImportDescriptor[],
 ): void {
   const sourceNode = stmt.descendantsOfType("string").pop();
-  if (!sourceNode) return;
+  if (!sourceNode) {
+    // Python's `import a.b` has the same node type, but never a string.
+    collectPythonModuleImportDescriptors(stmt, descriptors);
+    return;
+  }
   const srcText = sourceNode.text.replace(/['"]/g, "");
 
   const statementIsTypeOnly = /^import\s+type\b/u.test(stmt.text.trimStart());
@@ -528,6 +525,25 @@ export function parseReexportDescriptors(root: Node): AstReexportDescriptor[] {
   return descriptors;
 }
 
+/** `import a.b` is used as `a.b.f()`, so the whole path is the local name. */
+function collectPythonModuleImportDescriptors(
+  stmt: Node,
+  descriptors: ParsedImportDescriptor[],
+): void {
+  for (const child of stmt.namedChildren) {
+    const isAliased = child?.type === TreeSitterNodeTypes.ALIASED_IMPORT;
+    if (!isAliased && child?.type !== TreeSitterNodeTypes.DOTTED_NAME) continue;
+    const modulePath = isAliased ? child.childForFieldName("name") : child;
+    const localName = isAliased ? child.childForFieldName("alias") : child;
+    if (!modulePath || !localName) continue;
+    descriptors.push({
+      localName: localName.text,
+      originalName: WILDCARD_IMPORT_MARKER,
+      modulePath: modulePath.text,
+    });
+  }
+}
+
 function collectPythonFromStatementDescriptors(
   stmt: Node,
   descriptors: ParsedImportDescriptor[],
@@ -537,7 +553,14 @@ function collectPythonFromStatementDescriptors(
   const sourceStr = moduleName.text;
 
   const wildcard = stmt.descendantsOfType("wildcard_import")[0];
-  if (wildcard) return;
+  if (wildcard) {
+    descriptors.push({
+      localName: `${sourceStr}.${WILDCARD_IMPORT_MARKER}`,
+      originalName: WILDCARD_IMPORT_MARKER,
+      modulePath: sourceStr,
+    });
+    return;
+  }
 
   const names = stmt.childForFieldName("name");
   if (names) {
@@ -943,37 +966,30 @@ function collectPythonFromImportDescriptors(
 ): void {
   const namesNode = stmt.childForFieldName("name");
   if (!namesNode) return;
+  const moduleNameId = stmt.childForFieldName("module_name")?.id;
 
   for (const child of stmt.namedChildren) {
-    if (!child) continue;
-    if (child.type === TreeSitterNodeTypes.ALIASED_IMPORT) {
-      const nameNode = child.childForFieldName("name");
-      const aliasNode = child.childForFieldName("alias");
-      if (nameNode && aliasNode) {
-        descriptors.push({
-          localName: aliasNode.text,
-          originalName: nameNode.text,
-          modulePath: sourceStr,
-        });
-      }
-    } else if (child.type === TreeSitterNodeTypes.DOTTED_NAME) {
-      const ids = child.descendantsOfType("identifier");
-      const lastId = ids[ids.length - 1];
-      if (lastId) {
-        descriptors.push({
-          localName: lastId.text,
-          originalName: child.text,
-          modulePath: sourceStr,
-        });
-      }
-    } else if (child.type === TreeSitterNodeTypes.IDENTIFIER) {
-      descriptors.push({
-        localName: child.text,
-        originalName: child.text,
-        modulePath: sourceStr,
-      });
-    }
+    // `from a.b import c` binds `c` only.
+    if (!child || child.id === moduleNameId) continue;
+    const name = pythonImportedName(child);
+    if (name) descriptors.push({ ...name, modulePath: sourceStr });
   }
+}
+
+function pythonImportedName(
+  node: Node,
+): Pick<ParsedImportDescriptor, "localName" | "originalName"> | undefined {
+  if (node.type === TreeSitterNodeTypes.ALIASED_IMPORT) {
+    const name = node.childForFieldName("name");
+    const alias = node.childForFieldName("alias");
+    return name && alias
+      ? { localName: alias.text, originalName: name.text }
+      : undefined;
+  }
+  const isName =
+    node.type === TreeSitterNodeTypes.DOTTED_NAME ||
+    node.type === TreeSitterNodeTypes.IDENTIFIER;
+  return isName ? { localName: node.text, originalName: node.text } : undefined;
 }
 
 interface CallClassification {

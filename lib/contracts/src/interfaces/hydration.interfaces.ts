@@ -6,6 +6,8 @@ export interface HydrationResult {
   hydrated: boolean;
   /** The knowledge-branch commit hydrated from — the nearest-ancestor match for the current source HEAD, or the branch tip. Undefined when `hydrated` is `false`. */
   knowledgeSha?: string;
+  /** The source commit of the loaded snapshot. Undefined when `hydrated` is `false`, or the snapshot does not name one. */
+  sourceSha?: string;
   nodesLoaded: number;
   edgesLoaded: number;
   edgesDropped: number;

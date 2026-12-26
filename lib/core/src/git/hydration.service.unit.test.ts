@@ -1006,6 +1006,37 @@ describe("HydrationService.hydrate()", () => {
     );
   });
 
+  it.each([
+    [
+      "the metadata",
+      '{"lastIngestedSourceSha":"from-metadata"}',
+      "from-metadata",
+    ],
+    ["the trailer of an old snapshot", "{}", "from-trailer"],
+  ])(
+    "[happy] reports the source commit it loaded, from %s (#651)",
+    async (_from, metadata, expected) => {
+      const git = makeMockGitProvider({
+        getBranchTipSha: vi.fn().mockResolvedValue("know-1"),
+        getCommitLog: vi.fn().mockResolvedValue([
+          {
+            sha: "know-1",
+            message: "Snapshot\n\nDocuvia-Source: from-trailer",
+          },
+        ]),
+        readFileAtRef: vi
+          .fn()
+          .mockImplementation((_cwd: string, _ref: string, filePath: string) =>
+            Promise.resolve(filePath === "graph/metadata.json" ? metadata : ""),
+          ),
+      });
+
+      await expect(
+        new HydrationService(git).hydrate("/workspace", makeMockGraphStore()),
+      ).resolves.toMatchObject({ hydrated: true, sourceSha: expected });
+    },
+  );
+
   it("treats malformed snapshot metadata as absent instead of aborting hydration", async () => {
     const git = makeMockGitProvider({
       getBranchTipSha: vi.fn().mockResolvedValue("know-1"),

@@ -205,4 +205,24 @@ describe("a read command and a snapshot of another commit (#650)", () => {
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );
+
+  it(
+    "names the commit the graph was built from, not HEAD, in a snapshot (#652)",
+    async () => {
+      const built = await git("rev-parse", "HEAD");
+      const head = await commit(
+        "src/b.ts",
+        "export function onlyInB() { return 2; }\n",
+      );
+      const trailer = () =>
+        git("log", "-1", "--format=%B", GitConstants.KNOWLEDGE_ROOT);
+      await cli("snapshot");
+      expect(await trailer()).toContain(`Docuvia-Source: ${built}`);
+
+      await cli("analyze");
+      await cli("snapshot");
+      expect(await trailer()).toContain(`Docuvia-Source: ${head}`);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
 });

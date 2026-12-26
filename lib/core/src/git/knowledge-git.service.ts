@@ -545,6 +545,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     cwd: string,
     sourceDir: string,
     branchName: string = GitConstants.KNOWLEDGE_ROOT,
+    sourceSha?: string,
     /** When true (internal operations like snapshot), allows sourceDir outside workspace root. */
     allowOutsideWorkspace = true,
   ): Promise<void> {
@@ -553,6 +554,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
         cwd,
         sourceDir,
         branchName,
+        sourceSha,
         allowOutsideWorkspace,
       ),
     );
@@ -560,15 +562,23 @@ export class KnowledgeGitService implements IKnowledgeGitService {
 
   /** Core of `packSnapshotToKnowledgeBranch`, without acquiring the lock itself — for callers
    *  (`ensureKnowledgeBranch`) that already hold it, avoiding a same-process re-acquire deadlock
-   *  against the non-reentrant `acquireKnowledgeLock`. */
+   *  against the non-reentrant `acquireKnowledgeLock`.
+   *
+   *  The commit gets a `Snapshot [<7-char>]` subject for `git log --grep`, plus a full
+   *  `Docuvia-Source` trailer, because 7-char prefixes can collide (STOR-001 point 4). On an
+   *  unborn HEAD it is left unstamped rather than failing `snapshot`/`init`. */
   private async packSnapshotToKnowledgeBranchLocked(
     cwd: string,
     sourceDir: string,
     branchName: string,
+    graphSourceSha?: string,
     allowOutsideWorkspace = true,
   ): Promise<void> {
-    const commitMessage = await this.buildSnapshotCommitMessage(cwd);
-    const sourceSha = await this.git.getHeadSha(cwd);
+    // The graph can be behind HEAD (#652); a commit that was only looked up now would name the wrong one.
+    const sourceSha = graphSourceSha ?? (await this.git.getHeadSha(cwd));
+    const commitMessage = sourceSha
+      ? GitMessages.snapshotCommitMessage(sourceSha)
+      : GitMessages.SNAPSHOT_UNKNOWN;
     let timestamp: number | undefined;
     if (sourceSha) {
       try {
@@ -934,18 +944,5 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     fn: () => Promise<T>,
   ): Promise<T> {
     return withKnowledgeBranchLock(this.git, cwd, fn);
-  }
-
-  /**
-   * `Snapshot [<7-char>]` subject for human-facing `git log --grep` lookup, plus a full 40-char
-   * `Docuvia-Source` trailer for unambiguous machine lookup (STOR-001 point 4) — 7-char prefixes
-   * can collide in large repositories. Falls back to an unstamped message on an unborn HEAD (a
-   * freshly `git init`-ed source repo with no commits yet) rather than failing `snapshot`/`init`
-   * outright over a missing stamp.
-   */
-  private async buildSnapshotCommitMessage(cwd: string): Promise<string> {
-    const sourceSha = await this.git.getHeadSha(cwd);
-    if (!sourceSha) return GitMessages.SNAPSHOT_UNKNOWN;
-    return GitMessages.snapshotCommitMessage(sourceSha);
   }
 }

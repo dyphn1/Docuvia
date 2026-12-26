@@ -616,6 +616,7 @@ export class HydrationService implements IHydrationService {
     const callSites = parseCallSitesJsonl(callSitesJsonl);
     const callResolutions = parseCallResolutionsJsonl(callResolutionsJsonl);
 
+    const snapshotSha = await this.sourceShaOf(cwd, knowledgeSha, metadata);
     const force = options?.force ?? false;
     const localSha = store.meta.get(
       GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA,
@@ -629,7 +630,6 @@ export class HydrationService implements IHydrationService {
         });
         return refused(refusal.reason);
       }
-      const snapshotSha = await this.sourceShaOf(cwd, knowledgeSha, metadata);
       if (
         snapshotSha &&
         (await this.keepsLocalGraph(cwd, store, snapshotSha))
@@ -678,7 +678,12 @@ export class HydrationService implements IHydrationService {
       knowledgeSha,
       ...bulkResult,
     });
-    return { hydrated: true, knowledgeSha, ...bulkResult };
+    return {
+      hydrated: true,
+      knowledgeSha,
+      sourceSha: snapshotSha,
+      ...bulkResult,
+    };
   }
 
   private loadSnapshot(store: IGraphStore, snapshot: ParsedSnapshot) {

@@ -323,6 +323,8 @@ describe("SnapshotWorkflow.execute()", () => {
     expect(knowledgeGit.packSnapshotToKnowledgeBranch).toHaveBeenCalledWith(
       "/workspace/demo",
       expect.any(String),
+      undefined,
+      undefined,
     );
     expect(result).toEqual(renderResult);
     // 2, not 1: the main render/pack store open, plus finalizePendingTierBBatch's own separate

@@ -144,6 +144,11 @@ export async function packCurrentGraphOntoKnowledgeBranch(
 ): Promise<SnapshotResult> {
   const snapshotRenderer = docuviaFactory.resolve(TOKENS.SnapshotRenderer);
 
+  // Read before the rows: if `analyze` writes in between, the name is too old rather than too new,
+  // and the next delta covers the difference again.
+  const sourceSha = store.meta.get(
+    GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA,
+  );
   const l2Rows = store.graph.getAllNodes();
   const linkRows = store.graph.getAllLinks();
   const project = store.projects.getFirst();
@@ -185,9 +190,7 @@ export async function packCurrentGraphOntoKnowledgeBranch(
           ? { name: project.name, repoUrl: project.repo_url }
           : undefined,
         files: fileMetadata,
-        lastIngestedSourceSha: store.meta.get(
-          GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA,
-        ),
+        lastIngestedSourceSha: sourceSha,
         snapshotVersion: KNOWLEDGE_SNAPSHOT_FORMAT_VERSION,
         ...(Object.keys(capabilities).length > 0 ? { capabilities } : {}),
       },
@@ -197,7 +200,12 @@ export async function packCurrentGraphOntoKnowledgeBranch(
       store.meta.set(GitConstants.META_KEY_KNOWLEDGE_PACK_PENDING, "true");
     });
 
-    await knowledgeGit.packSnapshotToKnowledgeBranch(workspaceRoot, tempDir);
+    await knowledgeGit.packSnapshotToKnowledgeBranch(
+      workspaceRoot,
+      tempDir,
+      undefined,
+      sourceSha,
+    );
 
     await store.withWriteLock(() => {
       store.meta.set(GitConstants.META_KEY_KNOWLEDGE_PACK_PENDING, "");

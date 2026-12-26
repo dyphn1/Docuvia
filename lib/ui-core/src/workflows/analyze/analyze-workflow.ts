@@ -387,15 +387,20 @@ export class AnalyzeWorkflow {
       await hydrationService.resolveHydrationCommit(workspaceRoot);
     if (!knowledgeSha) return undefined;
 
-    const fromSha = await resolveSourceShaForKnowledgeCommit(
+    const pairedSha = await resolveSourceShaForKnowledgeCommit(
       git,
       workspaceRoot,
       knowledgeSha,
     );
-    if (!fromSha) return undefined;
+    if (!pairedSha) return undefined;
 
-    const hydrateResult = await hydrationService.hydrate(workspaceRoot, store);
-    if (!hydrateResult.hydrated) return undefined;
+    // `hydrate` looks the commit up again. When the branch moved in between, it loaded another
+    // snapshot than `pairedSha`, so only the commit it reports is a safe start (#651).
+    const { hydrated, sourceSha: fromSha } = await hydrationService.hydrate(
+      workspaceRoot,
+      store,
+    );
+    if (!hydrated || !fromSha) return undefined;
 
     const project = await seedProjectRow(store.projects, git, workspaceRoot);
 

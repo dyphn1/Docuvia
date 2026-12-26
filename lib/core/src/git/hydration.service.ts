@@ -612,7 +612,7 @@ export class HydrationService implements IHydrationService {
           edgesDropped: 0,
         };
       }
-      const snapshotSha = metadata?.lastIngestedSourceSha;
+      const snapshotSha = await this.sourceShaOf(cwd, knowledgeSha, metadata);
       if (
         snapshotSha &&
         (await this.keepsLocalGraph(cwd, store, snapshotSha))
@@ -685,6 +685,17 @@ export class HydrationService implements IHydrationService {
       (await this.isKnownAncestor(cwd, localSha, GitConstants.HEAD_REF)) &&
       !(await this.isKnownAncestor(cwd, localSha, snapshotSha))
     );
+  }
+
+  /** Snapshots written before their metadata named the source commit have it in the trailer only. */
+  private async sourceShaOf(
+    cwd: string,
+    knowledgeSha: string,
+    metadata: ParsedSnapshotMetadata | undefined,
+  ): Promise<string | undefined> {
+    if (metadata?.lastIngestedSourceSha) return metadata.lastIngestedSourceSha;
+    const [entry] = await this.git.getCommitLog(cwd, knowledgeSha, 1);
+    return entry && parseSourceTrailer(entry.message);
   }
 
   /** A commit this clone does not have is not on its history, so `git` failing means `false`. */

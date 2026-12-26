@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resolve } from "path";
 import { writeFileSync } from "fs";
+import { execFileSync } from "child_process";
 import { GitConstants } from "@workspace/contracts";
 import { GraphStore } from "@workspace/schema";
 import { TestSandbox } from "../support/sandbox.js";
@@ -9,6 +10,8 @@ import { SUBPROCESS_TEST_TIMEOUT_MS } from "@workspace/contracts/testing/timeout
 // #650: another worktree or a teammate moves the knowledge branch to a snapshot of an older source
 // commit. A read command must not replace the newer local graph with it.
 // [happy] a snapshot of a newer commit is still loaded.
+// [invalid-input] a snapshot in the old format, whose metadata does not name its source commit.
+// [stress] the branch moves to an older snapshot again and again.
 // [error-handling] an older or diverged snapshot leaves the local graph alone.
 // [state-diff] the ingested commit and symbols are compared before and after the read command.
 describe("a read command and a snapshot of another commit (#650)", () => {
@@ -57,6 +60,27 @@ describe("a read command and a snapshot of another commit (#650)", () => {
     return sha;
   };
 
+  /** The snapshot as versions before `lastIngestedSourceSha` wrote it: only the trailer names A. */
+  const withoutSourceInMetadata = async (ref: string) => {
+    const file = `${GitConstants.GRAPH_DIR_NAME}/${GitConstants.METADATA_JSON_NAME}`;
+    const metadata = JSON.parse(await git("show", `${ref}:${file}`));
+    delete metadata.lastIngestedSourceSha;
+    const index = { GIT_INDEX_FILE: resolve(sandbox.dir, ".git/old-format") };
+    const temp = resolve(sandbox.dir, ".git/old-metadata.json");
+    writeFileSync(temp, JSON.stringify(metadata));
+    const blob = await git("hash-object", "-w", temp);
+    const run = (...args: string[]) =>
+      execFileSync("git", args, {
+        cwd: sandbox.dir,
+        env: { ...process.env, ...index },
+        encoding: "utf8",
+      }).trim();
+    run("read-tree", ref);
+    run("update-index", "--cacheinfo", `100644,${blob},${file}`);
+    const message = await git("log", "-1", "--format=%B", ref);
+    return git("commit-tree", run("write-tree"), "-m", message);
+  };
+
   beforeEach(async () => {
     sandbox = new TestSandbox();
     await sandbox.setup({
@@ -97,6 +121,24 @@ describe("a read command and a snapshot of another commit (#650)", () => {
 
       await cli("hydrate", "--force");
       expect((await local()).hasB).toBe(false);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[stress] keeps it however often an old-format snapshot of an older commit is published",
+    async () => {
+      const older = await withoutSourceInMetadata(GitConstants.KNOWLEDGE_ROOT);
+      const head = await commit(
+        "src/b.ts",
+        "export function onlyInB() { return 2; }\n",
+      );
+      await cli("analyze");
+      for (let i = 0; i < 4; i++) {
+        await republish(older);
+        await cli("status");
+        expect(await local()).toEqual({ source: head, hasB: true });
+      }
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );

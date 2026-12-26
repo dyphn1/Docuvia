@@ -87,8 +87,12 @@ export const DOCTOR_AGENT_PLATFORM_NAMES = {
 export const DOCTOR_MESSAGES = {
   DOCUMENT_REFERENCES_FOUND: (documents: number) =>
     `Every file, folder and script named in ${documents} documents exists.`,
-  DOCUMENT_REFERENCES_BROKEN: (count: number, listed: string[]) =>
-    `Documents name ${count} files, folders or scripts that do not exist: ${listed.join("; ")}${count > listed.length ? `; and ${count - listed.length} more` : ""}`,
+  DOCUMENT_REFERENCES_BROKEN: (
+    count: number,
+    listed: string[],
+    file?: string,
+  ) =>
+    `Documents name ${count} files, folders or scripts that do not exist: ${listed.join("; ")}${count > listed.length ? `; and ${count - listed.length} more${file ? `, all in ${file}` : ""}` : ""}`,
   DOCUMENT_REFERENCES_SUGGESTION:
     "Correct the document, or restore what it names. This does not affect the exit code.",
   DB_RUNNER_NOT_REGISTERED: "DiagnosticRunnerDb not registered",

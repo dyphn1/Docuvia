@@ -1,5 +1,6 @@
 import {
   LinkTypes,
+  PYTHON_EXTENSIONS,
   type IGraphStore,
   type ParsedAstFileResult,
 } from "@workspace/contracts";
@@ -19,9 +20,9 @@ export function registerIndexedReexports(
 
   const fileOfNode = new Map<number, string>();
   const packageNodes: { id: number; file: string }[] = [];
-  for (const { id, name, node_key: key } of store.graph.getAllNodes() ?? []) {
-    const file = key?.split("#")[0] ?? "";
-    if (!isPythonFile(file)) continue;
+  for (const { id, name, file } of store.graph.getNamesInFiles(
+    PYTHON_EXTENSIONS,
+  )) {
     fileOfNode.set(id, file);
     if (name === file && isPythonPackageFile(file)) {
       packageNodes.push({ id, file });

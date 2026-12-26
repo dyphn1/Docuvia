@@ -113,7 +113,10 @@ export class ScopeResolver {
     private readonly logger: ILogger = createNoopLogger(),
   ) {
     this.packageCalls = new PackageCallResolver(workspaceRoot);
-    this.languageImports = new LanguageImportPaths(workspaceRoot);
+    this.languageImports = new LanguageImportPaths(
+      workspaceRoot,
+      (file, name) => this.declaresLocal(file, name),
+    );
     this.loadTsConfigPaths();
   }
 
@@ -233,6 +236,14 @@ export class ScopeResolver {
       return { targetFile: normalizedSource, targetSymbol: callName };
     }
 
+    return this.resolveImport(normalizedSource, callName);
+  }
+
+  /** What a name means that the file does not declare itself. */
+  public resolveImport(
+    normalizedSource: string,
+    callName: string,
+  ): { targetFile: string; targetSymbol: string } | null {
     // 2. Check if it's imported
     const imports = this.importsByFile.get(normalizedSource) || [];
     for (const imp of imports) {

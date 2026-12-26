@@ -596,6 +596,34 @@ export class GraphNodesRepo implements IGraphNodesRepo {
     }
   }
 
+  *getNamesInFiles(
+    extensions: readonly string[],
+  ): Iterable<{ id: number; name: string; file: string }> {
+    // A node key is the path of the file, and `#` with the symbol after it.
+    const file = `substr(${SchemaColumns.NODE_KEY}, 1, instr(${SchemaColumns.NODE_KEY} || '${NODE_KEY_SYMBOL_SEPARATOR}', '${NODE_KEY_SYMBOL_SEPARATOR}') - 1)`;
+    const matches = extensions.map(() => `file LIKE '%' || ?`).join(" OR ");
+    try {
+      yield* this.db
+        .prepare(
+          `SELECT id, name, file FROM (
+             SELECT id, name, ${file} AS file FROM ${SchemaTables.L2_NODES}
+             WHERE ${SchemaColumns.NODE_KEY} IS NOT NULL
+           ) WHERE ${matches} ORDER BY id`,
+        )
+        .iterate(...extensions) as Iterable<{
+        id: number;
+        name: string;
+        file: string;
+      }>;
+    } catch (err) {
+      throw DocuviaError.wrap(
+        ErrorCodes.DB_QUERY_FAILED,
+        GRAPH_REPO_ERROR_MESSAGES.ALL_NODES_FAILED,
+        err,
+      );
+    }
+  }
+
   /** Every l2_nodes row — used by `export-topology`. */
   getAllNodes(): L2NodeRow[] {
     try {

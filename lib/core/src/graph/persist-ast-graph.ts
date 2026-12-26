@@ -1,3 +1,4 @@
+import * as path from "path";
 import { PackageCallResolver } from "./package-call-resolver.js";
 import {
   type ExternalIncomingLink,
@@ -270,13 +271,16 @@ export class GraphPersisterService implements IGraphPersister {
     resolver: ScopeResolver,
     parsedResults: ParsedAstFileResult[],
   ): void {
-    if (!parsedResults.some(({ file }) => needsIndexedSymbols(file))) {
-      return;
-    }
+    // Names are only looked up in files of the same language.
+    const extensions = new Set(
+      parsedResults
+        .filter(({ file }) => needsIndexedSymbols(file))
+        .map(({ file }) => path.posix.extname(file)),
+    );
+    if (extensions.size === 0) return;
+
     const symbolsByFile = new Map<string, Set<string>>();
-    for (const { name, node_key: key } of store.graph.getAllNodes() ?? []) {
-      const file = key?.split("#")[0];
-      if (!file || !needsIndexedSymbols(file)) continue;
+    for (const { name, file } of store.graph.getNamesInFiles([...extensions])) {
       const symbols = symbolsByFile.get(file) ?? new Set();
       if (name !== file) symbols.add(name);
       symbolsByFile.set(file, symbols);

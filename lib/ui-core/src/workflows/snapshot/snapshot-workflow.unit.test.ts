@@ -65,6 +65,7 @@ function makeMockStore(overrides: Partial<IGraphStore> = {}): IGraphStore {
       getIncomingRelations: vi.fn(),
       getOutgoingRelations: vi.fn(),
       getAllNodes: vi.fn().mockReturnValue([]),
+      getNamesInFiles: vi.fn(() => []),
       getAllLinks: vi.fn().mockReturnValue([]),
       bulkLoadGraph: vi.fn(),
       pruneOrphanedLinks: vi.fn().mockReturnValue(0),
@@ -259,6 +260,7 @@ describe("SnapshotWorkflow.execute()", () => {
         getIncomingRelations: vi.fn(),
         getOutgoingRelations: vi.fn(),
         getAllNodes: vi.fn().mockReturnValue([{ id: 1 }]),
+        getNamesInFiles: vi.fn(() => []),
         getAllLinks: vi
           .fn()
           .mockReturnValue([{ id: 1, link_type: "lexical_parent" }]),
@@ -502,6 +504,7 @@ describe("SnapshotWorkflow.execute()", () => {
         getIncomingRelations: vi.fn(),
         getOutgoingRelations: vi.fn(),
         getAllNodes: vi.fn().mockReturnValue(l2Rows),
+        getNamesInFiles: vi.fn(() => []),
         getAllLinks: vi.fn().mockReturnValue([]),
         bulkLoadGraph: vi.fn(),
         pruneOrphanedLinks: vi.fn().mockReturnValue(0),

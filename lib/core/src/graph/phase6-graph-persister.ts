@@ -157,8 +157,11 @@ export class GraphPersisterService implements IGraphPersister {
     if (this.hasStrongerSymbolRelationship(result, descriptor.localName))
       return;
 
-    const resolved = resolver.resolveCall(result.file, descriptor.localName);
     // `#include <string>` in a file with its own `string` is no import of that symbol.
+    const resolved = resolver.resolveImport(
+      result.file.replace(/\\/g, "/"),
+      descriptor.localName,
+    );
     if (!resolved || resolved.targetFile === result.file) return;
     const targetId =
       store.graph.findNodeIdByName(

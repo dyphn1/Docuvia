@@ -177,6 +177,7 @@ function makeMockStore(): IGraphStore {
       getIncomingRelations: vi.fn(),
       getOutgoingRelations: vi.fn(),
       getAllNodes: vi.fn(),
+      getNamesInFiles: vi.fn(() => []),
       getAllLinks: vi.fn(),
       bulkLoadGraph: vi.fn(),
       pruneOrphanedLinks: vi.fn().mockReturnValue(0),

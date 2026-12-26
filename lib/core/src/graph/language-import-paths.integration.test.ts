@@ -10,8 +10,16 @@ import {
   expect,
   it,
 } from "vitest";
-import { detectLanguageForFile } from "@workspace/contracts";
+import {
+  detectLanguageForFile,
+  type ParsedAstFileResult,
+} from "@workspace/contracts";
+import { GraphStore } from "@workspace/schema";
 import { AstWorkerPool } from "../ast/ast-worker-pool.js";
+import { buildParseResponse } from "../ast/ast-worker.js";
+import { CallResolutionHypothesisService } from "../semantic/call-resolution-hypothesis.service.js";
+import { LanguageImportPaths } from "./language-import-paths.js";
+import { GraphPersisterService } from "./phase393-graph-persister.js";
 import { ScopeResolver } from "./scope-resolver.js";
 
 // TDD-SOURCE: issue #678 impact on a Python, C or C++ file finds no importers
@@ -135,5 +143,186 @@ describe("imports of Python, C and C++ (#678)", () => {
     fs.writeFileSync(path.join(parent, "outside.py"), "");
     const code = "from ...outside import x\nfrom .....far import y";
     expect(await importsOf("a/b.py", code, [])).toEqual({ x: null, y: null });
+  });
+
+  it("[boundary] keeps to the folder of the file for `../`, and takes Windows spellings", async () => {
+    const code = [
+      '#include "..\\\\inc\\\\x.h"',
+      '#include "./config.h"',
+      '#include "../../top.h"',
+      '#include "/opt/y.h"',
+    ].join("\n");
+    const others = ["inc/x.h", "src/Config.h", "top.h", "src/opt/y.h"];
+    const found = await importsOf("src/main.cpp", code, others);
+    expect(Object.values(found)).toEqual([
+      "inc/x.h",
+      "src/Config.h",
+      null,
+      null,
+    ]);
+  });
+
+  it("[boundary] prefers what a package declares over its module of the same name", () => {
+    fs.mkdirSync(path.join(root, "pkg"));
+    for (const file of ["pkg/__init__.py", "pkg/run.py", "pkg/other.py"]) {
+      fs.writeFileSync(path.join(root, file), "");
+    }
+    const resolver = new ScopeResolver(root);
+    resolver.registerFile("pkg/__init__.py", [], [], ["run"]);
+    resolver.registerFile(
+      "app.py",
+      ["run", "other"].map((name) => ({
+        localName: name,
+        originalName: name,
+        modulePath: "pkg",
+      })),
+      [],
+      [],
+    );
+    expect(resolver.resolveCall("app.py", "run")?.targetFile).toBe(
+      "pkg/__init__.py",
+    );
+    expect(resolver.resolveCall("app.py", "other")?.targetFile).toBe(
+      "pkg/other.py",
+    );
+  });
+
+  it("[invalid-input] does not follow a linked folder out of the project", async () => {
+    fs.mkdirSync(path.join(parent, "elsewhere"));
+    fs.writeFileSync(path.join(parent, "elsewhere", "x.h"), "");
+    fs.symlinkSync(
+      path.join(parent, "elsewhere"),
+      path.join(root, "vendor"),
+      "junction",
+    );
+    expect(await importsOf("a.c", '#include "vendor/x.h"', [])).toEqual({
+      "vendor/x.h": null,
+    });
+  });
+
+  it("[error-handling] finds nothing where a folder is a file or is missing", async () => {
+    const code = '#include "lib/a.h"\n#include "gone/b.h"';
+    expect(await importsOf("main.c", code, ["lib"])).toEqual({
+      "lib/a.h": null,
+      "gone/b.h": null,
+    });
+  });
+
+  it("[stress] reads each folder once, however many files include something", () => {
+    fs.mkdirSync(path.join(root, "src/a/b"), { recursive: true });
+    fs.writeFileSync(path.join(root, "src/a/b/own.h"), "");
+    const paths = new LanguageImportPaths(root, () => false);
+    const find = (index: number, name: string) =>
+      paths.resolve(`src/a/b/file${index}.c`, name, "*");
+    expect(find(0, "own.h")).toBe("src/a/b/own.h");
+    expect(find(0, "stdio.h")).toBeNull();
+
+    // What was read is remembered, so files that appear later are not seen.
+    fs.writeFileSync(path.join(root, "src/a/b/stdio.h"), "");
+    fs.writeFileSync(path.join(root, "stdio.h"), "");
+    const found = Array.from({ length: 5_000 }, (_, index) =>
+      find(index, "stdio.h"),
+    );
+    expect(new Set(found)).toEqual(new Set([null]));
+  });
+});
+
+describe("links of imports in the graph (#678)", () => {
+  let root: string;
+  let store: GraphStore;
+  let projectId: number;
+
+  beforeEach(async () => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-import-graph-"));
+    store = await GraphStore.open({
+      dbPath: path.join(root, ".docuvia", "local.db"),
+    });
+    projectId = store.projects.insert({ name: "x", repoUrl: "file:///x" }).id;
+  });
+  afterEach(async () => {
+    await store.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  async function persist(sources: Record<string, string>, complete: boolean) {
+    const results: ParsedAstFileResult[] = [];
+    for (const [file, code] of Object.entries(sources)) {
+      fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      fs.writeFileSync(path.join(root, file), code);
+      const { data, error } = await buildParseResponse({
+        taskId: file,
+        filePath: file,
+        code,
+        language: detectLanguageForFile(file)!,
+      });
+      if (!data) throw new Error(error ?? `no parse data for ${file}`);
+      results.push({ file, hash: `${file}:${code.length}`, data });
+    }
+    await new GraphPersisterService(
+      new CallResolutionHypothesisService(),
+    ).persist({
+      store,
+      workspaceRoot: root,
+      projectId,
+      parsedResults: results,
+      sourceIndexComplete: complete,
+      tags: [],
+    });
+  }
+
+  function links(): string[] {
+    const keys = new Map(
+      store.graph.getAllNodes().map(({ id, node_key }) => [id, node_key]),
+    );
+    return store.graph
+      .getAllLinks()
+      .filter(({ link_type: type }) => type !== "contains")
+      .map(
+        (link) =>
+          `${link.link_type} ${keys.get(link.source_node_id)} -> ${keys.get(link.target_node_id)}`,
+      )
+      .sort();
+  }
+
+  it("[state-diff] keeps calls through a Python package when only the caller is parsed again", async () => {
+    const caller =
+      "import shop\nfrom shop import pay\n\ndef order():\n    shop.get()\n    pay()\n";
+    await persist(
+      {
+        "shop/__init__.py": "from .api import get, pay\n",
+        "shop/api.py": "def get():\n    pass\n\ndef pay():\n    pass\n",
+        "app.py": caller,
+      },
+      true,
+    );
+    const complete = links();
+    expect(complete).toEqual(
+      expect.arrayContaining([
+        "calls app.py#order -> shop/api.py#get",
+        "calls app.py#order -> shop/api.py#pay",
+      ]),
+    );
+
+    await persist({ "app.py": `${caller}\n` }, false);
+    expect(links()).toEqual(complete);
+  });
+
+  it("[boundary] does not take a system include for a function of the same file", async () => {
+    await persist(
+      { "a.cc": "#include <scan>\nint scan() { return 1; }\n" },
+      true,
+    );
+    expect(links()).toEqual([]);
+  });
+
+  it("[boundary] keeps an import whose name the file declares as well", async () => {
+    await persist(
+      {
+        "app.py": "from lib import LIMIT\n\ndef LIMIT():\n    pass\n",
+        "lib.py": "LIMIT = 1\n",
+      },
+      true,
+    );
+    expect(links()).toEqual(["imports app.py -> lib.py"]);
   });
 });

@@ -28,11 +28,21 @@ const isCFile = (file: string) =>
 export const hasOwnImportRules = (file: string) =>
   isPythonFile(file) || isCFile(file);
 
+type FileMatch = "exact" | "ignore-case";
+
 /** Finds the project file that a Python import or a C/C++ include names, or null. */
 export class LanguageImportPaths {
-  private readonly listings = new Map<string, ReadonlySet<string>>();
+  /** File names of a folder by their lower case form. */
+  private readonly listings = new Map<string, Map<string, string[]>>();
+  private readonly realRoot: string | null;
 
-  constructor(private readonly workspaceRoot: string) {}
+  /** @param declares whether a file itself declares a name, as opposed to importing it. */
+  constructor(
+    private readonly workspaceRoot: string,
+    private readonly declares: (file: string, name: string) => boolean,
+  ) {
+    this.realRoot = realPath(workspaceRoot);
+  }
 
   public resolve(
     sourceFile: string,
@@ -41,7 +51,7 @@ export class LanguageImportPaths {
   ): string | null {
     return isPythonFile(sourceFile)
       ? this.resolvePython(sourceFile, modulePath, importedName)
-      : this.resolveInclude(sourceFile, modulePath);
+      : this.resolveInclude(sourceFile, modulePath.replace(/\\/g, "/"));
   }
 
   /**
@@ -50,9 +60,15 @@ export class LanguageImportPaths {
    * brackets; keep them there once wrong links show up.
    */
   private resolveInclude(sourceFile: string, include: string): string | null {
-    for (const dir of ancestors(path.posix.dirname(sourceFile))) {
+    if (path.win32.isAbsolute(include) || /^[a-z]:/i.test(include)) return null;
+    const dir = path.posix.dirname(sourceFile);
+    if (include.startsWith(".")) {
+      return this.firstFile([path.posix.join(dir, include)], "ignore-case");
+    }
+    for (const parent of ancestors(dir)) {
       const found = this.firstFile(
-        INCLUDE_DIRS.map((sub) => path.posix.join(dir, sub, include)),
+        INCLUDE_DIRS.map((sub) => path.posix.join(parent, sub, include)),
+        "ignore-case",
       );
       if (found) return found;
     }
@@ -73,7 +89,7 @@ export class LanguageImportPaths {
     }
     for (const root of ancestors(dir)) {
       // An absolute import never means a neighbour inside of the same package.
-      if (this.isFile(path.posix.join(root, PYTHON_PACKAGE_FILE))) continue;
+      if (this.findFile(path.posix.join(root, PYTHON_PACKAGE_FILE))) continue;
       for (const sub of PYTHON_SOURCE_DIRS) {
         const base = path.posix.join(root, sub, target);
         const found = this.findModule(base, importedName);
@@ -83,32 +99,46 @@ export class LanguageImportPaths {
     return null;
   }
 
-  /** `from package import name` can name a module of the package or something inside of it. */
+  /** `from package import name` means what the package declares, or else its module `name`. */
   private findModule(base: string, importedName: string): string | null {
-    const bases =
-      importedName === WILDCARD_IMPORT_MARKER
-        ? [base]
-        : [path.posix.join(base, importedName), base];
-    return this.firstFile(
-      bases.flatMap((name) => [
-        name + PYTHON_FILE_EXTENSION,
-        path.posix.join(name, PYTHON_PACKAGE_FILE),
-      ]),
+    const own = this.firstFile(moduleFiles(base));
+    if (
+      importedName === WILDCARD_IMPORT_MARKER ||
+      (own && this.declares(own, importedName))
+    ) {
+      return own;
+    }
+    return (
+      this.firstFile(moduleFiles(path.posix.join(base, importedName))) ?? own
     );
   }
 
-  private firstFile(candidates: string[]): string | null {
-    return candidates.find((file) => this.isFile(file)) ?? null;
+  private firstFile(
+    candidates: string[],
+    match: FileMatch = "exact",
+  ): string | null {
+    for (const candidate of candidates) {
+      const found = this.findFile(candidate, match);
+      if (found) return found;
+    }
+    return null;
   }
 
-  /** Compares names from the listing: macOS and Windows also "find" `Config.py` for `config.py`. */
-  private isFile(file: string): boolean {
-    return this.filesIn(path.posix.dirname(file)).has(
-      path.posix.basename(file),
-    );
+  /**
+   * Compares names from the listing: macOS and Windows also open `Config.py` as `config.py`.
+   * Python tells these apart on every system, while C compilers there do not.
+   */
+  private findFile(file: string, match: FileMatch = "exact"): string | null {
+    const dir = path.posix.dirname(file);
+    const name = path.posix.basename(file);
+    const spellings = this.filesIn(dir).get(name.toLowerCase()) ?? [];
+    if (spellings.includes(name)) return file;
+    return match === "ignore-case" && spellings.length === 1
+      ? path.posix.join(dir, spellings[0])
+      : null;
   }
 
-  private filesIn(dir: string): ReadonlySet<string> {
+  private filesIn(dir: string): Map<string, string[]> {
     let files = this.listings.get(dir);
     if (!files) {
       files = this.readFiles(dir);
@@ -117,20 +147,44 @@ export class LanguageImportPaths {
     return files;
   }
 
-  private readFiles(dir: string): ReadonlySet<string> {
+  /** Links are left out, as they can lead out of the project. */
+  private readFiles(dir: string): Map<string, string[]> {
+    const files = new Map<string, string[]>();
     const full = resolveWithinRoot(this.workspaceRoot, dir);
-    if (!full) return new Set();
-    try {
-      return new Set(
-        fs
-          .readdirSync(full, { withFileTypes: true })
-          .filter((entry) => !entry.isDirectory())
-          .map((entry) => entry.name),
-      );
-    } catch {
-      // Most candidates are folders that do not exist.
-      return new Set();
+    if (!full || !this.realRoot) return files;
+    const real = realPath(full);
+    if (real !== path.join(this.realRoot, dir)) return files;
+    for (const entry of entriesOf(real)) {
+      if (!entry.isFile()) continue;
+      const key = entry.name.toLowerCase();
+      files.set(key, [...(files.get(key) ?? []), entry.name]);
     }
+    return files;
+  }
+}
+
+function moduleFiles(base: string): string[] {
+  return [
+    base + PYTHON_FILE_EXTENSION,
+    path.posix.join(base, PYTHON_PACKAGE_FILE),
+  ];
+}
+
+/** Null for what does not exist, which most candidates do not. */
+function realPath(target: string): string | null {
+  try {
+    return fs.realpathSync.native(target);
+  } catch {
+    return null;
+  }
+}
+
+/** Empty for a file, and for a folder that may not be read. */
+function entriesOf(dir: string): fs.Dirent[] {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
   }
 }
 

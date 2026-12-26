@@ -57,6 +57,8 @@ export const CLI_FLAGS = {
   /** `doctor --fix` (phase1-decision-integration.md §10d, T6) -- the only `doctor` flag that
    *  mutates workspace files, and only for the legacy-hook duplicate-block condition. */
   FIX: "--fix",
+  /** `doctor --conflicts=<file>`: contradictions an agent found, turned into a page to decide on. */
+  CONFLICTS: "--conflicts=",
   HELP: "--help",
   HELP_SHORT: "-h",
   VERSION: "--version",

@@ -19,6 +19,41 @@ _(This command does not accept positional arguments.)_
 - `--skip-hooks`: Skip the Claude/Cursor integration hook presence check.
 - `--skip-logs`: Skip the `.docuvia/logs/*.log` analysis.
 - `--fix`: Opt-in repair of the legacy-hook duplicate-block condition (see health check 6 below). This is the **only** `doctor` flag that mutates workspace files, and only for that one specific condition — it is not a general "fix everything" flag, and it never runs unless explicitly passed.
+- `--conflicts=<file>`: Print a page for settling contradictions instead of running the checks. See below.
+
+## Settling contradictions between documents
+
+Whether two statements contradict each other takes understanding, so an agent looks for them and a person decides. Docuvia sits in between: it checks that every quote really stands in its file, corrects its line number, leaves out what it cannot find, and puts both statements side by side. It does not judge whether they contradict each other.
+
+1. Ask your agent, for example: "Find statements in our entry documents and agent instructions that contradict each other or the code. Follow the JSON format of `docuvia doctor --conflicts`, copy every quote word for word from one line, and save it as `conflicts.json`."
+
+   ```json
+   {
+     "conflicts": [
+       {
+         "topic": "Which Node version is needed?",
+         "kind": "code",
+         "a": { "file": "README.md", "line": 12, "text": "Node.js 20 LTS+" },
+         "b": {
+           "file": "package.json",
+           "line": 8,
+           "text": "\"node\": \">=22\""
+         },
+         "note": "Node 20 cannot satisfy >=22."
+       }
+     ]
+   }
+   ```
+
+   `kind` is `code` when a file in the repository settles the question, and `person` when only a person can. `note` is optional.
+
+2. Create the page and open it in a browser. It works offline and sends nothing:
+
+   ```bash
+   docuvia doctor --conflicts=conflicts.json > conflicts.html
+   ```
+
+3. Choose the right statement for each, then hand the text at the bottom of the page to your agent.
 
 ## Under the Hood
 

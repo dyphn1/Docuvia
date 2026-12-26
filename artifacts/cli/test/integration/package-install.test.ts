@@ -182,7 +182,8 @@ describe("packed npm distribution", () => {
       expect(npxResult.exitCode, npxResult.stderr).toBe(0);
       expect(npxResult.stdout.trim()).toBe(await readCliVersion());
     },
-    SUBPROCESS_TEST_TIMEOUT_MS,
+    // Downloads every dependency from the registry; on Windows that alone comes close to one budget.
+    SUBPROCESS_TEST_TIMEOUT_MS * 3,
   );
 
   it(

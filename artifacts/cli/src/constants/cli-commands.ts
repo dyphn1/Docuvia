@@ -132,6 +132,7 @@ export const CLI_COMMAND_FLAGS: Record<CliCommand, string[]> = {
     CLI_FLAGS.SKIP_LSP,
     CLI_FLAGS.SKIP_LLM,
     CLI_FLAGS.FIX,
+    CLI_FLAGS.CONFLICTS,
   ],
   // `list`/`enable`/`disable`/`check` and the hook name are positionals (mirrors how
   // `impact`/`publish`/`review` already treat position(0) as their one argument) -- no flags.

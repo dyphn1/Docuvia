@@ -2,9 +2,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readRequest } from "../../../src/utils/read-request.js";
+import { readTextFile } from "../../../src/utils/read-text-file.js";
 
-describe("readRequest()", () => {
+const readRequest = (file: string) => readTextFile(file, "--intent");
+
+describe("readTextFile()", () => {
   let folder: string;
   let file: string;
 

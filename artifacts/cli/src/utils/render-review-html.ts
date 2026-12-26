@@ -5,20 +5,13 @@ import {
   REVIEW_HTML as PAGE,
   REVIEW_HTML_STYLE,
 } from "../constants/review-html.js";
+import { html } from "./html-text.js";
 import { impactMap, isGuess, type ImpactMap } from "./review-impact-map.js";
 
 /** What fits on a box; the lists hold the full paths. */
 const MAX_LABEL = 40;
 /** The renderer wants commits, in SHA-1 form only. The page does not show them. */
 const UNUSED_SHA = "0".repeat(40);
-
-/** ASCII only, so that a Windows shell that redirects the page to a file cannot garble it. */
-function html(text: string): string {
-  return text.replace(
-    /[&<>"']|[^\t\n\x20-\x7e]/gu,
-    (c) => `&#${c.codePointAt(0)};`,
-  );
-}
 
 /** The end of a path says more than its start. The renderer drops control characters, which would
  *  make two names look the same, so they are spelled out. */

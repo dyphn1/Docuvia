@@ -2,6 +2,14 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.34.8](https://github.com/dyphn1/Docuvia/compare/v1.34.7...v1.34.8) (2026-12-26)
+
+### Bug Fixes
+
+- **graph:** find the files that Python, C and C++ import ([df46493](https://github.com/dyphn1/Docuvia/commit/df46493e9dd871483a003f53a731c5195d965326)), closes [#678](https://github.com/dyphn1/Docuvia/issues/678)
+- **graph:** follow the spelling the file system uses for includes ([fac3c7e](https://github.com/dyphn1/Docuvia/commit/fac3c7e8bc69bf380c296ca555d246fbad0536cc)), closes [#678](https://github.com/dyphn1/Docuvia/issues/678)
+- **graph:** read only the names an update needs, and follow review ([21788b6](https://github.com/dyphn1/Docuvia/commit/21788b69f0b34f6f226b0a4d335e575090cb2dab)), closes [#678](https://github.com/dyphn1/Docuvia/issues/678) [#624](https://github.com/dyphn1/Docuvia/issues/624)
+
 ## [1.34.7](https://github.com/dyphn1/Docuvia/compare/v1.34.6...v1.34.7) (2026-12-26)
 
 ### Bug Fixes

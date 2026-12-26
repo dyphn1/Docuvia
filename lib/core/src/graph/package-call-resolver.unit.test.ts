@@ -70,6 +70,100 @@ describe("calls through Go packages and Rust modules", () => {
     expect(run("tests/check.rs", "a")).toBe("src/lib.rs");
   });
 
+  it("[happy] tests, examples and roots named in the manifest find their modules (#712)", () => {
+    const run = resolver({
+      "Cargo.toml": `${cargo("a")}\n[[bin]]\nname = "tool"\npath = "crates/core/main.rs"\n\n[[test]]\nname = "integration"\npath = "it/all.rs"\n`,
+      "crates/core/main.rs": ["Run"],
+      "crates/core/flags/mod.rs": ["Run"],
+      "crates/core/flags/doc.rs": ["Run"],
+      "it/all.rs": ["Run"],
+      "it/util.rs": ["Run"],
+      "it/misc.rs": [],
+      "tests/check.rs": [],
+      "tests/common/mod.rs": ["Run"],
+      "examples/big/main.rs": [],
+      "examples/big/part.rs": ["Run"],
+      "b/Cargo.toml": cargo("b", '\n[lib]\npath = "lib/b.rs"\n'),
+      "b/lib/b.rs": ["Run"],
+      "b/lib/inner.rs": ["Run"],
+    });
+    const cases = [
+      ["crates/core/flags/doc.rs", "crate::flags", "crates/core/flags/mod.rs"],
+      ["crates/core/flags/doc.rs", "crate", "crates/core/main.rs"],
+      ["it/misc.rs", "crate::util", "it/util.rs"],
+      ["it/misc.rs", "crate", "it/all.rs"],
+      ["tests/check.rs", "common", "tests/common/mod.rs"],
+      ["tests/check.rs", "crate::common", "tests/common/mod.rs"],
+      ["examples/big/main.rs", "crate::part", "examples/big/part.rs"],
+      ["it/misc.rs", "b", "b/lib/b.rs"],
+      ["it/misc.rs", "b::inner", "b/lib/inner.rs"],
+      ["b/lib/inner.rs", "crate", "b/lib/b.rs"],
+    ] as const;
+    expect(cases.map(([file, path]) => run(file, path))).toEqual(
+      cases.map(([, , target]) => target),
+    );
+  });
+
+  it("[happy] a Go package is known by its own name, not by its folder (#711)", () => {
+    const run = resolver({
+      "go.mod": "module x\n",
+      "p/a.go": ["Run"],
+      "main.go": [],
+    });
+    mkdirSync(join(root, "p"));
+    writeFileSync(join(root, "p/a.go"), "// Package q\npackage q // import\n");
+    expect(run("main.go", "q")).toBe("p/a.go");
+    expect(run("main.go", "other")).toBeNull();
+  });
+
+  it("[invalid-input] a Go variable with the name of a package is not the package", () => {
+    const shadowing = [
+      "q := T{}",
+      "a, q := f()",
+      "var q T",
+      "func g(a int, q *T) {}",
+      "func (q T) g() {}",
+    ];
+    const results = shadowing.map((line, index) => {
+      const run = resolver({
+        "go.mod": "module x\n",
+        [`p/a${index}.go`]: ["Run"],
+        [`m${index}.go`]: [],
+        [`plain${index}.go`]: [],
+      });
+      mkdirSync(join(root, "p"), { recursive: true });
+      writeFileSync(join(root, `p/a${index}.go`), "package q\n");
+      writeFileSync(join(root, `m${index}.go`), `package main\n${line}\n`);
+      writeFileSync(join(root, `plain${index}.go`), "package main // q := 1\n");
+      return [run(`m${index}.go`, "q"), run(`plain${index}.go`, "q")];
+    });
+    expect(results).toEqual(
+      shadowing.map((_, index) => [null, `p/a${index}.go`]),
+    );
+  });
+
+  it("[boundary] binaries that share a folder do not lend each other their root", () => {
+    const run = resolver({
+      "Cargo.toml": `${cargo("a")}\n[[bin]]\npath = "cmd/a.rs"\n[[bin]]\npath = "cmd/b.rs"\n`,
+      "cmd/a.rs": [],
+      "cmd/b.rs": ["Run"],
+      "cmd/sub.rs": [],
+      "cmd/type.rs": ["Run"],
+    });
+    expect(run("cmd/sub.rs", "crate")).toBeNull();
+    expect(run("cmd/b.rs", "crate")).toBe("cmd/b.rs");
+    expect(run("cmd/sub.rs", "crate::r#type")).toBe("cmd/type.rs");
+  });
+
+  it("[boundary] a library path may be indented and in single quotes", () => {
+    const run = resolver({
+      "Cargo.toml": `${cargo("a")}\n[lib]\n  path = 'code/a.rs'\n`,
+      "code/a.rs": ["Run"],
+      "tests/t.rs": [],
+    });
+    expect(run("tests/t.rs", "a")).toBe("code/a.rs");
+  });
+
   it("[boundary] the caller's own copy of a Go module is used", () => {
     const run = resolver({
       "one/go.mod": "module x\n",

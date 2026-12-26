@@ -9,6 +9,8 @@ const RUST_EXTENSION = ".rs";
 export const GO_TEST_SUFFIX = "_test.go";
 /** How `use a::*` ends as a local name. */
 const RUST_GLOB = "::*";
+/** Every file or folder in these is a crate. */
+const RUST_TARGET_FOLDERS = ["src/bin", "tests", "examples", "benches"];
 
 export interface ResolvedCall {
   targetFile: string;
@@ -19,9 +21,22 @@ export interface ResolvedCall {
 interface PackageRoot {
   directory: string;
   name: string;
+  /** The files that `path = "…"` in a Cargo.toml names, and which of them is the library. */
+  rustRoots: readonly string[];
+  rustLibrary?: string;
 }
 
-type ManifestName = (text: string) => string | undefined;
+/** The folder in which the modules of a crate start, and its first file when that is known. */
+interface RustCrate {
+  directory: string;
+  /** `null` when several crates start in the folder and this one is not known. */
+  file?: string | null;
+}
+
+type ReadManifest = (
+  text: string,
+  directory: string,
+) => PackageRoot | undefined;
 
 const join = path.posix.join;
 const parent = path.posix.dirname;
@@ -42,6 +57,8 @@ export class PackageCallResolver {
     string,
     PackageRoot | undefined
   >();
+  private readonly goPackageNames = new Map<string, string>();
+  private readonly goVariables = new Map<string, ReadonlySet<string>>();
   private goDirectories: ReadonlyMap<string, readonly string[]> | undefined;
   private rustCrates: ReadonlyMap<string, ReadonlySet<string>> | undefined;
 
@@ -91,7 +108,13 @@ export class PackageCallResolver {
     receiver: string,
     callee: string,
   ): ResolvedCall | null {
-    const imported = imports.find(({ localName }) => localName === receiver);
+    const imported =
+      imports.find(({ localName }) => localName === receiver) ??
+      imports.find(
+        ({ modulePath }) =>
+          this.goPackageName(sourceFile, modulePath) === receiver &&
+          !this.goDeclaresVariable(sourceFile, receiver),
+      );
     if (!imported) return null;
     const directory = this.goPackageDirectory(sourceFile, imported.modulePath);
     if (directory === undefined) return null;
@@ -101,6 +124,34 @@ export class PackageCallResolver {
       if (found) return found;
     }
     return null;
+  }
+
+  /** `util := T{}`: from there on, `util.Run()` is not the package. Refused for the whole file. */
+  private goDeclaresVariable(sourceFile: string, name: string): boolean {
+    let names = this.goVariables.get(sourceFile);
+    if (!names) {
+      names = goVariableNames(this.readText(sourceFile));
+      this.goVariables.set(sourceFile, names);
+    }
+    return names.has(name);
+  }
+
+  /** The name in the `package` line, which can differ from the folder (#711). */
+  private goPackageName(
+    sourceFile: string,
+    modulePath: string,
+  ): string | undefined {
+    const directory = this.goPackageDirectory(sourceFile, modulePath);
+    if (directory === undefined) return undefined;
+    let name = this.goPackageNames.get(directory);
+    if (name === undefined) {
+      const files = [...(this.goFilesByDirectory.get(directory) ?? [])];
+      const file = files.find((each) => !each.endsWith(GO_TEST_SUFFIX));
+      const text = file ? this.readText(file) : "";
+      name = /^package\s+(\w+)/m.exec(text)?.[1] ?? "";
+      this.goPackageNames.set(directory, name);
+    }
+    return name;
   }
 
   /** Several checkouts can hold the same module; the caller's own one is meant. */
@@ -115,7 +166,7 @@ export class PackageCallResolver {
   }
 
   private goRoot(directory: string): PackageRoot | undefined {
-    return this.packageRoot(directory, "go.mod", goModuleName);
+    return this.packageRoot(directory, "go.mod", readGoModule);
   }
 
   private goPackageDirectories(): ReadonlyMap<string, readonly string[]> {
@@ -240,28 +291,47 @@ export class PackageCallResolver {
     const [first, ...rest] = segments;
     if (!first) return undefined;
     if (rest.length === 0 && isOwnRoot(sourceFile, first)) return sourceFile;
-    const own = rustChildDirectory(sourceFile);
-    const crate = this.rustCrateSource(first);
-    const base = this.rustModuleBase(sourceFile, first);
-    if (base === undefined) return this.rustFile(own, segments, crate);
-    return this.rustFile(base, rest);
+    if (first === "crate") {
+      const crate = this.rustCrateOf(sourceFile);
+      return crate && this.rustFileIn(crate, rest);
+    }
+    const own = this.rustChildDirectory(sourceFile);
+    if (first === "self") return this.rustFile(own, rest);
+    if (first === "super") return this.rustFile(parent(own), rest);
+
+    return this.rustNamedModuleFile(own, first, rest);
   }
 
-  /** The file of a module below a directory. With `crate`, the first segment may name either a
-   *  module here or that crate; if both exist, which one is meant is unknown. */
+  /** The name of a module here or of another crate; if both exist, which one is meant is unknown. */
+  private rustNamedModuleFile(
+    own: string,
+    first: string,
+    rest: readonly string[],
+  ): string | undefined {
+    const crate = this.rustCrateNamed(first);
+    if (crate === null) return undefined;
+    if (!crate) return this.rustFile(own, [first, ...rest]);
+    return this.rustFile(own, [first])
+      ? undefined
+      : this.rustFileIn(crate, rest);
+  }
+
+  private rustFileIn(
+    { directory, file }: RustCrate,
+    segments: readonly string[],
+  ): string | undefined {
+    return segments.length === 0 && file !== undefined
+      ? (file ?? undefined)
+      : this.rustFile(directory, segments);
+  }
+
+  /** The file of a module below a directory. */
   private rustFile(
     start: string,
     segments: readonly string[],
-    crate?: string | null,
   ): string | undefined {
-    if (crate === null) return undefined;
-    if (crate !== undefined) {
-      return this.rustFile(start, segments.slice(0, 1))
-        ? undefined
-        : this.rustFile(crate, segments.slice(1));
-    }
     let directory = start;
-    const remaining = [...segments];
+    const remaining = segments.map((segment) => segment.replace(/^r#/, ""));
     while (remaining[0] === "super") {
       directory = parent(directory);
       remaining.shift();
@@ -279,30 +349,68 @@ export class PackageCallResolver {
     return candidates.find((file) => this.symbolsByFile.has(file));
   }
 
-  /** The directory a path starts from when its first segment is a keyword. */
-  private rustModuleBase(
-    sourceFile: string,
-    first: string,
-  ): string | undefined {
-    const own = rustChildDirectory(sourceFile);
-    if (first === "self") return own;
-    if (first === "super") return parent(own);
-    if (first !== "crate") return undefined;
+  /** Where the child modules of a Rust file live: `a/b.rs` -> `a/b`, `a/mod.rs` -> `a`. */
+  private rustChildDirectory(file: string): string {
+    const name = path.posix.basename(file, RUST_EXTENSION);
+    return ["mod", "lib", "main"].includes(name) ||
+      this.rustCrateOf(file)?.file === file
+      ? parent(file)
+      : join(parent(file), name);
+  }
+
+  /** The crate a file belongs to. Tests, examples and binaries are crates of their own (#712). */
+  private rustCrateOf(sourceFile: string): RustCrate | undefined {
     const root = this.rustRoot(parent(sourceFile));
-    const source = root && join(root.directory, "src");
-    // Tests, examples and extra binaries are crates of their own; `own` has none of their files.
-    return source &&
-      sourceFile.startsWith(`${source}/`) &&
-      !sourceFile.startsWith(`${source}/bin/`)
-      ? source
-      : own;
+    if (!root) return undefined;
+    const crates = [
+      { directory: join(root.directory, "src") },
+      ...RUST_TARGET_FOLDERS.map((folder) =>
+        this.rustTargetIn(join(root.directory, folder), sourceFile),
+      ),
+      ...root.rustRoots.map((file) => this.rustCrateFrom(file, sourceFile)),
+    ].filter(({ directory }) => sourceFile.startsWith(`${directory}/`));
+    // The innermost one; what the manifest names comes last and wins over a folder.
+    return crates.reduceRight<RustCrate | undefined>(
+      (best, crate) =>
+        best && best.directory.length >= crate.directory.length ? best : crate,
+      undefined,
+    );
+  }
+
+  /** `tests/a.rs` is a crate, and so is `tests/b/main.rs` with the files next to it. */
+  private rustTargetIn(folder: string, sourceFile: string): RustCrate {
+    const [first = "", ...inside] = path.posix
+      .relative(folder, sourceFile)
+      .split("/");
+    if (inside.length === 0) return { directory: folder, file: sourceFile };
+    const main = join(folder, first, "main.rs");
+    return this.symbolsByFile.has(main)
+      ? { directory: join(folder, first), file: main }
+      : { directory: folder };
+  }
+
+  private rustCrateFrom(rootFile: string, sourceFile?: string): RustCrate {
+    const directory = parent(rootFile);
+    // A library next to it: the modules belong to that one.
+    if (this.symbolsByFile.has(join(directory, "lib.rs"))) return { directory };
+    const roots = (this.rustRoot(directory)?.rustRoots ?? []).filter(
+      (file) => parent(file) === directory,
+    );
+    if (sourceFile && roots.includes(sourceFile)) {
+      return { directory, file: sourceFile };
+    }
+    return { directory, file: new Set(roots).size > 1 ? null : rootFile };
   }
 
   /** Where the source of a crate starts; `null` when several crates have the name. */
-  private rustCrateSource(name: string): string | null | undefined {
+  private rustCrateNamed(name: string): RustCrate | null | undefined {
     const [directory, ...others] = this.rustCrateDirectories().get(name) ?? [];
     if (directory === undefined) return undefined;
-    return others.length > 0 ? null : join(directory, "src");
+    if (others.length > 0) return null;
+    const library = this.rustRoot(directory)?.rustLibrary;
+    return library
+      ? { directory: parent(library), file: library }
+      : { directory: join(directory, "src") };
   }
 
   private rustCrateDirectories(): ReadonlyMap<string, ReadonlySet<string>> {
@@ -320,33 +428,31 @@ export class PackageCallResolver {
   }
 
   private rustRoot(directory: string): PackageRoot | undefined {
-    return this.packageRoot(directory, "Cargo.toml", rustCrateName);
+    return this.packageRoot(directory, "Cargo.toml", readCargoPackage);
   }
 
   private packageRoot(
     directory: string,
     manifest: string,
-    nameOf: ManifestName,
+    read: ReadManifest,
   ): PackageRoot | undefined {
     const key = `${manifest}:${directory}`;
     if (this.rootsByDirectory.has(key)) return this.rootsByDirectory.get(key);
-    const name = this.readName(join(directory, manifest), nameOf);
-    const root = name
-      ? { directory, name }
-      : directory === "."
+    const root =
+      read(this.readText(join(directory, manifest)), directory) ??
+      (directory === "."
         ? undefined
-        : this.packageRoot(parent(directory), manifest, nameOf);
+        : this.packageRoot(parent(directory), manifest, read));
     this.rootsByDirectory.set(key, root);
     return root;
   }
 
-  private readName(file: string, nameOf: ManifestName): string | undefined {
+  /** Empty when there is no such file. */
+  private readText(file: string): string {
     try {
-      return nameOf(
-        fs.readFileSync(path.join(this.workspaceRoot, file), "utf8"),
-      );
+      return fs.readFileSync(path.join(this.workspaceRoot, file), "utf8");
     } catch {
-      return undefined; // No manifest here.
+      return "";
     }
   }
 
@@ -362,19 +468,54 @@ export class PackageCallResolver {
   }
 }
 
-function goModuleName(text: string): string | undefined {
-  return /^module\s+"?([^\s"]+)/m.exec(text)?.[1];
+function readGoModule(
+  text: string,
+  directory: string,
+): PackageRoot | undefined {
+  const name = /^module\s+"?([^\s"]+)/m.exec(text)?.[1];
+  return name ? { directory, name, rustRoots: [] } : undefined;
 }
 
-/** `[lib] name` when it is set, otherwise the package name. */
-function rustCrateName(text: string): string | undefined {
-  const nameIn = (section: string) =>
-    new RegExp(
-      `^\\[${section}\\]\\s*$(?:\\r?\\n(?!\\[).*)*?\\r?\\nname\\s*=\\s*"([^"]+)"`,
-      "m",
-    ).exec(text)?.[1];
-  const name = nameIn("package");
-  return name && (nameIn("lib") ?? name);
+/** Names bound by `a, b := …`, `var a T`, or a parameter or receiver `(a T, b *T)`. */
+function goVariableNames(text: string): ReadonlySet<string> {
+  const names = new Set<string>();
+  const code = text.replace(/\/\/.*/g, "");
+  for (const [, list] of code.matchAll(/([\w, \t]+):=/g)) {
+    for (const name of list.match(/\w+/g) ?? []) names.add(name);
+  }
+  for (const [, name] of code.matchAll(/\bvar[ \t]+(\w+)/g)) names.add(name);
+  for (const [, name] of code.matchAll(/[(,]\s*(\w+)[ \t]+(?=[\w*[.])/g)) {
+    names.add(name);
+  }
+  return names;
+}
+
+function readCargoPackage(
+  text: string,
+  directory: string,
+): PackageRoot | undefined {
+  // `[package]`, `[lib]`, `[[bin]]`: each header with the lines up to the next one.
+  const sections = text.split(/^(?=\[)/m);
+  const valueIn = (section: string, key: string) =>
+    section.match(
+      new RegExp(`^[ \\t]*${key}\\s*=\\s*["']([^"']+)["']`, "m"),
+    )?.[1];
+  const find = (name: string) =>
+    sections.find((section) => section.startsWith(`[${name}]`)) ?? "";
+  const packageName = valueIn(find("package"), "name");
+  if (!packageName) return undefined;
+
+  const rootIn = (section: string) => {
+    const file = valueIn(section, "path");
+    return file?.endsWith(RUST_EXTENSION) ? join(directory, file) : undefined;
+  };
+  return {
+    directory,
+    // `[lib] name` when it is set, otherwise the package name.
+    name: valueIn(find("lib"), "name") ?? packageName,
+    rustRoots: sections.flatMap((section) => rootIn(section) ?? []),
+    rustLibrary: rootIn(find("lib")),
+  };
 }
 
 /** `self::f`, or `crate::f` in the main file of a binary: the function is in the same file. */
@@ -383,14 +524,6 @@ function isOwnRoot(sourceFile: string, first: string): boolean {
     first === "self" ||
     (first === "crate" && path.posix.basename(sourceFile) === "main.rs")
   );
-}
-
-/** Where the child modules of a Rust file live: `a/b.rs` -> `a/b`, `a/mod.rs` -> `a`. */
-function rustChildDirectory(file: string): string {
-  const name = path.posix.basename(file, RUST_EXTENSION);
-  return ["mod", "lib", "main"].includes(name)
-    ? parent(file)
-    : join(parent(file), name);
 }
 
 /** The full path and function name of a call, with the import that starts it written out. */

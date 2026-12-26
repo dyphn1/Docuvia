@@ -26,7 +26,7 @@ In Docuvia2, the CLI is built with a script-first philosophy. Commands execute n
 | **[`docuvia hooks <subcommand>`](cli/hooks.md)**                   | List/enable/disable/check Docuvia's toggleable automation hooks.                       |
 | **[`docuvia call-resolution quarantine`](cli/call-resolution.md)** | List, clear, and audit local Tier B rule quarantines.                                  |
 
-> **Interactive Prompts (`--interactive`)**: All commands will fail-fast if required arguments are missing unless the `--interactive` flag is used, which provides a guided prompt experience.
+> **Interactive Prompts (`--interactive`)**: A command stops with an error when a required argument is missing. With `--interactive`, on a terminal outside CI, `query` and `publish` ask for it, `init` and `clean` ask for confirmation, and `uninstall` lets you choose the integrations.
 >
 > **Strict Repo-Scoped Boundaries**: Commands will never modify machine-global state (e.g., OS configurations). All actions and artifacts are strictly confined to your current workspace.
 >

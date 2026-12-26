@@ -23,9 +23,9 @@ sequenceDiagram
     participant Env as process.env
 
     User->>CLI: docuvia publish, project id, commit sha
-    alt project id missing and stdin is a TTY
+    alt project id missing, --interactive on a terminal outside CI
         CLI->>Wizard: askInput for project id
-    else project id missing, non TTY
+    else project id missing
         CLI->>CLI: error and exit 1
     end
 

@@ -218,9 +218,9 @@ cleanup-only, read-then-delete operation that never writes, scoped to undoing wh
 of `init` might have done — but that exception has since been removed too: `uninstall` now only
 prints a reminder instead of touching the file, closing the gap fully.
 
-### 1. IFCE-001 requires an `--interactive` flag; the code has none (RESOLVED)
+### 1. IFCE-001 and the `--interactive` flag (RESOLVED)
 
-This conflict has been successfully resolved. [IFCE-001](../adr/interface/IFCE-001-wizard-style-interactive-cli.md) has been updated to reflect the design team's decision to abolish the `--interactive` flag. The CLI now elegantly and automatically uses local non-CI/CD TTY-autodetection (`process.stdin.isTTY && !process.env.CI`) as the natural interactive trigger, which aligns perfectly with both the user-facing documentation and the underlying implementation.
+This conflict has been successfully resolved. [IFCE-004](../adr/interface/IFCE-004-explicit-interactive-opt-in.md) brought the flag back: prompts appear only with `--interactive`/`-i`, and only on a terminal outside CI. The automatic detection that [IFCE-001](../adr/interface/IFCE-001-wizard-style-interactive-cli.md) described for a while is gone.
 
 ### 2. STOR-002 claims "no hydration code exists anywhere in the codebase" — no longer true (RESOLVED)
 

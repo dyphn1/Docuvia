@@ -26,7 +26,7 @@ docuvia analyze [path] [flags]
 - `--tier-c-all`: Only relevant with `--escalate-to-lsp`. Drains every queued Tier C item in one run, removing the wall-clock and item-count caps. Budget exhaustion and per-item poison-pill eviction (3 consecutive failures → removal) still apply. Useful for catching up when the Tier C queue is large; without this flag, each `analyze` run processes at most 20 items within a 12-second window.
 - `--flush-staged-l3`: A fourth, mutually-exclusive mode with no `[path]` — see Mode D below. This is what the post-commit hook itself runs; you normally don't invoke it by hand.
 
-> **Language scope:** LSP-precision cross-file edges currently cover **TypeScript/JavaScript only** (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`). Every other language stays at AST-level precision until its own Tier B plugin exists — this is a deliberate per-language dispatch table (§8e), not an oversight; queued files in an unsupported language are skipped with a log line each batch.
+> **Language scope:** LSP-precision cross-file edges cover TypeScript/JavaScript, Python, Go, Rust, C/C++, Java, C#, PHP and Ruby, each through its own language server, which has to be installed. Queued files in another language are skipped with a log line each batch.
 
 ## Mode A — No path: auto mode (ingestion)
 
@@ -40,7 +40,9 @@ Auto mode picks one of three outcomes, in this order:
    from, `analyze` exits immediately (sub-second) without touching the filesystem further. This is
    what makes it safe to run on every commit.
 2. **Full ingestion**: if the graph has no project row or no L2 nodes yet (a fresh workspace, or
-   one whose `local.db` was deleted), `analyze` runs the same discovery -> config-scan ->
+   one whose `local.db` was deleted), `analyze` first tries to load a snapshot from the
+   knowledge branch and to parse only what changed since. When that is not possible, for example
+   without a snapshot, with `--force`, or with one in an outdated format, it runs the same discovery -> config-scan ->
    AST-parse -> persist pipeline `docuvia init` uses. The project-type/tag scan's output is
    reported as part of this.
 3. **Delta ingestion**: otherwise, `analyze` diffs the last-ingested source commit against `HEAD`,
@@ -130,7 +132,7 @@ knowledge branch per batch, not per commit.
 
 **Environment-readiness gate:** before running the batch, `--escalate-to-lsp` checks whether the
 LSP environment is actually ready (binary resolvable, project dependencies installed/built) for
-every language queued. On an interactive terminal this prompts ("LSP prerequisites aren't ready —
+every language queued. The gate only stops when none of them is ready. With `--interactive`, on a terminal outside CI, this prompts ("LSP prerequisites aren't ready —
 continue with AST-only precision?"). Otherwise it **fails outright** (exit `1`, no batch run) —
 running an unready environment silently wastes a full batch's wall-clock time and produces results
 indistinguishable from a healthy run unless you read the JSONL log line-by-line. Pass
@@ -147,7 +149,7 @@ To see whether the packaged certification is active, inspect `.docuvia/logs/anal
 `npx --no-install typescript-language-server`. Config-overridable via environment variables read
 by the CLI: `DOCUVIA_LSP_BINARY` (absolute path or bare command), `DOCUVIA_LSP_ARGS`
 (space-separated), `DOCUVIA_LSP_TIMEOUT_MS` (whole-batch timeout, generous by default), and
-`DOCUVIA_TIER_B_COMMIT_CAP` (default 20).
+`DOCUVIA_TIER_B_COMMIT_CAP` (bytes of changed source, default 512000).
 
 ## Mode D — `--flush-staged-l3`: drain staged agent-authored decisions
 

@@ -4,7 +4,7 @@
 
 - Unit tests are colocated with source files as `*.unit.test.ts` (e.g. `lib/schema/src/sqlite/read-write-lock.unit.test.ts`).
 - `artifacts/cli` splits its `test/` directory into `test/unit/` and `test/integration/`, each with its own script (`test:unit`, `test:integration`) alongside the combined `test` script.
-- There is no root-level `test:smoke` or `test:coverage` script in this workspace. Run `pnpm test` (recursive across packages) or `pnpm --filter <package> run test` for a single package.
+- There is no root-level `test:smoke` or `test:coverage` script in this workspace. Run `pnpm test` (one Vitest run over every package, with coverage) or `pnpm --filter <package> run test` for a single package.
 
 ## Observed Test Patterns (Docuvia2)
 
@@ -22,4 +22,4 @@
 - Early `init`-only session: `@workspace/core` 116 tests, `@workspace/cli` 14 tests.
 - Phase 1 Slice 4 (Tier C) session: 115 test files / 747 tests repo-wide, all green; `lib/ui-core` at 37 files / 242 tests.
 
-CI runs on every PR (`.github/workflows/ci.yml`), and the Husky `pre-commit`/`pre-push` hooks run the same checks locally: format, lint, typecheck, build, tests with coverage, and the test-category ratchet. See Commands in `AGENTS.md`. Old Docuvia's CI (CodeScene/Codacy scans, `db push` to PostgreSQL, Playwright suites) does not apply here.
+CI runs on every PR to `main` (`.github/workflows/ci.yml`), and the Husky `pre-push` hook runs the same checks locally: format, lint, typecheck, build, tests with coverage, and the test-category ratchet. `pre-commit` only runs the typecheck, and formats the staged files and runs the tests related to staged TypeScript files. See Commands in `AGENTS.md`. Old Docuvia's CI (CodeScene/Codacy scans, `db push` to PostgreSQL, Playwright suites) does not apply here.

@@ -11,7 +11,7 @@ Docuvia reads a change and tells the person responsible for it three things: wha
 | Part                        | What it tells you                                                                                                                                                                                                     |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **What you need to decide** | Changes to supported runtime or toolchain versions, new or breaking dependencies, removed commands and flags, and database migrations. README lines that still promise the old version are listed next to the change. |
-| **What it can affect**      | The files that depend on what changed. Confirmed dependents and possible ones are kept apart, and only confirmed ones raise the risk level.                                                                           |
+| **What it can affect**      | The files that depend on what changed. Confirmed dependents and possible ones are kept apart, and possible ones never raise the risk level.                                                                           |
 | **Not verified**            | What was not checked, and where the evidence is missing or out of date.                                                                                                                                               |
 
 Which decisions are found depends on the project:

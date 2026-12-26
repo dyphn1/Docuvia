@@ -48,7 +48,7 @@ sequenceDiagram
 - **Role**: Defines the standard structures and the primitive Event Emitter.
 - **Key Objects**:
   - `ILogger` Interface: Defines `.info()`, `.debug()`, `.error()`, `.warn()`.
-  - `LogEvent` Type: Every log must conform to `{ level, code, message, context }`.
+  - `LogEvent` Type: Every log is `{ level, message, context? }`.
   - _(Exception to Zero-Logic)_: `contracts` may provide the base `Logger` class (an Event Emitter) and register it to the factory, so all layers share the exact same event bus implementation.
 
 ### 🟥 The Presentation Layer (`artifacts/cli`, `mcp`)

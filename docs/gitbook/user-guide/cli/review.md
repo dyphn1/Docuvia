@@ -31,7 +31,7 @@ docuvia review [baseRef] [--head <ref>] [--intent=<file>]
 
 ### Arguments
 
-- `[baseRef]`: Specify the base git ref to compare against (defaults to `main` or the default branch, such as `master` depending on repo setup).
+- `[baseRef]`: Specify the base git ref to compare against. Without it, the working tree is compared with `HEAD`, so only uncommitted changes are reviewed.
 - `--head <ref>`: Opt into committed-range mode. `<ref>` must resolve to the checked-out `HEAD`.
   The command then reviews exactly the committed range `merge-base(baseRef, HEAD)..HEAD`;
   working-tree and untracked-file changes are excluded. Use this mode for CI or Pull Request
@@ -62,7 +62,7 @@ When you run `docuvia review`:
    resolves `merge-base([baseRef], HEAD)` and calculates the strict two-ref diff from that merge
    base to `HEAD`.
 2. **Blast Radius Overlay**: For each changed file, it queries the SQLite `node_links` table to find incoming edges (dependents).
-3. **Risk Scoring**: It flags changes as `LOW`, `MEDIUM`, `HIGH`, or `CRITICAL` depending on how many confirmed dependents the changed files have, scaled to the size of the graph. Dependents that are only guesses are listed and counted in `unconfirmedCount`; they never raise the risk.
+3. **Risk Scoring**: It flags changes as `LOW`, `MEDIUM`, `HIGH`, or `CRITICAL` depending on how many confirmed dependents the changed files have, scaled to the size of the graph. A change of very many files is at least `MEDIUM`. `UNKNOWN` replaces `LOW` when existing Go or Rust files that changed have no confirmed dependents, or a submodule could not be read. Dependents that are only guesses are listed and counted in `unconfirmedCount`; they never raise the risk.
 4. **Decision Brief**: It compares both sides of the changed manifests, migrations and CLI sources, and states which commit the graph was built from when that differs from the reviewed one.
 5. **Command Logging**: A structured JSONL log is written to `.docuvia/logs/review.log`.
 

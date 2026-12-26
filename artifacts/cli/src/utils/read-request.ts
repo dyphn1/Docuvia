@@ -7,21 +7,25 @@ import { visibleText } from "./visible-text.js";
 const MAX_BYTES = 1_000_000;
 const UTF16_LE = "utf16le";
 
-/** The text of `--intent=<file>`. Throws with the reason when it cannot be used. */
-export function readRequest(file: string): string {
-  const shown = visibleText(file);
-  let content: Buffer;
+function readSmallFile(file: string, shown: string): Buffer {
+  let handle: number | undefined;
   try {
-    if (fs.statSync(file).size > MAX_BYTES) {
-      throw new Error(CLI_ERROR_MESSAGES.INTENT_NOT_TEXT(shown));
-    }
-    content = fs.readFileSync(file);
+    handle = fs.openSync(file, "r");
+    if (fs.fstatSync(handle).size <= MAX_BYTES) return fs.readFileSync(handle);
   } catch (error: unknown) {
-    if ((error as NodeJS.ErrnoException).code === undefined) throw error;
     throw new Error(CLI_ERROR_MESSAGES.INTENT_UNREADABLE(shown), {
       cause: error,
     });
+  } finally {
+    if (handle !== undefined) fs.closeSync(handle);
   }
+  throw new Error(CLI_ERROR_MESSAGES.INTENT_NOT_TEXT(shown));
+}
+
+/** The text of `--intent=<file>`. Throws with the reason when it cannot be used. */
+export function readRequest(file: string): string {
+  const shown = visibleText(file);
+  const content = readSmallFile(file, shown);
   // Windows PowerShell 5 writes UTF-16 when a command is redirected with `>`.
   const isUtf16 = content[0] === 0xff && content[1] === 0xfe;
   const text = content

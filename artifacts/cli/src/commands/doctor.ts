@@ -4,6 +4,7 @@ import { ui } from "../ui/wizard.js";
 import { UI_MESSAGES } from "../constants/ui-messages.js";
 import { BOX_CHARS } from "../constants/box-drawing.js";
 import {
+  DiagnosticStatus,
   docuviaMemory,
   DocuviaError,
   type DiagnosticResult,
@@ -70,6 +71,9 @@ function printDiagnosticsReport(
   }
 }
 
+/** Checks that `--fix` can repair name it in their suggestion. */
+const DOCTOR_FIX_COMMAND = "docuvia doctor --fix";
+
 /** Final pass/fail rollup printed after every category table -- per-row suggestions already live
  *  in the "Suggested Fix" column, so this stays a one-line verdict plus the `--fix` hint. */
 function printDoctorSummary(
@@ -85,7 +89,12 @@ function printDoctorSummary(
     return;
   }
   ui.error(summaryLine);
-  ui.info(UI_MESSAGES.DOCTOR_FIX_HINT);
+  const fixable = Object.values(diagnostics).some(
+    ({ status, suggestion }) =>
+      status === DiagnosticStatus.FAIL &&
+      suggestion?.includes(DOCTOR_FIX_COMMAND),
+  );
+  if (fixable) ui.info(UI_MESSAGES.DOCTOR_FIX_HINT);
 }
 
 async function runDoctorDiagnostics(

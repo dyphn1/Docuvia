@@ -228,11 +228,24 @@ describe("DoctorWorkflow", () => {
 
   describe("Logs Check", () => {
     it("handles no logs found", async () => {
-      vi.mocked(fs.readdir).mockRejectedValue(new Error("enoent"));
+      vi.mocked(fs.readdir).mockRejectedValue(
+        Object.assign(new Error("enoent"), { code: "ENOENT" }),
+      );
       const wf = new DoctorWorkflow("/test", logger);
       const result = await wf.execute({ skipDb: true, skipGit: true });
       expect(result.allPassed).toBe(true);
       expect(result.diagnostics["logs"].status).toBe(DiagnosticStatus.PASS);
+    });
+
+    it("[error-handling] logs that cannot be read are not healthy (#689)", async () => {
+      vi.mocked(fs.readdir).mockResolvedValue(["a.log"] as any);
+      vi.mocked(fs.readFile).mockRejectedValue(
+        Object.assign(new Error("EACCES: denied"), { code: "EACCES" }),
+      );
+      const wf = new DoctorWorkflow("/test", logger);
+      const result = await wf.execute({ skipDb: true, skipGit: true });
+      expect(result.allPassed).toBe(false);
+      expect(result.diagnostics["logs"].message).toContain("EACCES");
     });
 
     it("handles logs with no errors", async () => {
@@ -1220,7 +1233,7 @@ describe("DoctorWorkflow", () => {
         "legacy `docuvia snapshot`",
       );
       expect(result.diagnostics["git_hook"].suggestion).toContain(
-        "docuvia init",
+        "docuvia doctor --fix",
       );
     });
 
@@ -1246,7 +1259,7 @@ describe("DoctorWorkflow", () => {
         "commit-l3-write flush step",
       );
       expect(result.diagnostics["git_hook"].suggestion).toContain(
-        "docuvia init",
+        "docuvia doctor --fix",
       );
       expect(result.allPassed).toBe(false);
       expect(probeDocuviaResolvable).not.toHaveBeenCalled();
@@ -1574,7 +1587,7 @@ describe("DoctorWorkflow", () => {
         "predates the `sync-knowledge` step",
       );
       expect(result.diagnostics["pre_push_hook"].suggestion).toContain(
-        "docuvia init",
+        "docuvia doctor --fix",
       );
       expect(result.allPassed).toBe(false);
     });
@@ -1603,7 +1616,7 @@ describe("DoctorWorkflow", () => {
         "`hooks check`",
       );
       expect(result.diagnostics["pre_push_hook"].suggestion).toContain(
-        "docuvia init",
+        "docuvia doctor --fix",
       );
       expect(result.allPassed).toBe(false);
     });
@@ -1632,7 +1645,7 @@ describe("DoctorWorkflow", () => {
         "predates the --fallback-ast env-gate flag",
       );
       expect(result.diagnostics["pre_push_hook"].suggestion).toContain(
-        "docuvia init",
+        "docuvia doctor --fix",
       );
       expect(result.allPassed).toBe(false);
     });
@@ -1661,7 +1674,7 @@ describe("DoctorWorkflow", () => {
         "failure hint",
       );
       expect(result.diagnostics["pre_push_hook"].suggestion).toContain(
-        "docuvia init",
+        "docuvia doctor --fix",
       );
       expect(result.allPassed).toBe(false);
     });
@@ -1995,6 +2008,47 @@ describe("DoctorWorkflow", () => {
         DOCTOR_MESSAGES.LSP_BINARY_UNAVAILABLE_SUGGESTION,
       );
       expect(result.allPassed).toBe(false);
+    });
+
+    it("[state] a missing language server is no fault while nobody has used that step (#689)", async () => {
+      const metaMap = new Map<string, string>();
+      const store = {
+        meta: {
+          get: (key: string) => metaMap.get(key),
+          set: (key: string, value: string) => void metaMap.set(key, value),
+        },
+        files: {
+          getTierBCoverage: () => ({ totalFiles: 3, processedFiles: 0 }),
+        },
+        close: vi.fn().mockResolvedValue(undefined),
+      } as any;
+      appendTierBQueueEntries(store, [{ file: "a.ts", commitSha: "sha1" }]);
+      docuviaFactory.register(TOKENS.GraphStoreOpener, () =>
+        vi.fn().mockResolvedValue(store),
+      );
+      vi.mocked(fs.readFile).mockRejectedValue(
+        Object.assign(new Error("no log"), { code: "ENOENT" }),
+      );
+      docuviaFactory.register(TOKENS.EdgeResolutionProviders, () => ({
+        typescript: () =>
+          ({
+            name: "typescript-language-server",
+            checkAvailability: vi
+              .fn()
+              .mockResolvedValue({ available: false, reason: "not installed" }),
+          }) as any,
+      }));
+
+      const result = await new DoctorWorkflow("/test", logger).execute({
+        skipDb: true,
+        skipGit: true,
+        skipLogs: true,
+      });
+
+      expect(result.diagnostics["lsp_binary_typescript"]).toEqual({
+        status: DiagnosticStatus.PASS,
+        message: expect.stringContaining("Not enabled"),
+      });
     });
 
     it("reports one diagnostic line per registered language when more than one provider is registered", async () => {

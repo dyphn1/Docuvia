@@ -415,7 +415,7 @@ export const UI_MESSAGES = {
   DOCTOR_SUMMARY_PASSED: (passed: number, total: number) =>
     `Summary: ${passed}/${total} checks passed.`,
   DOCTOR_FIX_HINT:
-    "Tip: run `docuvia doctor --fix` to attempt automatic repair.",
+    "`docuvia doctor --fix` repairs the Git hooks listed above, and nothing else.",
 
   // Doctor Report -- table column headers (`ui.table`, `doctor-report.ts`)
   DOCTOR_COL_CHECK: "Check",

@@ -1,0 +1,166 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { resolve } from "path";
+import { writeFileSync } from "fs";
+import { GitConstants } from "@workspace/contracts";
+import { GraphStore } from "@workspace/schema";
+import { TestSandbox } from "../support/sandbox.js";
+import { SUBPROCESS_TEST_TIMEOUT_MS } from "@workspace/contracts/testing/timeouts";
+
+// #650: another worktree or a teammate moves the knowledge branch to a snapshot of an older source
+// commit. A read command must not replace the newer local graph with it.
+// [happy] a snapshot of a newer commit is still loaded.
+// [error-handling] an older or diverged snapshot leaves the local graph alone.
+// [state-diff] the ingested commit and symbols are compared before and after the read command.
+describe("a read command and a snapshot of another commit (#650)", () => {
+  let sandbox: TestSandbox;
+
+  const git = async (...args: string[]) =>
+    (await sandbox.runGit(args)).stdout.trim();
+  const cli = async (...args: string[]) => {
+    const result = await sandbox.runCli(args, { reject: false });
+    expect(result.exitCode, result.stderr).toBe(0);
+    return `${result.stdout}\n${result.stderr}`;
+  };
+  const commit = async (file: string, body: string) => {
+    writeFileSync(resolve(sandbox.dir, file), body);
+    await git("add", "-A", "--", "src");
+    await git("commit", "--no-verify", "-m", file);
+    return git("rev-parse", "HEAD");
+  };
+  const local = async () => {
+    const store = await GraphStore.open({
+      dbPath: resolve(sandbox.dir, ".docuvia/local.db"),
+      readonly: true,
+    });
+    try {
+      return {
+        source: store.meta.get(GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA),
+        hasB: store.graph.findNodeByName("onlyInB") !== undefined,
+      };
+    } finally {
+      await store.close();
+    }
+  };
+  /** Re-publishes an existing snapshot as the branch tip, as another worktree's push would. */
+  const republish = async (knowledgeSha: string) => {
+    const branch = GitConstants.KNOWLEDGE_ROOT;
+    const message = await git("log", "-1", "--format=%B", knowledgeSha);
+    const sha = await git(
+      "commit-tree",
+      `${knowledgeSha}^{tree}`,
+      "-p",
+      branch,
+      "-m",
+      message,
+    );
+    await git("update-ref", `refs/heads/${branch}`, sha);
+    return sha;
+  };
+
+  beforeEach(async () => {
+    sandbox = new TestSandbox();
+    await sandbox.setup({
+      initGit: true,
+      files: {
+        "package.json": JSON.stringify({ name: "stale-snapshot" }),
+        "src/a.ts": "export function inA() { return 1; }\n",
+      },
+    });
+    await git("add", "-A");
+    await git("commit", "-m", "initial");
+    await cli("init");
+    await git("config", "core.hooksPath", "no-hooks");
+  }, SUBPROCESS_TEST_TIMEOUT_MS);
+
+  afterEach(async () => {
+    await sandbox.teardown();
+  }, SUBPROCESS_TEST_TIMEOUT_MS);
+
+  it(
+    "keeps the newer local graph when the snapshot is older, and says so once",
+    async () => {
+      const older = await git("rev-parse", GitConstants.KNOWLEDGE_ROOT);
+      const head = await commit(
+        "src/b.ts",
+        "export function onlyInB() { return 2; }\n",
+      );
+      await cli("analyze");
+      expect(await local()).toEqual({ source: head, hasB: true });
+
+      await republish(older);
+      await cli("status");
+      expect(await local()).toEqual({ source: head, hasB: true });
+
+      await republish(older);
+      expect(await cli("hydrate")).toContain("newer");
+      expect(await local()).toEqual({ source: head, hasB: true });
+
+      await cli("hydrate", "--force");
+      expect((await local()).hasB).toBe(false);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "still loads a snapshot of a newer commit",
+    async () => {
+      const older = await git("rev-parse", GitConstants.KNOWLEDGE_ROOT);
+      const head = await commit(
+        "src/b.ts",
+        "export function onlyInB() { return 2; }\n",
+      );
+      await cli("analyze");
+      await cli("snapshot");
+      const newer = await git("rev-parse", GitConstants.KNOWLEDGE_ROOT);
+      await git(
+        "update-ref",
+        `refs/heads/${GitConstants.KNOWLEDGE_ROOT}`,
+        older,
+      );
+      await cli("hydrate", "--force");
+      expect((await local()).hasB).toBe(false);
+
+      await git(
+        "update-ref",
+        `refs/heads/${GitConstants.KNOWLEDGE_ROOT}`,
+        newer,
+      );
+      await cli("status");
+      expect(await local()).toEqual({ source: head, hasB: true });
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "keeps the local graph when the only snapshot belongs to another branch",
+    async () => {
+      const main = await git("rev-parse", "HEAD");
+      await git("checkout", "-q", "-b", "other");
+      await commit("src/c.ts", "export function onlyInC() { return 3; }\n");
+      await cli("analyze");
+      await cli("snapshot");
+      const diverged = await git("rev-parse", GitConstants.KNOWLEDGE_ROOT);
+
+      await git("checkout", "-q", "-b", "mine", main);
+      const head = await commit(
+        "src/b.ts",
+        "export function onlyInB() { return 2; }\n",
+      );
+      await cli("analyze", "--force");
+      expect(await local()).toEqual({ source: head, hasB: true });
+
+      // A branch whose only stamped snapshot is the diverged one falls back to the tip.
+      const tree = await git("rev-parse", `${diverged}^{tree}`);
+      const message = await git("log", "-1", "--format=%B", diverged);
+      const orphan = await git("commit-tree", tree, "-m", message);
+      await git(
+        "update-ref",
+        `refs/heads/${GitConstants.KNOWLEDGE_ROOT}`,
+        orphan,
+      );
+      await cli("status");
+      expect(await local()).toEqual({ source: head, hasB: true });
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+});

@@ -96,6 +96,8 @@ export const GitMessages = {
   HYDRATE_REFUSED_PENDING_WRITE:
     "Refused automatic hydration: a knowledge-branch write from this workspace has not been " +
     "confirmed yet (its pack attempt is pending or failed); local.db was left untouched",
+  HYDRATE_REFUSED_LOCAL_NEWER:
+    "Kept local.db: the snapshot on the knowledge branch describes an older or unrelated commit; only its decisions were imported",
   hydrateRefusedCatastrophicShrink: (
     currentNodes: number,
     incomingNodes: number,

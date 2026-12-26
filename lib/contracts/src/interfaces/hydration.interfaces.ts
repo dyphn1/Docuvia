@@ -13,7 +13,8 @@ export interface HydrationResult {
    *  bulk load — see HydrationService.hydrate()'s guard doc comment. Absent (not `false`) in the
    *  normal case. */
   refused?: boolean;
-  refusalReason?: "pending-local-write" | "catastrophic-shrink";
+  refusalReason?:
+    "pending-local-write" | "catastrophic-shrink" | "local-graph-newer";
 }
 
 /**

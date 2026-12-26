@@ -1464,3 +1464,61 @@ describe("HydrationService.markSynced()", () => {
     expect(await service.isStale("/workspace", store)).toBe(false);
   });
 });
+
+describe("HydrationService.hydrate() keeps a local graph that is newer (#650)", () => {
+  /** `ancestors` lists the `[ancestor, descendant]` pairs that hold; `unknown` shas make git fail. */
+  function setup(ancestors: string[][], unknown: string[] = []) {
+    const git = makeMockGitProvider({
+      getBranchTipSha: vi.fn().mockResolvedValue("know-1"),
+      getCommitLog: vi.fn().mockResolvedValue([
+        {
+          sha: "know-1",
+          message: `Snapshot\n\n${GitConstants.SOURCE_COMMIT_TRAILER_KEY}: snap`,
+        },
+      ]),
+      isAncestor: vi.fn(async (_cwd, a: string, b: string) => {
+        if (unknown.includes(a)) throw new Error("bad object");
+        return ancestors.some(([x, y]) => x === a && y === b);
+      }),
+    });
+    const meta = makeMemoryMeta(
+      new Map([[GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA, "local"]]),
+    );
+    const store = makeMockGraphStore({ meta: meta.repo });
+    store.graph.count = vi.fn().mockReturnValue({ l2Nodes: 10, l3Nodes: 0 });
+    return { store, meta, git, service: new HydrationService(git) };
+  }
+
+  it.each([
+    ["older snapshot", [["local", "HEAD"], ["snap", "local"], ["snap", "HEAD"]], [], true], // prettier-ignore
+    ["snapshot of another branch", [["local", "HEAD"]], [], true],
+    ["snapshot commit missing from this clone", [["local", "HEAD"]], ["snap"], true], // prettier-ignore
+    ["newer snapshot", [["local", "HEAD"], ["local", "snap"], ["snap", "HEAD"]], [], false], // prettier-ignore
+    ["local graph of another branch", [["snap", "HEAD"]], [], false],
+    ["local commit missing from this clone", [["snap", "HEAD"]], ["local"], false], // prettier-ignore
+  ])("%s", async (_name, ancestors, unknown, kept) => {
+    const { store, meta, service } = setup(ancestors, unknown);
+
+    const result = await service.hydrate("/workspace", store);
+
+    expect(result.hydrated).toBe(!kept);
+    expect(result.refusalReason).toBe(kept ? "local-graph-newer" : undefined);
+    expect(store.graph.bulkLoadGraph).toHaveBeenCalledTimes(kept ? 0 : 1);
+    // Recorded either way, so the next read command does not repeat the work or the notice.
+    expect(meta.values.get(GitConstants.META_KEY_KNOWLEDGE_TIP_SHA)).toBe(
+      "know-1",
+    );
+  });
+
+  it("still reads the snapshot's decisions, and --force loads the graph", async () => {
+    const { store, git, service } = setup([["local", "HEAD"]]);
+
+    await service.hydrate("/workspace", store);
+    expect(git.listFilesAtRef).toHaveBeenCalledTimes(1);
+
+    const forced = await service.hydrate("/workspace", store, undefined, {
+      force: true,
+    });
+    expect(forced.hydrated).toBe(true);
+  });
+});

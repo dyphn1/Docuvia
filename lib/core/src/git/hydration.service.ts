@@ -612,6 +612,17 @@ export class HydrationService implements IHydrationService {
           edgesDropped: 0,
         };
       }
+      if (await this.isLocalGraphNewer(cwd, store, knowledgeSha)) {
+        await this.keepLocalGraph(cwd, store, knowledgeSha);
+        return {
+          hydrated: false,
+          refused: true,
+          refusalReason: "local-graph-newer",
+          nodesLoaded: 0,
+          edgesLoaded: 0,
+          edgesDropped: 0,
+        };
+      }
     }
 
     const bulkResult = await store.withWriteLock(async () => {
@@ -649,6 +660,64 @@ export class HydrationService implements IHydrationService {
       ...bulkResult,
     });
     return { hydrated: true, knowledgeSha, ...bulkResult };
+  }
+
+  /**
+   * True when local.db describes HEAD's history better than the snapshot does (#650): its source
+   * commit is on that history, and the snapshot's is older or not on it at all. Decided by commit
+   * ancestry, never by time. Anything that cannot be established falls back to loading.
+   */
+  private async isLocalGraphNewer(
+    cwd: string,
+    store: IGraphStore,
+    knowledgeSha: string,
+  ): Promise<boolean> {
+    const localSha = store.meta.get(
+      GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA,
+    );
+    if (!localSha || store.graph.count().l2Nodes === 0) return false;
+    const [entry] = await this.git.getCommitLog(cwd, knowledgeSha, 1);
+    const snapshotSha = entry && parseSourceTrailer(entry.message);
+    if (!snapshotSha || snapshotSha === localSha) return false;
+
+    if (!(await this.isKnownAncestor(cwd, localSha, GitConstants.HEAD_REF)))
+      return false;
+    return (
+      (await this.isKnownAncestor(cwd, snapshotSha, localSha)) ||
+      !(await this.isKnownAncestor(cwd, snapshotSha, GitConstants.HEAD_REF))
+    );
+  }
+
+  /** A commit this clone does not have is not on its history, so `git` failing means `false`. */
+  private async isKnownAncestor(
+    cwd: string,
+    ancestor: string,
+    descendant: string,
+  ): Promise<boolean> {
+    try {
+      return await this.git.isAncestor(cwd, ancestor, descendant);
+    } catch {
+      return false;
+    }
+  }
+
+  /** Takes the snapshot's decisions but not its graph, and records it as seen. */
+  private async keepLocalGraph(
+    cwd: string,
+    store: IGraphStore,
+    knowledgeSha: string,
+  ): Promise<void> {
+    await store.withWriteLock(async () => {
+      await importL3CardsFromKnowledgeBranch(
+        this.git,
+        cwd,
+        knowledgeSha,
+        store,
+        this.logger,
+      );
+      store.meta.set(GitConstants.META_KEY_KNOWLEDGE_TIP_SHA, knowledgeSha);
+    });
+    this.logger.warn(GitMessages.HYDRATE_REFUSED_LOCAL_NEWER, { knowledgeSha });
   }
 
   private restoreSnapshotMetadata(

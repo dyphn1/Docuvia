@@ -57,6 +57,11 @@ import {
 import type { HookName, HooksConfig } from "@workspace/contracts";
 import { stagePendingDecisions } from "./workflows/analyze/pending-l3-decisions-store.js";
 import { ANALYZE_MESSAGES } from "./workflows/analyze/analyze-messages.js";
+import {
+  checkConflicts,
+  type CheckedConflicts,
+  type DocumentConflict,
+} from "./workflows/doctor/document-conflicts.js";
 import { resolveExistingPathWithinWorkspace } from "./utils/is-path-within-workspace.js";
 import { CallResolutionQuarantineWorkflow } from "./workflows/analyze/call-resolution-quarantine-workflow.js";
 
@@ -466,6 +471,17 @@ export const docuviaApi = {
       MemoryKeys.WORKSPACE_ROOT,
     );
     return new DoctorWorkflow(workspaceRoot, logger).execute(options);
+  },
+
+  /** Checks that both quotes of each reported contradiction stand in the files (#599). */
+  async checkConflicts(
+    scopeId: string,
+    conflicts: DocumentConflict[],
+  ): Promise<CheckedConflicts> {
+    return checkConflicts(
+      requireMemory<string>(scopeId, MemoryKeys.WORKSPACE_ROOT),
+      conflicts,
+    );
   },
 
   /** `uninstall`'s git-artifact-removal half (phase1-decision-integration.md §10a) — removes both

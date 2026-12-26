@@ -17,6 +17,7 @@ import { snapshotCommand } from "./commands/snapshot.js";
 import { hydrateCommand } from "./commands/hydrate.js";
 import { syncKnowledgeCommand } from "./commands/sync-knowledge.js";
 import { uninstallCommand } from "./commands/uninstall.js";
+import { conflictsCommand } from "./commands/conflicts.js";
 import { doctorCommand } from "./commands/doctor.js";
 import { hooksCommand } from "./commands/hooks.js";
 import { callResolutionQuarantineCommand } from "./commands/call-resolution-quarantine.js";
@@ -37,7 +38,7 @@ import { UI_MESSAGES } from "./constants/ui-messages.js";
 import { CLI_ERROR_MESSAGES } from "./constants/cli-errors.js";
 import { ArgParser } from "./utils/arg-parser.js";
 import { resolveOutputFormat } from "./utils/resolve-output-format.js";
-import { readRequest } from "./utils/read-request.js";
+import { readTextFile } from "./utils/read-text-file.js";
 import { getPackageVersion } from "./utils/package-version.js";
 
 dotenv.config({ quiet: true });
@@ -162,7 +163,7 @@ async function handleReview(ctx: CommandContext): Promise<void> {
   if (ctx.parser.hasFlag(CLI_FLAGS.INTENT) && !intentFile?.trim()) {
     throw new Error(CLI_ERROR_MESSAGES.INTENT_REQUIRES_FILE);
   }
-  const request = intentFile ? readRequest(intentFile) : undefined;
+  const request = intentFile ? readTextFile(intentFile, "--intent") : undefined;
   await reviewCommand(baseRef, { format, headRef, request }, ctx.workspaceRoot);
 }
 
@@ -242,6 +243,17 @@ async function handleUninstall(ctx: CommandContext): Promise<void> {
 
 async function handleDoctor(ctx: CommandContext): Promise<void> {
   ctx.parser.checkUnknownFlags(CLI_COMMAND_FLAGS[CLI_COMMANDS.DOCTOR]);
+  if (ctx.parser.hasFlag(CLI_FLAGS.CONFLICTS)) {
+    const file = ctx.parser.getFlagValue(CLI_FLAGS.CONFLICTS);
+    if (!file?.trim()) {
+      throw new Error(CLI_ERROR_MESSAGES.CONFLICTS_REQUIRES_FILE);
+    }
+    await conflictsCommand(
+      ctx.workspaceRoot,
+      readTextFile(file, "--conflicts"),
+    );
+    return;
+  }
   const skipDb = ctx.parser.hasFlag(CLI_FLAGS.SKIP_DB);
   const skipGit = ctx.parser.hasFlag(CLI_FLAGS.SKIP_GIT);
   const skipHooks = ctx.parser.hasFlag(CLI_FLAGS.SKIP_HOOKS);

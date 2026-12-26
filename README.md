@@ -30,6 +30,7 @@ When a change touches something marked "—", the brief names it under "Not veri
 Also included:
 
 - **`docuvia impact`** shows what depends on one symbol or file before you change it, including uncommitted changes and commits inside submodules.
+- **`docuvia doctor`** also lists files, links and scripts that your documents name but the repository does not have.
 - **Recorded decisions** keep the reason behind a piece of code next to it, and appear when that code is affected.
 - **Local data**: the graph is a SQLite database inside your repository. No cloud service is required.
 
@@ -37,7 +38,7 @@ Also included:
 
 - `review` does not detect changed permission or security rules, or changed defaults and behaviour. The brief says this each time.
 - It does not infer what the author intended. It reports what the files show.
-- Documents that contradict the code or each other are not checked, apart from README lines that name an old runtime version.
+- Docuvia does not find contradictions in meaning by itself. An agent can report them, and `docuvia doctor --conflicts=<file>` checks the quotes and puts both statements side by side for you to decide.
 
 The plan is in [#604](https://github.com/dyphn1/Docuvia/issues/604).
 

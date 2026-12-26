@@ -62,7 +62,7 @@ describe("Command: docuvia review --head input validation", () => {
       expect([empty.exitCode, missing.exitCode]).toEqual([1, 1]);
       expect(empty.stderr).toContain(CLI_ERROR_MESSAGES.INTENT_REQUIRES_FILE);
       expect(missing.stderr).toContain(
-        CLI_ERROR_MESSAGES.INTENT_UNREADABLE("no-such.md"),
+        CLI_ERROR_MESSAGES.FILE_UNREADABLE("--intent", "no-such.md"),
       );
     },
     SUBPROCESS_TEST_TIMEOUT_MS,

@@ -14,3 +14,9 @@ export type {
 export type { ReviewResult } from "./workflows/review/review-result.js";
 export type { ImpactResult } from "./workflows/impact/impact-result.js";
 export type { QueryResult } from "./workflows/query/query-result.js";
+export { ConflictKinds } from "./workflows/doctor/document-conflicts.js";
+export type {
+  CheckedConflicts,
+  ConflictQuote,
+  DocumentConflict,
+} from "./workflows/doctor/document-conflicts.js";

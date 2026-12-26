@@ -115,4 +115,23 @@ describe("Rust call sites (#625)", () => {
     );
     expect(await calls(`fn main() {\n${body}\n}`)).toHaveLength(900);
   });
+
+  it("[stress] a long file keeps every call, a minified one only the first (#722)", async () => {
+    const call = "    step();";
+    const long = await calls(
+      [
+        "fn main() {",
+        ...Array<string>(3000).fill(call),
+        "    last();",
+        "}",
+      ].join("\n"),
+    );
+    expect([long.length, long.at(-1)?.calleeName]).toEqual([3001, "last"]);
+
+    const minified = await calls(`fn main(){${"step();".repeat(3000)}last();}`);
+    expect([minified.length, minified.at(-1)?.calleeName]).toEqual([
+      1000,
+      "step",
+    ]);
+  });
 });

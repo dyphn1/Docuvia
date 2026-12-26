@@ -2,6 +2,13 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.34.1](https://github.com/dyphn1/Docuvia/compare/v1.34.0...v1.34.1) (2026-12-26)
+
+### Bug Fixes
+
+- **analyze:** rebuild when the ingested commit no longer exists ([534509e](https://github.com/dyphn1/Docuvia/commit/534509e0d9ddb5b61ded0e5ad020a7746cd8712e))
+- **snapshot:** name the commit a graph was really built from ([f0490c9](https://github.com/dyphn1/Docuvia/commit/f0490c9318d4193eb5b160f738af96cda98da5b7)), closes [#651](https://github.com/dyphn1/Docuvia/issues/651) [#652](https://github.com/dyphn1/Docuvia/issues/652)
+
 # [1.34.0](https://github.com/dyphn1/Docuvia/compare/v1.33.1...v1.34.0) (2026-12-26)
 
 ### Bug Fixes

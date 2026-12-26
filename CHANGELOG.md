@@ -2,6 +2,13 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.32.1](https://github.com/dyphn1/Docuvia/compare/v1.32.0...v1.32.1) (2026-12-26)
+
+### Bug Fixes
+
+- **hydrate:** do not overwrite a graph that changes during the check ([1d718e7](https://github.com/dyphn1/Docuvia/commit/1d718e79e6b5bbbca1c1b3c6de8d726d6384a6cf)), closes [#651](https://github.com/dyphn1/Docuvia/issues/651)
+- **schema:** open the database without waiting for a running analysis ([21616dc](https://github.com/dyphn1/Docuvia/commit/21616dc5fbdff6a660fe4d1f8a83f2330e18a4e3)), closes [#634](https://github.com/dyphn1/Docuvia/issues/634)
+
 # [1.32.0](https://github.com/dyphn1/Docuvia/compare/v1.31.0...v1.32.0) (2026-12-26)
 
 ### Bug Fixes

@@ -14,7 +14,10 @@ export interface HydrationResult {
    *  normal case. */
   refused?: boolean;
   refusalReason?:
-    "pending-local-write" | "catastrophic-shrink" | "local-graph-newer";
+    | "pending-local-write"
+    | "catastrophic-shrink"
+    | "local-graph-newer"
+    | "local-graph-changed";
 }
 
 /**

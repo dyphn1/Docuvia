@@ -108,6 +108,25 @@ describe("uninstallCommand", () => {
     vi.clearAllMocks();
   });
 
+  it("[state-diff] shows what a git hook removal warned about as a plain warning (#649)", async () => {
+    mockClean.mockResolvedValue({ success: true } as any);
+    mockUninstallGitHooks.mockImplementation(async (_scopeId, logger) => {
+      logger.info("Removed pre-push hook");
+      logger.warn("The Docuvia block in the post-commit hook was edited");
+      return {
+        postCommitRemoved: false,
+        prePushRemoved: true,
+        knowledgeBranchDeleted: false,
+      };
+    });
+
+    await uninstallCommand(process.cwd());
+
+    expect(vi.mocked(ui.warn).mock.calls).toEqual([
+      ["The Docuvia block in the post-commit hook was edited"],
+    ]);
+  });
+
   it("should uninstall docuvia integrations via uninstallHooks and clean database", async () => {
     mockClean.mockImplementation(async (scopeId) => {
       expect(docuviaMemory.get(scopeId, "workspaceRoot")).toEqual(

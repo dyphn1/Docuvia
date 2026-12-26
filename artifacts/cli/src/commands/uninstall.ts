@@ -4,7 +4,12 @@ import { ui } from "../ui/wizard.js";
 import { UI_MESSAGES } from "../constants/ui-messages.js";
 import { OUTPUT_FORMAT_MARKERS } from "../constants/cli-output-markers.js";
 import { selectPlatforms } from "../utils/platform-selection.js";
-import { docuviaMemory, DocuviaError, MemoryKeys } from "@workspace/contracts";
+import {
+  docuviaMemory,
+  DocuviaError,
+  LogLevels,
+  MemoryKeys,
+} from "@workspace/contracts";
 import { docuviaApi } from "@workspace/ui-core";
 import { createPinoBackedLogger } from "../logging/create-logger.js";
 import { removeBlock } from "../utils/fs-utils.js";
@@ -93,6 +98,11 @@ async function removeGitHooksStep(
   docuviaMemory.createScope(scopeId);
   docuviaMemory.set(scopeId, MemoryKeys.WORKSPACE_ROOT, workspaceRoot);
   docuviaMemory.set(scopeId, MemoryKeys.KEEP_DB, keepDb);
+  // A hook left in place is easy to miss in the structured log, so it is also said plainly (#649).
+  const warnings: string[] = [];
+  const stopListening = logger.onLog((event) => {
+    if (event.level === LogLevels.WARN) warnings.push(event.message);
+  });
 
   try {
     const result = await docuviaApi.uninstallGitHooks(scopeId, logger);
@@ -102,6 +112,7 @@ async function removeGitHooksStep(
         result.prePushRemoved,
       ),
     );
+    warnings.forEach((warning) => ui.warn(warning));
     if (result.knowledgeBranchDeleted) {
       ui.success(UI_MESSAGES.UNINSTALL_KNOWLEDGE_BRANCH_DELETED);
     }
@@ -115,6 +126,7 @@ async function removeGitHooksStep(
     ui.warn(UI_MESSAGES.UNINSTALL_GIT_HOOKS_FAIL + message);
     return UI_MESSAGES.UNINSTALL_GIT_HOOKS_FAILURE_NAME;
   } finally {
+    stopListening();
     docuviaMemory.deleteScope(scopeId);
   }
 }

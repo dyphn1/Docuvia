@@ -27,7 +27,7 @@ Provides an isolated, fast health check for the environment to determine why net
 ### Health Checks
 
 1. **SQLite Integrity (Storage)**: Runs `PRAGMA integrity_check` against `.docuvia/local.db`.
-2. **Git Network Status (Network)**: Performs a remote reachability test with a strict **5000ms timeout** to prevent `git` from hanging indefinitely on bad connections or SSH prompts.
+2. **Git Network Status (Network)**: Performs a remote reachability test with a strict **5000ms timeout** to prevent `git` from hanging indefinitely on bad connections or SSH prompts. Without a remote named `origin` it is `PASS`: there is nothing to reach.
 3. **Integration Hooks (`agent_hooks_claude`/`agent_hooks_cursor`)**: Verifies that the Claude/Cursor hook files installed by `docuvia init` are present, one diagnostic per platform. Always `PASS` either way — not selecting a platform at `init` is a legitimate state, not a defect.
 4. **Log Analysis (Logs)**: Parses `.docuvia/logs/*.log` files to surface any critical errors directly.
 5. **Tier B Commit-Cap (`tier_b_commit_cap`)**: Passively reports whether the Tier B commit-cap has been exceeded since the last LSP-escalation batch — always reports `PASS` (a normal, expected state either way; not itself a defect) with an informative message, backing up the same nudge `analyze` prints at commit time. Silently skipped if no local database exists yet (already covered by the SQLite Integrity check's own failure).

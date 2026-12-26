@@ -2,6 +2,13 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.33.1](https://github.com/dyphn1/Docuvia/compare/v1.33.0...v1.33.1) (2026-12-26)
+
+### Bug Fixes
+
+- **doctor:** accept sentences that say a file was removed ([9187baf](https://github.com/dyphn1/Docuvia/commit/9187baf730ce1080de7e3c6050ed3db25166272e))
+- **doctor:** stop false alarms about document references ([d760939](https://github.com/dyphn1/Docuvia/commit/d7609391124000aaf61d5a7f7d8620459ca8903f)), closes [#598](https://github.com/dyphn1/Docuvia/issues/598)
+
 # [1.33.0](https://github.com/dyphn1/Docuvia/compare/v1.32.1...v1.33.0) (2026-12-26)
 
 ### Bug Fixes

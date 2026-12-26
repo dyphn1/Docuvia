@@ -19,6 +19,7 @@ import {
 import { OUTPUT_FORMAT_MARKERS as FORMAT_MARKERS } from "../constants/cli-output-markers.js";
 import { wireSpinnerLogs } from "../utils/wire-spinner-logs.js";
 import { resolveErrorMessage } from "../utils/resolve-error-message.js";
+import { visibleText } from "../utils/visible-text.js";
 import { renderReviewMarkdown } from "../utils/render-review-markdown.js";
 import { renderReviewHtml } from "../utils/render-review-html.js";
 
@@ -57,23 +58,50 @@ function printWhy(affectedNodes: ChangeDetectionResult["affectedNodes"]): void {
   }
 }
 
+function printDecision({
+  question,
+  affected,
+  evidence,
+  outdated,
+  unmentioned = [],
+}: ReviewResult["brief"]["decisions"][number]): void {
+  const indent = FORMAT_MARKERS.INDENT_TWO;
+  const print = (line: string) => ui.log(visibleText(line));
+  print(question);
+  if (unmentioned.length > 0) {
+    print(indent + UI_MESSAGES.REVIEW_NOT_IN_REQUEST(unmentioned));
+  }
+  print(indent + affected);
+  for (const { file, line, side, text } of evidence) {
+    print(`${indent}${file}:${line} (${side}) ${text}`);
+  }
+  for (const { file, line, text } of outdated) {
+    print(
+      `${indent}${UI_MESSAGES.REVIEW_OUTDATED_PREFIX}${file}:${line} ${text}`,
+    );
+  }
+}
+
+/** The checklist of the request, for the reader to confirm. */
+function printAsked(asked: string[]): void {
+  if (asked.length === 0) return;
+  ui.section(UI_MESSAGES.REVIEW_ASKED_HEADER);
+  ui.log(UI_MESSAGES.REVIEW_ASKED_NOTE);
+  for (const item of asked)
+    ui.log(FORMAT_MARKERS.INDENT_TWO + visibleText(item));
+}
+
 /** What the reviewer has to decide, with the quoted lines, and what was not verified. */
-function printBrief({ decisions, unverified }: ReviewResult["brief"]): void {
+function printBrief({
+  decisions,
+  unverified,
+  asked,
+}: ReviewResult["brief"]): void {
   const indent = FORMAT_MARKERS.INDENT_TWO;
   ui.section(UI_MESSAGES.REVIEW_DECISIONS_HEADER);
   if (decisions.length === 0) ui.log(UI_MESSAGES.REVIEW_NO_DECISIONS);
-  for (const { question, affected, evidence, outdated } of decisions) {
-    ui.log(question);
-    ui.log(indent + affected);
-    for (const { file, line, side, text } of evidence) {
-      ui.log(`${indent}${file}:${line} (${side}) ${text}`);
-    }
-    for (const { file, line, text } of outdated) {
-      ui.log(
-        `${indent}${UI_MESSAGES.REVIEW_OUTDATED_PREFIX}${file}:${line} ${text}`,
-      );
-    }
-  }
+  decisions.forEach(printDecision);
+  printAsked(asked ?? []);
   if (unverified.length > 0) {
     ui.section(UI_MESSAGES.REVIEW_UNVERIFIED_HEADER);
     for (const gap of unverified) ui.log(indent + gap);
@@ -125,12 +153,20 @@ function startSpinner(): ReturnType<typeof ui.spinner> {
   return ui.spinner(UI_MESSAGES.REVIEW_START).start();
 }
 
-function openScope(cwd: string, baseRef?: string, headRef?: string): string {
+function openScope(
+  cwd: string,
+  baseRef?: string,
+  headRef?: string,
+  request?: string,
+): string {
   const scopeId = crypto.randomUUID();
   docuviaMemory.createScope(scopeId);
   docuviaMemory.set(scopeId, MemoryKeys.WORKSPACE_ROOT, cwd);
   if (baseRef) docuviaMemory.set(scopeId, MemoryKeys.BASE_REF, baseRef);
   if (headRef) docuviaMemory.set(scopeId, MemoryKeys.HEAD_REF, headRef);
+  if (request !== undefined) {
+    docuviaMemory.set(scopeId, MemoryKeys.REQUEST, request);
+  }
   return scopeId;
 }
 
@@ -141,14 +177,19 @@ function openScope(cwd: string, baseRef?: string, headRef?: string): string {
  *  see them. */
 export async function reviewCommand(
   baseRef?: string,
-  options: { format?: CliOutputFormat; headRef?: string } = {},
+  options: {
+    format?: CliOutputFormat;
+    headRef?: string;
+    /** The text of the issue or plan the change answers. */
+    request?: string;
+  } = {},
   cwd: string = process.cwd(),
 ) {
   const renderMachine = options.format && MACHINE_RENDERERS[options.format];
   const spinner = renderMachine ? undefined : startSpinner();
   const logger = createPinoBackedLogger();
   wireSpinnerLogs(logger, spinner);
-  const scopeId = openScope(cwd, baseRef, options.headRef);
+  const scopeId = openScope(cwd, baseRef, options.headRef, options.request);
 
   try {
     const result = await docuviaApi.review(scopeId, logger);

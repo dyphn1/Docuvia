@@ -32,6 +32,8 @@ export interface DecisionItem {
   evidence: DecisionEvidence[];
   /** Lines elsewhere that still state the old situation. */
   outdated: DecisionEvidence[];
+  /** What this is about, by name, that the request does not mention. Only set with a request. */
+  unmentioned?: string[];
 }
 
 export interface DecisionBrief {
@@ -44,6 +46,8 @@ export interface DecisionBrief {
   decisions: DecisionItem[];
   /** What was not checked, or could not be. */
   unverified: string[];
+  /** The checklist of the request, word for word. Nothing here says that it was done. */
+  asked?: string[];
 }
 
 /** One file on both sides of the comparison; a missing side means it does not exist there. */
@@ -55,6 +59,8 @@ export interface FileSides {
 
 export interface DecisionBriefInput {
   versions: DecisionBrief["versions"];
+  /** The issue or plan the change answers, as written before the work (#655). */
+  request?: string;
   /** Every changed file, to say which of them no detector reads. */
   changes: ChangedFileEntry[];
   /** Changed `package.json` files. */

@@ -15,6 +15,8 @@ export const MemoryKeys = {
   LLM_MODEL: "llmModel",
   BASE_REF: "baseRef",
   HEAD_REF: "headRef",
+  /** `review --intent=`: the text of the issue or plan that the change answers. */
+  REQUEST: "request",
   TARGET: "target",
   ESCALATE_TO_LSP: "escalateToLsp",
   /** `analyze --escalate-to-lsp --full` (typescript-cli-benchmark.md §5.3/§5.7 item 1) -- pre-

@@ -5,6 +5,7 @@ import {
 } from "@workspace/contracts";
 import { quoteLines } from "./brief-text.js";
 import { DecisionBriefMessages as Messages } from "./decision-brief-messages.js";
+import type { NamedDecision } from "./request.js";
 
 const DESTRUCTIVE =
   /\b(?:drop\s+(?:table|column|database|schema)|truncate|delete\s+from|update\s+\S+\s+set|rename\s+(?:to|column))\b/i;
@@ -26,10 +27,12 @@ function decision(
   question: string,
   affected: string,
   evidence: DecisionItem["evidence"],
-): DecisionItem[] {
+): NamedDecision[] {
   return [
     {
       kind: DecisionKinds.MIGRATION,
+      // Requests speak of a migration, hardly ever of its file name.
+      names: ["migration"],
       question,
       affected,
       evidence,
@@ -38,7 +41,7 @@ function decision(
   ];
 }
 
-function migrationDecision(sides: FileSides): DecisionItem[] {
+function migrationDecision(sides: FileSides): NamedDecision[] {
   const { file, base, head } = sides;
   if (head === undefined) {
     return decision(
@@ -82,6 +85,6 @@ function migrationDecision(sides: FileSides): DecisionItem[] {
 }
 
 /** What a changed migration does to databases that already exist. */
-export function migrationDecisions(migrations: FileSides[]): DecisionItem[] {
+export function migrationDecisions(migrations: FileSides[]): NamedDecision[] {
   return migrations.flatMap(migrationDecision);
 }

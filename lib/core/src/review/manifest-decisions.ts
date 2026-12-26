@@ -7,6 +7,7 @@ import {
 } from "@workspace/contracts";
 import { quoteLines } from "./brief-text.js";
 import { DecisionBriefMessages as Messages } from "./decision-brief-messages.js";
+import type { NamedDecision } from "./request.js";
 
 const NODE_ENGINE = "node";
 /** Only bounds the listing of dropped majors. */
@@ -118,7 +119,7 @@ function runtimeRangeDecisions(
   { sides, name, before, after }: ManifestPair,
   documents: FileSides[],
   unverified: string[],
-): DecisionItem[] {
+): NamedDecision[] {
   const old = before.engines ?? {};
   const current = after.engines ?? {};
   const engines = new Set([...Object.keys(old), ...Object.keys(current)]);
@@ -138,6 +139,7 @@ function runtimeRangeDecisions(
     return [
       {
         kind: DecisionKinds.RUNTIME_RANGE,
+        names: [engine],
         ...decision,
         evidence: [
           ...declarationLine(sides, "base", "engines", engine),
@@ -173,12 +175,13 @@ function dependencyDecisions({
   name,
   before,
   after,
-}: ManifestPair): DecisionItem[] {
+}: ManifestPair): NamedDecision[] {
   const changes: string[] = [];
   const evidence: DecisionEvidence[] = [];
   const line = (side: DecisionEvidence["side"], dependency: string) =>
     declarationLine(sides, side, "dependencies", dependency);
 
+  const names: string[] = [];
   const added: string[] = [];
   const moved: string[] = [];
   for (const [dependency, next] of Object.entries(after.dependencies ?? {})) {
@@ -186,9 +189,11 @@ function dependencyDecisions({
     if (/^(?:workspace|link|file):/.test(next)) continue;
     const previous = before.dependencies?.[dependency];
     if (previous === undefined) {
+      names.push(dependency);
       added.push(`${dependency} ${next}`);
       evidence.push(...line("head", dependency));
     } else if (isBreakingMove(previous, next)) {
+      names.push(dependency);
       moved.push(Messages.movedDependency(dependency, previous, next));
       evidence.push(...line("base", dependency), ...line("head", dependency));
     }
@@ -200,6 +205,7 @@ function dependencyDecisions({
   return [
     {
       kind: DecisionKinds.DEPENDENCIES,
+      names,
       question: Messages.shipDependencies(name, changes.join("; ")),
       affected: Messages.dependenciesAffected(name),
       evidence,
@@ -217,12 +223,13 @@ function removedExecutables({
   sides,
   before,
   after,
-}: ManifestPair): DecisionItem[] {
+}: ManifestPair): NamedDecision[] {
   const kept = new Set(executables(after));
   return executables(before)
     .filter((command) => !kept.has(command))
     .map((command) => ({
       kind: DecisionKinds.CLI_REMOVAL,
+      names: [command],
       question: Messages.removeCommand(command),
       affected: Messages.cliAffected(command),
       evidence: declarationLine(sides, "base", "bin", command),
@@ -248,7 +255,7 @@ export function manifestDecisions(
   manifests: FileSides[],
   documents: FileSides[],
   unverified: string[],
-): DecisionItem[] {
+): NamedDecision[] {
   return manifests.flatMap((sides) => {
     const before = parseManifest(sides.base ?? "{}");
     const after = parseManifest(sides.head ?? "{}");

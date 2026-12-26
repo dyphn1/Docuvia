@@ -296,6 +296,11 @@ export const UI_MESSAGES = {
   REVIEW_NO_DECISIONS:
     "Nothing found that needs a decision, in what was checked: versions and dependencies in package.json, go.mod and Cargo.toml, removed commands and flags in JavaScript and TypeScript, and database migrations. What was not checked is listed below.",
   REVIEW_OUTDATED_PREFIX: "Still says otherwise: ",
+  REVIEW_NOT_IN_REQUEST: (names: string[]) =>
+    `The request does not mention: ${names.join(", ")}`,
+  REVIEW_ASKED_HEADER: "What was asked for",
+  REVIEW_ASKED_NOTE:
+    "Copied from the request. Whether each point is met was not checked; please confirm.",
   REVIEW_UNVERIFIED_HEADER: "Not verified",
   REVIEW_FILES_CHANGED: "Files changed: ",
   REVIEW_RISK_PREFIX: "Risk level: ",

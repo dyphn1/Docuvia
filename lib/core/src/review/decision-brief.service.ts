@@ -9,6 +9,7 @@ import { DecisionBriefMessages as Messages } from "./decision-brief-messages.js"
 import { manifestDecisions } from "./manifest-decisions.js";
 import { migrationDecisions } from "./migration-decisions.js";
 import { nativeManifestDecisions } from "./native-manifest-decisions.js";
+import { checklistOf, compareWithRequest } from "./request.js";
 
 function versionGaps({
   headSha,
@@ -38,6 +39,13 @@ export class DecisionBriefService implements IDecisionBriefService {
       ...migrationDecisions(input.migrations),
     ];
     unverified.push(...coverageGaps(input.changes));
-    return { versions, decisions, unverified: [...new Set(unverified)] };
+    return {
+      versions,
+      decisions: compareWithRequest(decisions, input.request),
+      unverified: [...new Set(unverified)],
+      ...(input.request === undefined
+        ? {}
+        : { asked: checklistOf(input.request) }),
+    };
   }
 }

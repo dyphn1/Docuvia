@@ -37,6 +37,7 @@ import { UI_MESSAGES } from "./constants/ui-messages.js";
 import { CLI_ERROR_MESSAGES } from "./constants/cli-errors.js";
 import { ArgParser } from "./utils/arg-parser.js";
 import { resolveOutputFormat } from "./utils/resolve-output-format.js";
+import { readRequest } from "./utils/read-request.js";
 import { getPackageVersion } from "./utils/package-version.js";
 
 dotenv.config({ quiet: true });
@@ -157,7 +158,12 @@ async function handleReview(ctx: CommandContext): Promise<void> {
     ctx.parser.getFlagValue(CLI_FLAGS.FORMAT),
     { documents: true },
   );
-  await reviewCommand(baseRef, { format, headRef }, ctx.workspaceRoot);
+  const intentFile = ctx.parser.getFlagValue(CLI_FLAGS.INTENT);
+  if (ctx.parser.hasFlag(CLI_FLAGS.INTENT) && !intentFile?.trim()) {
+    throw new Error(CLI_ERROR_MESSAGES.INTENT_REQUIRES_FILE);
+  }
+  const request = intentFile ? readRequest(intentFile) : undefined;
+  await reviewCommand(baseRef, { format, headRef, request }, ctx.workspaceRoot);
 }
 
 async function handleImpact(ctx: CommandContext): Promise<void> {

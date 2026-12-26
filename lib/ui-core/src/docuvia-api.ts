@@ -358,7 +358,11 @@ export const docuviaApi = {
     );
     const baseRef = docuviaMemory.get<string>(scopeId, MemoryKeys.BASE_REF);
     const headRef = docuviaMemory.get<string>(scopeId, MemoryKeys.HEAD_REF);
-    return new ReviewWorkflow(workspaceRoot, logger).execute(baseRef, headRef);
+    return new ReviewWorkflow(workspaceRoot, logger).execute(
+      baseRef,
+      headRef,
+      docuviaMemory.get<string>(scopeId, MemoryKeys.REQUEST),
+    );
   },
 
   async impact(scopeId: string, logger: ILogger): Promise<ImpactResult | null> {

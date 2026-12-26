@@ -47,7 +47,9 @@ describe("Command: docuvia review --head input validation", () => {
       ]);
 
       expect(result.exitCode).toBe(1);
-      expect(result.stderr).toContain(CLI_ERROR_MESSAGES.HEAD_REQUIRES_VALUE);
+      expect(result.stderr).toContain(
+        CLI_ERROR_MESSAGES.VALUE_REQUIRED("--head"),
+      );
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );
@@ -60,7 +62,9 @@ describe("Command: docuvia review --head input validation", () => {
         runSourceCli(sandbox, ["review", "HEAD", "--intent=no-such.md"]),
       ]);
       expect([empty.exitCode, missing.exitCode]).toEqual([1, 1]);
-      expect(empty.stderr).toContain(CLI_ERROR_MESSAGES.INTENT_REQUIRES_FILE);
+      expect(empty.stderr).toContain(
+        CLI_ERROR_MESSAGES.VALUE_REQUIRED("--intent"),
+      );
       expect(missing.stderr).toContain(
         CLI_ERROR_MESSAGES.FILE_UNREADABLE("--intent", "no-such.md"),
       );
@@ -79,7 +83,9 @@ describe("Command: docuvia review --head input validation", () => {
       ]);
 
       expect(result.exitCode).toBe(1);
-      expect(result.stderr).toContain(CLI_ERROR_MESSAGES.HEAD_REQUIRES_VALUE);
+      expect(result.stderr).toContain(
+        CLI_ERROR_MESSAGES.VALUE_REQUIRED("--head"),
+      );
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );

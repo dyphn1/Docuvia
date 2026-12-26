@@ -20,6 +20,7 @@ import { createPinoBackedLogger } from "../logging/create-logger.js";
 import { UI_MESSAGES } from "../constants/ui-messages.js";
 import { OUTPUT_FORMAT_MARKERS } from "../constants/cli-output-markers.js";
 import { readStdin } from "../utils/read-stdin.js";
+import { envNumber } from "../utils/env-number.js";
 import { parseLspArgs } from "../utils/lsp-args.js";
 
 type AnalyzeResult = Awaited<ReturnType<typeof docuviaApi.analyze>>;
@@ -191,27 +192,16 @@ function resolveTierBEnvConfig(
   cliLspProcesses?: number,
 ): TierBEnvConfig {
   const lspArgsRaw = process.env.DOCUVIA_LSP_ARGS;
-  const timeoutRaw = process.env.DOCUVIA_LSP_TIMEOUT_MS;
-  const processesRaw = process.env.DOCUVIA_LSP_MAX_PROCESSES;
-  const capRaw = process.env.DOCUVIA_TIER_B_COMMIT_CAP;
-
-  /** Safely parse a positive integer from a string, returning undefined for invalid values. */
-  const parsePositiveInt = (raw: string | undefined): number | undefined => {
-    if (!raw) return undefined;
-    const n = Number(raw);
-    if (Number.isNaN(n) || n < 1 || !Number.isInteger(n)) return undefined;
-    return n;
-  };
 
   return {
     lspBinaryOverride: process.env.DOCUVIA_LSP_BINARY,
     // Issue #74: the old `.split(" ")` handed quoted args to the LSP as literal `"bar`/`baz"`
     // tokens; parseLspArgs accepts a JSON array form and otherwise splits POSIX-style.
     lspArgsOverride: parseLspArgs(lspArgsRaw),
-    lspTimeoutMs:
-      cliLspTimeoutMs ?? (timeoutRaw ? Number(timeoutRaw) : undefined),
-    lspMaxProcesses: cliLspProcesses ?? parsePositiveInt(processesRaw),
-    tierBCommitCap: capRaw ? Number(capRaw) : undefined,
+    lspTimeoutMs: cliLspTimeoutMs ?? envNumber("DOCUVIA_LSP_TIMEOUT_MS", 0),
+    lspMaxProcesses:
+      cliLspProcesses ?? envNumber("DOCUVIA_LSP_MAX_PROCESSES", 1),
+    tierBCommitCap: envNumber("DOCUVIA_TIER_B_COMMIT_CAP", 0),
   };
 }
 

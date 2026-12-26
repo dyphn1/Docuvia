@@ -6,7 +6,7 @@ describe("resolveOutputFormat()", () => {
     expect(resolveOutputFormat(undefined)).toBeUndefined();
   });
 
-  it.each(["human", "prompt", "json"] as const)(
+  it.each(["human", "json"] as const)(
     "passes through the known --format value '%s'",
     (raw) => {
       expect(resolveOutputFormat(raw)).toBe(raw);
@@ -18,8 +18,13 @@ describe("resolveOutputFormat()", () => {
       "Unknown --format value: jsno",
     );
     expect(() => resolveOutputFormat("jsno")).toThrow(
-      "Available formats: human, prompt, json",
+      "Available formats: human, json",
     );
+  });
+
+  it("[invalid-input] accepts prompt only for query", () => {
+    expect(resolveOutputFormat("prompt", { prompt: true })).toBe("prompt");
+    expect(() => resolveOutputFormat("prompt")).toThrow(/Unknown --format/);
   });
 
   it.each(["markdown", "html"])(

@@ -42,12 +42,14 @@ async function listHooksSubcommand(cwd: string): Promise<void> {
       [
         { header: UI_MESSAGES.HOOKS_COL_NAME },
         { header: UI_MESSAGES.HOOKS_COL_STATUS },
+        { header: UI_MESSAGES.HOOKS_COL_EFFECT },
       ],
       Object.values(HookNames).map((name) => [
         name,
         config[name]
           ? UI_MESSAGES.HOOKS_STATUS_ENABLED
           : UI_MESSAGES.HOOKS_STATUS_DISABLED,
+        UI_MESSAGES.HOOKS_EFFECTS[name],
       ]),
     );
   } catch (error: unknown) {
@@ -96,12 +98,14 @@ async function setHookEnabledSubcommand(
       [
         { header: UI_MESSAGES.HOOKS_COL_NAME },
         { header: UI_MESSAGES.HOOKS_COL_STATUS },
+        { header: UI_MESSAGES.HOOKS_COL_EFFECT },
       ],
       Object.values(HookNames).map((name) => [
         name,
         config[name]
           ? UI_MESSAGES.HOOKS_STATUS_ENABLED
           : UI_MESSAGES.HOOKS_STATUS_DISABLED,
+        UI_MESSAGES.HOOKS_EFFECTS[name],
       ]),
     );
   } catch (error: unknown) {

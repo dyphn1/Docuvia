@@ -133,8 +133,23 @@ describe("doctorCommand", () => {
     expect(ui.error).toHaveBeenCalledWith(
       expect.stringContaining("2/3 checks passed"),
     );
-    expect(ui.info).toHaveBeenCalledWith(UI_MESSAGES.DOCTOR_FIX_HINT);
+    expect(ui.info).not.toHaveBeenCalledWith(UI_MESSAGES.DOCTOR_FIX_HINT);
     expect(process.exitCode).toBe(1);
+  });
+
+  it("[positive] offers --fix only when a failed check can be repaired by it (#689)", async () => {
+    vi.mocked(docuviaApi.doctor).mockResolvedValue({
+      allPassed: false,
+      diagnostics: {
+        git_hook: {
+          status: "fail",
+          message: "old hook",
+          suggestion: "run `docuvia doctor --fix` to upgrade the hook",
+        },
+      },
+    });
+    await doctorCommand(process.cwd());
+    expect(ui.info).toHaveBeenCalledWith(UI_MESSAGES.DOCTOR_FIX_HINT);
   });
 
   it("should catch and report thrown errors from docuviaApi", async () => {

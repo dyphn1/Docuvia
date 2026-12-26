@@ -41,13 +41,14 @@ describe("calls through Go packages and Rust modules", () => {
     const run = resolver({
       "a/Cargo.toml": cargo("a"),
       "a/src/lib.rs": ["Run"],
-      "a/src/m.rs": ["Run"],
+      "a/src/m.rs": ["Run", "Type", "Type.Run"],
       "a/src/m/n.rs": ["Run"],
       "b/Cargo.toml": cargo("b-pkg", '\n[lib]\nname = "util"\n'),
       "b/src/lib.rs": ["Run"],
     });
     expect(run("a/src/lib.rs", "m")).toBe("a/src/m.rs");
     expect(run("a/src/lib.rs", "m::Type")).toBe("a/src/m.rs");
+    expect(run("a/src/lib.rs", "m::Other")).toBeNull();
     expect(run("a/src/lib.rs", "m::n")).toBe("a/src/m/n.rs");
     expect(run("a/src/m/n.rs", "super::super")).toBe("a/src/lib.rs");
     expect(run("a/src/m/n.rs", "crate")).toBe("a/src/lib.rs");

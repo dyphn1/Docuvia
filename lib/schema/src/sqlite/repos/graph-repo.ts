@@ -260,13 +260,25 @@ export class GraphNodesRepo implements IGraphNodesRepo {
       .run(input.sourceNodeId, input.targetNodeId, input.linkType);
   }
 
+  /** See `IGraphNodesRepo.getSymbolNodes`. */
+  getSymbolNodes(filePath: string): Array<{ id: number; nodeKey: string }> {
+    return this.db
+      .prepare(
+        `SELECT id, ${SchemaColumns.NODE_KEY} AS nodeKey FROM ${SchemaTables.L2_NODES}
+         WHERE ${SchemaColumns.PATH_PATTERNS} = ? AND ${SchemaColumns.NODE_KEY} IS NOT NULL ORDER BY id`,
+      )
+      .all(JSON.stringify([filePath])) as Array<{
+      id: number;
+      nodeKey: string;
+    }>;
+  }
+
   /** Resolves an l2_node's id by (file path, symbol/file name), or undefined if not found. */
   findNodeIdByName(filePath: string, name: string): number | undefined {
-    // Of several members with this name, the last one, as in a complete build (#680).
     const pattern = JSON.stringify([filePath]);
     const row = this.db
       .prepare(
-        `SELECT id FROM ${SchemaTables.L2_NODES} WHERE ${SchemaColumns.PATH_PATTERNS} = ? AND name = ? ORDER BY id DESC LIMIT 1`,
+        `SELECT id FROM ${SchemaTables.L2_NODES} WHERE ${SchemaColumns.PATH_PATTERNS} = ? AND name = ?`,
       )
       .get(pattern, name) as { id: number } | undefined;
     return row?.id;
@@ -597,9 +609,12 @@ export class GraphNodesRepo implements IGraphNodesRepo {
     }
   }
 
-  *getNamesInFiles(
-    extensions: readonly string[],
-  ): Iterable<{ id: number; name: string; file: string }> {
+  *getNamesInFiles(extensions: readonly string[]): Iterable<{
+    id: number;
+    name: string;
+    file: string;
+    nodeKey: string;
+  }> {
     if (extensions.length === 0) return;
     // A node key is the path of the file, and `#` with the symbol after it.
     const file = `substr(${SchemaColumns.NODE_KEY}, 1, instr(${SchemaColumns.NODE_KEY} || '${NODE_KEY_SYMBOL_SEPARATOR}', '${NODE_KEY_SYMBOL_SEPARATOR}') - 1)`;
@@ -607,8 +622,8 @@ export class GraphNodesRepo implements IGraphNodesRepo {
     try {
       yield* this.db
         .prepare(
-          `SELECT id, name, file FROM (
-             SELECT id, name, ${file} AS file FROM ${SchemaTables.L2_NODES}
+          `SELECT id, name, file, nodeKey FROM (
+             SELECT id, name, ${file} AS file, ${SchemaColumns.NODE_KEY} AS nodeKey FROM ${SchemaTables.L2_NODES}
              WHERE ${SchemaColumns.NODE_KEY} IS NOT NULL
            ) WHERE ${matches} ORDER BY id`,
         )
@@ -616,6 +631,7 @@ export class GraphNodesRepo implements IGraphNodesRepo {
         id: number;
         name: string;
         file: string;
+        nodeKey: string;
       }>;
     } catch (err) {
       throw DocuviaError.wrap(

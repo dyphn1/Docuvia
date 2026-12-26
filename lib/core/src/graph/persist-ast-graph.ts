@@ -21,6 +21,7 @@ import {
 import { ScopeResolver } from "./scope-resolver.js";
 import { isPythonFile } from "./language-import-paths.js";
 import { registerIndexedFiles, StoredNames } from "./stored-names.js";
+import { indexSymbolNodes, symbolNamesOf } from "./symbol-names.js";
 import { ANONYMOUS_SYMBOL_NAME } from "../constants/symbols.js";
 import { buildUniqueNodeKey, buildQualifiedBaseKey } from "./node-key.js";
 import {
@@ -79,6 +80,19 @@ function closeCallResolutionCounters(
   };
 }
 
+interface MemberCall {
+  calleeName?: string;
+  receiverText?: string;
+  calleeKind?: "bare" | "member" | "this" | "arg-chain" | "computed";
+  /** The type whose method contains the call. */
+  owner?: string;
+}
+
+interface SymbolNode {
+  id: number;
+  nodeKey: string;
+}
+
 /**
  * Redistributes old `SqliteGraphRepository.persistAstGraph()`'s logic onto `IGraphStore`'s
  * named repo primitives.
@@ -92,6 +106,9 @@ function closeCallResolutionCounters(
  * practically-infinite operation (docs/cli-test-analysis/typescript-cli-benchmark.md).
  */
 export class GraphPersisterService implements IGraphPersister {
+  /** Set for the run that holds the write lock. */
+  private storedNames: StoredNames | undefined;
+
   constructor(
     private readonly hypothesisService?: ICallResolutionHypothesisService,
     private readonly callsProjectionCallerPolicy: CallsProjectionCallerPolicy = DEFAULT_CALLS_PROJECTION_CALLER_POLICY,
@@ -153,10 +170,11 @@ export class GraphPersisterService implements IGraphPersister {
     strictCallProofExclusions?: readonly StrictCallProofExclusion[];
   } {
     return store.withTransaction(() => {
+      this.storedNames = new StoredNames(store);
       const resolver = new ScopeResolver(
         workspaceRoot,
         undefined,
-        sourceIndexComplete ? undefined : new StoredNames(store),
+        sourceIndexComplete ? undefined : this.storedNames,
       );
       this.registerResolverFiles(resolver, parsedResults);
       if (!sourceIndexComplete) {
@@ -274,23 +292,15 @@ export class GraphPersisterService implements IGraphPersister {
     parsedResults: ParsedAstFileResult[],
   ): void {
     for (const result of parsedResults) {
-      const locals: string[] = [];
-      if (result.data.functions)
-        locals.push(...result.data.functions.map((f) => f.name));
-      if (result.data.classes)
-        locals.push(...result.data.classes.map((c) => c.name));
-      // Issue #192 gap 1: exported consts count as local symbols too -- without them a barrel
-      // re-exporting a const can't be chained to the defining file, and resolveCall's own-file
-      // check misses them.
-      if (result.data.variables)
-        locals.push(...result.data.variables.map((v) => v.name));
+      const { all, exact } = symbolNamesOf(result);
       resolver.registerFile(
         result.file,
         (result.data.imports || []).filter(
           (descriptor) => !descriptor.isCombinedDefaultImport,
         ),
         [],
-        locals,
+        all,
+        exact,
       );
     }
   }
@@ -351,8 +361,7 @@ export class GraphPersisterService implements IGraphPersister {
         contentHash: result.hash,
       });
       fileIdMap.set(result.file, fileId);
-      const symbolsForFile = new Map<string, number>();
-      symbolIdMap.set(result.file, symbolsForFile);
+      const symbolNodes: SymbolNode[] = [];
       const functionNodeRefs: FunctionNodeReference[] = [];
       functionNodeRefsByFile.set(result.file, functionNodeRefs);
 
@@ -372,7 +381,7 @@ export class GraphPersisterService implements IGraphPersister {
         projectId,
         result,
         fileId,
-        symbolsForFile,
+        symbolNodes,
         usedNodeKeys,
         functionNodeRefs,
       );
@@ -381,7 +390,7 @@ export class GraphPersisterService implements IGraphPersister {
         projectId,
         result,
         fileId,
-        symbolsForFile,
+        symbolNodes,
         usedNodeKeys,
       );
       this.insertVariableNodes(
@@ -389,9 +398,11 @@ export class GraphPersisterService implements IGraphPersister {
         projectId,
         result,
         fileId,
-        symbolsForFile,
+        symbolNodes,
         usedNodeKeys,
       );
+      const symbolsForFile = indexSymbolNodes(symbolNodes);
+      symbolIdMap.set(result.file, symbolsForFile);
       if (callerPolicy === CallsProjectionCallerPolicies.EXACT_ENCLOSING_V2) {
         this.linkLexicalFunctionContainment(
           store,
@@ -475,7 +486,7 @@ export class GraphPersisterService implements IGraphPersister {
     projectId: number,
     result: ParsedAstFileResult,
     fileId: number,
-    symbolsForFile: Map<string, number>,
+    symbolNodes: SymbolNode[],
     usedNodeKeys: Set<string>,
     functionNodeRefs: FunctionNodeReference[],
   ): void {
@@ -498,7 +509,7 @@ export class GraphPersisterService implements IGraphPersister {
       functionNodeRefs.push(
         createFunctionNodeReference(result, fn, nodeKey, fnId),
       );
-      symbolsForFile.set(fn.name, fnId);
+      symbolNodes.push({ id: fnId, nodeKey });
       store.graph.insertLink({
         sourceNodeId: fileId,
         targetNodeId: fnId,
@@ -512,7 +523,7 @@ export class GraphPersisterService implements IGraphPersister {
     projectId: number,
     result: ParsedAstFileResult,
     fileId: number,
-    symbolsForFile: Map<string, number>,
+    symbolNodes: SymbolNode[],
     usedNodeKeys: Set<string>,
   ): void {
     for (const cls of result.data.classes ?? []) {
@@ -531,7 +542,7 @@ export class GraphPersisterService implements IGraphPersister {
         nodeKey,
         contentHash: cls.contentHash,
       });
-      symbolsForFile.set(cls.name, clsId);
+      symbolNodes.push({ id: clsId, nodeKey });
       store.graph.insertLink({
         sourceNodeId: fileId,
         targetNodeId: clsId,
@@ -548,7 +559,7 @@ export class GraphPersisterService implements IGraphPersister {
     projectId: number,
     result: ParsedAstFileResult,
     fileId: number,
-    symbolsForFile: Map<string, number>,
+    symbolNodes: SymbolNode[],
     usedNodeKeys: Set<string>,
   ): void {
     for (const variable of result.data.variables ?? []) {
@@ -567,7 +578,7 @@ export class GraphPersisterService implements IGraphPersister {
         nodeKey,
         contentHash: variable.contentHash,
       });
-      symbolsForFile.set(variable.name, variableId);
+      symbolNodes.push({ id: variableId, nodeKey });
       store.graph.insertLink({
         sourceNodeId: fileId,
         targetNodeId: variableId,
@@ -802,6 +813,7 @@ export class GraphPersisterService implements IGraphPersister {
           calleeName: call.calleeName,
           receiverText: call.receiverText,
           calleeKind: call.calleeKind,
+          owner: ownerAt(call.startLine, functionNodes),
         },
         projectionCaller.nodeId,
       );
@@ -890,6 +902,7 @@ export class GraphPersisterService implements IGraphPersister {
           calleeName: call.calleeName,
           receiverText: call.receiverText,
           calleeKind: call.calleeKind,
+          owner: ownerAt(call.startLine, functionNodes),
         },
         projectionCaller.nodeId,
       );
@@ -967,11 +980,13 @@ export class GraphPersisterService implements IGraphPersister {
       };
     }
 
-    const nodeId = this.resolveSourceNodeId(
-      sourceSymbols,
-      call.sourceFunction,
-      sourceFileId,
-    );
+    const nodeId =
+      namedCallerOf(call, functionNodes)?.graphNodeId ??
+      this.resolveSourceNodeId(
+        sourceSymbols,
+        call.sourceFunction,
+        sourceFileId,
+      );
     return { nodeId, nodeKey: nodeKeyById?.get(nodeId) };
   }
 
@@ -1106,11 +1121,7 @@ export class GraphPersisterService implements IGraphPersister {
     resolver: ScopeResolver,
     sourceFile: string,
     targetFunctionOrClass: string,
-    memberCall?: {
-      calleeName?: string;
-      receiverText?: string;
-      calleeKind?: "bare" | "member" | "this" | "arg-chain" | "computed";
-    },
+    memberCall?: MemberCall,
   ): { targetFile: string; targetSymbol: string } | null {
     const calleeKind = memberCall?.calleeKind;
     if (
@@ -1122,6 +1133,12 @@ export class GraphPersisterService implements IGraphPersister {
         sourceFile,
         memberCall.receiverText,
         memberCall.calleeName,
+        {
+          owner: memberCall.owner,
+          isValue: !targetFunctionOrClass.endsWith(
+            `::${memberCall.calleeName}`,
+          ),
+        },
       );
     }
     return resolver.resolveCall(sourceFile, targetFunctionOrClass);
@@ -1141,11 +1158,7 @@ export class GraphPersisterService implements IGraphPersister {
     resolver: ScopeResolver,
     sourceFile: string,
     targetFunctionOrClass: string,
-    memberCall?: {
-      calleeName?: string;
-      receiverText?: string;
-      calleeKind?: "bare" | "member" | "this" | "arg-chain" | "computed";
-    },
+    memberCall?: MemberCall,
   ): "external" | "unknownReceiver" | null {
     const receiver =
       memberCall?.calleeKind === "member" ? memberCall.receiverText : undefined;
@@ -1218,11 +1231,7 @@ export class GraphPersisterService implements IGraphPersister {
     linkType: string,
     useNameFallback = false,
     callCounters?: CallResolutionCounters,
-    memberCall?: {
-      calleeName?: string;
-      receiverText?: string;
-      calleeKind?: "bare" | "member" | "this" | "arg-chain" | "computed";
-    },
+    memberCall?: MemberCall,
     sourceNodeIdOverride?: number,
   ): void {
     if (callCounters) callCounters.total++;
@@ -1307,7 +1316,8 @@ export class GraphPersisterService implements IGraphPersister {
       : useNameFallback
         ? store.graph.findNodeByName(targetFunctionOrClass)?.id
         : undefined;
-    if (!targetNodeId) return "no-target";
+    // Within one file, a link to the file itself says nothing.
+    if (!targetNodeId || targetNodeId === sourceFileId) return "no-target";
 
     const sourceNodeId =
       sourceNodeIdOverride ??
@@ -1331,9 +1341,11 @@ export class GraphPersisterService implements IGraphPersister {
     targetFile: string,
     targetSymbol: string,
   ): number | undefined {
+    const parsedNow = symbolIdMap.get(targetFile);
     return (
-      symbolIdMap.get(targetFile)?.get(targetSymbol) ??
-      store.graph.findNodeIdByName(targetFile, targetSymbol) ??
+      (parsedNow
+        ? parsedNow.get(targetSymbol)
+        : this.storedNames?.symbolId(targetFile, targetSymbol)) ??
       fileIdMap.get(targetFile) ??
       store.graph.findNodeIdByName(targetFile, targetFile)
     );
@@ -1352,4 +1364,42 @@ export class GraphPersisterService implements IGraphPersister {
         : undefined;
     return symbolId ?? sourceFileId;
   }
+}
+
+/** Of several functions with the recorded name, the innermost one around the call. */
+function namedCallerOf(
+  { sourceFunction, startLine }: { sourceFunction?: string; startLine: number },
+  functionNodes: readonly FunctionNodeReference[],
+): FunctionNodeReference | undefined {
+  if (sourceFunction === ANONYMOUS_SYMBOL_NAME) return undefined;
+  return innermostAt(
+    startLine,
+    functionNodes.filter(({ name }) => name === sourceFunction),
+  );
+}
+
+/** The type whose method contains this line, also from within a nested function. */
+function ownerAt(
+  line: number,
+  functionNodes: readonly FunctionNodeReference[],
+): string | undefined {
+  return innermostAt(
+    line,
+    functionNodes.filter(({ containerName }) => containerName),
+  )?.containerName;
+}
+
+function innermostAt(
+  line: number,
+  functionNodes: readonly FunctionNodeReference[],
+): FunctionNodeReference | undefined {
+  let innermost: FunctionNodeReference | undefined;
+  for (const node of functionNodes) {
+    if (node.startLine > line || node.endLine < line) continue;
+    const isSmaller =
+      !innermost ||
+      node.endLine - node.startLine < innermost.endLine - innermost.startLine;
+    if (isSmaller) innermost = node;
+  }
+  return innermost;
 }

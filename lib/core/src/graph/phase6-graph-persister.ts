@@ -11,6 +11,7 @@ import {
 import { GraphPersisterService as BaseGraphPersisterService } from "./persist-ast-graph.js";
 import { ScopeResolver } from "./scope-resolver.js";
 import { registerIndexedFiles, StoredNames } from "./stored-names.js";
+import { symbolNamesOf } from "./symbol-names.js";
 import { readFileWithinRoot } from "../utils/safe-fs.js";
 
 const CHILD_PROCESS_MODULES = new Set(["child_process", "node:child_process"]);
@@ -40,14 +41,6 @@ type ImportDescriptor = NonNullable<
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function localSymbols(result: ParsedAstFileResult): string[] {
-  return [
-    ...(result.data.functions ?? []).map((item) => item.name),
-    ...(result.data.classes ?? []).map((item) => item.name),
-    ...(result.data.variables ?? []).map((item) => item.name),
-  ];
 }
 
 /**
@@ -109,8 +102,9 @@ export class GraphPersisterService implements IGraphPersister {
     parsedResults: ParsedAstFileResult[],
     sourceIndexComplete: boolean,
   ): void {
+    const names = new StoredNames(store);
     const resolver = this.createScopeResolver(
-      store,
+      names,
       workspaceRoot,
       parsedResults,
     );
@@ -118,28 +112,26 @@ export class GraphPersisterService implements IGraphPersister {
       registerIndexedFiles(store, resolver, parsedResults);
     }
     for (const result of parsedResults) {
-      this.linkValueImportsForFile(store, resolver, result);
+      this.linkValueImportsForFile(store, names, resolver, result);
     }
   }
 
   private createScopeResolver(
-    store: IGraphStore,
+    names: StoredNames,
     workspaceRoot: string,
     parsedResults: ParsedAstFileResult[],
   ): ScopeResolver {
-    const resolver = new ScopeResolver(
-      workspaceRoot,
-      undefined,
-      new StoredNames(store),
-    );
+    const resolver = new ScopeResolver(workspaceRoot, undefined, names);
     for (const result of parsedResults) {
+      const { all, exact } = symbolNamesOf(result);
       resolver.registerFile(
         result.file,
         (result.data.imports ?? []).filter(
           (descriptor) => !descriptor.isCombinedDefaultImport,
         ),
         [],
-        localSymbols(result),
+        all,
+        exact,
       );
     }
     return resolver;
@@ -147,6 +139,7 @@ export class GraphPersisterService implements IGraphPersister {
 
   private linkValueImportsForFile(
     store: IGraphStore,
+    names: StoredNames,
     resolver: ScopeResolver,
     result: ParsedAstFileResult,
   ): void {
@@ -155,12 +148,20 @@ export class GraphPersisterService implements IGraphPersister {
 
     for (const descriptor of result.data.imports ?? []) {
       if (descriptor.isCombinedDefaultImport) continue;
-      this.linkValueImport(store, resolver, result, sourceId, descriptor);
+      this.linkValueImport(
+        store,
+        names,
+        resolver,
+        result,
+        sourceId,
+        descriptor,
+      );
     }
   }
 
   private linkValueImport(
     store: IGraphStore,
+    names: StoredNames,
     resolver: ScopeResolver,
     result: ParsedAstFileResult,
     sourceId: number,
@@ -179,10 +180,7 @@ export class GraphPersisterService implements IGraphPersister {
     );
     if (!resolved || resolved.targetFile === result.file) return;
     const targetId =
-      store.graph.findNodeIdByName(
-        resolved.targetFile,
-        resolved.targetSymbol,
-      ) ??
+      names.symbolId(resolved.targetFile, resolved.targetSymbol) ??
       store.graph.findNodeIdByName(resolved.targetFile, resolved.targetFile);
     if (!targetId || targetId === sourceId) return;
     this.insertLinkOnce(store, sourceId, targetId, LinkTypes.IMPORTS);

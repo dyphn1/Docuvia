@@ -453,6 +453,82 @@ describe("links of imports in the graph (#678)", () => {
     expect(links()).toEqual(["calls site/use.go#Run -> page/page.go#Load"]);
   });
 
+  it("[happy] tells members with the same name apart, on both ends of a call", async () => {
+    const caller = [
+      "use crate::{glob::{Glob, make as build}, kinds::{self, *}};",
+      "",
+      "pub struct A {}",
+      "",
+      "impl A {",
+      "    pub fn go() {",
+      "        Self::own();",
+      "        Glob::<u8>::new();",
+      "        build();",
+      "    }",
+      "    pub fn own() {}",
+      "}",
+      "",
+      "pub struct B {}",
+      "",
+      "impl B {",
+      "    pub fn go() {",
+      "        Self::own();",
+      "        Missing::new();",
+      "        Kind::Glob(1);",
+      "        kinds::pick();",
+      "    }",
+      "    pub fn own() {}",
+      "}",
+      "",
+    ].join("\n");
+    fs.writeFileSync(path.join(root, "Cargo.toml"), '[package]\nname = "x"\n');
+    await persist(
+      {
+        "src/lib.rs": "mod glob;\nmod kinds;\nmod user;\n",
+        "src/glob.rs":
+          "pub struct Glob {}\n\nimpl Glob {\n    pub fn new() {}\n}\n\npub struct Builder {}\n\nimpl Builder {\n    pub fn new() {}\n    pub fn make() {}\n}\n\npub fn make() {}\n",
+        "src/kinds.rs":
+          "pub enum Kind {\n    Glob(u8),\n}\n\npub struct Glob {}\n\npub fn pick() {}\n",
+        "src/user.rs": caller,
+      },
+      true,
+    );
+    const complete = links();
+    expect(complete.filter((link) => link.startsWith("calls "))).toEqual([
+      "calls src/user.rs#A.go -> src/glob.rs#Glob.new",
+      "calls src/user.rs#A.go -> src/glob.rs#make",
+      "calls src/user.rs#A.go -> src/user.rs#A.own",
+      "calls src/user.rs#B.go -> src/kinds.rs#pick",
+      "calls src/user.rs#B.go -> src/user.rs#B.own",
+    ]);
+    await persist({ "src/user.rs": `${caller}\n` }, false);
+    expect(links()).toEqual(complete);
+  });
+
+  it("[boundary] a plain Go call means a function, never a method", async () => {
+    fs.writeFileSync(path.join(root, "go.mod"), "module x\n");
+    const caller =
+      'package site\n\nimport "x/page"\n\nfunc Run() {\n\tpage.New()\n\tpos()\n}\n';
+    await persist(
+      {
+        "page/page.go":
+          "package page\n\ntype P struct{}\n\nfunc New() {}\n\nfunc (p *P) New() {}\n",
+        "site/a.go":
+          "package site\n\ntype S struct{}\n\nfunc (s *S) pos() {}\n",
+        "site/b.go": "package site\n\nfunc pos() {}\n",
+        "site/use.go": caller,
+      },
+      true,
+    );
+    const complete = links();
+    expect(complete).toEqual([
+      "calls site/use.go#Run -> page/page.go#New",
+      "calls site/use.go#Run -> site/b.go#pos",
+    ]);
+    await persist({ "site/use.go": `${caller}\n` }, false);
+    expect(links()).toEqual(complete);
+  });
+
   it("[boundary] links nothing when two globs pass on the same name (#703)", async () => {
     fs.mkdirSync(path.join(root, "src"), { recursive: true });
     fs.writeFileSync(path.join(root, "Cargo.toml"), '[package]\nname = "x"\n');

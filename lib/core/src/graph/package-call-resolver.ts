@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { ImportDescriptor } from "./scope-resolver.js";
 import type { StoredNames } from "./stored-names.js";
+import { memberName } from "./symbol-names.js";
 
 const GO_EXTENSION = ".go";
 const RUST_EXTENSION = ".rs";
@@ -142,7 +143,12 @@ export class PackageCallResolver {
       const file = this.rustModuleFile(sourceFile, module);
       return file ? { targetFile: file, targetSymbol: file } : null;
     }
-    const target = rustTarget(imports, receiver, callee);
+    // `Glob::<u8>::new` is a member of `Glob`.
+    const target = rustTarget(
+      imports,
+      receiver.replace(/(::)?<.*>/g, ""),
+      callee,
+    );
     if (!target) return this.rustPassedOn(sourceFile, callee, new Set());
     const type = target.path.at(-1) ?? "";
     // `module::Type::name` is declared in the file of the module, or where that takes `Type` from.
@@ -154,7 +160,10 @@ export class PackageCallResolver {
     const file = this.rustModuleFile(sourceFile, module);
     if (!file) return null;
     const declaration = this.rustExported(file, type, new Set());
-    return this.at(declaration?.targetFile ?? file, target.name);
+    return this.at(
+      declaration?.targetFile ?? file,
+      memberName(type, target.name),
+    );
   }
 
   /** What `file::name` means to others: declared there, or passed on with `pub use` (#703). */
@@ -337,6 +346,11 @@ export class PackageCallResolver {
     } catch {
       return undefined; // No manifest here.
     }
+  }
+
+  /** Whether the file has a function or type of this name, not only a method. */
+  public declares(file: string, name: string): boolean {
+    return this.at(file, name) !== null;
   }
 
   private at(file: string, symbol: string): ResolvedCall | null {

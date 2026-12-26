@@ -1,7 +1,7 @@
-# Docuvia2 — AI Developer Guide
+# Docuvia — AI Developer Guide
 
 > **CRITICAL INSTRUCTION FOR ALL AI AGENTS & DEVELOPERS:**
-> Docuvia2 is built on a strict, non-negotiable **Two-Layer Virtual Contracts Architecture**. Do not write a single line of implementation code without reading and understanding the architecture guides in `docs/gitbook/architecture/`, and checking the blast radius of what you change (see [Working with Docuvia](#-working-with-docuvia) below).
+> Docuvia is built on a strict, non-negotiable **Two-Layer Virtual Contracts Architecture**. Do not write a single line of implementation code without reading and understanding the architecture guides in `docs/gitbook/architecture/`, and checking the blast radius of what you change (see [Working with Docuvia](#-working-with-docuvia) below).
 
 ## Installation
 
@@ -12,26 +12,27 @@ pnpm install
 pnpm run build
 ```
 
-If `npx --no-install docuvia <command>` fails to resolve and falls through to a registry 404, run `pnpm install --force` once — it regenerates the workspace's `node_modules/.bin/docuvia` shim, which can go stale after a fresh clone or a Node/pnpm upgrade. Verify with `npx docuvia doctor`. Full environment requirements (Node/pnpm/Git versions, optional per-language LSP servers for Tier B) are in [README.md](README.md#installation).
+If `npx --no-install docuvia <command>` fails to resolve and falls through to a registry 404, run `pnpm install --force` once — it regenerates the workspace's `node_modules/.bin/docuvia` shim, which can go stale after a fresh clone or a Node/pnpm upgrade. Verify with `npx docuvia doctor`. You need Node.js 22 or newer, pnpm 9.15.9 and Git 2.30 or newer; the optional language servers are in [README.md](README.md#supported-languages).
 
 ## Project Structure
 
-Docuvia2 is a pnpm workspace (`lib/*`, `artifacts/*`). Every package maps to exactly one layer of the [Virtual Contracts Architecture](docs/gitbook/architecture/virtual-contracts-architecture.md) — see [Core Architectural Mandates](#-core-architectural-mandates) for the rules governing what may depend on what.
+Docuvia is a pnpm workspace (`lib/*`, `artifacts/*`). Every package maps to exactly one layer of the [Virtual Contracts Architecture](docs/gitbook/architecture/virtual-contracts-architecture.md) — see [Core Architectural Mandates](#-core-architectural-mandates) for the rules governing what may depend on what.
 
-| Path                                | Package                  | Layer               | Responsibility                                                                                                                                                                                                  |
-| ----------------------------------- | ------------------------ | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lib/contracts`                     | `@workspace/contracts`   | Virtual Contracts   | Interfaces, error codes, factory/logging/memory contracts. No business logic.                                                                                                                                   |
-| `lib/schema`                        | `@workspace/schema`      | Technology Provider | SQLite schema, migrations, typed repos — the knowledge graph's storage engine.                                                                                                                                  |
-| `lib/git-local`                     | `@workspace/git-local`   | Technology Provider | Local Git history ingestion through the system `git` CLI, fast-import.                                                                                                                                          |
-| `lib/llm-api`                       | `@workspace/llm-api`     | Technology Provider | LLM API client wrapper.                                                                                                                                                                                         |
-| `lib/remote-api`                    | `@workspace/remote-api`  | Technology Provider | Remote backend client used by `publish` / `sync-knowledge`.                                                                                                                                                     |
-| `lib/ast-core`                      | `@workspace/ast-core`    | Technology Provider | AST microkernel: tree-sitter bridge, traversal, edge computation, compression, language detection.                                                                                                              |
-| `lib/plugins-ast`                   | `@workspace/plugins-ast` | Domain Core         | Backward-compatible re-exports; the per-language configs live in `lib/ast-core/src/languages/`.                                                                                                                 |
-| `lib/core`                          | `@workspace/core`        | Domain Core         | Business logic: AST worker pool/ingestion, git diff detection, graph persistence, blast-radius/impact scoring, LSP escalation, FTS5 query, topology export.                                                     |
-| `lib/ui-core`                       | `@workspace/ui-core`     | Orchestration Layer | Workflows, `docuviaFactory` / `docuviaMemory`, wizard UI, the `docuvia-api` facade.                                                                                                                             |
-| `artifacts/cli`                     | `docuvia`                | Presentation Layer  | The `docuvia` CLI — argument parsing, per-platform `init` installers, output formatting. Published to npm as [`docuvia`](https://www.npmjs.com/package/docuvia); version is release-managed (semantic-release). |
-| `docs/gitbook`                      | —                        | Docs                | GitBook-structured documentation: architecture, guidelines, user guide, ADRs, workflows, analysis.                                                                                                              |
-| `.github/agents` / `.claude/agents` | —                        | Agents              | Canonical subagent specs (`*.agent.md`) and their thin per-platform adapters (Claude, etc.).                                                                                                                    |
+| Path                                | Package                        | Layer               | Responsibility                                                                                                                                                                                                  |
+| ----------------------------------- | ------------------------------ | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lib/contracts`                     | `@workspace/contracts`         | Virtual Contracts   | Interfaces, error codes, factory/logging/memory contracts. No business logic.                                                                                                                                   |
+| `lib/schema`                        | `@workspace/schema`            | Technology Provider | SQLite schema, migrations, typed repos — the knowledge graph's storage engine.                                                                                                                                  |
+| `lib/git-local`                     | `@workspace/git-local`         | Technology Provider | Local Git history ingestion through the system `git` CLI, fast-import.                                                                                                                                          |
+| `lib/llm-api`                       | `@workspace/llm-api`           | Technology Provider | LLM API client wrapper.                                                                                                                                                                                         |
+| `lib/remote-api`                    | `@workspace/remote-api`        | Technology Provider | Remote backend client used by `publish` / `sync-knowledge`.                                                                                                                                                     |
+| `lib/ast-core`                      | `@workspace/ast-core`          | Technology Provider | AST microkernel: tree-sitter bridge, traversal, edge computation, compression, language detection.                                                                                                              |
+| `lib/plugins-ast`                   | `@workspace/plugins-ast`       | Domain Core         | Backward-compatible re-exports; the per-language configs live in `lib/ast-core/src/languages/`.                                                                                                                 |
+| `lib/semantic-decision`             | `@workspace/semantic-decision` | Technology Provider | Boundary for a future local decision model; it ships no model yet and always reports itself as unavailable.                                                                                                     |
+| `lib/core`                          | `@workspace/core`              | Domain Core         | Business logic: AST worker pool/ingestion, git diff detection, graph persistence, blast-radius/impact scoring, LSP escalation, FTS5 query, topology export.                                                     |
+| `lib/ui-core`                       | `@workspace/ui-core`           | Orchestration Layer | Workflows, `docuviaFactory` / `docuviaMemory`, wizard UI, the `docuvia-api` facade.                                                                                                                             |
+| `artifacts/cli`                     | `docuvia`                      | Presentation Layer  | The `docuvia` CLI — argument parsing, per-platform `init` installers, output formatting. Published to npm as [`docuvia`](https://www.npmjs.com/package/docuvia); version is release-managed (semantic-release). |
+| `docs/gitbook`                      | —                              | Docs                | GitBook-structured documentation: architecture, guidelines, user guide, ADRs, workflows, analysis.                                                                                                              |
+| `.github/agents` / `.claude/agents` | —                              | Agents              | Canonical subagent specs (`*.agent.md`) and their thin per-platform adapters (Claude, etc.).                                                                                                                    |
 
 ## 🏛️ Core Architectural Mandates
 
@@ -93,46 +94,18 @@ Full docs live in `docs/gitbook/` — [table of contents](docs/gitbook/SUMMARY.m
 
 ## 🧭 Working with Docuvia
 
-Find code with `Grep`, `Glob` and `Read`. Docuvia2 is self-hosted, so its graph is also available here for what text search does not show: who depends on a symbol, and the recorded decisions behind it.
+Find code with `Grep`, `Glob` and `Read`. Docuvia is self-hosted, so its graph is also available here for what text search does not show: who depends on a symbol, and the recorded decisions behind it.
 
-**When you need recorded decisions or structure**, query the graph:
-
-```bash
-npx --no-install docuvia query "<concept_or_file>" --format=prompt
-```
-
-**Before editing a symbol or file**, check its blast radius so you know who depends on it:
-
-```bash
-npx --no-install docuvia impact <symbolOrFile>
-```
-
-**Before finishing a change**, check what it puts at risk against the base branch:
-
-```bash
-npx --no-install docuvia review <baseRef>
-```
-
-**After making a code change that reflects a real architectural decision, rule, or notable rationale**, write it straight into the graph:
-
-```bash
-npx --no-install docuvia analyze <file> --agent-authored
-```
-
-Pipe a JSON payload on stdin (default) or pass `--decisions-file=<path>` instead — either way the shape is `{"decisions":[{"title":string,"content":string,"nodeType":"change"|"rule"|"decision"|"context","confidence":number}]}`. Put `--agent-authored` **after** the positional `<file>`, not before — a flag preceding the path silently swallows it as the flag's own value, so `<file>` never reaches the positional argument.
-
-This lands in `l3_nodes` immediately, in one pass. It starts no LLM call and needs no scheduling: you are writing content you already hold, so the work is bounded and complete at the moment you run it. **This is the default — reach for it every time.**
-
-`--stage` is the conditional variant, not the normal one. It appends to `.docuvia/pending-l3-decisions.json` and defers the write until a later commit whose diff contains that exact file — so a decision about a file you do not touch again waits indefinitely, silently (`flushed: 0` is not an error and no diagnostic reports it). Use it only when the write genuinely cannot happen now, and never as the default path for content you already have.
+The commands are in the block at the end of this file.
 
 Do not rely on the graph alone; confirm with `Grep`/`Read` when:
 
 - `query`/`impact` returns empty, or the target is flagged `tier_b_status="unprocessed"` — the graph hasn't seen it yet, which means _unknown_, not _zero_. Run `docuvia analyze --escalate-to-lsp --full` (or check `docuvia doctor`) before trusting an empty result.
 - you need exact source text, formatting, or a diff — the graph indexes structure (nodes/edges), not literal file contents.
-- the dependency is one of `impact`'s blind spots: a plugin path built from a runtime variable, `import()` with a computed specifier, or `child_process` spawning another project file. The call-site fallback does **not** recover these (all three measure 0.000 precision/recall in the eval corpus) — none of them names the target at a call site, so there is no row to reverse-look-up. Use Grep for these. What the fallback _does_ recover is a call the static resolver could not link, either a **bare identifier** or a receiver call such as `obj.method()` when the reverse lookup recovers the target name; those appear as lower-confidence dependents labeled `lsp-fallback` in the Source column (`edgeSource` in JSON) — read them as "a call to this name exists here" and cross-check before relying on them. See [`impact`'s "What counts as a dependency edge"](docs/gitbook/user-guide/cli/impact.md#what-counts-as-a-dependency-edge).
+- a dependent is a candidate rather than confirmed. `dynamic-candidate` (a plugin path or `import()` built at runtime) and `lsp-fallback` (a call to a function of that name) are possible dependents and do not raise the risk. See [`impact`'s "What counts as a dependency edge"](docs/gitbook/user-guide/cli/impact.md#what-counts-as-a-dependency-edge).
 - `query` returns a non-empty result whose `match_type` is `"keyword"` or `"neighbor"` rather than `"exact"` for what should be a well-known symbol or file — treat it as a lower-confidence hit and cross-check with Grep/Glob before relying on it as complete, the same way an `"unprocessed"` flag is treated as unknown, not zero.
 
-The block below is the platform-agnostic version of this guidance, kept in sync across `AGENTS.md`, `CLAUDE.md`, and `.github/copilot-instructions.md` by `docuvia init`'s template (`artifacts/cli/src/constants/init-templates.ts`) — edit the template, not just one copy, if you change the wording.
+`docuvia init` writes the block below into `AGENTS.md` and `.github/copilot-instructions.md`. Its text is in `artifacts/cli/src/constants/init-templates.ts`: change it there, and in these two files.
 
 <!-- docuvia:start -->
 
@@ -154,7 +127,7 @@ After making a code change that reflects a real architectural decision, rule, or
 
 Run: `npx --no-install docuvia analyze <file> --agent-authored`
 
-Pipe a JSON payload on stdin (default) — `{"decisions":[{"title":string,"content":string,"nodeType":"change"|"rule"|"decision"|"context","confidence":number}]}` — or pass `--decisions-file=<path>` instead. Put `--agent-authored` after the positional `<file>`, not before — a flag preceding the path silently swallows it as the flag's own value. The write lands immediately, in one pass, with no LLM call and no scheduling.
+Pipe a JSON payload on stdin (default) — `{"decisions":[{"title":string,"content":string,"nodeType":"change"|"rule"|"decision"|"context","confidence":number}]}` — or pass `--decisions-file=<path>` instead. The write lands immediately, in one pass, with no LLM call and no scheduling.
 
 `--stage` is a conditional variant, not the default: it defers the write until a later commit whose diff contains that exact file, so a decision about a file you do not touch again waits indefinitely and silently. Only use it when the write genuinely cannot happen now.
 <!-- docuvia:end -->

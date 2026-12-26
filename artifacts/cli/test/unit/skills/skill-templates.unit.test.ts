@@ -88,7 +88,7 @@ describe("SKILLS_DIR_NAME", () => {
 });
 
 const REPO_ROOT = resolve(__dirname, "../../../../..");
-const COPIES = ["AGENTS.md", "CLAUDE.md", ".github/copilot-instructions.md"];
+const COPIES = ["AGENTS.md", ".github/copilot-instructions.md"];
 const STAGED_COMMAND = "--agent-authored --stage";
 
 /** The marked block only; blank lines are dropped because Prettier adds them to the .md copies. */

@@ -2,7 +2,7 @@
 
 The `docuvia` Command Line Interface (CLI) shows what a change needs you to decide, what it can affect, and what could not be verified. The other commands keep the local graph behind those answers up to date, or search it.
 
-In Docuvia2, the CLI is built with a script-first philosophy. Commands execute non-interactively by default to prevent hanging in CI or AI workflows. You can opt-in to a guided **Wizard-Style Interactive Shell** by appending the `--interactive` flag.
+The CLI is built with a script-first philosophy. Commands execute non-interactively by default to prevent hanging in CI or AI workflows. You can opt-in to a guided **Wizard-Style Interactive Shell** by appending the `--interactive` flag.
 
 ## Available Commands
 

@@ -37,19 +37,12 @@ Typically, you do not run this command manually. It is configured as a command i
 }
 ```
 
+A client that starts the server in another folder, such as Claude Desktop, has to name the project: add `"env": { "DOCUVIA_WORKSPACE_ROOT": "/path/to/project" }` next to `args`.
+
 ## Examples
 
 Start the MCP server manually (for testing stdio):
 
 ```bash
 docuvia mcp
-```
-
-    }
-
-}
-}
-
-```
-
 ```

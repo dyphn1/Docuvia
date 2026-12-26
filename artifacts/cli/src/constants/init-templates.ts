@@ -321,7 +321,7 @@ After making a code change that reflects a real architectural decision, rule, or
 
 Run: \`npx --no-install docuvia analyze <file> --agent-authored\`
 
-Pipe a JSON payload on stdin (default) — \`{"decisions":[{"title":string,"content":string,"nodeType":"change"|"rule"|"decision"|"context","confidence":number}]}\` — or pass \`--decisions-file=<path>\` instead. Put \`--agent-authored\` after the positional \`<file>\`, not before — a flag preceding the path silently swallows it as the flag's own value. The write lands immediately, in one pass, with no LLM call and no scheduling.
+Pipe a JSON payload on stdin (default) — \`{"decisions":[{"title":string,"content":string,"nodeType":"change"|"rule"|"decision"|"context","confidence":number}]}\` — or pass \`--decisions-file=<path>\` instead. The write lands immediately, in one pass, with no LLM call and no scheduling.
 
 \`--stage\` is a conditional variant, not the default: it defers the write until a later commit whose diff contains that exact file, so a decision about a file you do not touch again waits indefinitely and silently. Only use it when the write genuinely cannot happen now.
 <!-- docuvia:end -->

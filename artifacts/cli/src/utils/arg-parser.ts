@@ -3,7 +3,8 @@ import {
   ARG_SHORT_FLAG_PREFIX,
   ARG_FLAG_VALUE_SEPARATOR,
 } from "../constants/arg-syntax.js";
-import { CLI_ERROR_MESSAGES } from "../constants/cli-errors.js";
+import { CLI_ERROR_MESSAGES, UsageError } from "../constants/cli-errors.js";
+import { CLI_FLAGS } from "../constants/cli-flags.js";
 
 /**
  * A simple utility to parse argv flags and positional arguments.
@@ -14,7 +15,14 @@ export class ArgParser {
   private parsedFlags = new Map<string, string | boolean>();
   private positionals: string[] = [];
 
-  constructor(args: string[]) {
+  /**
+   * @param knownFlags those that end with `=` take a value. The others do not, so what follows
+   * them is an argument: `impact --ignore-uncommitted login` asks about `login`.
+   */
+  constructor(
+    args: string[],
+    private readonly knownFlags: readonly string[] = [],
+  ) {
     this.args = args;
     this.parse();
   }
@@ -29,6 +37,7 @@ export class ArgParser {
         } else {
           // Check if next arg is a value (not starting with -)
           if (
+            !this.knownFlags.includes(arg) &&
             i + 1 < this.args.length &&
             !this.args[i + 1].startsWith(ARG_SHORT_FLAG_PREFIX)
           ) {
@@ -69,6 +78,51 @@ export class ArgParser {
     return this.positionals;
   }
 
+  /** `--platform=` is the one flag for which "nothing" is an answer. */
+  private checkMissingValues(allowedFlags: string[]): void {
+    for (const flag of allowedFlags) {
+      if (!flag.endsWith(ARG_FLAG_VALUE_SEPARATOR) || !this.hasFlag(flag)) {
+        continue;
+      }
+      const value = this.getFlagValue(flag);
+      const mayBeEmpty = flag === CLI_FLAGS.PLATFORM && value === "";
+      if (!value?.trim() && !mayBeEmpty) {
+        throw new UsageError(
+          CLI_ERROR_MESSAGES.VALUE_REQUIRED(flag.slice(0, -1)),
+        );
+      }
+    }
+  }
+
+  /** The value of a flag that counts something, or `undefined` when it is not given. */
+  public getNumber(flag: string, min: number): number | undefined {
+    const raw = this.getFlagValue(flag);
+    if (raw === undefined) return undefined;
+    const value = Number(raw);
+    if (Number.isSafeInteger(value) && value >= min) return value;
+    throw new UsageError(
+      CLI_ERROR_MESSAGES.NUMBER_REQUIRED(flag.slice(0, -1), min, raw),
+    );
+  }
+
+  /** The value of a flag that offers a fixed choice, or `undefined` when it is not given. */
+  public getChoice<T extends string>(
+    flag: string,
+    choices: readonly T[],
+  ): T | undefined {
+    const raw = this.getFlagValue(flag);
+    if (raw === undefined || choices.includes(raw as T)) {
+      return raw as T | undefined;
+    }
+    throw new UsageError(
+      CLI_ERROR_MESSAGES.UNKNOWN_CHOICE(
+        flag.slice(0, -1),
+        raw,
+        choices.join(", "),
+      ),
+    );
+  }
+
   public checkUnknownFlags(allowedFlags: string[]): void {
     const allowedKeys = allowedFlags.map((f) =>
       f.endsWith(ARG_FLAG_VALUE_SEPARATOR) ? f.slice(0, -1) : f,
@@ -77,7 +131,10 @@ export class ArgParser {
       (k) => !allowedKeys.includes(k),
     );
     if (unknown.length > 0) {
-      throw new Error(CLI_ERROR_MESSAGES.UNKNOWN_OPTIONS(unknown.join(", ")));
+      throw new UsageError(
+        CLI_ERROR_MESSAGES.UNKNOWN_OPTIONS(unknown.join(", ")),
+      );
     }
+    this.checkMissingValues(allowedFlags);
   }
 }

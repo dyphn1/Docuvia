@@ -5,7 +5,7 @@ import { Logger, LogLevels, type LogEvent } from "@workspace/contracts";
 const require = createRequire(import.meta.url);
 
 const PINO_PRETTY_MODULE_NAME = "pino-pretty";
-const PINO_PRETTY_UNAVAILABLE_MESSAGE = `[docuvia] ${PINO_PRETTY_MODULE_NAME} unavailable, falling back to plain JSON logs.\n`;
+const PINO_PRETTY_UNAVAILABLE_MESSAGE = `[docuvia] DOCUVIA_PRETTY_LOGS needs the package ${PINO_PRETTY_MODULE_NAME}, which is not installed; logs stay plain JSON.\n`;
 
 /** Redacted regardless of nesting depth — auth/secret-shaped fields wherever they appear in log context. */
 const PINO_REDACT_PATHS = [
@@ -54,6 +54,16 @@ function buildTransport() {
   }
 }
 
+/** pino stops the whole program for a level it does not know. */
+function resolveLevel(wanted: string | undefined): string {
+  if (!wanted) return LogLevels.WARN;
+  if (wanted === "silent" || wanted in pino.levels.values) return wanted;
+  process.stderr.write(
+    `Ignoring LOG_LEVEL="${wanted}". Use silent, ${Object.keys(pino.levels.values).join(", ")}.\n`,
+  );
+  return LogLevels.WARN;
+}
+
 /**
  * Presentation-layer log sink — see docs/gitbook/architecture/logging-architecture.md. Only
  * this layer reads `process.env` for logging config and owns the pino transport/formatting;
@@ -65,7 +75,7 @@ export function createPinoBackedLogger(): Logger {
     {
       // Progress is on the spinner and in .docuvia/logs; as JSON on the terminal it reads like a
       // failure. LOG_LEVEL=info brings it back.
-      level: process.env.LOG_LEVEL || LogLevels.WARN,
+      level: resolveLevel(process.env.LOG_LEVEL),
       redact: {
         paths: [...PINO_REDACT_PATHS],
         censor: PINO_REDACT_CENSOR,

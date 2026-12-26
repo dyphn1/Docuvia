@@ -1,3 +1,5 @@
+import { HookNames } from "@workspace/contracts";
+
 /**
  * `INIT_*`/general-CLI/filesystem-helper messages, plus `CLEAN_*`/`STATUS_*`/`PUBLISH_*`/`ANALYZE_*`
  * for the commands rebuilt so far — old Docuvia's ~100+ message file also carried `QUERY_*`/
@@ -8,8 +10,11 @@ export const UI_MESSAGES = {
   // General CLI
   CLI_HEADER: "Docuvia",
   CLI_PROMPT_ACTION: "What would you like to do?",
-  CLI_UNKNOWN_COMMAND: "Unknown command: ",
+  CLI_UNKNOWN_COMMAND: (command: string | undefined) =>
+    `Unknown command: ${command ?? ""}\nRun \`docuvia --help\` to see all commands.`,
   CLI_FATAL_ERROR: "Fatal error: ",
+  ENV_NOT_A_NUMBER: (name: string, min: number, raw: string) =>
+    `Ignoring ${name}="${raw}": it has to be a whole number of at least ${min}.`,
   // IFCE-004: interactive prompts are opt-in (--interactive/-i) only.
   CLI_INTERACTIVE_NO_TTY:
     "--interactive requires a real terminal and is disabled under CI -- cannot launch the wizard menu.",
@@ -347,12 +352,12 @@ export const UI_MESSAGES = {
   IMPACT_RISK_NOTE_PREFIX: "Note: ",
 
   // Uninstall Command
-  UNINSTALL_HEADER: "Uninstall Docuvia2 Integrations",
-  UNINSTALL_START: "Uninstalling Docuvia2 integrations...",
+  UNINSTALL_HEADER: "Uninstall Docuvia Integrations",
+  UNINSTALL_START: "Uninstalling Docuvia integrations...",
   UNINSTALL_SUCCESS_CLEAN: "Cleaned Docuvia: ",
   UNINSTALL_FAIL_CLEAN: "Failed to clean Docuvia directory: ",
   UNINSTALL_SUCCESS:
-    "Docuvia2 uninstalled successfully. Backup files (.bak) were created for modified Markdown files.",
+    "Docuvia uninstalled successfully. Backup files (.bak) were created for modified Markdown files.",
   UNINSTALL_FAIL: "Uninstall failed: ",
   UNINSTALL_HOOKS_SELECT:
     "Which AI Agent integrations would you like to uninstall?",
@@ -536,6 +541,14 @@ export const UI_MESSAGES = {
   HOOKS_HEADER: "Docuvia Hooks",
   HOOKS_COL_NAME: "Hook",
   HOOKS_COL_STATUS: "Status",
+  HOOKS_COL_EFFECT: "What it does",
+  HOOKS_EFFECTS: {
+    [HookNames.CONTEXT_INJECTION]:
+      "Adds decisions and callers to searches of Claude Code",
+    [HookNames.COMMIT_L3_WRITE]: "Writes the decisions that wait for a commit",
+    [HookNames.TIER_B_C_PREPUSH]:
+      "On git push: analyzes more, sends the graph to the remote",
+  },
   HOOKS_STATUS_ENABLED: "enabled",
   HOOKS_STATUS_DISABLED: "disabled",
   HOOKS_LIST_FAIL: "Failed to list hooks: ",
@@ -545,7 +558,7 @@ export const UI_MESSAGES = {
   HOOKS_INVALID_NAME: (hookName: string | undefined, validNames: string[]) =>
     `Unknown hook '${hookName ?? ""}' -- valid names: ${validNames.join(", ")}`,
   HOOKS_UNKNOWN_SUBCOMMAND: (subcommand: string | undefined) =>
-    `Unknown 'docuvia hooks' subcommand '${subcommand ?? ""}' -- expected list, enable, disable, or check`,
+    `Unknown 'docuvia hooks' subcommand '${subcommand ?? ""}' -- expected list, enable or disable. Run \`docuvia hooks --help\`.`,
   CALL_RESOLUTION_QUARANTINE_HEADER: "Call-resolution Rule Quarantines",
   CALL_RESOLUTION_QUARANTINE_AUDIT_HEADER: "Quarantine Clear Audit",
   CALL_RESOLUTION_QUARANTINE_CLEAR_PREVIEW: "Quarantine Clear Preview",
@@ -567,7 +580,7 @@ export const UI_MESSAGES = {
   CALL_RESOLUTION_QUARANTINE_EVIDENCE_REQUIRED:
     "Clear requires either --artifact with --trusted-inputs, or both --operator and --reason.",
   CALL_RESOLUTION_QUARANTINE_EVIDENCE_EXCLUSIVE:
-    "Choose certification evidence or operator reason and identity, not both.",
+    "Give either --operator with --reason, or --artifact with --trusted-inputs.",
   CALL_RESOLUTION_QUARANTINE_COL_SIGNATURE: "Rule signature",
   CALL_RESOLUTION_QUARANTINE_COL_CREATED: "Quarantined at",
   CALL_RESOLUTION_QUARANTINE_COL_REASON: "Reason",

@@ -47,4 +47,50 @@ describe("ArgParser", () => {
     const parser = new ArgParser(["--foo", "--bar=baz"]);
     expect(() => parser.checkUnknownFlags(["--foo", "--bar="])).not.toThrow();
   });
+
+  it("[happy] a flag without a value leaves the next word as the argument (#689)", () => {
+    const parser = new ArgParser(
+      ["--ignore-uncommitted", "login", "--format", "json"],
+      ["--ignore-uncommitted", "--format="],
+    );
+    expect(parser.getPositional(0)).toBe("login");
+    expect(parser.getFlagValue("--format=")).toBe("json");
+  });
+
+  it.each([["--limit"], ["--limit="], ["--limit=", "--other"]])(
+    "[invalid-input] a flag that needs a value fails without one (%s)",
+    (...args) => {
+      const parser = new ArgParser(args, ["--limit=", "--other"]);
+      expect(() => parser.checkUnknownFlags(["--limit=", "--other"])).toThrow(
+        "--limit needs a value",
+      );
+    },
+  );
+
+  it("[boundary] an empty --platform= means no platform", () => {
+    const parser = new ArgParser(["--platform="], ["--platform="]);
+    expect(() => parser.checkUnknownFlags(["--platform="])).not.toThrow();
+    expect(parser.getFlagValue("--platform=")).toBe("");
+  });
+
+  it.each(["abc", "-1", "1.5", "Infinity"])(
+    "[invalid-input] getNumber rejects %s",
+    (raw) => {
+      const parser = new ArgParser([`--limit=${raw}`]);
+      expect(() => parser.getNumber("--limit=", 0)).toThrow(raw);
+    },
+  );
+
+  it("[boundary] getNumber accepts the minimum and nothing below it", () => {
+    const parser = new ArgParser(["--limit=0"]);
+    expect(parser.getNumber("--limit=", 0)).toBe(0);
+    expect(() => parser.getNumber("--limit=", 1)).toThrow("at least 1");
+  });
+
+  it("[invalid-input] getChoice names the choices", () => {
+    const parser = new ArgParser(["--collapse=big"]);
+    expect(() => parser.getChoice("--collapse=", ["auto", "file"])).toThrow(
+      "auto, file",
+    );
+  });
 });

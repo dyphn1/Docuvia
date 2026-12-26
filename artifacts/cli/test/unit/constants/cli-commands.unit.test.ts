@@ -75,7 +75,7 @@ describe("cli-commands", () => {
     expect(usage).toContain("Usage:");
 
     Object.values(CLI_COMMANDS).forEach((cmd) => {
-      expect(usage).toContain(`docuvia ${cmd}`);
+      expect(usage).toMatch(new RegExp(`^  ${cmd} `, "m"));
       expect(usage).toContain(CLI_COMMAND_DESCRIPTIONS[cmd]);
     });
 

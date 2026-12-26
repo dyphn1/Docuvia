@@ -2,9 +2,9 @@ import {
   CLI_OUTPUT_FORMATS,
   type CliOutputFormat,
 } from "../constants/cli-flags.js";
-import { CLI_ERROR_MESSAGES } from "../constants/cli-errors.js";
+import { CLI_ERROR_MESSAGES, UsageError } from "../constants/cli-errors.js";
 
-/** Whole documents, which only `review` produces. */
+/** Whole documents, which only `review` produces. `prompt` is only for `query`. */
 const DOCUMENT_FORMATS: string[] = [
   CLI_OUTPUT_FORMATS.MARKDOWN,
   CLI_OUTPUT_FORMATS.HTML,
@@ -19,12 +19,19 @@ const DOCUMENT_FORMATS: string[] = [
  */
 export function resolveOutputFormat(
   raw: string | undefined,
-  { documents = false }: { documents?: boolean } = {},
+  {
+    documents = false,
+    prompt = false,
+  }: { documents?: boolean; prompt?: boolean } = {},
 ): CliOutputFormat | undefined {
   if (raw === undefined) return undefined;
   const known = (Object.values(CLI_OUTPUT_FORMATS) as string[]).filter(
-    (format) => documents || !DOCUMENT_FORMATS.includes(format),
+    (format) =>
+      (documents || !DOCUMENT_FORMATS.includes(format)) &&
+      (prompt || format !== CLI_OUTPUT_FORMATS.PROMPT),
   );
   if (known.includes(raw)) return raw as CliOutputFormat;
-  throw new Error(CLI_ERROR_MESSAGES.INVALID_FORMAT(raw, known.join(", ")));
+  throw new UsageError(
+    CLI_ERROR_MESSAGES.INVALID_FORMAT(raw, known.join(", ")),
+  );
 }

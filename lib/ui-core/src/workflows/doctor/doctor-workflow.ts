@@ -38,7 +38,10 @@ import { ANALYZE_EVENTS } from "../analyze/analyze-messages.js";
 import { aggregateStoredCallResolution } from "../analyze/call-resolution-stats.js";
 import { resolveDbPath } from "../../utils/resolve-db-path.js";
 import { probeDocuviaResolvable } from "./git-hook-resolvability.js";
-import { findBrokenReferences } from "./document-references.js";
+import {
+  describeReferences,
+  findBrokenReferences,
+} from "./document-references.js";
 import * as path from "path";
 import * as fs from "fs/promises";
 
@@ -804,6 +807,7 @@ export class DoctorWorkflow {
         docuviaFactory.resolve(TOKENS.GitProvider),
       );
       if (documents === 0) return;
+      const described = describeReferences(broken);
       diagnostics[DOCTOR_DIAGNOSTIC_KEYS.DOCUMENT_REFERENCES] =
         broken.length === 0
           ? {
@@ -813,10 +817,8 @@ export class DoctorWorkflow {
           : {
               status: DiagnosticStatus.FAIL,
               message: DOCTOR_MESSAGES.DOCUMENT_REFERENCES_BROKEN(
-                broken.length,
-                broken
-                  .slice(0, MAX_LISTED_REFERENCES)
-                  .map((b) => `${b.document}:${b.line} ${b.target}`),
+                described.length,
+                described.slice(0, MAX_LISTED_REFERENCES),
               ),
               suggestion: DOCTOR_MESSAGES.DOCUMENT_REFERENCES_SUGGESTION,
             };

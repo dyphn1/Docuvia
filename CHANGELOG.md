@@ -2,6 +2,17 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.36.3](https://github.com/dyphn1/Docuvia/compare/v1.36.2...v1.36.3) (2026-12-26)
+
+### Bug Fixes
+
+- **graph:** do not guess where an unknown Rust path leads ([f9d9c20](https://github.com/dyphn1/Docuvia/commit/f9d9c2038c7ea88958cd06291b9d4c407f819348))
+- **graph:** do not take `<T as Trait>::f()` for a plain function ([83ea8c7](https://github.com/dyphn1/Docuvia/commit/83ea8c7758c4772d04507e9370b0824fd06e8c5d))
+- **graph:** do not take an imported Go package for a local symbol ([8509bee](https://github.com/dyphn1/Docuvia/commit/8509beeb12ec2f255da552b70144312eb2100a12)), closes [#708](https://github.com/dyphn1/Docuvia/issues/708)
+- **graph:** find callers again after a move or a rename ([32745ea](https://github.com/dyphn1/Docuvia/commit/32745eac2a86c68ac57f2804357639abbcd300e2)), closes [#710](https://github.com/dyphn1/Docuvia/issues/710)
+- **graph:** follow pub use to the file that declares a Rust item ([c96739d](https://github.com/dyphn1/Docuvia/commit/c96739d2f2f14b7677161b849545e01e08cbc223)), closes [#703](https://github.com/dyphn1/Docuvia/issues/703)
+- **graph:** tell members with the same name apart ([81d616d](https://github.com/dyphn1/Docuvia/commit/81d616d72107fbf44d1c6089c592cd28e5224e65))
+
 ## [1.36.2](https://github.com/dyphn1/Docuvia/compare/v1.36.1...v1.36.2) (2026-12-26)
 
 ### Bug Fixes

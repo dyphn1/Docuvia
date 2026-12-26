@@ -332,8 +332,13 @@ jobs:
             const stdout = read('/tmp/docuvia-out.txt');
             const stderr = read('/tmp/docuvia-err.txt');
             const shortSha = (HEAD_SHA || '').slice(0, 7);
-            const fence = (text, lang = '') =>
-              '```' + lang + '\n' + (text || '(empty)').slice(0, 6000) + '\n```';
+            // Longer than any run of backticks in the text, which could end the block otherwise.
+            const fence = (text) => {
+              const shown = (text || '(empty)').slice(0, 6000);
+              const runs = (shown.match(/`+/g) || []).map((run) => run.length);
+              const mark = '`'.repeat(Math.max(2, ...runs) + 1);
+              return `${mark}\n${shown}\n${mark}`;
+            };
 
             const post = (body) =>
               github.rest.issues.createComment({

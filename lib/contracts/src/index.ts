@@ -39,6 +39,7 @@ export type {
   ISemanticDiffAnalyzer,
 } from "./interfaces/semantic-diff.interfaces.js";
 export type {
+  HookRemoval,
   IKnowledgeGitService,
   KnowledgeBranchSyncResult,
   KnowledgeBranchSyncStatus,

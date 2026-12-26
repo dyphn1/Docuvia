@@ -1800,7 +1800,11 @@ export class DoctorWorkflow {
       };
       return true;
     } catch (error: unknown) {
-      if (!isMissing(error)) {
+      // Only a missing folder is normal; a file that was listed has to be readable.
+      if (
+        !isMissing(error) ||
+        (error as NodeJS.ErrnoException).path !== logPath
+      ) {
         diagnostics[DOCTOR_DIAGNOSTIC_KEYS.LOGS] = {
           status: DiagnosticStatus.FAIL,
           message: DOCTOR_MESSAGES.LOGS_UNREADABLE((error as Error).message),

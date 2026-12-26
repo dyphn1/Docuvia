@@ -275,7 +275,7 @@ export const DOCTOR_MESSAGES = {
   DETACHED_DECISIONS_OK:
     "Every decision about a file in the graph is linked to it.",
   DETACHED_DECISIONS_FOUND: (count: number) =>
-    `${count} decision(s) lost the link to their file, so impact and snapshot leave them out.`,
+    `${count} decision(s) lost the link to their file, so impact leaves them out.`,
   DETACHED_DECISIONS_SUGGESTION:
     "Run `docuvia analyze --force` to link them again",
 

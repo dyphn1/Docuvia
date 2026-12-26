@@ -1,5 +1,4 @@
 import crypto from "node:crypto";
-import * as fs from "fs/promises";
 import * as path from "path";
 import { ui } from "../ui/wizard.js";
 import { UI_MESSAGES } from "../constants/ui-messages.js";
@@ -10,13 +9,10 @@ import {
 } from "../utils/platform-selection.js";
 import {
   docuviaMemory,
-  DOCUVIA_DIR_NAME,
   DocuviaError,
   ErrorCodes,
   LogLevels,
   MemoryKeys,
-  PENDING_L3_DECISIONS_FILE_NAME,
-  UTF8_ENCODING,
 } from "@workspace/contracts";
 import { docuviaApi } from "@workspace/ui-core";
 import { createPinoBackedLogger } from "../logging/create-logger.js";
@@ -146,10 +142,10 @@ async function removeGitHooksStep(
  *  is the "leave the repo pristine" command, so it finishes the job. Never throws. */
 async function removeDocuviaDirStep(
   workspaceRoot: string,
-  keepDb: boolean,
+  keep: Keep,
   logger: UninstallLogger,
 ): Promise<string | null> {
-  if (keepDb) {
+  if (keep.graph) {
     return null;
   }
 
@@ -158,7 +154,9 @@ async function removeDocuviaDirStep(
   docuviaMemory.set(scopeId, MemoryKeys.WORKSPACE_ROOT, workspaceRoot);
 
   try {
-    const result = await docuviaApi.removeDocuviaDir(scopeId, logger);
+    const result = await docuviaApi.removeDocuviaDir(scopeId, logger, {
+      keepStagedDecisions: keep.decisions,
+    });
     if (result.removed) ui.success(UI_MESSAGES.UNINSTALL_DOCUVIA_DIR_REMOVED);
     return null;
   } catch (error: unknown) {
@@ -294,7 +292,7 @@ async function runCleanupSteps(
 
   // Runs last: wholesale-removes whatever is left under .docuvia/ (logs, lockfiles, export
   // artifacts) once the DB itself has already been dealt with above.
-  const dirFailure = await removeDocuviaDirStep(workspaceRoot, keepDb, logger);
+  const dirFailure = await removeDocuviaDirStep(workspaceRoot, keep, logger);
   if (dirFailure) failures.push(dirFailure);
 
   return failures;
@@ -307,16 +305,6 @@ async function cleanUpAroundDecisions(
   logger: UninstallLogger,
 ): Promise<string[]> {
   await saveDecisions(workspaceRoot, logger);
-  // Decisions that wait for a later commit are in a file of the folder that goes away.
-  const stagedPath = path.join(
-    workspaceRoot,
-    DOCUVIA_DIR_NAME,
-    PENDING_L3_DECISIONS_FILE_NAME,
-  );
-  const staged = await fs
-    .readFile(stagedPath, UTF8_ENCODING)
-    .catch(() => undefined);
-
   const failures = await runCleanupSteps(
     selectedPlatforms,
     workspaceRoot,
@@ -324,10 +312,6 @@ async function cleanUpAroundDecisions(
     logger,
   );
 
-  if (staged !== undefined) {
-    await fs.mkdir(path.dirname(stagedPath), { recursive: true });
-    await fs.writeFile(stagedPath, staged, UTF8_ENCODING);
-  }
   ui.success(UI_MESSAGES.UNINSTALL_KEEP_DECISIONS_SAVED);
   return failures;
 }

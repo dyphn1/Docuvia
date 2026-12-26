@@ -229,7 +229,10 @@ describe("DoctorWorkflow", () => {
   describe("Logs Check", () => {
     it("handles no logs found", async () => {
       vi.mocked(fs.readdir).mockRejectedValue(
-        Object.assign(new Error("enoent"), { code: "ENOENT" }),
+        Object.assign(new Error("enoent"), {
+          code: "ENOENT",
+          path: path.join("/test", ".docuvia", "logs"),
+        }),
       );
       const wf = new DoctorWorkflow("/test", logger);
       const result = await wf.execute({ skipDb: true, skipGit: true });
@@ -246,6 +249,16 @@ describe("DoctorWorkflow", () => {
       const result = await wf.execute({ skipDb: true, skipGit: true });
       expect(result.allPassed).toBe(false);
       expect(result.diagnostics["logs"].message).toContain("EACCES");
+
+      // A link to a log that is gone.
+      vi.mocked(fs.readFile).mockRejectedValue(
+        Object.assign(new Error("ENOENT: a.log"), {
+          code: "ENOENT",
+          path: path.join("/test", ".docuvia", "logs", "a.log"),
+        }),
+      );
+      const broken = await wf.execute({ skipDb: true, skipGit: true });
+      expect(broken.allPassed).toBe(false);
     });
 
     it("handles logs with no errors", async () => {

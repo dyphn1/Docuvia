@@ -52,6 +52,8 @@ export interface ParsedImportDescriptor {
   /** True for TS/JS barrel re-export descriptors (`export { X } from "./y"`) — see
    *  collectTsJsExportFromDescriptors. */
   viaReexport?: boolean;
+  /** True for a Rust `pub use`: other files can take the name from this one. */
+  isPassedOn?: boolean;
   /** True for TS `import type` and `import { type X }` bindings. */
   isTypeOnly?: boolean;
   /** True only for the default binding in an ordinary `import X, { y }` statement. */
@@ -638,6 +640,9 @@ function collectRustUseDescriptors(
   const arg = stmt.childForFieldName("argument");
   if (!arg) return;
   const isInline = isInInlineRustModule(stmt);
+  const isPassedOn = stmt.namedChildren.some(
+    (child) => child?.type === TreeSitterNodeTypes.VISIBILITY_MODIFIER,
+  );
   for (const { localName, modulePath } of rustUseNames(arg)) {
     // `super` in an inline module is this very file, whose names need no import, and what its
     // globs bring in is not visible to the rest of the file (#703).
@@ -647,6 +652,7 @@ function collectRustUseDescriptors(
       localName,
       originalName: WILDCARD_IMPORT_MARKER,
       modulePath,
+      ...(isPassedOn && { isPassedOn }),
     });
   }
 }

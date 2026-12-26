@@ -14,6 +14,7 @@ export const TreeSitterNodeTypes = {
   USE_WILDCARD: "use_wildcard",
   MOD_ITEM: "mod_item",
   SELF: "self",
+  VISIBILITY_MODIFIER: "visibility_modifier",
   SCOPED_USE_LIST: "scoped_use_list",
   USE_LIST: "use_list",
   DOT: "dot",

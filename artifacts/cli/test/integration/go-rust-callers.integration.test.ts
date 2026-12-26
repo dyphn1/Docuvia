@@ -298,4 +298,52 @@ describe("Go and Rust callers in other files", () => {
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );
+
+  it(
+    "[state-diff] an update finds calls of a new function and of names that a module passes on (#710, #715, #724)",
+    async () => {
+      const commit = async (files: Record<string, string>) => {
+        for (const [file, text] of Object.entries(files)) {
+          await writeFile(resolve(sandbox.dir, file), text);
+        }
+        await sandbox.runGit(["add", "-A"]);
+        await sandbox.runGit(["commit", "-qm", "step", "--no-verify"]);
+        await sandbox.runCli(["analyze"]);
+      };
+      const confirmed = async (file: string) => (await callers(file)).confirmed;
+      const lib = (passedOn: string) =>
+        `mod a;\nmod b;\nmod user;\n${passedOn}\npub fn own() { f(); }\n`;
+
+      await commit({
+        "svc/auth/early.go": "package auth\n\nfunc early() {\n\tLater()\n}\n",
+        "engine/src/a.rs": "pub fn f() {}\npub struct Kind;\n",
+        "engine/src/b.rs": "pub fn f() {}\n",
+        "engine/src/user.rs":
+          "use crate::a::Kind;\npub fn u() { crate::f(); Other::Kind(1); }\n",
+        "engine/src/lib.rs": lib("pub use a::f;"),
+      });
+      expect(await confirmed("engine/src/a.rs")).toEqual([
+        "engine/src/lib.rs",
+        "engine/src/user.rs",
+      ]);
+      expect(await confirmed("Kind")).toEqual([
+        "engine/src/a.rs",
+        "engine/src/user.rs",
+      ]);
+
+      // Neither the caller in Go nor user.rs changes from here on.
+      await commit({
+        "svc/auth/later.go": "package auth\n\nfunc Later() {}\n",
+        "engine/src/lib.rs": lib("pub use b::f;"),
+      });
+      expect(await confirmed("svc/auth/later.go")).toEqual([
+        "svc/auth/early.go",
+      ]);
+      expect(await confirmed("engine/src/b.rs")).toEqual([
+        "engine/src/lib.rs",
+        "engine/src/user.rs",
+      ]);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS * 2,
+  );
 });

@@ -490,10 +490,12 @@ async function persistDelta(
   },
 ): Promise<{ failures: AstParseFailure[]; filesParsed: number }> {
   const filesToPersist = await prepareDeltaFiles(deps, work);
-  const callersToRelink = rememberCallers(deps.store, [
-    ...work.pathsToRetire,
-    ...filesToPersist.map(({ file }) => file),
-  ]);
+  const callersToRelink = rememberCallers(
+    deps.store,
+    deps.projectId,
+    [...work.pathsToRetire, ...filesToPersist.map(({ file }) => file)],
+    (file) => hasOrHadPubUse(deps, file),
+  );
   await retireDeltaPaths(deps, work.pathsToRetire);
   const { failures, callResolutionByFile } = await parseDeltaFiles(
     deps,
@@ -502,7 +504,7 @@ async function persistDelta(
   );
   const callers = await collectDependentCallerFiles(
     deps,
-    callersToRelink(),
+    await callersToRelink(),
     work.pathsToRetire,
     filesToPersist,
   );
@@ -520,6 +522,15 @@ async function persistDelta(
   );
   await commitDeltaMetadata(deps, work, failures);
   return { failures, filesParsed: filesToPersist.length };
+}
+
+/** Whether a Rust file passes on names, before or after the change. */
+async function hasOrHadPubUse(deps: DeltaDeps, file: string): Promise<boolean> {
+  for (const sha of [deps.headSha, deps.fromSha]) {
+    const code = await deps.git.readFileAtRef(deps.workspaceRoot, sha, file);
+    if (code && /\bpub(\s*\([^)]*\))?\s+use\b/.test(code)) return true;
+  }
+  return false;
 }
 
 async function prepareDeltaFiles(

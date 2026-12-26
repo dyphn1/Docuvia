@@ -706,6 +706,7 @@ export class ScopeResolver {
     const dir = path.posix.dirname(normalizedSource);
     const siblings = this.goFilesByDirectory.get(dir);
     if (!siblings) return null;
+    let first: string | undefined;
     for (const file of siblings) {
       if (file === normalizedSource) continue;
       // Only test files can call what a test file declares.
@@ -715,11 +716,12 @@ export class ScopeResolver {
       ) {
         continue;
       }
-      if (this.packageCalls.declares(file, callName)) {
-        return { targetFile: file, targetSymbol: callName };
-      }
+      if (first !== undefined && file > first) continue;
+      if (this.packageCalls.declares(file, callName)) first = file;
     }
-    return null;
+    return first === undefined
+      ? null
+      : { targetFile: first, targetSymbol: callName };
   }
 
   /**

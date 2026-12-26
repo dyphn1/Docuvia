@@ -123,6 +123,10 @@ describe("renderReviewHtml()", () => {
     expect(page).toContain("1 dependents are only possible ones");
   });
 
+  it("[state-diff] says nothing about a request when there was none", async () => {
+    expect(await renderReviewHtml(review())).not.toMatch(/request|asked for/i);
+  });
+
   it("[error-handling] says so when no dependent was found, without a drawing", async () => {
     const page = await renderReviewHtml(review());
     expect(page).toContain("That does not prove there are none.");
@@ -144,13 +148,17 @@ describe("renderReviewHtml()", () => {
               affected: EVIL,
               evidence: [{ file: EVIL, line: 1, side: "head", text: EVIL }],
               outdated: [{ file: EVIL, line: 1, side: "head", text: EVIL }],
+              unmentioned: [EVIL],
             },
           ],
           unverified: [EVIL],
+          asked: [EVIL],
         },
       }),
     );
     expect(page).not.toContain("<img src=x");
+    expect(page).toContain("The request does not mention: &#60;img");
+    expect(page).toContain("What was asked for");
     expect(drawing(page)).not.toContain("<img");
   });
 

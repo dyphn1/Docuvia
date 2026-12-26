@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { writeFileSync } from "node:fs";
+import { readdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { SUBPROCESS_TEST_TIMEOUT_MS } from "@workspace/contracts/testing/timeouts";
 import { TestSandbox } from "../../support/sandbox.js";
@@ -42,6 +42,28 @@ describe("Command: docuvia doctor --conflicts", () => {
       expect(stdout).toMatch(/^<!DOCTYPE html>[^]*<\/html>\s*$/);
       expect(stdout.match(/<fieldset>/g)).toHaveLength(1);
       expect(stdout).toContain("1 report was left out");
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[state-diff] [stress] writes nothing, and drops hundreds of reports once the document is corrected",
+    async () => {
+      const payload = JSON.stringify({
+        conflicts: Array.from({ length: 300 }, () => report("Never ask.")),
+      });
+      const before = await run(payload);
+      expect(before.stdout.match(/<fieldset>/g)).toHaveLength(300);
+      expect(readdirSync(sandbox.dir).sort()).toEqual([
+        "AGENTS.md",
+        "README.md",
+        "found.json",
+      ]);
+
+      writeFileSync(resolve(sandbox.dir, "AGENTS.md"), "Ask first.\n");
+      const after = await run(payload);
+      expect(after.stdout).not.toContain("<fieldset>");
+      expect(after.stdout).toContain("300 reports were left out");
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );

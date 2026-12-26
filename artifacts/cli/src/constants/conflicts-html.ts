@@ -39,15 +39,18 @@ export const CONFLICTS_HTML_SCRIPT = `
 const data = JSON.parse(document.getElementById("data").textContent);
 const form = document.querySelector("form");
 const result = document.getElementById("result");
-const place = (q) => q.file + ":" + q.line;
+const line = (text) => text.replace(/\\s+/g, " ").trim();
+const plain = (text) => line(text).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const quoted = (text) => "\`" + line(text).replace(/\`/g, "'") + "\`";
+const place = (q) => plain(q.file) + ":" + q.line;
 function answers() {
   return data.conflicts.map((c, i) => {
     const choice = form.elements["choice" + i].value;
     const comment = form.elements["comment" + i].value.trim();
     const said = { a: "Right: " + place(c.a), b: "Right: " + place(c.b), ...data.others }[choice] || data.open;
-    return ["## " + (i + 1) + ". " + c.topic, said,
-      "- " + place(c.a) + ": " + c.a.text, "- " + place(c.b) + ": " + c.b.text,
-      ...(comment ? ["Comment: " + comment] : [])].join("\\n");
+    return ["## " + (i + 1) + ". " + plain(c.topic), said,
+      "- " + place(c.a) + ": " + quoted(c.a.text), "- " + place(c.b) + ": " + quoted(c.b.text),
+      ...(comment ? ["Comment: " + plain(comment)] : [])].join("\\n");
   }).join("\\n\\n") + "\\n";
 }
 const update = () => { result.value = answers(); };
@@ -59,5 +62,6 @@ document.getElementById("download").addEventListener("click", () => {
   link.download = data.fileName;
   link.click();
 });
+addEventListener("pageshow", update);
 update();
 `;

@@ -15,7 +15,11 @@ const conflict = (over: Partial<DocumentConflict> = {}): DocumentConflict => ({
 });
 
 /** Runs the page's own script against a stand-in for the few elements it uses. */
-function answersOf(page: string, chosen: Record<string, string>): string {
+function answersOf(
+  page: string,
+  chosen: Record<string, string>,
+  restored: Record<string, string> = {},
+): string {
   const [, json] = page.match(/id="data">([^<]*)<\/script>/)!;
   const result = { value: "" };
   const elements = new Proxy(
@@ -27,12 +31,19 @@ function answersOf(page: string, chosen: Record<string, string>): string {
     result,
     download: { addEventListener: () => undefined },
   };
+  const listeners: Record<string, () => void> = {};
   vm.runInNewContext(CONFLICTS_HTML_SCRIPT, {
+    addEventListener: (event: string, listener: () => void) => {
+      listeners[event] = listener;
+    },
     document: {
       getElementById: (id: string) => byId[id],
       querySelector: () => ({ elements, addEventListener: () => undefined }),
     },
   });
+  // A browser puts earlier choices back after the script ran, without an input event.
+  Object.assign(chosen, restored);
+  listeners.pageshow();
   return result.value;
 }
 
@@ -66,10 +77,17 @@ describe("renderConflictsHtml()", () => {
       choice1: "none",
     });
     expect(answers).toContain(
-      "## 1. When to ask?\nRight: docs/a.md:1\n- README.md:2: Ask before every step.\n- docs/a.md:1: Ask once, 之後不要再問。\nComment: only while planning",
+      "## 1. When to ask?\nRight: docs/a.md:1\n- README.md:2: `Ask before every step.`\n- docs/a.md:1: `Ask once, 之後不要再問。`\nComment: only while planning",
     );
     expect(answers).toContain("## 2. Second\nNot a contradiction");
     expect(answers).toContain("## 3. When to ask?\nnot answered yet");
+  });
+
+  it("[state-diff] follows choices that the browser restores", () => {
+    const page = renderConflictsHtml({ confirmed: [conflict()], dropped: [] });
+    expect(answersOf(page, {}, { choice0: "a" })).toContain(
+      "Right: README.md:2",
+    );
   });
 
   it("[invalid-input] keeps quoted text from acting as markup or script", () => {
@@ -78,7 +96,10 @@ describe("renderConflictsHtml()", () => {
     const page = renderConflictsHtml({ confirmed: [evil], dropped: [evil] });
     expect(page).not.toContain("<img");
     expect(page.match(/<\/script>/g)).toHaveLength(2);
-    expect(answersOf(page, {})).toContain(EVIL);
+    const answers = answersOf(page, { comment0: "<b>`x`</b>" });
+    // The quote stays readable inside a code span; everywhere else no tag survives.
+    expect(answers).toContain(`\`${EVIL}\``);
+    expect(answers.replace(/`[^`]*`/g, "")).not.toMatch(/<\w|<\//);
   });
 
   it("[error-handling] says what was left out, and does not claim there is no contradiction", () => {

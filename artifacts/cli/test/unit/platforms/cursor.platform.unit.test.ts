@@ -14,7 +14,8 @@ vi.mock("../../../src/ui/wizard.js", () => ({
   },
 }));
 
-vi.mock("../../../src/utils/fs-utils.js", () => ({
+vi.mock("../../../src/utils/fs-utils.js", async (original) => ({
+  ...(await original<typeof import("../../../src/utils/fs-utils.js")>()),
   writeOrAppend: vi.fn(),
   removeBlock: vi.fn(),
 }));

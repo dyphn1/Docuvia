@@ -106,17 +106,18 @@ async function removeGitHooksStep(
 
   try {
     const result = await docuviaApi.uninstallGitHooks(scopeId, logger);
-    ui.success(
-      UI_MESSAGES.UNINSTALL_GIT_HOOKS_SUCCESS(
-        result.postCommitRemoved,
-        result.prePushRemoved,
-      ),
-    );
-    warnings.forEach((warning) => ui.warn(warning));
+    if (result.failed.length === 0) {
+      ui.success(
+        UI_MESSAGES.UNINSTALL_GIT_HOOKS_SUCCESS(
+          result.postCommitRemoved,
+          result.prePushRemoved,
+        ),
+      );
+    }
     if (result.knowledgeBranchDeleted) {
       ui.success(UI_MESSAGES.UNINSTALL_KNOWLEDGE_BRANCH_DELETED);
     }
-    return null;
+    return result.failed.length > 0 ? result.failed.join(", ") : null;
   } catch (error: unknown) {
     const message =
       error instanceof DocuviaError || error instanceof Error
@@ -127,6 +128,7 @@ async function removeGitHooksStep(
     return UI_MESSAGES.UNINSTALL_GIT_HOOKS_FAILURE_NAME;
   } finally {
     stopListening();
+    warnings.forEach((warning) => ui.warn(warning));
     docuviaMemory.deleteScope(scopeId);
   }
 }

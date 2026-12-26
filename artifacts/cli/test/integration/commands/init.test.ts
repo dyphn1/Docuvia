@@ -124,7 +124,7 @@ describe("Command: docuvia init", () => {
     expect(secondResult.exitCode).toBe(0);
     // It should output success message, in the TTY output stderr is often used by spinners
     expect(secondResult.stdout || secondResult.stderr).toContain(
-      "Docuvia Agent Integrations successfully installed!",
+      "Installed agent integrations for: ",
     );
 
     // The `projects` row must not be duplicated across repeated init runs.

@@ -73,6 +73,27 @@ describe("runWithMemoryLimits()", () => {
     expect(ui.warn).toHaveBeenCalledTimes(1);
   });
 
+  it("[concurrency] clears the lock of the process that ran out of memory, and no other (#688)", async () => {
+    const lock = path.join(dir, ".docuvia", "init.lock");
+    fs.mkdirSync(path.dirname(lock));
+    const previous = process.cwd();
+    process.chdir(dir);
+    try {
+      const write = `require("fs").writeFileSync(${JSON.stringify(lock)}`;
+      const seen = JSON.stringify(path.join(dir, "seen"));
+      await run(
+        `if (limited) { ${write}, String(process.pid)); process.exit(134); }
+         require("fs").writeFileSync(${seen}, String(require("fs").existsSync(${JSON.stringify(lock)})));`,
+      );
+      expect(fs.readFileSync(path.join(dir, "seen"), "utf8")).toBe("false");
+
+      await run(`${write}, "1"); process.exit(1)`);
+      expect(fs.readFileSync(lock, "utf8")).toBe("1");
+    } finally {
+      process.chdir(previous);
+    }
+  });
+
   it("[stress] reports the failure when even the wider limit is not enough", async () => {
     const { starts } = await run("process.exit(134)");
     expect(process.exitCode).toBe(134);

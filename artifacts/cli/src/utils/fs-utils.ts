@@ -35,6 +35,16 @@ export async function writeOrAppend(
   }
 }
 
+/** Writes a hook script that Docuvia alone owns, and says so. */
+export async function writeHookScript(
+  filePath: string,
+  content: string,
+): Promise<void> {
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
+  await fs.writeFile(filePath, content, { mode: 0o755 });
+  ui.success(UI_MESSAGES.FS_WRITTEN + filePath);
+}
+
 export async function createBackup(filePath: string): Promise<string | null> {
   try {
     const existing = await fs.readFile(filePath, UTF8_ENCODING);

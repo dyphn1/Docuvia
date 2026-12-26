@@ -1,4 +1,5 @@
 export { docuviaApi } from "./docuvia-api.js";
+export { probeDocuviaResolvable } from "./workflows/doctor/git-hook-resolvability.js";
 export type { InitResult } from "./workflows/init/init-result.js";
 export type { CleanResult } from "./workflows/clean/clean-result.js";
 export type { StatusResult } from "./workflows/status/status-result.js";

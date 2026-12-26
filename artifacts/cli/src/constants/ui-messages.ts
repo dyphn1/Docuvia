@@ -35,12 +35,19 @@ export const UI_MESSAGES = {
     "Every git push also sends the branch docuvia-knowledge (file paths, code structure, recorded decisions) to the remote. To stop: docuvia hooks disable tier-b-c-prepush",
 
   // Init Agent Hooks
+  INIT_HOOK_REGISTERED: "Registered the search hook in: ",
   INIT_HOOKS_CONFIG_MCP: "Configuring MCP Servers...",
   INIT_HOOKS_REGISTERED_MCP: "Registered MCP server in: ",
   INIT_HOOKS_FAIL_CURSOR_MCP: "Could not configure Cursor MCP: ",
-  INIT_HOOKS_SUCCESS: "Docuvia Agent Integrations successfully installed!",
-  INIT_HOOKS_SUPPORTED:
-    "Supported platforms: Claude Code, Cursor, GitHub Copilot, Codex, Continue, Hermes Agent.",
+  INIT_HOOKS_SUCCESS: "Installed agent integrations for: ",
+  /** Issue #630: the hooks fail silently, so this is the only moment to say it. */
+  INIT_HOOKS_CANNOT_RUN:
+    "The Git hooks cannot find docuvia, so commits will not update the graph. Install it once with `npm install -g docuvia` (or as a dev dependency in a Node project). Until then, run `docuvia analyze` after a commit.",
+  INIT_HOOKS_RUN: "A Git hook updates the graph after each commit.",
+  INIT_NEXT_STEPS: `Next:
+  docuvia review <base branch>   what your change needs you to decide
+  docuvia impact <file or name>  what depends on it, before you change it
+  docuvia doctor                 check the setup`,
   INIT_HOOKS_FAIL: "Failed to initialize agent integrations: ",
   INIT_HOOKS_SELECT: "Which AI Agent integrations would you like to install?",
   INIT_HOOKS_NONE_SELECTED:
@@ -53,6 +60,7 @@ export const UI_MESSAGES = {
   FS_APPENDED: "Appended instructions to: ",
   FS_ALREADY_EXISTS: "Instructions already exist in: ",
   FS_CREATED: "Created: ",
+  FS_WRITTEN: "Wrote: ",
   FS_READ_ERROR: "Could not read ",
   FS_READ_ERROR_UNKNOWN_CODE: "unknown error",
   FS_BLOCK_REMOVED_PREFIX: "Removed block from ",

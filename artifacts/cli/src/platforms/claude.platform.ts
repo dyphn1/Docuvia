@@ -27,7 +27,7 @@ import {
   DOCUVIA_WORKSPACE_ROOT_ENV_VAR,
 } from "../constants/init-templates.js";
 import { ERRNO_ENOENT, UTF8_ENCODING } from "@workspace/contracts";
-import { writeOrAppend } from "../utils/fs-utils.js";
+import { writeHookScript, writeOrAppend } from "../utils/fs-utils.js";
 
 const NODE_PLATFORM_WIN32 = "win32";
 const NODE_PLATFORM_DARWIN = "darwin";
@@ -196,6 +196,7 @@ async function mergeDocuviaHookIntoProjectSettings(
     `${JSON.stringify(settings, null, 2)}\n`,
     UTF8_ENCODING,
   );
+  ui.success(UI_MESSAGES.INIT_HOOK_REGISTERED + settingsPath);
 }
 
 /** Mirror-image of mergeDocuviaHookIntoProjectSettings — prunes only the PreToolUse entry whose
@@ -322,13 +323,9 @@ export class ClaudePlatform extends BasePlatform {
 
   private async configureHooks(cwd: string): Promise<void> {
     const claudeHooksPath = path.join(cwd, CLAUDE_HOOKS_DIR);
-    await fs.mkdir(claudeHooksPath, { recursive: true });
-    await fs.writeFile(
+    await writeHookScript(
       path.join(claudeHooksPath, DOCUVIA_HOOK_JS_FILENAME),
       DOCUVIA_HOOK_JS,
-      {
-        mode: 0o755,
-      },
     );
 
     const hooksJsonPath = path.join(claudeHooksPath, HOOKS_CONFIG_FILENAME);

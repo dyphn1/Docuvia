@@ -494,6 +494,7 @@ export const docuviaApi = {
     postCommitRemoved: boolean;
     prePushRemoved: boolean;
     knowledgeBranchDeleted: boolean;
+    failed: string[];
   }> {
     const workspaceRoot = requireMemory<string>(
       scopeId,

@@ -5,6 +5,7 @@ import {
   TOKENS,
   DOCUVIA_DIR_NAME,
   INIT_COMMAND_LOCK_FILE_NAME,
+  UTF8_ENCODING,
 } from "@workspace/contracts";
 
 /**
@@ -22,6 +23,24 @@ import {
 const INIT_COMMAND_LOCK_MAX_WAIT_MS = 30 * 60_000;
 const INIT_COMMAND_LOCK_HEARTBEAT_MS = 10_000;
 const INIT_COMMAND_LOCK_STALE_MS = 30_000;
+
+/**
+ * Removes the lock that `pid` left behind when it ended without cleaning up (out of memory, killed).
+ * Only for the process that started `pid` and saw it end: anyone else has to wait until the lock is
+ * stale, because a holder in a container cannot be looked up from outside.
+ */
+export async function removeInitLockOf(
+  pid: number,
+  cwd: string,
+): Promise<void> {
+  const lockPath = path.join(
+    cwd,
+    DOCUVIA_DIR_NAME,
+    INIT_COMMAND_LOCK_FILE_NAME,
+  );
+  const holder = await fs.readFile(lockPath, UTF8_ENCODING).catch(() => "");
+  if (holder.trim() === String(pid)) await fs.rm(lockPath, { force: true });
+}
 
 /** Runs `fn` under the PLAT-006 `init`-command lock for `cwd`, releasing it (best-effort) even if
  *  `fn` throws. `onWaiting`, if given, fires once if this call has to wait for another holder. */

@@ -63,7 +63,9 @@ export function createPinoBackedLogger(): Logger {
   const transport = buildTransport();
   const pinoInstance = pino(
     {
-      level: process.env.LOG_LEVEL || LogLevels.INFO,
+      // Progress is on the spinner and in .docuvia/logs; as JSON on the terminal it reads like a
+      // failure. LOG_LEVEL=info brings it back.
+      level: process.env.LOG_LEVEL || LogLevels.WARN,
       redact: {
         paths: [...PINO_REDACT_PATHS],
         censor: PINO_REDACT_CENSOR,

@@ -2,6 +2,12 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.36.1](https://github.com/dyphn1/Docuvia/compare/v1.36.0...v1.36.1) (2026-12-26)
+
+### Bug Fixes
+
+- **graph:** keep links through index.ts and Rust modules after a commit ([3f11bfc](https://github.com/dyphn1/Docuvia/commit/3f11bfc8f3c92498c633e5bd3d5b6eeddcc0a2b1)), closes [#680](https://github.com/dyphn1/Docuvia/issues/680)
+
 # [1.36.0](https://github.com/dyphn1/Docuvia/compare/v1.35.1...v1.36.0) (2026-12-26)
 
 ### Bug Fixes

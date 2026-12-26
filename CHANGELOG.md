@@ -2,6 +2,18 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.38.1](https://github.com/dyphn1/Docuvia/compare/v1.38.0...v1.38.1) (2026-12-26)
+
+### Bug Fixes
+
+- **graph:** keep all calls of a long file ([923bde7](https://github.com/dyphn1/Docuvia/commit/923bde7322a1a8c32a0ee0191ee296a280eadf3c)), closes [#722](https://github.com/dyphn1/Docuvia/issues/722)
+
+# [1.38.0](https://github.com/dyphn1/Docuvia/compare/v1.37.0...v1.38.0) (2026-12-26)
+
+### Features
+
+- **graph:** find Go and Rust methods by the type of the variable ([949486f](https://github.com/dyphn1/Docuvia/commit/949486fa586e15a083cd240f5b6f15f4ec3e1897)), closes [#713](https://github.com/dyphn1/Docuvia/issues/713) [#718](https://github.com/dyphn1/Docuvia/issues/718)
+
 # [1.37.0](https://github.com/dyphn1/Docuvia/compare/v1.36.3...v1.37.0) (2026-12-26)
 
 ### Bug Fixes

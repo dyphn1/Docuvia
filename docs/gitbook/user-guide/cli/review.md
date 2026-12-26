@@ -19,7 +19,7 @@ What counts as breaking follows each ecosystem: npm and Cargo treat a new `0.x` 
 
 The brief ends with the gaps that apply to this change, for example manifests it cannot read (`pyproject.toml`, `pom.xml` and others), flags in Go or Rust code, `replace` lines in `go.mod`, Cargo features, and submodules that could not be read. Changed permission or security rules and changed defaults are never looked for, and the brief says so every time.
 
-> **Note on Docuvia2:** This command performs file-level change detection and risk scoring. It is completely unrelated to the deferred "Parallel Swarm Review" concept.
+> **Note:** This command performs file-level change detection and risk scoring. It is completely unrelated to the deferred "Parallel Swarm Review" concept.
 
 ## Usage
 
@@ -39,7 +39,7 @@ docuvia review [baseRef] [--head <ref>] [--intent=<file>]
 
 ### Flags
 
-- `--format=<human|json|markdown>`: Specify the output format. `human` (default) renders the decisions, the risk level and the analysis summary; `markdown` prints a Pull Request comment with an impact map; `json` emits the structured result verbatim (`brief`, `baseRef`, `filesChanged`, `affectedNodes`, `riskLevel`, `unconfirmedCount`, `analysis`) as pure JSON on stdout with the banner/spinner suppressed. An unknown value fails fast with a list of the available formats.
+- `--format=<human|json|markdown|html>`: Specify the output format. `human` (default) renders the decisions, the risk level and the analysis summary; `markdown` prints a Pull Request comment with an impact map; `html` prints one page to open in a browser; `json` emits the structured result verbatim (`brief`, `baseRef`, `filesChanged`, `affectedNodes`, `riskLevel`, `unconfirmedCount`, `analysis`) as pure JSON on stdout with the banner/spinner suppressed. An unknown value fails fast with a list of the available formats.
 - `--intent=<file>`: A text file with the issue or plan the change answers, written before the work. Each decision then says which of its names (a dependency, a flag, a runtime, "migration") the text does not mention, and the checklist of the text is copied for you to confirm. Only words are compared: the command neither guesses what the author meant nor claims that a point is met. A pull request description is less useful here, because it is written after the change.
 
   ```bash

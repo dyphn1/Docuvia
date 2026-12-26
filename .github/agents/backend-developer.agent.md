@@ -23,7 +23,7 @@ pnpm run typecheck
 
 # Build a single package (fastest narrow-scope check) — pick the one you touched
 pnpm --filter @workspace/core run build
-pnpm --filter @workspace/cli run build
+pnpm --filter docuvia run build
 
 # Build all packages
 pnpm run build

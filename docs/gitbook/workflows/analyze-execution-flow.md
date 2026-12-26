@@ -9,8 +9,9 @@
 > a sha fast-path no-op, full ingestion, or delta ingestion. The old config-scan-only diagram below
 > is superseded by Mode A's new dispatch.
 
-`docuvia analyze` is two genuinely different flows dispatched on one condition — whether
-`targetPath` was given — so it gets two diagrams rather than one artificially merged one.
+`docuvia analyze` is several different flows. The two diagrams below cover the calls with and
+without a `targetPath`; the flags `--escalate-to-lsp`, `--agent-authored` and `--flush-staged-l3`
+select others, described in the [command reference](../user-guide/cli/analyze.md).
 
 ## Mode A — No `targetPath`: Auto Mode (Ingestion)
 

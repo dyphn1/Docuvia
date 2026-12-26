@@ -28,7 +28,7 @@ docuvia query [search_query] [flags]
 When you run `docuvia query`:
 
 1. **FTS5 Search**: The query layer hits the SQLite FTS5 virtual tables to find matching L2 (Implementation) or L3 (Domain Concept) nodes.
-2. **Context Block Assembly**: Instead of dumping raw JSON, the results can be formatted into a strict `<docuvia_context>` XML block when `--format=prompt` is used. This is designed for safe prompt injection, preventing context bloat. `--format=json` skips the XML projection and serializes the underlying `LocalQueryResult` object (L2/L3/context, including `matchType` and any `tierBCoverage` hint) directly — the same shape the MCP query tool will return natively (roadmap items 29/31), so scripted consumers can rely on it.
+2. **Context Block Assembly**: Instead of dumping raw JSON, the results can be formatted into a strict `<docuvia_context>` XML block when `--format=prompt` is used. This is designed for safe prompt injection, preventing context bloat. `--format=json` skips the XML projection and serializes the underlying `LocalQueryResult` object (L2/L3/context, including `matchType` and any `tierBCoverage` hint) directly, for scripts. The MCP query tool returns the `<docuvia_context>` text instead.
    Call edges include their resolution class and verification state. Use `--explain-resolution` when the full source and dependency evidence is needed; MCP query accepts the equivalent `explainResolution: true` detail parameter.
 3. **Command Logging**: A structured JSONL log is written to `.docuvia/logs/query.log`.
 

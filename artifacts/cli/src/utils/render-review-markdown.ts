@@ -69,6 +69,9 @@ function renderDecision(
     "",
     plain(decision.affected),
     "",
+    ...(decision.unmentioned?.length
+      ? [`**${plain(TEXT.NOT_IN_REQUEST(decision.unmentioned))}**`, ""]
+      : []),
     ...decision.evidence.map((e) =>
       quote(e, e.side === "base" ? TEXT.BEFORE : TEXT.AFTER),
     ),
@@ -206,6 +209,14 @@ function renderUnverified(result: ReviewResult): string {
   return lines.map((line) => `- ${plain(line)}`).join("\n");
 }
 
+function renderAsked(asked: string[] | undefined): string[] {
+  if (!asked?.length) return [];
+  const items = asked.slice(0, MAX_LISTED).map((item) => `- ${plain(item)}`);
+  const hidden = asked.length - items.length;
+  if (hidden > 0) items.push(TEXT.more(hidden));
+  return [`### ${TEXT.ASKED}`, TEXT.ASKED_NOTE, items.join("\n")];
+}
+
 /** `review --format=markdown`: what to decide first, then the impact, the gaps, and the details. */
 export function renderReviewMarkdown(result: ReviewResult): string {
   const { brief, affectedNodes, filesChanged } = result;
@@ -222,6 +233,7 @@ export function renderReviewMarkdown(result: ReviewResult): string {
           .map((decision, i) => renderDecision(decision, i, brief.versions))
           .join("\n\n")
       : TEXT.NO_DECISIONS,
+    ...renderAsked(brief.asked),
     `### ${TEXT.IMPACT}`,
     affectedNodes.length > 0 ? renderMap(affectedNodes) : TEXT.NO_IMPACT,
     `### ${TEXT.UNVERIFIED}`,

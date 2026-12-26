@@ -1,11 +1,11 @@
 import {
   DecisionKinds,
   type DecisionBriefInput,
-  type DecisionItem,
   type FileSides,
 } from "@workspace/contracts";
 import { quoteLines } from "./brief-text.js";
 import { DecisionBriefMessages as Messages } from "./decision-brief-messages.js";
+import type { NamedDecision } from "./request.js";
 
 /** A quoted flag, alone or as a parser declares it: `"--out="`, `"-o, --out <file>"`. */
 const FLAG_LITERAL =
@@ -36,7 +36,7 @@ function removedFlags(
   sources: FileSides[],
   documents: FileSides[],
   unverified: string[],
-): DecisionItem[] {
+): NamedDecision[] {
   const kept = new Set(sources.flatMap(({ head }) => flagsIn(head)));
   const removed = new Set(
     sources
@@ -53,6 +53,7 @@ function removedFlags(
     return [
       {
         kind: DecisionKinds.CLI_REMOVAL,
+        names: [flag],
         question: Messages.removeFlag(flag),
         affected: Messages.cliAffected(flag),
         evidence: sources
@@ -76,7 +77,7 @@ function removedCommands(
   sources: FileSides[],
   documents: FileSides[],
   executables: string[],
-): DecisionItem[] {
+): NamedDecision[] {
   const kept = new Set(sources.flatMap(({ head }) => commandsIn(head)));
   const removed = new Set(
     sources
@@ -93,6 +94,7 @@ function removedCommands(
     return [
       {
         kind: DecisionKinds.CLI_REMOVAL,
+        names: [command],
         question: Messages.removeCommand(command),
         affected: Messages.cliAffected(command),
         evidence: sources
@@ -114,7 +116,7 @@ function removedCommands(
 export function cliDecisions(
   { commandSources, documents, executables }: DecisionBriefInput,
   unverified: string[],
-): DecisionItem[] {
+): NamedDecision[] {
   return [
     ...(executables.length > 0
       ? removedCommands(commandSources, documents, executables)

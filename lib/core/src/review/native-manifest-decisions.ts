@@ -3,11 +3,11 @@ import semver from "semver";
 import {
   DecisionKinds,
   type DecisionEvidence,
-  type DecisionItem,
   type FileSides,
 } from "@workspace/contracts";
 import { quoteLines } from "./brief-text.js";
 import { DecisionBriefMessages as Messages } from "./decision-brief-messages.js";
+import type { NamedDecision } from "./request.js";
 import { isBreakingMove, README } from "./manifest-decisions.js";
 
 type Side = DecisionEvidence["side"];
@@ -431,7 +431,7 @@ function minimumDecision(
   after: Requirements,
   documents: FileSides[],
   unverified: string[],
-): DecisionItem[] {
+): NamedDecision[] {
   const { toolchain, spoken } = ecosystem;
   const { value: previous = "" } = before.minimum ?? {};
   const { value: next = "" } = after.minimum ?? {};
@@ -452,6 +452,7 @@ function minimumDecision(
     return [
       {
         kind,
+        names: [toolchain],
         question: Messages.lowerMinimum(toolchain, previous, next, after.name),
         affected: Messages.WIDENED_AFFECTED,
         evidence,
@@ -463,6 +464,7 @@ function minimumDecision(
   return [
     {
       kind,
+      names: [toolchain],
       question: Messages.raiseMinimum(toolchain, previous, next, after.name),
       affected: Messages.minimumAffected(toolchain, next, after.name),
       evidence,
@@ -476,7 +478,7 @@ function editionDecision(
   before: Requirements,
   after: Requirements,
   unverified: string[],
-): DecisionItem[] {
+): NamedDecision[] {
   if (before.edition?.value === after.edition?.value) return [];
   if (
     !before.edition ||
@@ -489,6 +491,7 @@ function editionDecision(
   return [
     {
       kind: DecisionKinds.RUNTIME_RANGE,
+      names: ["edition"],
       question: Messages.changeEdition(
         before.edition.value,
         after.edition.value,
@@ -569,7 +572,10 @@ const versionBefore = ({ previous, dependency }: DependencyChange): string =>
     ? (previous?.version ?? "?")
     : `${previous.name} ${previous.version}`;
 
-function dependencyDecisions(pair: Pair, unverified: string[]): DecisionItem[] {
+function dependencyDecisions(
+  pair: Pair,
+  unverified: string[],
+): NamedDecision[] {
   const { sides, after } = pair;
   const changes = dependencyChanges(pair);
   const describe = (wanted: Move, text: (change: DependencyChange) => string) =>
@@ -615,6 +621,9 @@ function dependencyDecisions(pair: Pair, unverified: string[]): DecisionItem[] {
   }
   if (added.length + moved.length === 0) return [];
 
+  const decided = changes.filter(
+    ({ move }) => move === "added" || move === "breaking",
+  );
   const summary = [
     ...(added.length > 0 ? [Messages.addsDependencies(added)] : []),
     ...(moved.length > 0 ? [Messages.movesDependencies(moved)] : []),
@@ -622,14 +631,13 @@ function dependencyDecisions(pair: Pair, unverified: string[]): DecisionItem[] {
   return [
     {
       kind: DecisionKinds.DEPENDENCIES,
+      names: decided.map(({ dependency }) => dependency.name),
       question: Messages.shipDependencies(after.name, summary),
       affected: Messages.builtDependenciesAffected(after.name),
-      evidence: changes
-        .filter(({ move }) => move === "added" || move === "breaking")
-        .flatMap(({ previous, dependency }) => [
-          ...quoteSetting(sides, "base", previous),
-          ...quoteSetting(sides, "head", dependency),
-        ]),
+      evidence: decided.flatMap(({ previous, dependency }) => [
+        ...quoteSetting(sides, "base", previous),
+        ...quoteSetting(sides, "head", dependency),
+      ]),
       outdated: [],
     },
   ];
@@ -649,7 +657,7 @@ export function nativeManifestDecisions(
   manifests: FileSides[],
   documents: FileSides[],
   unverified: string[],
-): DecisionItem[] {
+): NamedDecision[] {
   return manifests.flatMap((sides) => {
     const ecosystem = ECOSYSTEMS[sides.file.split("/").at(-1) ?? ""];
     if (!ecosystem) return [];

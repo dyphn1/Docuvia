@@ -89,6 +89,59 @@ describe("findBrokenReferences()", () => {
     ).toEqual(["docs/adrenaline.md:1 lib/gone.ts"]);
   });
 
+  it("[invalid-input] stays silent when the notation leaves room for doubt", async () => {
+    expect(
+      await check({
+        ...repo,
+        "package.json": JSON.stringify({ scripts: { "lint.fix": "x" } }),
+        "two words.md": "",
+        "pic(1).png": "",
+        "README.md": [
+          "[a](<two words.md#top>) ![b](pic(1).png) [route](docs/start)",
+          "Use `npm run lint.fix`.",
+          "```",
+          "cd other && npm run demo",
+          "```",
+        ].join("\n"),
+      }),
+    ).toEqual([]);
+  });
+
+  it("[state-diff] looks at the disk, so a new file counts before it is committed", async () => {
+    const files = { ...repo, "README.md": "[n](new.md) `lib/new.ts`" };
+    expect(await check(files)).toHaveLength(2);
+    fs.writeFileSync(path.join(root, "new.md"), "");
+    fs.writeFileSync(path.join(root, "lib/new.ts"), "");
+    expect(await check(files)).toEqual([]);
+  });
+
+  it("[boundary] cannot judge a submodule that is not checked out", async () => {
+    fs.mkdirSync(path.join(root, "vendor/engine"), { recursive: true });
+    expect(
+      await check({
+        ...repo,
+        ".gitmodules": '[submodule "e"]\n\tpath = vendor/engine\n\turl = x\n',
+        "vendor/own.go": "",
+        "README.md": "`vendor/engine/main.go` `vendor/gone.go`",
+      }),
+    ).toEqual(["README.md:1 vendor/gone.go"]);
+  });
+
+  it("[stress] stays quick on hostile lines and many missing names", async () => {
+    const files: Record<string, string> = {
+      ...repo,
+      "README.md": [
+        "](x".repeat(50_000),
+        "](<".repeat(50_000),
+        "[x](a.md) ".repeat(130_000),
+        ...Array.from({ length: 2_000 }, (_, i) => `\`lib/gone${i}.go\``),
+      ].join("\n"),
+    };
+    const started = performance.now();
+    expect(await check(files)).toHaveLength(132_000);
+    expect(performance.now() - started).toBeLessThan(5_000);
+  });
+
   it("[error-handling] survives a broken manifest, a bad escape and a deleted document", async () => {
     fs.rmSync(root, { recursive: true, force: true });
     fs.mkdirSync(root);

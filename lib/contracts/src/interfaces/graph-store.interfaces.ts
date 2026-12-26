@@ -451,6 +451,13 @@ export interface IGraphNodesRepo {
   ): Array<{ id: number; name: string; type: string; linkType: string }>;
   /** Every `l2_nodes` row — used by `export-topology`. */
   getAllNodes(): L2NodeRow[];
+  /**
+   * The file and symbol nodes of files with one of these extensions (`.py`). Updating one file
+   * needs the names in the others, and loading whole rows of the whole graph costs too much memory.
+   */
+  getNamesInFiles(
+    extensions: readonly string[],
+  ): Iterable<{ id: number; name: string; file: string }>;
   /** Every `node_links` row — used by `export-topology`. */
   getAllLinks(): NodeLinkRow[];
   /**

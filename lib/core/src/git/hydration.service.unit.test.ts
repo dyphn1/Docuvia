@@ -120,6 +120,7 @@ function makeMockGraphStore(overrides: Partial<IGraphStore> = {}): IGraphStore {
       getIncomingRelations: vi.fn(),
       getOutgoingRelations: vi.fn(),
       getAllNodes: vi.fn(),
+      getNamesInFiles: vi.fn(() => []),
       getAllLinks: vi.fn(),
       bulkLoadGraph: vi
         .fn()
@@ -284,6 +285,7 @@ describe("HydrationService.hydrate()", () => {
         getIncomingRelations: vi.fn(),
         getOutgoingRelations: vi.fn(),
         getAllNodes: vi.fn(),
+        getNamesInFiles: vi.fn(() => []),
         getAllLinks: vi.fn(),
         bulkLoadGraph: vi
           .fn()
@@ -1133,6 +1135,7 @@ describe("HydrationService.hydrate()", () => {
         getIncomingRelations: vi.fn(),
         getOutgoingRelations: vi.fn(),
         getAllNodes: vi.fn(),
+        getNamesInFiles: vi.fn(() => []),
         getAllLinks: vi.fn(),
         bulkLoadGraph: vi
           .fn()
@@ -1244,6 +1247,7 @@ describe("HydrationService.hydrate() — destructive-rebuild guard (2026-08 vsco
         getIncomingRelations: vi.fn(),
         getOutgoingRelations: vi.fn(),
         getAllNodes: vi.fn(),
+        getNamesInFiles: vi.fn(() => []),
         getAllLinks: vi.fn(),
         bulkLoadGraph: vi
           .fn()
@@ -1301,6 +1305,7 @@ describe("HydrationService.hydrate() — destructive-rebuild guard (2026-08 vsco
         getIncomingRelations: vi.fn(),
         getOutgoingRelations: vi.fn(),
         getAllNodes: vi.fn(),
+        getNamesInFiles: vi.fn(() => []),
         getAllLinks: vi.fn(),
         bulkLoadGraph: vi.fn().mockReturnValue({
           nodesLoaded: 60,
@@ -1343,6 +1348,7 @@ describe("HydrationService.hydrate() — destructive-rebuild guard (2026-08 vsco
         getIncomingRelations: vi.fn(),
         getOutgoingRelations: vi.fn(),
         getAllNodes: vi.fn(),
+        getNamesInFiles: vi.fn(() => []),
         getAllLinks: vi.fn(),
         bulkLoadGraph: vi
           .fn()
@@ -1398,6 +1404,7 @@ describe("HydrationService.hydrate() — destructive-rebuild guard (2026-08 vsco
         getIncomingRelations: vi.fn(),
         getOutgoingRelations: vi.fn(),
         getAllNodes: vi.fn(),
+        getNamesInFiles: vi.fn(() => []),
         getAllLinks: vi.fn(),
         bulkLoadGraph: vi
           .fn()

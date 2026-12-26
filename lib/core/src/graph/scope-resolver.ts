@@ -2,6 +2,10 @@ import {
   GO_TEST_SUFFIX,
   PackageCallResolver,
 } from "./package-call-resolver.js";
+import {
+  hasOwnImportRules,
+  LanguageImportPaths,
+} from "./language-import-paths.js";
 import * as path from "path";
 import * as fs from "fs";
 import type { ILogger } from "@workspace/contracts";
@@ -97,15 +101,22 @@ export class ScopeResolver {
   private exportsByFile: Map<string, Set<string>> = new Map();
   private importsByFile: Map<string, ImportDescriptor[]> = new Map();
   private localsByFile: Map<string, Set<string>> = new Map();
+  private indexedReexports: Map<string, ReadonlyMap<string, string>> =
+    new Map();
   private tsConfigPaths: Record<string, string[]> = {};
   private goFilesByDirectory: Map<string, Set<string>> = new Map();
   private readonly packageCalls: PackageCallResolver;
+  private readonly languageImports: LanguageImportPaths;
 
   constructor(
     private workspaceRoot: string,
     private readonly logger: ILogger = createNoopLogger(),
   ) {
     this.packageCalls = new PackageCallResolver(workspaceRoot);
+    this.languageImports = new LanguageImportPaths(
+      workspaceRoot,
+      (file, name) => this.declaresLocal(file, name),
+    );
     this.loadTsConfigPaths();
   }
 
@@ -182,12 +193,20 @@ export class ScopeResolver {
     this.registerSymbols(normalizedPath, new Set(locals));
   }
 
-  /** A Go or Rust file that is in the graph but not parsed now. Without it, updating one file
+  /** A Go, Rust or Python file that is in the graph but not parsed now. Without it, updating one file
    *  dropped its calls into every file that did not change. */
   public registerIndexedFile(filePath: string, symbols: ReadonlySet<string>) {
     if (!this.localsByFile.has(filePath)) {
       this.registerSymbols(filePath, new Set(symbols));
     }
+  }
+
+  /** What a Python package that is not parsed now passes on, by name, from the graph. */
+  public registerIndexedReexports(
+    filePath: string,
+    reexports: ReadonlyMap<string, string>,
+  ) {
+    this.indexedReexports.set(filePath, reexports);
   }
 
   private registerSymbols(normalizedPath: string, locals: Set<string>) {
@@ -217,6 +236,14 @@ export class ScopeResolver {
       return { targetFile: normalizedSource, targetSymbol: callName };
     }
 
+    return this.resolveImport(normalizedSource, callName);
+  }
+
+  /** What a name means that the file does not declare itself. */
+  public resolveImport(
+    normalizedSource: string,
+    callName: string,
+  ): { targetFile: string; targetSymbol: string } | null {
     // 2. Check if it's imported
     const imports = this.importsByFile.get(normalizedSource) || [];
     for (const imp of imports) {
@@ -261,6 +288,7 @@ export class ScopeResolver {
     const resolvedPath = this.resolveModulePath(
       normalizedSource,
       imp.modulePath,
+      imp.originalName,
     );
     if (!resolvedPath) return null;
 
@@ -366,6 +394,7 @@ export class ScopeResolver {
       const bindingFile = this.resolveModulePath(
         normalizedSource,
         imp.modulePath,
+        imp.originalName,
       );
       if (!bindingFile) continue;
       const viaReexport = this.resolveReexportTarget(
@@ -533,8 +562,14 @@ export class ScopeResolver {
       const reexport = this.importsByFile
         .get(currentFile)
         ?.find((imp) => imp.localName === currentSymbol);
-      if (!reexport) return null;
-      const nextFile = this.resolveModulePath(currentFile, reexport.modulePath);
+      if (!reexport) {
+        return this.indexedReexport(currentFile, currentSymbol);
+      }
+      const nextFile = this.resolveModulePath(
+        currentFile,
+        reexport.modulePath,
+        reexport.originalName,
+      );
       if (!nextFile) return null;
       currentFile = nextFile;
       currentSymbol =
@@ -543,6 +578,12 @@ export class ScopeResolver {
           : reexport.originalName;
     }
     return null;
+  }
+
+  private indexedReexport(file: string, targetSymbol: string) {
+    if (this.importsByFile.has(file)) return null;
+    const targetFile = this.indexedReexports.get(file)?.get(targetSymbol);
+    return targetFile ? { targetFile, targetSymbol } : null;
   }
 
   /** Go packages are directory-scoped: any function/type declared in *any* `.go` file in the
@@ -599,7 +640,11 @@ export class ScopeResolver {
   private resolveModulePath(
     sourceFile: string,
     modulePath: string,
+    importedName: string = WILDCARD_IMPORT_MARKER,
   ): string | null {
+    if (hasOwnImportRules(sourceFile)) {
+      return this.languageImports.resolve(sourceFile, modulePath, importedName);
+    }
     // Relative paths
     if (modulePath.startsWith(RELATIVE_IMPORT_PREFIX)) {
       const dir = path.posix.dirname(sourceFile);

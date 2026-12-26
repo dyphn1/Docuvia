@@ -10,6 +10,7 @@ import {
 } from "@workspace/contracts";
 import { GraphPersisterService as BaseGraphPersisterService } from "./persist-ast-graph.js";
 import { ScopeResolver } from "./scope-resolver.js";
+import { registerIndexedReexports } from "./python-package-reexports.js";
 import { readFileWithinRoot } from "../utils/safe-fs.js";
 
 const CHILD_PROCESS_MODULES = new Set(["child_process", "node:child_process"]);
@@ -107,6 +108,7 @@ export class GraphPersisterService implements IGraphPersister {
     parsedResults: ParsedAstFileResult[],
   ): void {
     const resolver = this.createScopeResolver(workspaceRoot, parsedResults);
+    registerIndexedReexports(store, resolver, parsedResults);
     for (const result of parsedResults) {
       this.linkValueImportsForFile(store, resolver, result);
     }
@@ -155,8 +157,12 @@ export class GraphPersisterService implements IGraphPersister {
     if (this.hasStrongerSymbolRelationship(result, descriptor.localName))
       return;
 
-    const resolved = resolver.resolveCall(result.file, descriptor.localName);
-    if (!resolved) return;
+    // `#include <string>` in a file with its own `string` is no import of that symbol.
+    const resolved = resolver.resolveImport(
+      result.file.replace(/\\/g, "/"),
+      descriptor.localName,
+    );
+    if (!resolved || resolved.targetFile === result.file) return;
     const targetId =
       store.graph.findNodeIdByName(
         resolved.targetFile,

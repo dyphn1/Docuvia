@@ -62,6 +62,30 @@ describe("Phase 4 GraphStore hardening", () => {
     }).toEqual(before);
   });
 
+  it("[boundary] lists the names in files of the given languages only (#678)", async () => {
+    store = await GraphStore.open({ dbPath });
+    const projectId = store.projects.insert({
+      name: "names",
+      repoUrl: "file:///names",
+    }).id;
+    const ids = [
+      ["a.py", "a.py"],
+      ["run", "a.py#run"],
+      ["b.ts", "b.ts"],
+      ["odd.py", "b.ts#odd.py"],
+      ["c.go", "c.go"],
+    ].map(([name, nodeKey]) =>
+      store!.graph.insertNode({ projectId, name, pathPatterns: [], nodeKey }),
+    );
+
+    expect([...store.graph.getNamesInFiles([".py", ".go"])]).toEqual([
+      { id: ids[0], name: "a.py", file: "a.py" },
+      { id: ids[1], name: "run", file: "a.py" },
+      { id: ids[4], name: "c.go", file: "c.go" },
+    ]);
+    expect([...store.graph.getNamesInFiles([])]).toEqual([]);
+  });
+
   it("[invalid-input] rejects a malformed database path before opening SQLite", async () => {
     await expect(GraphStore.open({ dbPath: "" })).rejects.toMatchObject({
       code: "INVALID_INPUT",

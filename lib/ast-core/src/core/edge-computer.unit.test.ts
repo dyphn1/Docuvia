@@ -18,8 +18,11 @@ interface FakeSpec {
   namedChildren?: FakeSpec[];
 }
 
+let nextNodeId = 1;
+
 function makeNode(spec: FakeSpec): Node {
   const node = {
+    id: nextNodeId++,
     type: spec.type,
     text: spec.text ?? "",
     descendantsOfType: (t: string) =>

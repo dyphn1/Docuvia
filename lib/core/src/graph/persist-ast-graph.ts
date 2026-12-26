@@ -1,3 +1,4 @@
+import * as path from "path";
 import { PackageCallResolver } from "./package-call-resolver.js";
 import {
   type ExternalIncomingLink,
@@ -18,6 +19,8 @@ import {
   type CallsProjectionCallerPolicy,
 } from "@workspace/contracts";
 import { ScopeResolver } from "./scope-resolver.js";
+import { isPythonFile } from "./language-import-paths.js";
+import { registerIndexedReexports } from "./python-package-reexports.js";
 import { ANONYMOUS_SYMBOL_NAME } from "../constants/symbols.js";
 import { buildUniqueNodeKey, buildQualifiedBaseKey } from "./node-key.js";
 import {
@@ -154,6 +157,7 @@ export class GraphPersisterService implements IGraphPersister {
       this.registerResolverFiles(resolver, parsedResults);
       if (!sourceIndexComplete) {
         this.registerIndexedFiles(store, resolver, parsedResults);
+        registerIndexedReexports(store, resolver, parsedResults);
       }
 
       // #508 Phase 3 D9: incoming edges from files outside this batch point at node ids the
@@ -261,19 +265,22 @@ export class GraphPersisterService implements IGraphPersister {
   /** Registers every parsed file's imports/locals with the resolver up front, so cross-file
    *  call/implements/extends resolution below can see the whole batch, not just files processed
    *  so far. */
-  /** Adds the Go and Rust files of the graph, when a file of those languages is parsed again. */
+  /** Adds the Go, Rust and Python files of the graph, when one of them is parsed again. */
   private registerIndexedFiles(
     store: IGraphStore,
     resolver: ScopeResolver,
     parsedResults: ParsedAstFileResult[],
   ): void {
-    if (!parsedResults.some(({ file }) => PackageCallResolver.supports(file))) {
-      return;
-    }
+    // Names are only looked up in files of the same language.
+    const extensions = new Set(
+      parsedResults
+        .filter(({ file }) => needsIndexedSymbols(file))
+        .map(({ file }) => path.posix.extname(file)),
+    );
+    if (extensions.size === 0) return;
+
     const symbolsByFile = new Map<string, Set<string>>();
-    for (const { name, node_key: key } of store.graph.getAllNodes() ?? []) {
-      const file = key?.split("#")[0];
-      if (!file || !PackageCallResolver.supports(file)) continue;
+    for (const { name, file } of store.graph.getNamesInFiles([...extensions])) {
       const symbols = symbolsByFile.get(file) ?? new Set();
       if (name !== file) symbols.add(name);
       symbolsByFile.set(file, symbols);
@@ -1366,4 +1373,9 @@ export class GraphPersisterService implements IGraphPersister {
         : undefined;
     return symbolId ?? sourceFileId;
   }
+}
+
+/** Calls through a package or module need the symbols of files that are not parsed now. */
+function needsIndexedSymbols(file: string): boolean {
+  return PackageCallResolver.supports(file) || isPythonFile(file);
 }

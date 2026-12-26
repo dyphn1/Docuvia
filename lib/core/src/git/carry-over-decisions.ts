@@ -1,11 +1,15 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
+  FS_FLAG_EXCLUSIVE_CREATE_WRITE,
   GitConstants,
   UTF8_ENCODING,
   type IGitProvider,
 } from "@workspace/contracts";
 import { parseL3Card } from "./l3-card-renderer.js";
+
+/** The snapshot is put together in the temporary folder of the system. */
+const OWNER_ONLY = 0o600;
 
 /**
  * A new snapshot replaces the whole branch, and it only has decisions about files of this checkout.
@@ -38,7 +42,11 @@ export async function carryOverDecisions(
     if (card && obsolete.has(card.content_hash)) continue;
     if (!card || (await exists(path.join(snapshotDir, card.l2_path)))) continue;
     await fs.mkdir(path.dirname(target), { recursive: true });
-    await fs.writeFile(target, raw, UTF8_ENCODING);
+    await fs.writeFile(target, raw, {
+      encoding: UTF8_ENCODING,
+      flag: FS_FLAG_EXCLUSIVE_CREATE_WRITE,
+      mode: OWNER_ONLY,
+    });
   }
 }
 

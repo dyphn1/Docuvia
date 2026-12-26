@@ -612,8 +612,12 @@ export class HydrationService implements IHydrationService {
           edgesDropped: 0,
         };
       }
-      if (await this.isLocalGraphNewer(cwd, store, knowledgeSha)) {
-        await this.keepLocalGraph(cwd, store, knowledgeSha);
+      const snapshotSha = metadata?.lastIngestedSourceSha;
+      if (
+        snapshotSha &&
+        (await this.keepsLocalGraph(cwd, store, snapshotSha))
+      ) {
+        await this.skipSnapshotGraph(cwd, store, knowledgeSha, snapshotSha);
         return {
           hydrated: false,
           refused: true,
@@ -663,28 +667,23 @@ export class HydrationService implements IHydrationService {
   }
 
   /**
-   * True when local.db describes HEAD's history better than the snapshot does (#650): its source
-   * commit is on that history, and the snapshot's is older or not on it at all. Decided by commit
-   * ancestry, never by time. Anything that cannot be established falls back to loading.
+   * True when the snapshot does not build on local.db, whose source commit is on HEAD's history
+   * (#650): it is older, or from a line of work that local.db does not have. Decided by commit
+   * ancestry, never by time. Without both commits, the snapshot is loaded as before.
    */
-  private async isLocalGraphNewer(
+  private async keepsLocalGraph(
     cwd: string,
     store: IGraphStore,
-    knowledgeSha: string,
+    snapshotSha: string | undefined,
   ): Promise<boolean> {
     const localSha = store.meta.get(
       GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA,
     );
-    if (!localSha || store.graph.count().l2Nodes === 0) return false;
-    const [entry] = await this.git.getCommitLog(cwd, knowledgeSha, 1);
-    const snapshotSha = entry && parseSourceTrailer(entry.message);
-    if (!snapshotSha || snapshotSha === localSha) return false;
-
-    if (!(await this.isKnownAncestor(cwd, localSha, GitConstants.HEAD_REF)))
-      return false;
+    if (!localSha || !snapshotSha || localSha === snapshotSha) return false;
+    if (store.graph.count().l2Nodes === 0) return false;
     return (
-      (await this.isKnownAncestor(cwd, snapshotSha, localSha)) ||
-      !(await this.isKnownAncestor(cwd, snapshotSha, GitConstants.HEAD_REF))
+      (await this.isKnownAncestor(cwd, localSha, GitConstants.HEAD_REF)) &&
+      !(await this.isKnownAncestor(cwd, localSha, snapshotSha))
     );
   }
 
@@ -701,23 +700,35 @@ export class HydrationService implements IHydrationService {
     }
   }
 
-  /** Takes the snapshot's decisions but not its graph, and records it as seen. */
-  private async keepLocalGraph(
+  /**
+   * Takes the snapshot's decisions but not its graph. The snapshot is remembered as skipped, not as
+   * loaded, so that `isStale` can offer it again after another branch is checked out.
+   */
+  private async skipSnapshotGraph(
     cwd: string,
     store: IGraphStore,
     knowledgeSha: string,
+    snapshotSha: string,
   ): Promise<void> {
-    await store.withWriteLock(async () => {
-      await importL3CardsFromKnowledgeBranch(
+    const { cardsFound, imported } = await store.withWriteLock(async () => {
+      store.meta.set(
+        GitConstants.META_KEY_SKIPPED_SNAPSHOT,
+        `${knowledgeSha} ${snapshotSha}`,
+      );
+      return importL3CardsFromKnowledgeBranch(
         this.git,
         cwd,
         knowledgeSha,
         store,
         this.logger,
       );
-      store.meta.set(GitConstants.META_KEY_KNOWLEDGE_TIP_SHA, knowledgeSha);
     });
-    this.logger.warn(GitMessages.HYDRATE_REFUSED_LOCAL_NEWER, { knowledgeSha });
+    this.logger.warn(GitMessages.HYDRATE_REFUSED_LOCAL_NEWER, {
+      knowledgeSha,
+      snapshotSha,
+      cardsFound,
+      imported,
+    });
   }
 
   private restoreSnapshotMetadata(
@@ -924,7 +935,13 @@ export class HydrationService implements IHydrationService {
     const hydratedFrom = store.meta.get(
       GitConstants.META_KEY_KNOWLEDGE_TIP_SHA,
     );
-    return hydratedFrom !== resolved;
+    if (hydratedFrom === resolved) return false;
+    const [skipped, snapshotSha] =
+      store.meta.get(GitConstants.META_KEY_SKIPPED_SNAPSHOT)?.split(" ") ?? [];
+    return (
+      skipped !== resolved ||
+      !(await this.keepsLocalGraph(cwd, store, snapshotSha))
+    );
   }
 
   public async markSynced(

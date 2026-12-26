@@ -486,7 +486,7 @@ export const UI_MESSAGES = {
       reason === "pending-local-write"
         ? "a knowledge-branch write from this workspace hasn't been confirmed yet"
         : reason === "local-graph-newer"
-          ? "the local graph is newer than the snapshot on the knowledge branch"
+          ? "the snapshot on the knowledge branch is of an older commit or of another line of work, not newer than the local graph"
           : "this would replace local.db's graph with a drastically smaller one"
     }. Local data was left untouched. Re-run with --force if you're sure.`,
 

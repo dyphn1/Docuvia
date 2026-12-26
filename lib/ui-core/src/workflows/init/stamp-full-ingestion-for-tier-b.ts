@@ -30,7 +30,7 @@ export async function stampFullIngestionForTierB(deps: {
   store: IGraphStore;
   git: IGitProvider;
   workspaceRoot: string;
-  parsedResults: ParsedAstFileResult[];
+  parsedResults: Pick<ParsedAstFileResult, "file">[];
 }): Promise<void> {
   const { store, git, workspaceRoot, parsedResults } = deps;
 

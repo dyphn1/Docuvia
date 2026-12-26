@@ -90,6 +90,7 @@ describe("runParseAndPersist", () => {
     });
 
     expect(Array.from(result.tags).sort()).toEqual(["backend", "typescript"]);
+    expect(result.parsedResults).toEqual([{ file: "src/a.ts" }]);
     expect(graphPersister.persist).toHaveBeenCalledWith(
       expect.objectContaining({
         store: fakeStore,
@@ -262,5 +263,26 @@ describe("runParseAndPersist", () => {
     expect(skippedLine).toBeDefined();
     expect(skippedLine.file).toBe("src/huge.ts");
     expect(skippedLine.sizeBytes).toBe(600_000);
+  });
+
+  it.each([
+    ["[state-diff] releases source text in a full pass (#624)", 1, ""],
+    ["[boundary] keeps it in a partial pass", undefined, "const a = 1;"],
+  ])("%s", async (_name, candidateFileCount, expected) => {
+    const files = [{ file: "src/a.ts", hash: "h", code: "const a = 1;" }];
+    await runParseAndPersist({
+      astProcessor: makeAstProcessor({ parsed: [], failures: [] }),
+      graphPersister: makeGraphPersister(),
+      store: fakeStore,
+      workspaceRoot: tmpDir,
+      projectId: 1,
+      filesToParse: files,
+      candidateFileCount,
+      skippedOversized: [],
+      tags: new Set(),
+      appendLogLine: appendInitLogLine,
+      logEvents: initLogEvents,
+    });
+    expect(files[0].code).toBe(expected);
   });
 });

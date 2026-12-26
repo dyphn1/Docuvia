@@ -91,6 +91,8 @@ Full docs live in `docs/gitbook/` — [table of contents](docs/gitbook/SUMMARY.m
 - [Architecture Decision Records](docs/gitbook/adr/README.md) — the historical _why_, organized by domain (`graph`, `impact`, `interface`, `legacy`, `llm`, `platform`, `retrieval`, `storage`)
 - [Roadmap & Open Items](docs/gitbook/analysis/roadmap-and-open-items.md)
 
+**Error ledger:** before work, read the records in [`.agents/harness-everything/errors/`](.agents/harness-everything/errors/README.md). They hold the errors that already cost this repository rework.
+
 ## 🧭 Working with Docuvia
 
 Find code with `Grep`, `Glob` and `Read`. Docuvia2 is self-hosted, so its graph is also available here for what text search does not show: who depends on a symbol, and the recorded decisions behind it.

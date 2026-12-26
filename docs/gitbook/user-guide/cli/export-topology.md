@@ -16,7 +16,7 @@ _(This command does not accept positional arguments.)_
 
 - `--out=<path>`: Override the output directory path. Defaults to `<workspaceRoot>/.docuvia/`.
 - `--json-only`: Writes only the `topology.json` file and skips the HTML topology viewer generation.
-- `--collapse=<all|modules|files>`: Collapse specific structural types to fold/simplify the exported graph.
+- `--collapse=<auto|file|symbol>`: How much detail to show. `auto` (default) groups by file when the graph is large, `file` always does, and `symbol` shows every function and class.
 
 ## Under the Hood
 
@@ -41,8 +41,8 @@ Export only JSON representation to a custom directory:
 docuvia export-topology --out=./exports --json-only
 ```
 
-Export and collapse modules:
+Export one node per file:
 
 ```bash
-docuvia export-topology --collapse=modules
+docuvia export-topology --collapse=file
 ```

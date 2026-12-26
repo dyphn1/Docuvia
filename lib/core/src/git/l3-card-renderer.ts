@@ -153,6 +153,14 @@ export function computeL2GitPathsByNodeId(
   return result;
 }
 
+/** Where the decision belongs when its file is no longer in the graph. */
+export function lastKnownPath(
+  row: Pick<L3NodeRow, "source_files">,
+): string | undefined {
+  const [file] = parseJsonStringArray(row.source_files);
+  return file ? l2GitPathFor({ name: file, filePath: file }, false) : undefined;
+}
+
 /**
  * `nodeKey` -> that L2 node's git-relative markdown path — the hydrate-side counterpart of
  * `computeL2GitPathsByNodeId`, operating on the already-rendered `graph/nodes.jsonl`/

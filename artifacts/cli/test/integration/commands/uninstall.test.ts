@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { TestSandbox } from "../../support/sandbox.js";
 import { resolve } from "path";
 import { execFileSync } from "child_process";
-import { existsSync, writeFileSync, readFileSync, rmSync } from "fs";
+import { existsSync, writeFileSync, chmodSync, readFileSync, rmSync } from "fs";
 import { GitConstants } from "@workspace/contracts";
 import { REAL_SUBPROCESS_TEST_TIMEOUT_MS } from "../../support/integration-env.js";
 
@@ -224,6 +224,64 @@ describe("Command: docuvia uninstall", () => {
         "knowledge/_l3/",
       ]);
       expect(cards.stdout.trim().split("\n")).toHaveLength(1);
+    },
+    REAL_SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[state-diff] --keep-decisions: also those of a file that is gone, and staged ones that cannot be read",
+    async () => {
+      const payload = resolve(sandbox.dir, ".git", "decisions.json");
+      const decision = {
+        title: "Keep the greeting short",
+        content: "It is read aloud.",
+        nodeType: "decision",
+        confidence: 0.9,
+      };
+      writeFileSync(payload, JSON.stringify({ decisions: [decision] }));
+      const source = resolve(sandbox.dir, "src/index.ts");
+      const code = readFileSync(source, "utf8");
+      writeFileSync(resolve(sandbox.dir, "src/other.ts"), "export {};\n");
+      await sandbox.runGit(["add", "src"]);
+      await sandbox.runGit(["commit", "-q", "--no-verify", "-m", "seed"]);
+      await sandbox.runCli(["analyze"]);
+      const record = ["analyze", "src/index.ts", "--agent-authored"];
+      const file = `--decisions-file=${payload}`;
+      await sandbox.runCli([...record, file]);
+      await sandbox.runCli([...record, "--stage", file]);
+      const staged = resolve(sandbox.dir, ".docuvia/pending-l3-decisions.json");
+      const waiting = readFileSync(staged, "utf8");
+
+      rmSync(source);
+      await sandbox.runGit(["commit", "-qam", "gone", "--no-verify"]);
+      await sandbox.runCli(["analyze", "--force"]);
+      chmodSync(staged, 0o000);
+      await sandbox.runCli(["uninstall", "--keep-decisions"]);
+      chmodSync(staged, 0o600);
+      expect(readFileSync(staged, "utf8")).toBe(waiting);
+
+      // Neither a graph built without the file nor the next snapshot may drop it.
+      await sandbox.runCli(["init", "--platform="]);
+      await sandbox.runCli(["analyze", "--force"]);
+      const card = await sandbox.runGit([
+        "grep",
+        "-l",
+        decision.title,
+        GitConstants.KNOWLEDGE_ROOT,
+        "--",
+        "knowledge/_l3/",
+      ]);
+      expect(card.stdout.trim().split("\n")).toHaveLength(1);
+
+      writeFileSync(source, code);
+      await sandbox.runGit(["add", "src"]);
+      await sandbox.runGit(["commit", "-qm", "back", "--no-verify"]);
+      rmSync(resolve(sandbox.dir, ".docuvia"), { recursive: true });
+      await sandbox.runCli(["init", "--platform="]);
+      rmSync(resolve(sandbox.dir, ".docuvia"), { recursive: true });
+      await sandbox.runCli(["init", "--platform="]);
+      const found = await sandbox.runCli(["query", "greeting short"]);
+      expect(found.stdout).toContain(decision.title);
     },
     REAL_SUBPROCESS_TEST_TIMEOUT_MS,
   );

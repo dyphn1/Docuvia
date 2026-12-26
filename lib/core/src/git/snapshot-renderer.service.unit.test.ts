@@ -784,7 +784,7 @@ describe("SnapshotRendererService.render()", () => {
     expect(card).toContain("knowledge/src/a.ts.md");
   });
 
-  it("skips l3Rows without a content hash or without a resolvable L2 git path", async () => {
+  it("skips l3Rows without a content hash or without any known file", async () => {
     const fileNode = makeL2({
       id: 1,
       name: "src/a.ts",
@@ -797,13 +797,27 @@ describe("SnapshotRendererService.render()", () => {
       linkRows: [],
       l3Rows: [
         makeL3({ id: 2, content_hash: null }),
-        // points at an L2 node that doesn't exist -> no git path -> skipped
-        makeL3({ id: 3, l2_node_id: 999, content_hash: "def456hash" }),
+        makeL3({
+          id: 3,
+          l2_node_id: 999,
+          content_hash: "def456hash",
+          source_files: null,
+        }),
+        // Its file is gone from the graph, and the decision says which one it was.
+        makeL3({
+          id: 4,
+          l2_node_id: 999,
+          content_hash: "gone456hash",
+          source_files: JSON.stringify(["src/gone.ts"]),
+        }),
         makeL3({ content_hash: "abc123hash" }),
       ],
     });
 
     const l3Dir = path.join(outDir, "knowledge", "_l3");
-    expect(fs.readdirSync(l3Dir)).toEqual(["abc123hash.md"]);
+    expect(fs.readdirSync(l3Dir).sort()).toEqual([
+      "abc123hash.md",
+      "gone456hash.md",
+    ]);
   });
 });

@@ -75,7 +75,7 @@ describe("cli-commands", () => {
     expect(usage).toContain("Usage:");
 
     Object.values(CLI_COMMANDS).forEach((cmd) => {
-      expect(usage).toContain(`docuvia ${cmd}`);
+      expect(usage).toMatch(new RegExp(`^  ${cmd} `, "m"));
       expect(usage).toContain(CLI_COMMAND_DESCRIPTIONS[cmd]);
     });
 
@@ -133,4 +133,21 @@ describe("cli-commands", () => {
     ).not.toThrow();
     expect(parser.getFlagValue(CLI_FLAGS.HEAD)).toBe("HEAD");
   });
+
+  it.each(Object.values(CLI_COMMANDS))(
+    "[data-consistency] the guide of %s names every flag (#690)",
+    (command) => {
+      const guide = readFileSync(
+        resolve(
+          __dirname,
+          `../../../../../docs/gitbook/user-guide/cli/${command}.md`,
+        ),
+        "utf8",
+      );
+      const missing = CLI_COMMAND_FLAGS[command].filter(
+        (flag) => !guide.includes(flag.replace(/=$/, "")),
+      );
+      expect(missing).toEqual([]);
+    },
+  );
 });

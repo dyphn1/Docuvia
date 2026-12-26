@@ -503,6 +503,8 @@ export interface IL3NodesRepo {
    * used by `export-topology` (mirrors old Docuvia's `TopologyExportService.isExportableStatus`).
    */
   getAllExportable(): L3NodeRow[];
+  /** The `content_hash` of every decision that was judged obsolete (`garbage`). */
+  getGarbageHashes?(): string[];
   /** Decisions whose code region is known, whatever their status, for the validity pass. */
   getAllAnchored(): L3NodeRow[];
   /**

@@ -92,6 +92,34 @@ const MAX_LISTED_REFERENCES = 10;
 /** Any line that a run of the language server or LLM step leaves in `analyze.log`. */
 const OPTIONAL_STEP_EVENT = /"event":\s*"analyze\.tier[BC]\./;
 
+function lspBinaryResult(
+  name: string,
+  { available, reason = "" }: { available: boolean; reason?: string },
+  used: boolean,
+): DiagnosticResult {
+  if (available) {
+    return {
+      status: DiagnosticStatus.PASS,
+      message: DOCTOR_MESSAGES.LSP_BINARY_AVAILABLE(name),
+    };
+  }
+  if (!used) {
+    return {
+      status: DiagnosticStatus.PASS,
+      message: DOCTOR_MESSAGES.LSP_BINARY_NOT_ENABLED(reason),
+    };
+  }
+  return {
+    status: DiagnosticStatus.FAIL,
+    message: DOCTOR_MESSAGES.LSP_BINARY_UNAVAILABLE(reason),
+    suggestion: DOCTOR_MESSAGES.LSP_BINARY_UNAVAILABLE_SUGGESTION,
+  };
+}
+
+function isMissing(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException)?.code === "ENOENT";
+}
+
 export class DoctorWorkflow {
   constructor(
     private readonly workspaceRoot: string,
@@ -759,6 +787,7 @@ export class DoctorWorkflow {
         registry,
       );
 
+      const used = !(await this.lspNeverUsed());
       let allAvailable = true;
       for (const languageId of languagesToCheck) {
         const buildProvider = registry[languageId];
@@ -768,20 +797,9 @@ export class DoctorWorkflow {
           this.workspaceRoot,
         );
 
-        diagnostics[DOCTOR_DIAGNOSTIC_KEYS.LSP_BINARY(languageId)] =
-          availability.available
-            ? {
-                status: DiagnosticStatus.PASS,
-                message: DOCTOR_MESSAGES.LSP_BINARY_AVAILABLE(provider.name),
-              }
-            : {
-                status: DiagnosticStatus.FAIL,
-                message: DOCTOR_MESSAGES.LSP_BINARY_UNAVAILABLE(
-                  availability.reason ?? "",
-                ),
-                suggestion: DOCTOR_MESSAGES.LSP_BINARY_UNAVAILABLE_SUGGESTION,
-              };
-        if (!availability.available) allAvailable = false;
+        const row = lspBinaryResult(provider.name, availability, used);
+        diagnostics[DOCTOR_DIAGNOSTIC_KEYS.LSP_BINARY(languageId)] = row;
+        if (row.status === DiagnosticStatus.FAIL) allAvailable = false;
       }
       return allAvailable;
     } catch {
@@ -1287,6 +1305,22 @@ export class DoctorWorkflow {
    * Nobody has started the optional steps (language server, LLM) yet (#641). A run that failed on
    * every file leaves nothing processed either, so the log decides whether there was one.
    */
+  private async lspNeverUsed(): Promise<boolean> {
+    let store: IGraphStore | undefined;
+    try {
+      const openStore = docuviaFactory.resolve(TOKENS.GraphStoreOpener);
+      store = await openStore({
+        dbPath: resolveDbPath(this.workspaceRoot),
+        readonly: true,
+      });
+      return await this.hasNeverEnriched(store);
+    } catch {
+      return false;
+    } finally {
+      await store?.close();
+    }
+  }
+
   private async hasNeverEnriched(store: IGraphStore): Promise<boolean> {
     const { totalFiles, processedFiles } = store.files.getTierBCoverage();
     if (totalFiles === 0 || processedFiles > 0) return false;
@@ -1648,6 +1682,7 @@ export class DoctorWorkflow {
       diagnostics[DOCTOR_DIAGNOSTIC_KEYS.DB_FOUND] = {
         status: DiagnosticStatus.FAIL,
         message: DOCTOR_MESSAGES.DB_NOT_FOUND_AT(dbPath),
+        suggestion: DOCTOR_MESSAGES.DB_NOT_FOUND_SUGGESTION,
       };
       return false;
     }
@@ -1764,7 +1799,19 @@ export class DoctorWorkflow {
         message: DOCTOR_MESSAGES.LOGS_CHECKED_CLEAN(logsChecked),
       };
       return true;
-    } catch {
+    } catch (error: unknown) {
+      // Only a missing folder is normal; a file that was listed has to be readable.
+      if (
+        !isMissing(error) ||
+        (error as NodeJS.ErrnoException).path !== logPath
+      ) {
+        diagnostics[DOCTOR_DIAGNOSTIC_KEYS.LOGS] = {
+          status: DiagnosticStatus.FAIL,
+          message: DOCTOR_MESSAGES.LOGS_UNREADABLE((error as Error).message),
+          suggestion: DOCTOR_MESSAGES.LOGS_UNREADABLE_SUGGESTION,
+        };
+        return false;
+      }
       diagnostics[DOCTOR_DIAGNOSTIC_KEYS.LOGS] = {
         status: DiagnosticStatus.PASS,
         message: DOCTOR_MESSAGES.LOGS_NOT_FOUND_AT(logPath),

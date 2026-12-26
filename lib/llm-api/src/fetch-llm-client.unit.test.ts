@@ -89,25 +89,31 @@ describe("FetchLlmClient.checkBridgeReachability() (issue #134 -- Tier C bridge 
     expect(body.stream).toBe(false);
   });
 
-  it("reports available:false with the rejection reason on a non-2xx completions answer -- the false-PASS case checkAvailability() misses", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ error: "invalid api key" }), {
-          status: 401,
-          statusText: "Unauthorized",
-        }),
-      ),
-    );
-    const client = new FetchLlmClient();
-    client.initialize({ baseUrl: "http://127.0.0.1:9" });
+  it.each([
+    ["text", "invalid api key"],
+    ["an object", { message: "invalid api key", type: "auth" }],
+  ])(
+    "reports available:false with the rejection reason on a non-2xx completions answer (%s) -- the false-PASS case checkAvailability() misses",
+    async (_shape, error) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+          new Response(JSON.stringify({ error }), {
+            status: 401,
+            statusText: "Unauthorized",
+          }),
+        ),
+      );
+      const client = new FetchLlmClient();
+      client.initialize({ baseUrl: "http://127.0.0.1:9" });
 
-    const result = await client.checkBridgeReachability("gpt-4o-mini");
+      const result = await client.checkBridgeReachability("gpt-4o-mini");
 
-    expect(result.available).toBe(false);
-    expect(result.reason).toContain("HTTP 401");
-    expect(result.reason).toContain("invalid api key");
-  });
+      expect(result.available).toBe(false);
+      expect(result.reason).toContain("HTTP 401");
+      expect(result.reason).toContain("invalid api key");
+    },
+  );
 
   it("reports available:false with the failed reason on a network-level failure -- never throws", async () => {
     vi.stubGlobal(

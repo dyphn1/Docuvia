@@ -1,4 +1,9 @@
-import { docuviaFactory, TOKENS, type ILogger } from "@workspace/contracts";
+import {
+  docuviaFactory,
+  TOKENS,
+  type HookRemoval,
+  type ILogger,
+} from "@workspace/contracts";
 import { GitConstants } from "@workspace/contracts";
 
 /**
@@ -66,12 +71,13 @@ export class UninstallHooksWorkflow {
   /** Runs a single hook-removal call, catching and logging any failure rather than letting it
    *  propagate — so one hook's failure never skips the other. */
   private async removeHookSafely(
-    remove: () => Promise<{ removed: boolean }>,
+    remove: () => Promise<HookRemoval>,
     hookName: string,
     failed: string[],
   ): Promise<boolean> {
     try {
-      const { removed } = await remove();
+      const { removed, isLeft } = await remove();
+      if (isLeft) failed.push(`${hookName} hook`);
       return removed;
     } catch (err) {
       failed.push(`${hookName} hook`);

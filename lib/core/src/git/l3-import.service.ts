@@ -3,7 +3,11 @@ import type { IGitProvider, IGraphStore, ILogger } from "@workspace/contracts";
 import { createNoopLogger } from "@workspace/contracts";
 import { GitConstants } from "@workspace/contracts";
 import { GitMessages } from "./git-constants.js";
-import { computeL2GitPathsByNodeKey, parseL3Card } from "./l3-card-renderer.js";
+import {
+  computeL2GitPathsByNodeKey,
+  parseL3Card,
+  type ParsedL3Card,
+} from "./l3-card-renderer.js";
 
 interface RenderedNodeJson {
   id: string;
@@ -53,6 +57,20 @@ export interface L3ImportResult {
   /** Of `cardsFound`, how many were newly inserted into local `l3_nodes` (the rest already
    *  existed locally by `content_hash`, or couldn't be resolved to a local L2 node yet). */
   imported: number;
+}
+
+/** The snapshot can be from before the file came back; then the card itself names the file. */
+function findCardNode(
+  store: IGraphStore,
+  card: ParsedL3Card,
+  nodeKeyByL2Path: ReadonlyMap<string, string>,
+): number | undefined {
+  const [file] = card.source_files ?? [];
+  for (const nodeKey of [nodeKeyByL2Path.get(card.l2_path), file]) {
+    const id = nodeKey && store.graph.findNodeIdByNodeKey(nodeKey);
+    if (id) return id;
+  }
+  return undefined;
 }
 
 /**
@@ -118,10 +136,8 @@ export async function importL3CardsFromKnowledgeBranch(
     const card = parseL3Card(raw);
     if (!card) continue;
 
-    const nodeKey = nodeKeyByL2Path.get(card.l2_path);
-    if (!nodeKey) continue; // The L2 node this card refers to doesn't exist locally yet -- skip.
-    const l2NodeId = store.graph.findNodeIdByNodeKey(nodeKey);
-    if (l2NodeId === undefined) continue;
+    const l2NodeId = findCardNode(store, card, nodeKeyByL2Path);
+    if (!l2NodeId) continue; // Not in this checkout; the next snapshot keeps the card.
 
     const result = store.l3.importCard({
       l2NodeId,

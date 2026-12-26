@@ -75,6 +75,12 @@ const EXPLORING_CONTENT = [
   "",
   "Pipe a JSON payload on stdin or pass `--decisions-file=<path>`. The write lands",
   "immediately.",
+  "",
+  "**Before you hand the change to a person**, run the review and pass on what it says they",
+  "need to decide and what it could not verify:",
+  "```",
+  "npx --no-install docuvia review <baseRef>",
+  "```",
 ].join("\n");
 
 const IMPACT_ANALYSIS_CONTENT = [
@@ -133,6 +139,12 @@ const IMPACT_ANALYSIS_CONTENT = [
   "```",
   "npx --no-install docuvia analyze <file> --agent-authored",
   "```",
+  "",
+  "**Before you hand the change to a person**, run the review and pass on what it says they",
+  "need to decide and what it could not verify:",
+  "```",
+  "npx --no-install docuvia review <baseRef>",
+  "```",
 ].join("\n");
 
 const KNOWLEDGE_GRAPH_CONTENT = [
@@ -149,7 +161,7 @@ const KNOWLEDGE_GRAPH_CONTENT = [
   "## When to use this skill",
   "",
   "You need to look up a concept, file, symbol, or architectural decision in the codebase.",
-  "The knowledge graph provides structural awareness that Grep/Glob/Read cannot match.",
+  "Find code with Grep/Glob/Read as usual; the graph adds decisions, callers and callees.",
   "",
   "## Query workflow",
   "",

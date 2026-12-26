@@ -15,6 +15,7 @@ _(This command does not accept positional arguments.)_
 ### Flags
 
 - `--platform=<slug1,slug2,...>`: Non-interactively pick which AI agent integrations to install. Available slugs: `cursor`, `claude`, `copilot`, `codex`, `continue`, `hermes`.
+- `--skills`: Also install the four Docuvia skills for Claude Code into `.claude/skills/`.
 - `--interactive`, `-i`: Opt-in to interactive prompts (wizard menu, confirmations). Required to see the platform selection checkboxes. If both `--platform` and `--interactive` are absent, Docuvia will default to installing every available platform non-interactively.
 
 ## Under the Hood

@@ -514,12 +514,13 @@ export const docuviaApi = {
   async removeDocuviaDir(
     scopeId: string,
     logger: ILogger,
+    options: { keepStagedDecisions?: boolean } = {},
   ): Promise<{ removed: boolean }> {
     const workspaceRoot = requireMemory<string>(
       scopeId,
       MemoryKeys.WORKSPACE_ROOT,
     );
-    return removeDocuviaDataDir(workspaceRoot, logger);
+    return removeDocuviaDataDir(workspaceRoot, logger, options);
   },
 
   /** `docuvia hooks list` (issue #42 §7.3) -- reads `.docuvia/hooks-config.json`, defaults-filled. */

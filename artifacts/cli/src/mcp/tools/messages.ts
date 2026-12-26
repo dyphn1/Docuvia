@@ -12,6 +12,8 @@ export const MCP_TOOL_MESSAGES = {
   ERROR_APPLYING_DECISION: "Error applying decision",
   ERROR_GETTING_STATUS: "Error getting Docuvia status",
   ERROR_DETECTING_CHANGES: "Error detecting changes",
+  WORKSPACE_ROOT_MISSING: (variable: string, folder: string) =>
+    `${variable} names a folder that does not exist: ${folder}`,
 
   /** Issue #190 -- behavioral tool descriptions. Each description answers three questions for
    *  the calling agent: when to use this tool next to Grep/Glob, what it returns, and how to

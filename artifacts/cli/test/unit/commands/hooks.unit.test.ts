@@ -49,9 +49,13 @@ describe("hooksCommand", () => {
     expect(ui.table).toHaveBeenCalledWith(
       expect.anything(),
       expect.arrayContaining([
-        ["context-injection", "enabled"],
-        ["commit-l3-write", "disabled"],
-        ["tier-b-c-prepush", "enabled"],
+        ["context-injection", "enabled", expect.any(String)],
+        ["commit-l3-write", "disabled", expect.any(String)],
+        [
+          "tier-b-c-prepush",
+          "enabled",
+          expect.stringContaining("sends the graph to the remote"),
+        ],
       ]),
     );
     expect(process.exitCode).toBeUndefined();

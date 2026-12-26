@@ -97,6 +97,7 @@ export const DOCTOR_MESSAGES = {
     "Correct the document, or restore what it names. This does not affect the exit code.",
   DB_RUNNER_NOT_REGISTERED: "DiagnosticRunnerDb not registered",
   DB_NOT_FOUND_AT: (dbPath: string) => `Local database not found at ${dbPath}`,
+  DB_NOT_FOUND_SUGGESTION: "run `docuvia init`",
   /** Issue #57: `local.db` exists but nothing was ever ingested -- the exact precondition under
    *  which `--agent-authored --stage` / `--flush-staged-l3` silently retry forever with no anchor
    *  to attach decisions to (the only visible trace being a JSONL log line). */
@@ -145,6 +146,8 @@ export const DOCTOR_MESSAGES = {
   LOGS_CHECKED_CLEAN: (logsChecked: number) =>
     `Checked ${logsChecked} log files, no critical errors found.`,
   LOGS_NOT_FOUND_AT: (logPath: string) => `No logs found at ${logPath}`,
+  LOGS_UNREADABLE: (reason: string) => `The logs cannot be read: ${reason}`,
+  LOGS_UNREADABLE_SUGGESTION: "Check the permissions of .docuvia/logs/",
 
   /** §10c's doctor-half backup (T4) -- always PASS (decision 1d): a normal, expected,
    *  non-blocking state either way. */
@@ -176,17 +179,19 @@ export const DOCTOR_MESSAGES = {
   GIT_HOOK_DUPLICATE_SUGGESTION: "run `docuvia doctor --fix` to repair",
   GIT_HOOK_LEGACY_ONLY:
     "The post-commit hook is still running the legacy `docuvia snapshot` command, which no longer performs Tier A delta ingestion.",
-  GIT_HOOK_LEGACY_ONLY_SUGGESTION: "re-run `docuvia init` to upgrade the hook",
+  GIT_HOOK_LEGACY_ONLY_SUGGESTION:
+    "run `docuvia doctor --fix` to upgrade the hook",
   /** Issue #48: a current-shaped (`docuvia analyze`) post-commit hook that predates the
    *  `--flush-staged-l3` step (#42's commit-l3-write) would silently never flush staged
    *  agent-authored L3 decisions -- a real staleness `POST_COMMIT_HOOK_MARKER` alone can't see. */
   GIT_HOOK_FLUSH_STALE:
     "The post-commit hook predates the commit-l3-write flush step -- staged agent-authored L3 decisions would never be flushed into the graph.",
-  GIT_HOOK_FLUSH_STALE_SUGGESTION: "re-run `docuvia init` to upgrade the hook",
+  GIT_HOOK_FLUSH_STALE_SUGGESTION:
+    "run `docuvia doctor --fix` to upgrade the hook",
   GIT_HOOK_NOT_RESOLVABLE:
     "The post-commit hook is installed but `docuvia` is not resolvable from this workspace (the `npx --no-install` invocation would silently no-op on every commit).",
   GIT_HOOK_NOT_RESOLVABLE_SUGGESTION:
-    "reinstall Docuvia as a project dependency, or check PATH",
+    "Install Docuvia so that Git finds it: `npm install -g docuvia`, or as a dev dependency of a Node project",
   /** Includes the resolved hook file path (honors `core.hooksPath`/husky redirection, `IGitProvider.resolveHooksDir`) so a working
    *  hook's actual location is never silently ambiguous — found needed via dogfooding, 2026-07-21. */
   GIT_HOOK_RESOLVABLE: (hookPath: string) =>
@@ -198,7 +203,8 @@ export const DOCTOR_MESSAGES = {
   PRE_PUSH_HOOK_NOT_INSTALLED: "No Docuvia pre-push hook installed.",
   PRE_PUSH_HOOK_STALE:
     "The pre-push hook predates the `sync-knowledge` step -- pushes no longer reconcile the knowledge branch with origin.",
-  PRE_PUSH_HOOK_STALE_SUGGESTION: "re-run `docuvia init` to upgrade the hook",
+  PRE_PUSH_HOOK_STALE_SUGGESTION:
+    "run `docuvia doctor --fix` to upgrade the hook",
   /** 2026-07 C#/TS benchmark environment-detection follow-up: a hook that already has the
    *  sync-knowledge step but predates `--fallback-ast` would start failing its own Tier B step
    *  (and so skip `snapshot`/`sync-knowledge`) the moment the LSP environment isn't ready. */
@@ -233,7 +239,7 @@ export const DOCTOR_MESSAGES = {
   LLM_UNREACHABLE: (reason: string) =>
     `Tier C LLM bridge is configured but unreachable or rejecting requests: ${reason}`,
   LLM_UNREACHABLE_SUGGESTION:
-    "Check that the CLIProxyAPI bridge is running, that its /v1/chat/completions route accepts the configured API key, and that AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL points at it.",
+    "Check that AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL names a running OpenAI-compatible service, and that /v1/chat/completions accepts the API key.",
 
   /** Issue #134: the permanently-stuck Tier C queue. `tier_c_queue` FAILs when the queue is
    *  non-empty and the last completed drain processed nothing (or no drain ever completed) --
@@ -243,7 +249,7 @@ export const DOCTOR_MESSAGES = {
   TIER_C_QUEUE_STUCK: (queued: number, reason: string) =>
     `Tier C queue is stuck (${queued} pending; last drain processed 0, reason: ${reason}) -- the LLM bridge path analyze dials is not working, so L2 descriptions/validated edges will never be backfilled.`,
   TIER_C_QUEUE_STUCK_SUGGESTION:
-    "Check that the CLIProxyAPI bridge is running and its /v1/chat/completions route accepts the configured API key, then run `docuvia analyze --escalate-to-lsp` to retry the drain",
+    "Check that the LLM service is running and /v1/chat/completions accepts the API key, then run `docuvia analyze --escalate-to-lsp` to retry the drain",
   TIER_C_QUEUE_NEVER_DRAINED: (queued: number) =>
     `Tier C queue has ${queued} pending item(s) but no drain has ever completed -- either never enqueued-to-drained or permanently stuck from the start.`,
   TIER_C_QUEUE_NEVER_DRAINED_SUGGESTION:
@@ -269,7 +275,7 @@ export const DOCTOR_MESSAGES = {
   DETACHED_DECISIONS_OK:
     "Every decision about a file in the graph is linked to it.",
   DETACHED_DECISIONS_FOUND: (count: number) =>
-    `${count} decision(s) lost the link to their file, so impact and snapshot leave them out.`,
+    `${count} decision(s) lost the link to their file, so impact leaves them out.`,
   DETACHED_DECISIONS_SUGGESTION:
     "Run `docuvia analyze --force` to link them again",
 
@@ -295,7 +301,7 @@ export const DOCTOR_MESSAGES = {
   WORKTREE_DIVERGENCE_FAIL: (count: number, paths: string[]) =>
     `${count} sibling worktree(s) carry their own .docuvia/local.db -- ${paths.join(", ")}: per-worktree knowledge graphs that never reconcile (decisions staged in one worktree never reach the others).`,
   WORKTREE_DIVERGENCE_SUGGESTION:
-    "Point all worktrees at one graph via a shared DOCUVIA_DB_PATH (or a symlinked .docuvia), or run `docuvia sync-knowledge` from a canonical worktree before pushing",
+    "Decisions recorded in another worktree stay there. Record them again here, or delete the .docuvia folder of worktrees you no longer use",
 
   /** Issue #139: docuvia-first workflow adoption -- always PASS (informational/soft, mirroring
    *  `TIER_B_COMMIT_CAP`), but the numbers make a near-zero-adoption state visible. */
@@ -318,7 +324,10 @@ export const DOCTOR_MESSAGES = {
   LSP_BINARY_UNAVAILABLE: (reason: string) =>
     `LSP-precision edges unavailable (${reason}).`,
   LSP_BINARY_UNAVAILABLE_SUGGESTION:
-    "Build/compile the project so the language server can resolve it (install dependencies, restore/build for compiled languages), then re-run `docuvia doctor`.",
+    "Install the language server, and build the project so that it can read it",
+  /** A step nobody has used is not a fault (#641, #689). */
+  LSP_BINARY_NOT_ENABLED: (reason: string) =>
+    `Not enabled: the optional language server analysis has not been used (${reason}).`,
 
   /** Claude/Cursor agent-hooks presence -- always PASS either way (matches `LLM_NOT_CONFIGURED`'s
    *  precedent): a platform never selected at `init` is a legitimate state, not a defect. */
@@ -356,5 +365,5 @@ export const DOCTOR_MESSAGES = {
   CANARY_SELF_TEST_FTS_FAIL: (token: string) =>
     `Graph self-test FAILED: FTS search for known-indexed token "${token}" returned 0 rows while l2_nodes holds data -- the FTS index is out of sync with l2_nodes.`,
   CANARY_SELF_TEST_FAIL_SUGGESTION:
-    "Run `docuvia analyze --full` to rebuild the local graph from the working tree (or `docuvia hydrate --force` to re-pull it from the knowledge branch).",
+    "Run `docuvia analyze --force` to rebuild the local graph from the working tree (or `docuvia hydrate --force` to re-pull it from the knowledge branch).",
 } as const;

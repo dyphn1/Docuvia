@@ -270,9 +270,8 @@ jobs:
           out=/tmp/docuvia-out.txt
           err=/tmp/docuvia-err.txt
 
-          # `status` and `analyze` have no --format flag (verified against
-          # `docuvia <cmd> --help`): their stdout is a rendered table for humans, so
-          # they are reported as text. impact/query emit JSON; review prints the comment itself.
+          # `review` prints the comment itself. The others print text for people, which is
+          # posted as it is.
           case "$COMMAND" in
             analyze)
               npx --no-install docuvia analyze --fallback-ast >"$out" 2>"$err"
@@ -290,14 +289,14 @@ jobs:
               format=markdown
               ;;
             impact)
-              npx --no-install docuvia impact "$ARGS" --format=json >"$out" 2>"$err"
+              npx --no-install docuvia impact "$ARGS" >"$out" 2>"$err"
               code=$?
-              format=json
+              format=text
               ;;
             query)
-              npx --no-install docuvia query "$ARGS" --format=json >"$out" 2>"$err"
+              npx --no-install docuvia query "$ARGS" >"$out" 2>"$err"
               code=$?
-              format=json
+              format=text
               ;;
             *)
               echo "unreachable: dispatch validated the command" >&2
@@ -333,8 +332,13 @@ jobs:
             const stdout = read('/tmp/docuvia-out.txt');
             const stderr = read('/tmp/docuvia-err.txt');
             const shortSha = (HEAD_SHA || '').slice(0, 7);
-            const fence = (text, lang = '') =>
-              '```' + lang + '\n' + (text || '(empty)').slice(0, 6000) + '\n```';
+            // Longer than any run of backticks in the text, which could end the block otherwise.
+            const fence = (text) => {
+              const shown = (text || '(empty)').slice(0, 6000);
+              const runs = (shown.match(/`+/g) || []).map((run) => run.length);
+              const mark = '`'.repeat(Math.max(2, ...runs) + 1);
+              return `${mark}\n${shown}\n${mark}`;
+            };
 
             const post = (body) =>
               github.rest.issues.createComment({
@@ -369,58 +373,11 @@ jobs:
               return;
             }
 
-            // Text-mode commands: report stdout verbatim rather than mislabelling a
-            // rendered table as JSON.
-            if (FORMAT !== 'json') {
-              let body = `✅ **docuvia ${COMMAND}** on \`${shortSha}\`\n\n${fence(stdout)}`;
-              if (stderr) {
-                body += `\n\n<details><summary>Warnings</summary>\n\n${fence(stderr)}\n\n</details>`;
-              }
-              await post(body);
-              return;
-            }
-
-            let result;
-            try {
-              result = JSON.parse(stdout);
-            } catch {
-              await post(
-                `⚠️ **docuvia ${COMMAND}** finished on \`${shortSha}\` but its output was not valid JSON.\n\n` +
-                  fence(stdout),
-              );
-              return;
-            }
-
-            if (COMMAND === 'impact') {
-              const deps = result.dependents || [];
-              let body = `## 🎯 Impact: \`${result.symbol || ARGS}\` — \`${shortSha}\`\n\n`;
-              if (deps.length === 0) {
-                body += '**No dependents found** — nothing in the graph references this symbol.';
-              } else {
-                body += `**${deps.length} dependent(s)**:\n\n| File | Edge type | Confidence |\n|---|---|---|\n`;
-                body += deps.slice(0, 20)
-                  .map((d) => `| \`${d.file || d.name}\` | ${d.edgeType || 'unknown'} | ${d.confidence || 'n/a'} |`)
-                  .join('\n');
-                if (deps.length > 20) body += `\n\n_… and ${deps.length - 20} more._`;
-              }
-              await post(body);
-              return;
-            }
-
-            // query
-            const matches = result.results || result.matches || [];
-            let body = `## 🔍 Query: \`${result.query || ARGS}\` — \`${shortSha}\`\n\n`;
-            body += `**Match type:** ${result.matchType || result.match_type || 'unknown'}\n\n`;
-            if (matches.length === 0) {
-              body += '**No results found.**';
-            } else {
-              body += `**${matches.length} result(s)**:\n\n`;
-              body += matches.slice(0, 10).map((m) => {
-                let line = `- **${m.name || m.title || '(untitled)'}** — ${m.type || m.nodeType || 'node'}`;
-                if (m.file) line += ` in \`${m.file}\``;
-                if (m.summary) line += `\n  ${String(m.summary).slice(0, 200)}`;
-                return line;
-              }).join('\n');
-              if (matches.length > 10) body += `\n\n_… and ${matches.length - 10} more._`;
+            // The CLI wrote this for people. Formatting its JSON here again went wrong without
+            // anyone noticing: the fields had changed, and every answer was "no results" (#696).
+            const target = ARGS ? ` \`${ARGS}\`` : '';
+            let body = `✅ **docuvia ${COMMAND}**${target} on \`${shortSha}\`\n\n${fence(stdout)}`;
+            if (stderr) {
+              body += `\n\n<details><summary>Warnings</summary>\n\n${fence(stderr)}\n\n</details>`;
             }
             await post(body);

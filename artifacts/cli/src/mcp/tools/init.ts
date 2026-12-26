@@ -4,6 +4,7 @@ import { docuviaMemory, MemoryKeys } from "@workspace/contracts";
 import { docuviaApi } from "@workspace/ui-core";
 import type { McpTool } from "./types.js";
 import { withErrorHandling } from "./wrapper.js";
+import { mcpWorkspaceRoot } from "../workspace-root.js";
 import { MCP_TOOL_MESSAGES } from "./messages.js";
 import { MCP_CONTENT_TYPE_TEXT } from "../constants.js";
 import { createPinoBackedLogger } from "../../logging/create-logger.js";
@@ -33,11 +34,12 @@ export const initTool: McpTool = {
 
       const scopeId = crypto.randomUUID();
       const logger = createPinoBackedLogger();
+      const workspaceRoot = mcpWorkspaceRoot();
       docuviaMemory.createScope(scopeId);
-      docuviaMemory.set(scopeId, MemoryKeys.WORKSPACE_ROOT, process.cwd());
+      docuviaMemory.set(scopeId, MemoryKeys.WORKSPACE_ROOT, workspaceRoot);
 
       try {
-        const result = await withInitCommandLock(process.cwd(), () =>
+        const result = await withInitCommandLock(workspaceRoot, () =>
           docuviaApi.init(scopeId, logger),
         );
         return {

@@ -224,6 +224,8 @@ export async function packCurrentGraphOntoKnowledgeBranch(
       tempDir,
       undefined,
       sourceSha,
+      undefined,
+      store.l3.getGarbageHashes?.(),
     );
 
     await store.withWriteLock(() => {

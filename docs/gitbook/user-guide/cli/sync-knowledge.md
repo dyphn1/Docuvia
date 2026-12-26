@@ -18,7 +18,7 @@ _(This command does not accept positional arguments.)_
 
 ## Under the Hood
 
-Unlike the `sync` command which pushes L3 decisions to the remote API server, `sync-knowledge` reconciles the actual `docuvia-knowledge` Git branch between developers' machines via the Git remote. It handles fetching changes, merging diverged histories locally, and pushing the reconciled graph back to the remote repository.
+Unlike the `publish` command, which sends decisions to the remote API server, `sync-knowledge` reconciles the actual `docuvia-knowledge` Git branch between developers' machines via the Git remote. It handles fetching changes, merging diverged histories locally, and pushing the reconciled graph back to the remote repository.
 
 ## Examples
 

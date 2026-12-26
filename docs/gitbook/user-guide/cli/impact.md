@@ -62,7 +62,7 @@ When you run `docuvia impact`:
 4. **Format Output**: The wizard UI formats the output into a color-coded table.
 5. **Command Logging**: A structured JSONL log is written to `.docuvia/logs/impact.log`.
 
-_(Note: Multi-hop traversal and real-time WASM AST analysis for unsaved dirty buffers are currently deferred in Docuvia2)._
+_(Note: Multi-hop traversal and real-time WASM AST analysis for unsaved dirty buffers are currently not done)._
 
 ### What counts as a dependency edge
 

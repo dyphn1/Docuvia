@@ -18,10 +18,13 @@ docuvia analyze [path] [flags]
 
 - `--escalate-to-lsp`: Runs the Tier B batch — LSP-precision cross-file `calls` edges over the files Tier A queued since the last batch (see Mode C below). This is the flag IMPT-002 names as "the core quality engine"; it is now implemented for real (spawn-per-batch `typescript-language-server`), not a no-op.
 - `--fallback-ast`: Only relevant with `--escalate-to-lsp`. Skips the environment-readiness gate entirely and proceeds straight to the batch (which degrades honestly if the LSP truly isn't available). On an interactive terminal this skips the "LSP prerequisites aren't ready — continue with AST-only precision?" prompt; non-interactively it skips the hard failure the gate would otherwise raise. The pre-push hook always passes this flag so a push is never blocked by an unready LSP environment.
+- `--full`: Only relevant with `--escalate-to-lsp`. Confirms the calls of every file, not only of the changed ones. Can take long on a large repository.
+- `--lsp-timeout=<ms>`: How long to wait for a language server; `0` waits without limit. Takes precedence over `DOCUVIA_LSP_TIMEOUT_MS`.
+- `--lsp-processes=<number>`: How many language servers to run at once. Each one takes memory; by default the number depends on the cores and the memory. Takes precedence over `DOCUVIA_LSP_MAX_PROCESSES`.
 - `--force`, `-f`: Force re-running full AST ingestion even if HEAD matches the last-ingested source commit (bypassing the fast-path no-op check).
 - `--interactive`, `-i`: Opt-in to interactive prompts/confirmation dialogs. Without this flag, commands will fail-fast or degrade non-interactively.
-- `--agent-authored`: Requires `[path]`. Skips the LLM-config requirement and the LLM call entirely — persists a decisions payload you already have verbatim, with `source='agent-authored'` in `l3_nodes` instead of the default `source='analyze'`. See Mode B below for the payload shape and input sources. **Flag ordering matters**: pass it _after_ the positional `[path]` (`docuvia analyze <path> --agent-authored`), not before — a value-less flag before a bare positional silently absorbs it as the flag's own value, so `[path]` never reaches the command as a positional argument at all.
-- `--decisions-file=<path>`: Reads the `--agent-authored` payload from a file instead of stdin. Ignored when `--agent-authored` is not also given. Same trailing-position requirement as `--agent-authored` above.
+- `--agent-authored`: Requires `[path]`. Skips the LLM-config requirement and the LLM call entirely — persists a decisions payload you already have verbatim, with `source='agent-authored'` in `l3_nodes` instead of the default `source='analyze'`. See Mode B below for the payload shape and input sources.
+- `--decisions-file=<path>`: Reads the `--agent-authored` payload from a file instead of stdin. Ignored when `--agent-authored` is not also given.
 - `--stage`: Only relevant with `--agent-authored`. Instead of writing straight to `l3_nodes`, appends the payload's decisions to a local staging file, `.docuvia/pending-l3-decisions.json`, for the post-commit hook to drain later (see Mode D below). Fast, local, no DB open, no LLM call. Ignored when `--agent-authored` is not also given.
 - `--tier-c-all`: Only relevant with `--escalate-to-lsp`. Drains every queued Tier C item in one run, removing the wall-clock and item-count caps. Budget exhaustion and per-item poison-pill eviction (3 consecutive failures → removal) still apply. Useful for catching up when the Tier C queue is large; without this flag, each `analyze` run processes at most 20 items within a 12-second window.
 - `--flush-staged-l3`: A fourth, mutually-exclusive mode with no `[path]` — see Mode D below. This is what the post-commit hook itself runs; you normally don't invoke it by hand.
@@ -30,7 +33,7 @@ docuvia analyze [path] [flags]
 
 ## Mode A — No path: auto mode (ingestion)
 
-> **Breaking change from earlier Docuvia2 builds:** no-arg `analyze` used to be a read-only
+> **Breaking change from earlier builds:** no-arg `analyze` used to be a read-only
 > project-type/tag scan that never touched the graph. It now performs real ingestion — the scan
 > becomes a step of that, not the whole command.
 
@@ -106,12 +109,6 @@ shells where piping is awkward, e.g. Windows PowerShell):
   or when the workspace has no graph yet. The command prints a warning saying how many decisions
   were staged and why, and they land through the Mode D flush once a commit touching that file is
   ingested. Before this, the write reported `0 persisted` and the decisions were lost.
-
-**Flag ordering matters**: `--agent-authored` (and `--stage`, `--decisions-file=`) must come
-_after_ the positional `[path]` — `docuvia analyze <path> --agent-authored`, never
-`docuvia analyze --agent-authored <path>`. A value-less flag immediately before a bare positional
-absorbs it as the flag's own value instead of leaving it as a positional argument, so `[path]`
-would silently never reach the command at all.
 
 Add `--stage` to append the payload to a local staging file instead of writing straight to
 `l3_nodes` — see Mode D below for why, and for how staged decisions eventually land in the graph.

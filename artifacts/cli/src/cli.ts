@@ -22,7 +22,7 @@ import { doctorCommand } from "./commands/doctor.js";
 import { hooksCommand } from "./commands/hooks.js";
 import { callResolutionQuarantineCommand } from "./commands/call-resolution-quarantine.js";
 import { runMcpServer } from "./mcp/server.js";
-import type { TopologyCollapseMode } from "@workspace/contracts";
+import { TopologyCollapseModes } from "@workspace/contracts";
 
 import { ui } from "./ui/wizard.js";
 import {
@@ -35,7 +35,7 @@ import {
 } from "./constants/cli-commands.js";
 import { CLI_FLAGS } from "./constants/cli-flags.js";
 import { UI_MESSAGES } from "./constants/ui-messages.js";
-import { CLI_ERROR_MESSAGES } from "./constants/cli-errors.js";
+import { CLI_ERROR_MESSAGES, UsageError } from "./constants/cli-errors.js";
 import { ArgParser } from "./utils/arg-parser.js";
 import { resolveOutputFormat } from "./utils/resolve-output-format.js";
 import {
@@ -46,10 +46,6 @@ import { readTextFile } from "./utils/read-text-file.js";
 import { getPackageVersion } from "./utils/package-version.js";
 
 dotenv.config({ quiet: true });
-
-function printUsage() {
-  ui.error(getUsageText());
-}
 
 function getVersion(): string {
   return getPackageVersion();
@@ -122,12 +118,8 @@ async function handleAnalyze(ctx: CommandContext): Promise<void> {
   const force =
     ctx.parser.hasFlag(CLI_FLAGS.FORCE) ||
     ctx.parser.hasFlag(CLI_FLAGS.FORCE_SHORT);
-  const lspTimeoutRaw = ctx.parser.getFlagValue(CLI_FLAGS.LSP_TIMEOUT);
-  const lspTimeoutMs =
-    lspTimeoutRaw !== undefined ? Number(lspTimeoutRaw) : undefined;
-  const lspProcessesRaw = ctx.parser.getFlagValue(CLI_FLAGS.LSP_PROCESSES);
-  const lspProcesses =
-    lspProcessesRaw !== undefined ? Number(lspProcessesRaw) : undefined;
+  const lspTimeoutMs = ctx.parser.getNumber(CLI_FLAGS.LSP_TIMEOUT, 0);
+  const lspProcesses = ctx.parser.getNumber(CLI_FLAGS.LSP_PROCESSES, 1);
   const agentAuthored = ctx.parser.hasFlag(CLI_FLAGS.AGENT_AUTHORED);
   const decisionsFile = ctx.parser.getFlagValue(CLI_FLAGS.DECISIONS_FILE);
   const stage = ctx.parser.hasFlag(CLI_FLAGS.STAGE);
@@ -152,21 +144,12 @@ async function handleAnalyze(ctx: CommandContext): Promise<void> {
 async function handleReview(ctx: CommandContext): Promise<void> {
   ctx.parser.checkUnknownFlags(CLI_COMMAND_FLAGS[CLI_COMMANDS.REVIEW]);
   const baseRef = ctx.parser.getPositional(0);
-  const hasHeadFlag = ctx.parser.hasFlag(CLI_FLAGS.HEAD);
   const headRef = ctx.parser.getFlagValue(CLI_FLAGS.HEAD);
-  if (hasHeadFlag && !headRef?.trim()) {
-    ui.error(CLI_ERROR_MESSAGES.HEAD_REQUIRES_VALUE);
-    process.exitCode = 1;
-    return;
-  }
   const format = resolveOutputFormat(
     ctx.parser.getFlagValue(CLI_FLAGS.FORMAT),
     { documents: true },
   );
   const intentFile = ctx.parser.getFlagValue(CLI_FLAGS.INTENT);
-  if (ctx.parser.hasFlag(CLI_FLAGS.INTENT) && !intentFile?.trim()) {
-    throw new Error(CLI_ERROR_MESSAGES.INTENT_REQUIRES_FILE);
-  }
   const request = intentFile ? readTextFile(intentFile, "--intent") : undefined;
   await reviewCommand(baseRef, { format, headRef, request }, ctx.workspaceRoot);
 }
@@ -175,9 +158,7 @@ async function handleImpact(ctx: CommandContext): Promise<void> {
   ctx.parser.checkUnknownFlags(CLI_COMMAND_FLAGS[CLI_COMMANDS.IMPACT]);
   const target = ctx.parser.getPositional(0);
   if (!target) {
-    ui.error(UI_MESSAGES.IMPACT_MISSING_TARGET);
-    process.exitCode = 1;
-    return;
+    throw new UsageError(UI_MESSAGES.IMPACT_MISSING_TARGET);
   }
   const format = resolveOutputFormat(ctx.parser.getFlagValue(CLI_FLAGS.FORMAT));
   await impactCommand(
@@ -194,9 +175,11 @@ async function handleImpact(ctx: CommandContext): Promise<void> {
 async function handleQuery(ctx: CommandContext): Promise<void> {
   ctx.parser.checkUnknownFlags(CLI_COMMAND_FLAGS[CLI_COMMANDS.QUERY]);
   const target = ctx.parser.getPositional(0);
-  const format = resolveOutputFormat(ctx.parser.getFlagValue(CLI_FLAGS.FORMAT));
-  const limitRaw = ctx.parser.getFlagValue(CLI_FLAGS.LIMIT);
-  const limit = limitRaw ? Number(limitRaw) : undefined;
+  const format = resolveOutputFormat(
+    ctx.parser.getFlagValue(CLI_FLAGS.FORMAT),
+    { prompt: true },
+  );
+  const limit = ctx.parser.getNumber(CLI_FLAGS.LIMIT, 1);
   await queryCommand(
     target,
     {
@@ -213,8 +196,10 @@ async function handleExportTopology(ctx: CommandContext): Promise<void> {
   ctx.parser.checkUnknownFlags(CLI_COMMAND_FLAGS[CLI_COMMANDS.EXPORT_TOPOLOGY]);
   const out = ctx.parser.getFlagValue(CLI_FLAGS.OUT);
   const jsonOnly = ctx.parser.hasFlag(CLI_FLAGS.JSON_ONLY);
-  const collapse = ctx.parser.getFlagValue(CLI_FLAGS.COLLAPSE) as
-    TopologyCollapseMode | undefined;
+  const collapse = ctx.parser.getChoice(
+    CLI_FLAGS.COLLAPSE,
+    Object.values(TopologyCollapseModes),
+  );
   await exportTopologyCommand({ out, jsonOnly, collapse }, ctx.workspaceRoot);
 }
 
@@ -248,11 +233,8 @@ async function handleUninstall(ctx: CommandContext): Promise<void> {
 
 async function handleDoctor(ctx: CommandContext): Promise<void> {
   ctx.parser.checkUnknownFlags(CLI_COMMAND_FLAGS[CLI_COMMANDS.DOCTOR]);
-  if (ctx.parser.hasFlag(CLI_FLAGS.CONFLICTS)) {
-    const file = ctx.parser.getFlagValue(CLI_FLAGS.CONFLICTS);
-    if (!file?.trim()) {
-      throw new Error(CLI_ERROR_MESSAGES.CONFLICTS_REQUIRES_FILE);
-    }
+  const file = ctx.parser.getFlagValue(CLI_FLAGS.CONFLICTS);
+  if (file !== undefined) {
     await conflictsCommand(
       ctx.workspaceRoot,
       readTextFile(file, "--conflicts"),
@@ -361,8 +343,8 @@ async function resolveCommand(
   }
 
   if (!wantsInteractive) {
-    printUsage();
-    process.exit(1);
+    ui.log(getUsageText());
+    process.exit(0);
   }
 
   if (!interactiveEligible) {
@@ -419,8 +401,7 @@ async function runCommand(
   workspaceRoot: string,
 ) {
   if (!command || !handler) {
-    ui.error(UI_MESSAGES.CLI_UNKNOWN_COMMAND + command);
-    printUsage();
+    ui.error(UI_MESSAGES.CLI_UNKNOWN_COMMAND(command));
     process.exit(1);
     return;
   }
@@ -457,7 +438,10 @@ async function main() {
   keepParsersSmall();
 
   const rawArgs = process.argv.slice(3);
-  const parser = new ArgParser(rawArgs);
+  const parser = new ArgParser(rawArgs, [
+    ...(CLI_COMMAND_FLAGS[firstArg as CliCommand] ?? []),
+    CLI_FLAGS.HELP,
+  ]);
   const workspaceRoot = process.cwd();
 
   const { wantsInteractive, interactiveEligible } = computeInteractivity(
@@ -483,7 +467,11 @@ async function main() {
     );
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
-    ui.error(UI_MESSAGES.CLI_FATAL_ERROR + msg);
+    ui.error(
+      error instanceof UsageError
+        ? `${msg}\n${CLI_ERROR_MESSAGES.SEE_HELP(command ?? "")}`
+        : UI_MESSAGES.CLI_FATAL_ERROR + msg,
+    );
     process.exit(1);
   }
 }

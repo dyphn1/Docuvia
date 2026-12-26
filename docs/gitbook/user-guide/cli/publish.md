@@ -2,7 +2,7 @@
 
 The `publish` command synchronizes the local Docuvia state with the remote Cloud API Server.
 
-> **Note on Docuvia2:** `publish` is the client side only: it sends new local decisions to the configured server. It reads the server's nodes only to match them; it does not update the local graph. Advanced server-side multi-tenant handshakes are deferred.
+> **Note:** `publish` is the client side only: it sends new local decisions to the configured server. It reads the server's nodes only to match them; it does not update the local graph. Advanced server-side multi-tenant handshakes are deferred.
 >
 > **Renamed from `sync`** — see [IFCE-005](../../adr/interface/IFCE-005-rename-sync-to-publish.md). Internally the orchestration-layer method (`docuviaApi.sync()`), its workflow class (`SyncWorkflow`), and its log file (`.docuvia/logs/sync.log`) keep the original name; only the CLI-facing verb changed.
 

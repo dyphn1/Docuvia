@@ -58,8 +58,12 @@ export class FetchLlmClient implements ILlmClient {
 
   private async parseErrorBody(res: Response): Promise<string> {
     try {
-      const body = (await res.json()) as { error?: string };
-      return body.error ?? res.statusText;
+      const { error } = (await res.json()) as {
+        error?: string | { message?: string };
+      };
+      // OpenAI-compatible services answer with an object.
+      const message = typeof error === "object" ? error?.message : error;
+      return message ?? res.statusText;
     } catch {
       return res.statusText;
     }

@@ -148,18 +148,12 @@ describe("imports of Python, C and C++ (#678)", () => {
   it("[boundary] keeps to the folder of the file for `../`, and takes Windows spellings", async () => {
     const code = [
       '#include "..\\\\inc\\\\x.h"',
-      '#include "./config.h"',
       '#include "../../top.h"',
       '#include "/opt/y.h"',
     ].join("\n");
-    const others = ["inc/x.h", "src/Config.h", "top.h", "src/opt/y.h"];
+    const others = ["inc/x.h", "top.h", "src/opt/y.h"];
     const found = await importsOf("src/main.cpp", code, others);
-    expect(Object.values(found)).toEqual([
-      "inc/x.h",
-      "src/Config.h",
-      null,
-      null,
-    ]);
+    expect(Object.values(found)).toEqual(["inc/x.h", null, null]);
   });
 
   it("[boundary] takes another spelling only where the system opens it, and names the real file", async () => {

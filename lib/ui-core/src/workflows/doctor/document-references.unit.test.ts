@@ -2,7 +2,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { findBrokenReferences } from "./document-references.js";
+import {
+  describeReferences,
+  findBrokenReferences,
+} from "./document-references.js";
 
 describe("findBrokenReferences()", () => {
   let root: string;
@@ -140,6 +143,72 @@ describe("findBrokenReferences()", () => {
     const started = performance.now();
     expect(await check(files)).toHaveLength(132_000);
     expect(performance.now() - started).toBeLessThan(5_000);
+  });
+
+  it("[invalid-input] knows the pages a documentation site makes from Markdown", async () => {
+    expect(
+      await check({
+        ...repo,
+        "book/src/install.md": "",
+        "book/src/more/README.md": "",
+        "book/src/index.md":
+          "[a](./install.html#x) [b](more/index.html) [c](gone.html)",
+      }),
+    ).toEqual(["book/src/index.md:1 gone.html"]);
+  });
+
+  it("[invalid-input] leaves out what a sentence does not claim to exist", async () => {
+    expect(
+      await check({
+        ...repo,
+        "README.md": [
+          "If `lib/local.md` exists, read it first.",
+          "The report is written to `lib/report.md`.",
+          "Create `lib/new/thing.ts` and add a test.",
+          "The plugin lives in `.tool/plugins/x.js`.",
+          "<!-- see `lib/hidden.md`",
+          "`lib/hidden2.md` --> `lib/gone.md` <!-- `lib/x.md` -->",
+          "In the other project, npm run generate. Here: `npm run gone`",
+        ].join("\n"),
+        ".tool/settings.json": "",
+        "lib/testdata/input.md": "[x](missing.md)",
+        "test/fixtures/a.md": "[x](missing.md)",
+      }),
+    ).toEqual(["README.md:6 lib/gone.md", "README.md:7 gone"]);
+  });
+
+  it("[boundary] reads script flags, and templates that GitHub shows at the root", async () => {
+    expect(
+      await check({
+        ...repo,
+        ".github/PULL_REQUEST_TEMPLATE.md":
+          "[g](docs/guide.md) `npm run -s test` `npm run --silent gone`",
+      }),
+    ).toEqual([".github/PULL_REQUEST_TEMPLATE.md:1 gone"]);
+  });
+
+  it("[boundary] names a missing folder once instead of each file in it", () => {
+    const at = (line: number, target: string, document = "a.md") => ({
+      document,
+      line,
+      target,
+    });
+    expect(
+      describeReferences([
+        at(1, "docs/old/a.md"),
+        at(2, "docs/old/b.md"),
+        at(2, "lib/x.ts"),
+        at(9, "docs/old/c.md"),
+        at(4, "docs/old/a.md", "b.md"),
+        at(5, "lib/x.ts", "b.md"),
+        at(6, "lib/x.ts", "b.md"),
+      ]),
+    ).toEqual([
+      "a.md:1 docs/old/ (3 files)",
+      "a.md:2 lib/x.ts",
+      "b.md:4 docs/old/a.md",
+      "b.md:5 lib/x.ts",
+    ]);
   });
 
   it("[error-handling] survives a broken manifest, a bad escape and a deleted document", async () => {

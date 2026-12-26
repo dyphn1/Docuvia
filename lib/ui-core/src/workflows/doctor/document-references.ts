@@ -6,6 +6,8 @@ const DOCUMENT = /\.mdx?$/i;
 /** Documents that record the past are right to name what no longer exists. */
 const HISTORY =
   /(?:^|\/)(?:changelog[^/]*|history[^/]*|(?:adrs?|decisions)\/.*)$/i;
+/** Input for tests, not text for readers. */
+const TEST_DATA = /(?:^|\/)(?:testdata|fixtures|__fixtures__|__snapshots__)\//i;
 const MANIFEST = "package.json";
 const IGNORE_FILE = ".gitignore";
 const SUBMODULES_FILE = ".gitmodules";
@@ -13,6 +15,17 @@ const SUBMODULE_PATH = /^\s*path\s*=\s*(.+?)\s*$/gm;
 /** Built or installed, so rightly absent from Git. */
 const GENERATED = /(?:^|\/)(?:dist|build|out|target|coverage|node_modules)\//;
 const FENCE = /^\s*(?:```|~~~)/;
+/** "If x exists", "written to x" and "create x" do not say that x is there. */
+const NO_CLAIM =
+  /\bif\b.*\bexists?\b|\b(?:creat(?:e|es|ed|ing)|generat(?:e|es|ed|ing)|writ(?:e|es|ten|ing)|sav(?:e|es|ed|ing)|output)\b/i;
+const COMMENT_START = "<!--";
+const COMMENT_END = "-->";
+const HTML_PAGE = /\.html?$/i;
+/** What a documentation site makes `name.html` or `index.html` from. */
+const PAGE_SOURCES = [".md", ".mdx", ".adoc", ".rst"];
+const INDEX_SOURCES = ["README.md", "index.md", "_index.md"];
+/** From here on, one line for the folder says more than one for each file. */
+const MIN_GROUP = 3;
 const CODE_SPAN = /`[^`]*`/g;
 /** Destinations with brackets inside are left out: where they end takes a real parser. */
 const LINK = /\]\((?:<([^<>]*)>|([^\s()<>]+))(?=[\s)])/g;
@@ -21,7 +34,7 @@ const NOT_A_FILE = /^[a-z][a-z\d+.-]*:|^\/|[{}$*]/i;
 /** `lib/core/src/index.ts`, `lib/core/`, `lib/a.ts:12`. */
 const PATH_SPAN = /`([\w.@-]+(?:\/[\w.@-]+)+\/?)(?::\d+(?:-\d+)?)?`/g;
 const EXTENSION = /\.[a-z][a-z\d]{0,5}$/i;
-const SCRIPT = /\b(?:npm|pnpm|yarn) run ([\w:.-]+)/g;
+const SCRIPT = /\b(?:npm|pnpm|yarn) run (?:-\S+ )*(\w[\w:.-]*)/g;
 
 export interface BrokenReference {
   document: string;
@@ -95,9 +108,13 @@ class Inventory {
     );
   }
 
-  /** Prose is full of `and/or`; only a path that starts in a real folder is meant as one. */
+  /**
+   * Prose is full of `and/or`; only a path that starts in a real folder is meant as one. Folders
+   * such as `.claude` or `.vscode` hold what a tool installs, often in the reader's own project.
+   */
   startsInRepository(entry: string): boolean {
-    return this.topFolders.has(entry.split("/")[0]);
+    const [first] = entry.split("/");
+    return !first.startsWith(".") && this.topFolders.has(first);
   }
 }
 
@@ -120,10 +137,30 @@ function decode(target: string): string {
   }
 }
 
+/** Only in code spans: prose may describe the commands of another project. */
 function brokenScripts(line: string, inventory: Inventory): string[] {
-  return Array.from(line.matchAll(SCRIPT), ([, name]) =>
-    name.replace(/[:.-]+$/, ""),
-  ).filter((name) => !inventory.hasScript(name));
+  return (line.match(CODE_SPAN) ?? [])
+    .flatMap((span) =>
+      Array.from(span.matchAll(SCRIPT), ([, name]) =>
+        name.replace(/[:.-]+$/, ""),
+      ),
+    )
+    .filter((name) => !inventory.hasScript(name));
+}
+
+/** `target` itself, or the document that a site turns into it. */
+async function hasPage(target: string, inventory: Inventory): Promise<boolean> {
+  if (await inventory.has(target)) return true;
+  if (!HTML_PAGE.test(target)) return false;
+  const stem = target.replace(HTML_PAGE, "");
+  const sources =
+    path.posix.basename(stem) === "index"
+      ? INDEX_SOURCES.map((name) =>
+          path.posix.join(path.posix.dirname(target), name),
+        )
+      : PAGE_SOURCES.map((extension) => stem + extension);
+  for (const source of sources) if (await inventory.has(source)) return true;
+  return false;
 }
 
 async function brokenLinks(
@@ -136,9 +173,11 @@ async function brokenLinks(
     const target = (quoted ?? bare).replace(/[?#].*$/, "");
     // Without an extension it may be a route of a documentation site.
     if (NOT_A_FILE.test(target) || !EXTENSION.test(target)) continue;
-    if (!(await inventory.has(path.posix.join(folder, decode(target))))) {
-      broken.push(target);
-    }
+    const file = decode(target);
+    if (await hasPage(path.posix.join(folder, file), inventory)) continue;
+    // GitHub shows some documents, such as pull request templates, as if they stood at the root.
+    if (await hasPage(file, inventory)) continue;
+    broken.push(target);
   }
   return broken;
 }
@@ -198,6 +237,52 @@ async function missingSubmodules(root: string): Promise<string[]> {
   return missing;
 }
 
+/** The lines a reader sees as text: code blocks and HTML comments are blank. */
+function visibleLines(content: string): string[] {
+  let inFence = false;
+  let inComment = false;
+  return content.split(/\r?\n/).map((line) => {
+    if (!inComment && FENCE.test(line)) inFence = !inFence;
+    // An example may be about any folder or project.
+    if (inFence) return "";
+    let visible = "";
+    let rest = line;
+    while (rest !== "") {
+      const mark = inComment ? COMMENT_END : COMMENT_START;
+      const at = rest.indexOf(mark);
+      if (!inComment) visible += at < 0 ? rest : rest.slice(0, at);
+      if (at < 0) break;
+      inComment = !inComment;
+      rest = rest.slice(at + mark.length);
+    }
+    return visible;
+  });
+}
+
+/** One entry for each thing to correct, with the line where it is named first. */
+export function describeReferences(broken: BrokenReference[]): string[] {
+  const groups = new Map<string, Map<string, BrokenReference[]>>();
+  for (const reference of broken) {
+    const folder = path.posix.dirname(reference.target);
+    const key = JSON.stringify([reference.document, folder]);
+    const targets = groups.get(key) ?? new Map<string, BrokenReference[]>();
+    targets.set(reference.target, [
+      ...(targets.get(reference.target) ?? []),
+      reference,
+    ]);
+    groups.set(key, targets);
+  }
+  return [...groups.values()].flatMap((targets) => {
+    const firsts = [...targets.values()].map(([first]) => first);
+    const [{ document, line, target }] = firsts;
+    const folder = path.posix.dirname(target);
+    if (firsts.length >= MIN_GROUP && folder !== ".") {
+      return [`${document}:${line} ${folder}/ (${firsts.length} files)`];
+    }
+    return firsts.map((r) => `${r.document}:${r.line} ${r.target}`);
+  });
+}
+
 async function brokenInDocument(
   root: string,
   document: string,
@@ -205,16 +290,12 @@ async function brokenInDocument(
 ): Promise<BrokenReference[]> {
   const broken: BrokenReference[] = [];
   const folder = path.posix.dirname(document);
-  let inFence = false;
-  const lines = (await read(root, document)).split(/\r?\n/);
+  const lines = visibleLines(await read(root, document));
   for (const [index, line] of lines.entries()) {
-    if (FENCE.test(line)) inFence = !inFence;
-    // An example may be about any folder or project.
-    if (inFence) continue;
     for (const targets of [
       brokenScripts(line, inventory),
       await brokenLinks(line, folder, inventory),
-      await brokenPaths(line, folder, inventory),
+      NO_CLAIM.test(line) ? [] : await brokenPaths(line, folder, inventory),
     ]) {
       for (const target of targets) {
         broken.push({ document, line: index + 1, target });
@@ -246,7 +327,10 @@ export async function findBrokenReferences(
   const depth = (file: string) => file.split("/").length;
   // The documents people open first come first.
   const documents = files
-    .filter((file) => DOCUMENT.test(file) && !HISTORY.test(file))
+    .filter(
+      (file) =>
+        DOCUMENT.test(file) && !HISTORY.test(file) && !TEST_DATA.test(file),
+    )
     .sort((a, b) => depth(a) - depth(b) || (a < b ? -1 : 1));
   const broken: BrokenReference[] = [];
   for (const document of documents) {

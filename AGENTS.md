@@ -20,7 +20,7 @@ Docuvia2 is a pnpm workspace (`lib/*`, `artifacts/*`). Every package maps to exa
 
 | Path                                | Package                  | Layer               | Responsibility                                                                                                                                                                                                  |
 | ----------------------------------- | ------------------------ | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lib/contracts`                     | `@workspace/contracts`   | Virtual Contracts   | Interfaces, error codes, factory/logging/memory contracts. Zero runtime logic.                                                                                                                                  |
+| `lib/contracts`                     | `@workspace/contracts`   | Virtual Contracts   | Interfaces, error codes, factory/logging/memory contracts. No business logic.                                                                                                                                   |
 | `lib/schema`                        | `@workspace/schema`      | Technology Provider | SQLite schema, migrations, typed repos — the knowledge graph's storage engine.                                                                                                                                  |
 | `lib/git-local`                     | `@workspace/git-local`   | Technology Provider | Local Git history ingestion through the system `git` CLI, fast-import.                                                                                                                                          |
 | `lib/llm-api`                       | `@workspace/llm-api`     | Technology Provider | LLM API client wrapper.                                                                                                                                                                                         |
@@ -45,7 +45,7 @@ Docuvia2 is a pnpm workspace (`lib/*`, `artifacts/*`). Every package maps to exa
 
 **Where does new code go?** (full decision tree: [File Placement & Folder Rules](docs/gitbook/guidelines/file-placement-rules.md))
 
-- Defining a shape, error, or shared type → `lib/contracts/src/` — interfaces/types/enums only, zero runtime logic.
+- Defining a shape, error, or shared type → `lib/contracts/src/` — interfaces, types and enums, no business logic. The few classes there, such as `Logger` and `DocuviaError`, are [exceptions with a condition](docs/gitbook/guidelines/file-placement-rules.md#q1-am-i-defining-a-shape-an-error-or-a-shared-type).
 - Wrapping a third-party technology (a new DB, a new git tool) → `lib/<tech-name>/src/` — a Technology Provider; self-registers to `docuviaFactory`, no business logic.
 - Core business logic (blast radius, semantic diffing, ...) → `lib/core/src/<domain>/` — the Domain Core; knows _what_ to do with data, not _how_ it was fetched.
 - Combining multiple tools to complete a user task → `lib/ui-core/src/workflows/` — the Orchestration Layer; owns `try/catch` for graceful degradation.

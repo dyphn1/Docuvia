@@ -49,7 +49,7 @@ sequenceDiagram
 - **Key Objects**:
   - `ILogger` Interface: Defines `.info()`, `.debug()`, `.error()`, `.warn()`.
   - `LogEvent` Type: Every log is `{ level, message, context? }`.
-  - _(Exception to Zero-Logic)_: `contracts` may provide the base `Logger` class (an Event Emitter) and register it to the factory, so all layers share the exact same event bus implementation.
+  - _(Exception, see [File Placement](../guidelines/file-placement-rules.md))_: `contracts` provides the base `Logger` class (an Event Emitter) and registers it to the factory, so all layers share the exact same event bus implementation.
 
 ### 🟥 The Presentation Layer (`artifacts/cli`, `mcp`)
 

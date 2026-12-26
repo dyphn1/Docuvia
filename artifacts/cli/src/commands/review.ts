@@ -20,6 +20,7 @@ import { OUTPUT_FORMAT_MARKERS as FORMAT_MARKERS } from "../constants/cli-output
 import { wireSpinnerLogs } from "../utils/wire-spinner-logs.js";
 import { resolveErrorMessage } from "../utils/resolve-error-message.js";
 import { renderReviewMarkdown } from "../utils/render-review-markdown.js";
+import { renderReviewHtml } from "../utils/render-review-html.js";
 
 /** Surfaces each impacted node's L3 "why" data, if any — mirrors query.ts's L3 display convention. */
 function printWhy(affectedNodes: ChangeDetectionResult["affectedNodes"]): void {
@@ -112,10 +113,11 @@ function printHumanResult(
 
 /** Formats printed alone on stdout, without banner or spinner. */
 const MACHINE_RENDERERS: Partial<
-  Record<CliOutputFormat, (result: ReviewResult) => string>
+  Record<CliOutputFormat, (result: ReviewResult) => string | Promise<string>>
 > = {
   [CLI_OUTPUT_FORMATS.JSON]: (result) => JSON.stringify(result, null, 2),
   [CLI_OUTPUT_FORMATS.MARKDOWN]: renderReviewMarkdown,
+  [CLI_OUTPUT_FORMATS.HTML]: renderReviewHtml,
 };
 
 function startSpinner(): ReturnType<typeof ui.spinner> {
@@ -133,7 +135,7 @@ function openScope(cwd: string, baseRef?: string, headRef?: string): string {
 }
 
 /** Thin caller of docuviaApi.review() - mirrors init.ts's Presentation-layer responsibilities.
- *  `--format=markdown` prints the pull-request comment the same way as `--format=json` below.
+ *  `--format=markdown` prints the pull-request comment, and `--format=html` a page, the same way as `--format=json` below.
  *  `--format=json` (roadmap item 31) emits the structured `ChangeDetectionResult` verbatim on
  *  stdout with the banner/spinner suppressed -- a pipe/agent consuming `--format=json` must never
  *  see them. */
@@ -150,7 +152,7 @@ export async function reviewCommand(
 
   try {
     const result = await docuviaApi.review(scopeId, logger);
-    if (renderMachine) ui.log(renderMachine(result));
+    if (renderMachine) ui.log(await renderMachine(result));
     else printHumanResult(result, baseRef, spinner);
   } catch (error: unknown) {
     const message = resolveErrorMessage(error);

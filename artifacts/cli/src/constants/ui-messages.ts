@@ -14,7 +14,7 @@ export const UI_MESSAGES = {
   CLI_INTERACTIVE_NO_TTY:
     "--interactive requires a real terminal and is disabled under CI -- cannot launch the wizard menu.",
   MEMORY_LIMIT_REACHED:
-    "This project needs more than 1 GB of memory. Starting over with Node's own limit.",
+    "init stopped, most likely because it needs more than 1 GB of memory. Starting over with Node's own limit.",
   CLI_INTERACTIVE_UNAVAILABLE:
     "--interactive was requested, but this session has no usable TTY (or is running under CI) -- continuing non-interactively.",
 

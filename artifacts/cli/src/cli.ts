@@ -426,8 +426,15 @@ async function runCommand(
     return;
   }
 
-  // Only `init` reads a whole project at once; for the others a second process costs more.
-  if (command === CLI_COMMANDS.INIT && (await runWithMemoryLimits())) return;
+  // Only `init` reads a whole project at once; for the others a second process costs more. A
+  // second process would ask the questions of an interactive run again.
+  if (
+    command === CLI_COMMANDS.INIT &&
+    !wantsInteractive &&
+    (await runWithMemoryLimits())
+  ) {
+    return;
+  }
 
   if (wantsInteractive && !interactiveEligible) {
     ui.warn(UI_MESSAGES.CLI_INTERACTIVE_UNAVAILABLE);

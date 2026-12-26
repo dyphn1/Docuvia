@@ -8,11 +8,15 @@ import { runWithMemoryLimits } from "./run-with-memory-limits.js";
 describe("runWithMemoryLimits()", () => {
   let dir: string;
   let exitCode: typeof process.exitCode;
+  let listeners: Record<string, number>;
   const execArgv = process.execArgv;
 
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "memory-limits-"));
     exitCode = process.exitCode;
+    listeners = Object.fromEntries(
+      ["SIGINT", "SIGTERM", "SIGHUP"].map((s) => [s, process.listenerCount(s)]),
+    );
     process.execArgv = [];
     vi.stubEnv("NODE_OPTIONS", "");
     vi.stubEnv("DOCUVIA_MEMORY_LIMITED", "");
@@ -79,6 +83,7 @@ describe("runWithMemoryLimits()", () => {
     ["DOCUVIA_MEMORY_LIMITED", "1"],
     ["NODE_OPTIONS", "--max-old-space-size=8192"],
     ["NODE_OPTIONS", "--max_old_space_size=8192"],
+    ["NODE_OPTIONS", "--inspect"],
   ])(
     "[boundary] leaves the work to the caller with %s=%s",
     async (name, value) => {
@@ -87,6 +92,30 @@ describe("runWithMemoryLimits()", () => {
       expect(done).toBe(false);
       expect(starts).toEqual([]);
     },
+  );
+
+  // Windows has no signals: a process that is told to stop just ends.
+  it.skipIf(process.platform === "win32").each([
+    ["SIGINT", 130],
+    ["SIGTERM", 143],
+    ["SIGHUP", 129],
+  ] as const)(
+    "[state-diff] passes %s on, reports %i and does not start over",
+    async (signal, code) => {
+      const ready = path.join(dir, "ready");
+      const timer = setInterval(() => {
+        if (!fs.existsSync(ready)) return;
+        clearInterval(timer);
+        process.emit(signal, signal);
+      }, 20);
+      const { starts } = await run(
+        `require("fs").writeFileSync(${JSON.stringify(ready)}, ""); setTimeout(() => process.exit(134), 20000);`,
+      );
+      expect(process.exitCode).toBe(code);
+      expect(starts).toHaveLength(1);
+      expect(process.listenerCount(signal)).toBe(listeners[signal]);
+    },
+    30_000,
   );
 
   it("[invalid-input] leaves the work to the caller when no process can be started", async () => {

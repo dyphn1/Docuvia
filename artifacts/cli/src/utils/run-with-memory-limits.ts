@@ -1,11 +1,15 @@
 import { spawn } from "node:child_process";
+import os from "node:os";
 import process from "node:process";
 import { ui } from "../ui/wizard.js";
 import { UI_MESSAGES } from "../constants/ui-messages.js";
 
 /** Set for the process that already runs with limits. */
 const LIMITED_ENV_VAR = "DOCUVIA_MEMORY_LIMITED";
-const USER_LIMIT = /max[-_](?:old[-_]space|semi[-_]space|heap)[-_]size/;
+/** The user chose a limit, or a debugger waits for the process that does the work. */
+const LEAVE_ALONE =
+  /max[-_](?:old[-_]space|semi[-_]space|heap)[-_]size|--inspect/;
+const STOP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 /** Node collects garbage late when memory is plentiful: these cut the peak of `init` by 23-40%
  *  without making it slower (#624). They only work when Node starts with them. */
 const SMALL_YOUNG_SPACE = "--max-semi-space-size=8";
@@ -14,16 +18,25 @@ const LIMITS = [
   // A very large project needs more than the first limit; Node's own limit applies here.
   [SMALL_YOUNG_SPACE],
 ];
-/** What Node exits with when the heap limit is reached, where that is not reported as a signal. */
+/** 128 + SIGABRT, and what Node reports on Windows as well. */
 const ABORT_EXIT_CODE = 134;
 
 interface Outcome {
-  code: number | null;
-  signal: NodeJS.Signals | null;
+  code: number;
+  /** The user stopped the command, so it must not start again. */
+  stopped: boolean;
 }
 
-function runOnce(limits: string[], command: string[]): Promise<Outcome> {
-  return new Promise((resolve, reject) => {
+function exitCodeOf(code: number | null, signal: NodeJS.Signals | null) {
+  return code ?? 128 + (signal ? os.constants.signals[signal] : 0);
+}
+
+/** Resolves to `undefined` when no process could be started. */
+function runOnce(
+  limits: string[],
+  command: string[],
+): Promise<Outcome | undefined> {
+  return new Promise((resolve) => {
     const child = spawn(
       process.execPath,
       [...process.execArgv, ...limits, ...command],
@@ -33,59 +46,52 @@ function runOnce(limits: string[], command: string[]): Promise<Outcome> {
         windowsHide: true,
       },
     );
-    // Ctrl+C reaches the child as well, which then decides how to end.
-    const ignore = () => {};
-    const stop = () => child.kill();
-    process.on("SIGINT", ignore);
-    process.on("SIGTERM", stop);
-    const settle = () => {
-      process.off("SIGINT", ignore);
-      process.off("SIGTERM", stop);
+    let stopped = false;
+    // The terminal may have told the child already, but a signal to this process alone has not.
+    const stop = (signal: NodeJS.Signals) => {
+      stopped = true;
+      child.kill(signal);
     };
-    child.once("error", (error) => {
-      settle();
-      reject(error);
+    const settle = (outcome: Outcome | undefined) => {
+      for (const signal of STOP_SIGNALS) process.off(signal, stop);
+      resolve(outcome);
+    };
+    for (const signal of STOP_SIGNALS) process.on(signal, stop);
+    // Also emitted when a signal cannot be delivered; the child then still ends by itself.
+    child.on("error", () => {
+      if (child.pid === undefined) settle(undefined);
     });
-    child.once("exit", (code, signal) => {
-      settle();
-      resolve({ code, signal });
-    });
+    child.once("exit", (code, signal) =>
+      settle({ code: exitCodeOf(code, signal), stopped }),
+    );
   });
 }
 
-function userChoseLimit(): boolean {
+function mustLeaveAlone(): boolean {
   return [...process.execArgv, process.env.NODE_OPTIONS ?? ""].some((option) =>
-    USER_LIMIT.test(option),
+    LEAVE_ALONE.test(option),
   );
-}
-
-function ranOutOfMemory({ code, signal }: Outcome): boolean {
-  return signal === "SIGABRT" || code === ABORT_EXIT_CODE;
 }
 
 /**
  * Runs this command again in a process with memory limits, and once more with a wider limit when
- * it runs out of memory. Resolves to `false` when the caller should do the work itself: it already
- * is that process, the user chose a limit, or no process could be started.
+ * it aborts, which is how Node ends when memory runs out. Starting over is safe because `init`
+ * rebuilds a graph that was not finished (#672). Resolves to `false` when the caller should do the
+ * work itself: it already is that process, the user started Node with options that would be
+ * changed, or no process could be started.
  */
 export async function runWithMemoryLimits(
   command: string[] = process.argv.slice(1),
 ): Promise<boolean> {
-  if (process.env[LIMITED_ENV_VAR] || userChoseLimit()) return false;
+  if (process.env[LIMITED_ENV_VAR] || mustLeaveAlone()) return false;
 
-  for (const [attempt, limits] of LIMITS.entries()) {
-    let outcome: Outcome;
-    try {
-      outcome = await runOnce(limits, command);
-    } catch {
-      return false;
-    }
-    if (ranOutOfMemory(outcome) && attempt < LIMITS.length - 1) {
-      ui.warn(UI_MESSAGES.MEMORY_LIMIT_REACHED);
-      continue;
-    }
-    process.exitCode = outcome.code ?? ABORT_EXIT_CODE;
-    return true;
+  for (const limits of LIMITS) {
+    const outcome = await runOnce(limits, command);
+    if (!outcome) return false;
+    process.exitCode = outcome.code;
+    const isLast = limits === LIMITS[LIMITS.length - 1];
+    if (outcome.stopped || outcome.code !== ABORT_EXIT_CODE || isLast) break;
+    ui.warn(UI_MESSAGES.MEMORY_LIMIT_REACHED);
   }
   return true;
 }

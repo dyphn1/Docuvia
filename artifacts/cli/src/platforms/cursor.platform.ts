@@ -19,7 +19,7 @@ import {
   DOCUVIA_MCP_LAUNCH_ARGS,
 } from "../constants/init-templates.js";
 import { UTF8_ENCODING } from "@workspace/contracts";
-import { writeOrAppend } from "../utils/fs-utils.js";
+import { writeHookScript, writeOrAppend } from "../utils/fs-utils.js";
 
 const HOOK_JS_EXTENSION = ".js";
 const HOOK_CJS_EXTENSION = ".cjs";
@@ -35,13 +35,9 @@ export class CursorPlatform extends BasePlatform {
 
   private async configureHooks(cwd: string): Promise<void> {
     const cursorHooksPath = path.join(cwd, CURSOR_HOOKS_DIR);
-    await fs.mkdir(cursorHooksPath, { recursive: true });
-    await fs.writeFile(
+    await writeHookScript(
       path.join(cursorHooksPath, DOCUVIA_HOOK_CJS_FILENAME),
       DOCUVIA_HOOK_JS,
-      {
-        mode: 0o755,
-      },
     );
 
     let cursorHooksConfig = HOOKS_JSON.replace(

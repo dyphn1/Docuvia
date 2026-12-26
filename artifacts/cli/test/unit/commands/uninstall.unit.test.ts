@@ -22,6 +22,7 @@ vi.mock("@workspace/ui-core", () => ({
       postCommitRemoved: true,
       prePushRemoved: true,
       knowledgeBranchDeleted: true,
+      failed: [],
     }),
     removeDocuviaDir: vi.fn().mockResolvedValue({ removed: true }),
   },
@@ -95,6 +96,7 @@ describe("uninstallCommand", () => {
       postCommitRemoved: true,
       prePushRemoved: true,
       knowledgeBranchDeleted: true,
+      failed: [],
     });
     mockRemoveDocuviaDir.mockReset();
     mockRemoveDocuviaDir.mockResolvedValue({ removed: true });
@@ -117,6 +119,7 @@ describe("uninstallCommand", () => {
         postCommitRemoved: false,
         prePushRemoved: true,
         knowledgeBranchDeleted: false,
+        failed: [],
       };
     });
 
@@ -165,6 +168,35 @@ describe("uninstallCommand", () => {
     expect(ui.success).toHaveBeenCalledWith(
       expect.stringContaining(".docuvia/"),
     );
+  });
+
+  it("[error-handling] names what could not be removed and fails (#688)", async () => {
+    mockClean.mockResolvedValue({ message: "Cleaned" } as any);
+    mockUninstallGitHooks.mockResolvedValue({
+      postCommitRemoved: false,
+      prePushRemoved: true,
+      knowledgeBranchDeleted: false,
+      failed: ["post-commit hook"],
+    });
+
+    await uninstallCommand(process.cwd());
+
+    expect(vi.mocked(ui.warn).mock.calls.at(-1)).toEqual([
+      "Uninstall completed with failures: post-commit hook",
+    ]);
+    expect(process.exitCode).toBe(1);
+  });
+
+  it("[error-handling] shows the warnings of a removal that then fails (#688)", async () => {
+    mockClean.mockResolvedValue({ message: "Cleaned" } as any);
+    mockUninstallGitHooks.mockImplementation(async (_scopeId, logger) => {
+      logger.warn("The post-commit hook was edited");
+      throw new Error("EACCES");
+    });
+
+    await uninstallCommand(process.cwd());
+
+    expect(ui.warn).toHaveBeenCalledWith("The post-commit hook was edited");
   });
 
   it("surfaces a git-hooks-removal failure in the existing partial-failure path", async () => {
@@ -294,6 +326,7 @@ describe("uninstallCommand", () => {
           postCommitRemoved: true,
           prePushRemoved: true,
           knowledgeBranchDeleted: false,
+          failed: [],
         };
       });
 

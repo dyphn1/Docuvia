@@ -4,6 +4,7 @@ import process from "node:process";
 import v8 from "node:v8";
 import { ui } from "../ui/wizard.js";
 import { UI_MESSAGES } from "../constants/ui-messages.js";
+import { removeInitLockOf } from "./init-command-lock.js";
 
 /** Set for the process that already runs with limits. */
 const LIMITED_ENV_VAR = "DOCUVIA_MEMORY_LIMITED";
@@ -62,9 +63,14 @@ function runOnce(
     child.on("error", () => {
       if (child.pid === undefined) settle(undefined);
     });
-    child.once("exit", (code, signal) =>
-      settle({ code: exitCodeOf(code, signal), stopped }),
-    );
+    child.once("exit", (code, signal) => {
+      const outcome = { code: exitCodeOf(code, signal), stopped };
+      // Otherwise the next run waits for the lock of a process that is gone (#688).
+      removeInitLockOf(child.pid!, process.cwd()).then(
+        () => settle(outcome),
+        () => settle(outcome),
+      );
+    });
   });
 }
 

@@ -50,6 +50,7 @@ describe("UninstallHooksWorkflow.execute()", () => {
       postCommitRemoved: true,
       prePushRemoved: true,
       knowledgeBranchDeleted: true,
+      failed: [],
     });
     expect(knowledgeGit.removePostCommitHook).toHaveBeenCalledWith(
       "/workspace",
@@ -74,6 +75,7 @@ describe("UninstallHooksWorkflow.execute()", () => {
       postCommitRemoved: true,
       prePushRemoved: true,
       knowledgeBranchDeleted: false,
+      failed: [],
     });
     expect(knowledgeGit.deleteKnowledgeBranch).not.toHaveBeenCalled();
   });
@@ -95,6 +97,7 @@ describe("UninstallHooksWorkflow.execute()", () => {
       postCommitRemoved: true,
       prePushRemoved: true,
       knowledgeBranchDeleted: false,
+      failed: ["docuvia-knowledge branch"],
     });
     expect(logger.events.some((e) => e.level === "warn")).toBe(true);
   });
@@ -116,6 +119,7 @@ describe("UninstallHooksWorkflow.execute()", () => {
       postCommitRemoved: false,
       prePushRemoved: false,
       knowledgeBranchDeleted: true,
+      failed: [],
     });
   });
 
@@ -136,6 +140,7 @@ describe("UninstallHooksWorkflow.execute()", () => {
       postCommitRemoved: false,
       prePushRemoved: true,
       knowledgeBranchDeleted: true,
+      failed: ["post-commit hook"],
     });
     expect(knowledgeGit.removePrePushHook).toHaveBeenCalled();
     expect(logger.events.some((e) => e.level === "warn")).toBe(true);

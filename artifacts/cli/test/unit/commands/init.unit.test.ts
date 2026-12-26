@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import process from "process";
 import { DEFAULT_HOOKS_CONFIG, docuviaMemory } from "@workspace/contracts";
-import { docuviaApi } from "@workspace/ui-core";
+import { docuviaApi, probeDocuviaResolvable } from "@workspace/ui-core";
 import { initCommand } from "../../../src/commands/init.js";
 import { ui } from "../../../src/ui/wizard.js";
 import {
@@ -15,6 +15,7 @@ import {
 
 vi.mock("@workspace/ui-core", () => ({
   docuviaApi: { init: vi.fn(), listHooks: vi.fn() },
+  probeDocuviaResolvable: vi.fn(),
 }));
 
 const spinnerSucceed = vi.fn();
@@ -102,6 +103,7 @@ describe("initCommand", () => {
     }) as any);
     mockInit.mockReset();
     vi.mocked(docuviaApi.listHooks).mockResolvedValue(DEFAULT_HOOKS_CONFIG);
+    vi.mocked(probeDocuviaResolvable).mockResolvedValue(true);
     spinnerSucceed.mockReset();
     spinnerWarn.mockReset();
     spinnerFail.mockReset();
@@ -255,8 +257,28 @@ describe("initCommand", () => {
     // lock-release `finally` has already completed, with nothing pending after it — including
     // docuviaMemory.deleteScope(), which already ran inside runDatabaseInit()'s own finally.
     expect(deleteScopeSpy).toHaveBeenCalledTimes(1);
-    expect(ClaudePlatform).not.toHaveBeenCalled();
+    const claude = vi.mocked(ClaudePlatform).mock.results[0].value;
+    expect(claude.installHooks).not.toHaveBeenCalled();
   });
+
+  it.each([true, false])(
+    "[happy] ends with the next steps, and warns when the hooks cannot find docuvia (found: %s)",
+    async (found) => {
+      mockInit.mockResolvedValue({ message: "ok" } as never);
+      vi.mocked(probeDocuviaResolvable).mockResolvedValue(found);
+
+      await initCommand(process.cwd(), "codex");
+
+      expect(vi.mocked(ui.success).mock.calls.flat()).toEqual([
+        "Installed agent integrations for: Codex",
+      ]);
+      expect(vi.mocked(ui.info).mock.calls.at(-1)![0]).toContain(
+        "docuvia review",
+      );
+      const warned = vi.mocked(ui.warn).mock.calls.flat().join("\n");
+      expect(warned.includes("npm install -g docuvia")).toBe(!found);
+    },
+  );
 
   it("rejects with a validation error before touching docuviaApi.init when cwd is an empty string", async () => {
     await expect(initCommand("")).rejects.toThrow(
@@ -317,8 +339,10 @@ describe("initCommand", () => {
       );
 
       expect(ui.error).toHaveBeenCalledWith(
-        expect.stringContaining("Unknown --platform value"),
+        expect.stringMatching(/^Unknown --platform value/),
       );
+      // Issue #688: a typo must not leave a graph, a branch and Git hooks behind.
+      expect(mockInit).not.toHaveBeenCalled();
     });
 
     it("installs every platform when --platform is omitted (default behavior preserved)", async () => {

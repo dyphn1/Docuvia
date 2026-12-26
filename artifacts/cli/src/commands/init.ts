@@ -8,13 +8,15 @@ import {
   MemoryKeys,
   LogLevels,
 } from "@workspace/contracts";
-import { docuviaApi } from "@workspace/ui-core";
+import { docuviaApi, probeDocuviaResolvable } from "@workspace/ui-core";
 import "../registration.js";
 import { ui } from "../ui/wizard.js";
 import { createPinoBackedLogger } from "../logging/create-logger.js";
 import { UI_MESSAGES } from "../constants/ui-messages.js";
 import { CLI_ERROR_MESSAGES } from "../constants/cli-errors.js";
+import { resolveErrorMessage } from "../utils/resolve-error-message.js";
 import { selectPlatforms } from "../utils/platform-selection.js";
+import type { BasePlatform } from "../platforms/base.platform.js";
 import { withInitCommandLock } from "../utils/init-command-lock.js";
 import { installSkills } from "../skills/install-skills.js";
 
@@ -70,16 +72,9 @@ async function runDatabaseInit(cwd: string): Promise<void> {
 
 async function configureAgentIntegrations(
   cwd: string,
-  platformFilter: string | undefined,
-  isInteractive: boolean,
+  selectedPlatforms: BasePlatform[],
 ): Promise<void> {
   ui.info(UI_MESSAGES.INIT_AGENT_HOOKS);
-
-  const selectedPlatforms = await selectPlatforms(
-    UI_MESSAGES.INIT_HOOKS_SELECT,
-    platformFilter,
-    isInteractive,
-  );
 
   if (selectedPlatforms.length === 0) {
     ui.info(UI_MESSAGES.INIT_HOOKS_NONE_SELECTED);
@@ -90,8 +85,33 @@ async function configureAgentIntegrations(
     await platform.installHooks(cwd);
   }
 
-  ui.success(UI_MESSAGES.INIT_HOOKS_SUCCESS);
-  ui.info(UI_MESSAGES.INIT_HOOKS_SUPPORTED);
+  ui.success(
+    UI_MESSAGES.INIT_HOOKS_SUCCESS +
+      selectedPlatforms.map(({ name }) => name).join(", "),
+  );
+}
+
+/** Before anything is written, so that a typo does not leave a half set up repository (#688). */
+async function choosePlatforms(
+  platformFilter: string | undefined,
+  isInteractive: boolean,
+): Promise<BasePlatform[]> {
+  try {
+    return await selectPlatforms(
+      UI_MESSAGES.INIT_HOOKS_SELECT,
+      platformFilter,
+      isInteractive,
+    );
+  } catch (error) {
+    ui.error(resolveErrorMessage(error));
+    process.exit(1);
+  }
+}
+
+async function printWhatIsNext(cwd: string): Promise<void> {
+  if (await probeDocuviaResolvable(cwd)) ui.info(UI_MESSAGES.INIT_HOOKS_RUN);
+  else ui.warn(UI_MESSAGES.INIT_HOOKS_CANNOT_RUN);
+  ui.info(UI_MESSAGES.INIT_NEXT_STEPS);
 }
 
 export async function initCommand(
@@ -116,6 +136,11 @@ export async function initCommand(
     }
   }
 
+  const selectedPlatforms = await choosePlatforms(
+    input.platformFilter,
+    isInteractive,
+  );
+
   let databaseInitFailed = false;
   let hooksError: unknown;
   await withInitCommandLock(
@@ -131,11 +156,7 @@ export async function initCommand(
 
       if (!databaseInitFailed) {
         try {
-          await configureAgentIntegrations(
-            input.cwd,
-            input.platformFilter,
-            isInteractive,
-          );
+          await configureAgentIntegrations(input.cwd, selectedPlatforms);
         } catch (error) {
           hooksError = error;
         }
@@ -146,13 +167,14 @@ export async function initCommand(
 
   if (databaseInitFailed) process.exit(1);
   if (hooksError !== undefined) {
-    ui.error(UI_MESSAGES.INIT_HOOKS_FAIL + hooksError);
+    ui.error(UI_MESSAGES.INIT_HOOKS_FAIL + resolveErrorMessage(hooksError));
     process.exit(1);
   }
 
   if (installSkillFiles) {
     handleSkillInstallation(cwd);
   }
+  await printWhatIsNext(input.cwd);
 }
 
 function handleSkillInstallation(cwd: string): void {

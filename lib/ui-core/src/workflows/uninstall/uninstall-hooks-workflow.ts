@@ -22,8 +22,11 @@ export class UninstallHooksWorkflow {
     postCommitRemoved: boolean;
     prePushRemoved: boolean;
     knowledgeBranchDeleted: boolean;
+    /** What is still there because it could not be removed. */
+    failed: string[];
   }> {
     const { workspaceRoot, logger } = this;
+    const failed: string[] = [];
     const knowledgeGit = docuviaFactory.resolve(TOKENS.KnowledgeGitService, {
       logger,
     });
@@ -31,10 +34,12 @@ export class UninstallHooksWorkflow {
     const postCommitRemoved = await this.removeHookSafely(
       () => knowledgeGit.removePostCommitHook(workspaceRoot),
       GitConstants.POST_COMMIT_HOOK_NAME,
+      failed,
     );
     const prePushRemoved = await this.removeHookSafely(
       () => knowledgeGit.removePrePushHook(workspaceRoot),
       GitConstants.PRE_PUSH_HOOK_NAME,
+      failed,
     );
 
     let knowledgeBranchDeleted = false;
@@ -43,13 +48,19 @@ export class UninstallHooksWorkflow {
         ({ deleted: knowledgeBranchDeleted } =
           await knowledgeGit.deleteKnowledgeBranch(workspaceRoot));
       } catch (err) {
+        failed.push(`${GitConstants.KNOWLEDGE_ROOT} branch`);
         this.logger.warn("Failed to delete the docuvia-knowledge git branch", {
           error: err instanceof Error ? err.message : String(err),
         });
       }
     }
 
-    return { postCommitRemoved, prePushRemoved, knowledgeBranchDeleted };
+    return {
+      postCommitRemoved,
+      prePushRemoved,
+      knowledgeBranchDeleted,
+      failed,
+    };
   }
 
   /** Runs a single hook-removal call, catching and logging any failure rather than letting it
@@ -57,11 +68,13 @@ export class UninstallHooksWorkflow {
   private async removeHookSafely(
     remove: () => Promise<{ removed: boolean }>,
     hookName: string,
+    failed: string[],
   ): Promise<boolean> {
     try {
       const { removed } = await remove();
       return removed;
     } catch (err) {
+      failed.push(`${hookName} hook`);
       this.logger.warn(`Failed to remove the ${hookName} git hook`, {
         error: err instanceof Error ? err.message : String(err),
       });

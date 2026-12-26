@@ -71,10 +71,20 @@ describe("Q1 named-import rule configuration hash guard", () => {
     expect(evidence.currentRuleConfigurationSha256).toBe(
       CURRENT_Q1_RULE_CONFIGURATION_SHA256,
     );
-    expect(evidence.tracks).toHaveLength(2);
+    // The proof counts of amendment 3. Two empty results would be equal as well.
+    expect(
+      evidence.tracks.map(
+        (track: {
+          name: string;
+          current: { rules: Record<string, number> };
+        }) => [track.name, track.current.rules["q1:named-import:v1"]],
+      ),
+    ).toEqual([
+      ["VS Code workbench", 5673],
+      ["Docuvia temporal", 3347],
+    ]);
     for (const track of evidence.tracks) {
-      expect(track.current.tables).toEqual(track.certified.tables);
-      expect(track.current.rules["q1:named-import:v1"]).toBeGreaterThan(0);
+      expect(track.current).toEqual(track.certified);
     }
     expect(loadShippedQ1NamedImportCertificationArtifact().status).toBe(
       "loaded",

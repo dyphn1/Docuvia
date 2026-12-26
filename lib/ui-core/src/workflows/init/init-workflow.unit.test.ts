@@ -723,6 +723,42 @@ describe("InitWorkflow.execute()", () => {
       expect(store.close).toHaveBeenCalledTimes(1);
     });
 
+    it("[state-diff] reads every file again when an earlier init was interrupted (#672)", async () => {
+      gitOverrides.getHeadSha = vi.fn().mockResolvedValue("head");
+      (store.projects.getFirst as any).mockReturnValue(existingProjectRow);
+      (store.graph.count as any).mockReturnValue({ l2Nodes: 42, l3Nodes: 0 });
+      (store.meta.get as any).mockReturnValue(undefined);
+      (store.files.getAllHashes as any).mockReturnValue([
+        { filePath: "src/a.ts", contentHash: "hash-a" },
+      ]);
+      const fileDiscovery = docuviaFactory.resolve(TOKENS.FileDiscovery, {
+        logger: createMockLogger(),
+      });
+
+      const result = await new InitWorkflow(
+        tmpDir,
+        createMockLogger(),
+      ).execute();
+
+      expect(result.skippedExistingGraph).toBe(false);
+      const [, known] = (fileDiscovery.discoverFiles as any).mock.calls[0];
+      expect(known.getAllHashes()).toEqual([]);
+    });
+
+    it("[boundary] still skips a graph without a stamp where there is no commit to name", async () => {
+      (store.projects.getFirst as any).mockReturnValue(existingProjectRow);
+      (store.graph.count as any).mockReturnValue({ l2Nodes: 42, l3Nodes: 0 });
+      (store.meta.get as any).mockReturnValue(undefined);
+      gitOverrides.getHeadSha = vi.fn().mockResolvedValue(undefined);
+
+      const result = await new InitWorkflow(
+        tmpDir,
+        createMockLogger(),
+      ).execute();
+
+      expect(result.skippedExistingGraph).toBe(true);
+    });
+
     it("does NOT take the light path when a project row exists but l2Nodes === 0 (matches dispatchAutoMode's !project || l2Nodes === 0 condition -- both must be satisfied to skip)", async () => {
       (store.projects.getFirst as any).mockReturnValue(existingProjectRow);
       (store.graph.count as any).mockReturnValue({ l2Nodes: 0, l3Nodes: 0 });

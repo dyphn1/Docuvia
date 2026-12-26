@@ -2,6 +2,16 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+# [1.34.0](https://github.com/dyphn1/Docuvia/compare/v1.33.1...v1.34.0) (2026-12-26)
+
+### Bug Fixes
+
+- **doctor:** keep the exported answers safe and in step with the page ([a2dabc7](https://github.com/dyphn1/Docuvia/commit/a2dabc770124a8682ad263df746123998284424c))
+
+### Features
+
+- **doctor:** settle contradictions between documents on one page ([2dd9a8e](https://github.com/dyphn1/Docuvia/commit/2dd9a8ee66858e5ed4197a0b23c20bf2ac2c65f6)), closes [#599](https://github.com/dyphn1/Docuvia/issues/599)
+
 ## [1.33.1](https://github.com/dyphn1/Docuvia/compare/v1.33.0...v1.33.1) (2026-12-26)
 
 ### Bug Fixes

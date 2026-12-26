@@ -2,6 +2,17 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.34.7](https://github.com/dyphn1/Docuvia/compare/v1.34.6...v1.34.7) (2026-12-26)
+
+### Bug Fixes
+
+- **init:** notice an interrupted init in a repository without commits ([9c2bb62](https://github.com/dyphn1/Docuvia/commit/9c2bb62f72515c250dbc5c950be233755f064032)), closes [#672](https://github.com/dyphn1/Docuvia/issues/672)
+- **init:** stop cleanly and ask once when init runs with memory limits ([2d3ff75](https://github.com/dyphn1/Docuvia/commit/2d3ff756292fb9ace886f65383f98ee4a03a4c0f)), closes [#624](https://github.com/dyphn1/Docuvia/issues/624)
+
+### Performance Improvements
+
+- **init:** run in a process with memory limits ([877e11a](https://github.com/dyphn1/Docuvia/commit/877e11ae008291454b8a4ce12fcb9718482b7b78)), closes [#624](https://github.com/dyphn1/Docuvia/issues/624)
+
 ## [1.34.6](https://github.com/dyphn1/Docuvia/compare/v1.34.5...v1.34.6) (2026-12-26)
 
 ### Bug Fixes

@@ -4,7 +4,7 @@
   "lint-staged": {
     "*.ts": [
       "prettier --write",
-      "vitest related --run --passWithNoTests --testTimeout=120000 --hookTimeout=120000"
+      "vitest related --run --pool=forks --passWithNoTests --testTimeout=120000 --hookTimeout=120000"
     ],
     "*.{js,json,md,yml,yaml}": "prettier --write --ignore-unknown"
   },
@@ -15,7 +15,7 @@
     "build": "pnpm run typecheck && pnpm -r --if-present run build",
     "typecheck": "tsc --build",
     "lint": "eslint .",
-    "test": "rimraf coverage && vitest run --coverage --testTimeout=120000 --hookTimeout=120000",
+    "test": "rimraf coverage && vitest run --pool=forks --coverage --testTimeout=120000 --hookTimeout=120000",
     "eval:impact": "vitest run artifacts/cli/test/integration/commands/impact-eval.phase6.integration.test.ts artifacts/cli/test/support/impact-eval-scorer.phase6.unit.test.ts --testTimeout=240000 --hookTimeout=240000",
     "eval:impact:honesty": "vitest run --mode phase4-honesty artifacts/cli/test/integration/commands/impact-honesty-report.phase4.integration.test.ts --testTimeout=600000 --hookTimeout=600000",
     "format": "prettier --write .",

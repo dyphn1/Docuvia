@@ -2,6 +2,18 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.34.6](https://github.com/dyphn1/Docuvia/compare/v1.34.5...v1.34.6) (2026-12-26)
+
+### Bug Fixes
+
+- **init:** rebuild the graph after an interrupted init ([c5e910e](https://github.com/dyphn1/Docuvia/commit/c5e910e8c5d8dbeb34dde8c2c8209aafa5155bab)), closes [#672](https://github.com/dyphn1/Docuvia/issues/672)
+
+## [1.34.5](https://github.com/dyphn1/Docuvia/compare/v1.34.4...v1.34.5) (2026-12-26)
+
+### Performance Improvements
+
+- **analyze:** use fewer workers and release what is no longer needed ([f694292](https://github.com/dyphn1/Docuvia/commit/f69429232e5a77fd32fb728f2e5f4f0e8bad6001)), closes [#624](https://github.com/dyphn1/Docuvia/issues/624)
+
 ## [1.34.4](https://github.com/dyphn1/Docuvia/compare/v1.34.3...v1.34.4) (2026-12-26)
 
 ### Performance Improvements

@@ -38,6 +38,7 @@ import { UI_MESSAGES } from "./constants/ui-messages.js";
 import { CLI_ERROR_MESSAGES } from "./constants/cli-errors.js";
 import { ArgParser } from "./utils/arg-parser.js";
 import { resolveOutputFormat } from "./utils/resolve-output-format.js";
+import { runWithMemoryLimits } from "./utils/run-with-memory-limits.js";
 import { readTextFile } from "./utils/read-text-file.js";
 import { getPackageVersion } from "./utils/package-version.js";
 
@@ -424,6 +425,9 @@ async function runCommand(
     ui.log(getCommandUsageText(command));
     return;
   }
+
+  // Only `init` reads a whole project at once; for the others a second process costs more.
+  if (command === CLI_COMMANDS.INIT && (await runWithMemoryLimits())) return;
 
   if (wantsInteractive && !interactiveEligible) {
     ui.warn(UI_MESSAGES.CLI_INTERACTIVE_UNAVAILABLE);

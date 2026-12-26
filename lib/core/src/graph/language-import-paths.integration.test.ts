@@ -474,6 +474,7 @@ describe("links of imports in the graph (#678)", () => {
       "    pub fn go() {",
       "        Self::own();",
       "        Missing::new();",
+      "        <A as Tr>::build();",
       "        Kind::Glob(1);",
       "        kinds::pick();",
       "    }",

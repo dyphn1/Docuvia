@@ -143,27 +143,29 @@ export class PackageCallResolver {
       const file = this.rustModuleFile(sourceFile, module);
       return file ? { targetFile: file, targetSymbol: file } : null;
     }
-    // `Glob::<u8>::new` is a member of `Glob`.
-    const target = rustTarget(
-      imports,
-      receiver.replace(/(::)?<.*>/g, ""),
-      callee,
-    );
+    // `Glob::<u8>::new` is a member of `Glob`; `<T as Trait>::f` needs the type of `T`.
+    const [path = ""] = receiver.split(/(?:::)?</, 1);
+    if (receiver && !path) return null;
+    const target = rustTarget(imports, path, callee);
     if (!target) return this.rustPassedOn(sourceFile, callee, new Set());
-    const type = target.path.at(-1) ?? "";
-    // `module::Type::name` is declared in the file of the module, or where that takes `Type` from.
-    if (!/^[A-Z]/.test(type)) {
-      const file = this.rustModuleFile(sourceFile, target.path);
-      return file ? this.rustExported(file, target.name, new Set()) : null;
+    if (/^[A-Z]/.test(target.path.at(-1) ?? "")) {
+      return this.rustMember(sourceFile, target.path, target.name);
     }
-    const module = target.path.slice(0, -1);
-    const file = this.rustModuleFile(sourceFile, module);
+    const file = this.rustModuleFile(sourceFile, target.path);
+    return file ? this.rustExported(file, target.name, new Set()) : null;
+  }
+
+  /** `module::Type::name` is declared in the file of the module, or where that takes `Type` from. */
+  private rustMember(
+    sourceFile: string,
+    typePath: readonly string[],
+    name: string,
+  ): ResolvedCall | null {
+    const type = typePath.at(-1)!;
+    const file = this.rustModuleFile(sourceFile, typePath.slice(0, -1));
     if (!file) return null;
     const declaration = this.rustExported(file, type, new Set());
-    return this.at(
-      declaration?.targetFile ?? file,
-      memberName(type, target.name),
-    );
+    return this.at(declaration?.targetFile ?? file, memberName(type, name));
   }
 
   /** What `file::name` means to others: declared there, or passed on with `pub use` (#703). */

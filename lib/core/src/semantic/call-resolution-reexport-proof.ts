@@ -12,8 +12,10 @@ import {
   resolveDirectConfiguredImportPath,
   resolveDirectRelativeImportPath,
   type IndexedWorkspace,
+  hasOneIndexedCallSite,
+  workspaceFilePaths,
 } from "./call-resolution-hypothesis-index.js";
-import { HASH_PATTERN, hash } from "./call-resolution-hypothesis-internal.js";
+import { HASH_PATTERN } from "./call-resolution-hypothesis-internal.js";
 
 const MAX_REEXPORT_DEPTH = 16;
 
@@ -91,19 +93,6 @@ function sourceSnapshotAbstentionReason(
   return null;
 }
 
-function hasOneIndexedCallSite(
-  request: CallResolutionHypothesisRequest,
-  workspace: IndexedWorkspace,
-): boolean {
-  const callSites = workspace.callSiteShapesByFile.get(request.callerFilePath);
-  if (!callSites) return false;
-  const requestedHash = hash(request.callSite);
-  return (
-    callSites.filter((callSite) => hash(callSite) === requestedHash).length ===
-    1
-  );
-}
-
 function isNamedImportRequest(
   request: CallResolutionHypothesisRequest,
 ): boolean {
@@ -127,7 +116,7 @@ function resolveModulePath(
   workspace: IndexedWorkspace,
 ): string | null {
   if (!isSupportedImportPath(modulePath)) return null;
-  const availableFilePaths = [...workspace.sourceFilesByPath.keys()];
+  const availableFilePaths = workspaceFilePaths(workspace);
   const relative = modulePath.startsWith("./") || modulePath.startsWith("../");
   const resolved = relative
     ? resolveDirectRelativeImportPath(

@@ -12,7 +12,9 @@ Ask yourself these questions when creating a new file:
 ### Q1: Am I defining a shape, an error, or a shared type?
 
 - **Yes** ➔ `lib/contracts/src/...`
-- **Rule**: This file must contain absolutely zero runtime logic. Only `interface`, `type`, `enum`, or primitive abstract classes.
+- **Rule**: No business logic. Only `interface`, `type`, `enum`, constants, or primitive abstract classes.
+- **Exception**: A class may live here when it does one thing and every layer has to use the same one. These do: `Logger` with its IPC counterparts, `DocuviaError`, `DocuviaFactory` and `DocuviaMemory`. Propose a new one to the owner before adding it.
+- Small pure functions that only read or write a shared format, such as a commit trailer, may stand next to that format.
 
 ### Q2: Am I wrapping a third-party technology? (e.g., a new database, a new git tool)
 

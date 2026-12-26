@@ -2,6 +2,14 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.34.4](https://github.com/dyphn1/Docuvia/compare/v1.34.3...v1.34.4) (2026-12-26)
+
+### Performance Improvements
+
+- **graph:** accept output-equivalent changes to certified rule sources ([9abaef1](https://github.com/dyphn1/Docuvia/commit/9abaef17b123474143cf3ecaf2f96c1c13c1241c)), closes [#623](https://github.com/dyphn1/Docuvia/issues/623)
+- **graph:** stop hashing whole files again for every call site ([332594e](https://github.com/dyphn1/Docuvia/commit/332594eed9128e714c3318ce0092700f765e1490)), closes [#623](https://github.com/dyphn1/Docuvia/issues/623)
+- **graph:** stop scanning the whole project for every file and import ([b04049b](https://github.com/dyphn1/Docuvia/commit/b04049bd589126104b2a87a2d0010f1e399afaf4)), closes [#623](https://github.com/dyphn1/Docuvia/issues/623)
+
 ## [1.34.3](https://github.com/dyphn1/Docuvia/compare/v1.34.2...v1.34.3) (2026-12-26)
 
 ### Bug Fixes

@@ -2,6 +2,12 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.34.2](https://github.com/dyphn1/Docuvia/compare/v1.34.1...v1.34.2) (2026-12-26)
+
+### Bug Fixes
+
+- **doctor:** leave out records and write the whole list of references ([90967cd](https://github.com/dyphn1/Docuvia/commit/90967cd9c2c0b22b75ef11c421adb58f0c704ed9)), closes [#598](https://github.com/dyphn1/Docuvia/issues/598)
+
 ## [1.34.1](https://github.com/dyphn1/Docuvia/compare/v1.34.0...v1.34.1) (2026-12-26)
 
 ### Bug Fixes

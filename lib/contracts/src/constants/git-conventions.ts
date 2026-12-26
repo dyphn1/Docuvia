@@ -175,6 +175,9 @@ export const GitConstants = {
    * value → no-op) and as the delta baseline (`this value -> HEAD`).
    */
   META_KEY_LAST_INGESTED_SOURCE_SHA: "lastIngestedSourceSha",
+  /** `docuvia_meta` key written instead of the one above when there is no commit to name. Either
+   *  one says that a full ingestion reached its end; without both, `init` starts over (#672). */
+  META_KEY_INGESTED_WITHOUT_COMMIT: "ingestedWithoutCommit",
   /** `docuvia_meta` key storing the `node_key` format version (GRPH-006) the graph was last fully
    *  ingested with -- `"2"` once qualified/structural keys are in use, absent/older on a
    *  pre-qualified-key graph. Written only on a full ingestion (`stampFullIngestionForTierB`,

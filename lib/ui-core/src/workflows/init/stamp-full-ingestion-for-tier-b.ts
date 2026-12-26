@@ -19,7 +19,8 @@ import {
  * and `analyze`'s empty-graph full-ingestion branch (`run-full-ingestion.ts`) so the two can never
  * drift again: they used to duplicate this block, and `init` silently lacked it, leaving files
  * parsed by `docuvia init` permanently un-queued for Tier B unless they were touched again by a
- * later commit. No-op on an unborn/headless HEAD (no commit to stamp against yet).
+ * later commit. Without a commit it only marks that the
+ * ingestion reached its end.
  *
  * Also stamps `META_KEY_NODE_KEY_FORMAT_VERSION` (GRPH-006) to `CURRENT_NODE_KEY_FORMAT_VERSION`
  * -- every full ingestion (this is the only place `node_key`s are freshly assigned from scratch)
@@ -35,7 +36,12 @@ export async function stampFullIngestionForTierB(deps: {
   const { store, git, workspaceRoot, parsedResults } = deps;
 
   const headSha = await git.getHeadSha(workspaceRoot);
-  if (!headSha) return;
+  if (!headSha) {
+    await store.withWriteLock(() =>
+      store.meta.set(GitConstants.META_KEY_INGESTED_WITHOUT_COMMIT, "true"),
+    );
+    return;
+  }
 
   const tierBEntries: TierBQueueEntry[] = parsedResults.map((r) => ({
     file: r.file,

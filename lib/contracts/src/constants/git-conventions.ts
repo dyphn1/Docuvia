@@ -164,6 +164,9 @@ export const GitConstants = {
   DEFAULT_LOCAL_PROJECT_ID: 1,
   /** `docuvia_meta` key storing the knowledge-branch commit sha `local.db` was last hydrated from (STOR-002). */
   META_KEY_KNOWLEDGE_TIP_SHA: "hydratedKnowledgeSha",
+  /** `<knowledge sha> <its source sha>` of a snapshot whose graph `hydrate()` did not load because
+   *  local.db was not older (#650). */
+  META_KEY_SKIPPED_SNAPSHOT: "skipped_snapshot",
   /**
    * `docuvia_meta` key storing the source commit sha `local.db`'s graph was last *ingested*
    * from — distinct from `META_KEY_KNOWLEDGE_TIP_SHA`, which tracks the last git *hydration*

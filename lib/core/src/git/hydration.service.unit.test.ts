@@ -1464,3 +1464,112 @@ describe("HydrationService.markSynced()", () => {
     expect(await service.isStale("/workspace", store)).toBe(false);
   });
 });
+
+describe("HydrationService keeps a local graph the snapshot does not build on (#650)", () => {
+  /** `ancestors` lists the `[ancestor, descendant]` pairs that hold; `unknown` shas make git fail. */
+  function setup(
+    ancestors: string[][],
+    { unknown = [] as string[], ingested = "snap" } = {},
+  ) {
+    const git = makeMockGitProvider({
+      getBranchTipSha: vi.fn().mockResolvedValue("know-1"),
+      readFileAtRef: vi.fn(async (_cwd, _ref, file: string) =>
+        file.endsWith(GitConstants.METADATA_JSON_NAME)
+          ? JSON.stringify({ files: [], lastIngestedSourceSha: ingested })
+          : undefined,
+      ),
+      isAncestor: vi.fn(async (_cwd, a: string, b: string) => {
+        if (unknown.includes(a)) throw new Error("bad object");
+        return ancestors.some(([x, y]) => x === a && y === b);
+      }),
+    });
+    const meta = makeMemoryMeta(
+      new Map([[GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA, "local"]]),
+    );
+    const store = makeMockGraphStore({ meta: meta.repo });
+    store.graph.count = vi.fn().mockReturnValue({ l2Nodes: 10, l3Nodes: 0 });
+    return { store, git, ancestors, service: new HydrationService(git) };
+  }
+
+  it.each([
+    [
+      "older snapshot",
+      [
+        ["local", "HEAD"],
+        ["snap", "local"],
+      ],
+      {},
+      true,
+    ],
+    ["snapshot of another branch", [["local", "HEAD"]], {}, true],
+    [
+      "both sides of a merge",
+      [
+        ["local", "HEAD"],
+        ["snap", "HEAD"],
+      ],
+      {},
+      true,
+    ],
+    [
+      "snapshot commit missing from this clone",
+      [["local", "HEAD"]],
+      { unknown: ["snap"] },
+      true,
+    ],
+    [
+      "newer snapshot",
+      [
+        ["local", "HEAD"],
+        ["local", "snap"],
+      ],
+      {},
+      false,
+    ],
+    [
+      "snapshot of the same commit",
+      [["local", "HEAD"]],
+      { ingested: "local" },
+      false,
+    ],
+    ["local graph of another branch", [["snap", "HEAD"]], {}, false],
+    [
+      "local commit missing from this clone",
+      [["snap", "HEAD"]],
+      { unknown: ["local"] },
+      false,
+    ],
+  ])("%s", async (_name, ancestors, options, kept) => {
+    const { store, service } = setup(ancestors, options);
+
+    const result = await service.hydrate("/workspace", store);
+
+    expect(result.hydrated).toBe(!kept);
+    expect(result.refusalReason).toBe(kept ? "local-graph-newer" : undefined);
+    expect(store.graph.bulkLoadGraph).toHaveBeenCalledTimes(kept ? 0 : 1);
+    // Settled either way, so the next read command does not repeat the work or the notice.
+    expect(await service.isStale("/workspace", store)).toBe(false);
+  });
+
+  it("loads the skipped snapshot once another branch is checked out", async () => {
+    const { store, ancestors, service } = setup([["local", "HEAD"]]);
+    await service.hydrate("/workspace", store);
+
+    ancestors.splice(0, 1, ["snap", "HEAD"]);
+
+    expect(await service.isStale("/workspace", store)).toBe(true);
+    expect((await service.hydrate("/workspace", store)).hydrated).toBe(true);
+  });
+
+  it("still reads the snapshot's decisions, and --force loads the graph", async () => {
+    const { store, git, service } = setup([["local", "HEAD"]]);
+
+    await service.hydrate("/workspace", store);
+    expect(git.listFilesAtRef).toHaveBeenCalledTimes(1);
+
+    const forced = await service.hydrate("/workspace", store, undefined, {
+      force: true,
+    });
+    expect(forced.hydrated).toBe(true);
+  });
+});

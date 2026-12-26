@@ -4,6 +4,12 @@ import {
 } from "../constants/cli-flags.js";
 import { CLI_ERROR_MESSAGES } from "../constants/cli-errors.js";
 
+/** Whole documents, which only `review` produces. */
+const DOCUMENT_FORMATS: string[] = [
+  CLI_OUTPUT_FORMATS.MARKDOWN,
+  CLI_OUTPUT_FORMATS.HTML,
+];
+
 /**
  * Presentation-layer gate (roadmap item 31) for the shared `--format=` value shared by
  * `query`/`impact`/`review`. `undefined` (flag absent) is preserved so each command falls back to
@@ -13,11 +19,11 @@ import { CLI_ERROR_MESSAGES } from "../constants/cli-errors.js";
  */
 export function resolveOutputFormat(
   raw: string | undefined,
-  { markdown = false }: { markdown?: boolean } = {},
+  { documents = false }: { documents?: boolean } = {},
 ): CliOutputFormat | undefined {
   if (raw === undefined) return undefined;
   const known = (Object.values(CLI_OUTPUT_FORMATS) as string[]).filter(
-    (format) => markdown || format !== CLI_OUTPUT_FORMATS.MARKDOWN,
+    (format) => documents || !DOCUMENT_FORMATS.includes(format),
   );
   if (known.includes(raw)) return raw as CliOutputFormat;
   throw new Error(CLI_ERROR_MESSAGES.INVALID_FORMAT(raw, known.join(", ")));

@@ -357,6 +357,16 @@ export const UI_MESSAGES = {
   UNINSTALL_HOOKS_SELECT:
     "Which AI Agent integrations would you like to uninstall?",
   UNINSTALL_KEEP_DB: "Skipping local database cleanup (--keep-db).",
+  UNINSTALL_ONLY_PLATFORMS:
+    "The graph, the recorded decisions and the Git hooks stay. To remove everything, run `docuvia uninstall` without --platform.",
+  UNINSTALL_KEEP_DECISIONS_SAVED:
+    "Kept the recorded decisions in the Git branch docuvia-knowledge. `docuvia init` brings them back.",
+  UNINSTALL_KEEP_SELECT: "What should stay?",
+  UNINSTALL_KEEP_CHOICES: {
+    NOTHING: "Nothing",
+    DECISIONS: "The recorded decisions (init rebuilds the rest)",
+    GRAPH: "The whole graph with the decisions",
+  },
   UNINSTALL_INVALID_WORKSPACE_ROOT: "Workspace root must not be empty.",
   UNINSTALL_PLATFORM_FAIL: "Failed to uninstall hooks for ",
   UNINSTALL_PLATFORM_FAIL_MID: ": ",

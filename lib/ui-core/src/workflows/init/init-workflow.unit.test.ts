@@ -436,6 +436,28 @@ describe("InitWorkflow.execute()", () => {
     expect(store.close).toHaveBeenCalledTimes(1);
   });
 
+  it("[error-handling] leaves the branch alone when its decisions cannot be read (#694)", async () => {
+    gitOverrides.getBranchTipSha = vi.fn().mockResolvedValue("tip");
+    const resolveWith = { logger: createMockLogger() };
+    const hydration = docuviaFactory.resolve(
+      TOKENS.HydrationService,
+      resolveWith,
+    );
+    vi.mocked(hydration.importL3Cards).mockRejectedValueOnce(
+      new Error("unreadable"),
+    );
+
+    const result = await new InitWorkflow(tmpDir, createMockLogger()).execute();
+
+    expect(result.success).toBe(true);
+    expect(hydration.importL3Cards).toHaveBeenCalledWith(tmpDir, "tip", store);
+    const { packSnapshotToKnowledgeBranch } = docuviaFactory.resolve(
+      TOKENS.KnowledgeGitService,
+      resolveWith,
+    );
+    expect(packSnapshotToKnowledgeBranch).not.toHaveBeenCalled();
+  });
+
   it("regression: calls hydrationService.markSynced() after persisting so the next read-path command's ensureHydrated() doesn't immediately overwrite the graph just built (see HydrationService.markSynced() docs)", async () => {
     await new InitWorkflow(tmpDir, createMockLogger()).execute();
 

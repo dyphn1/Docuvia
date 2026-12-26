@@ -12,7 +12,9 @@ import {
   TOKENS,
   SnapshotCallSiteAvailabilityStates,
   SnapshotCallResolutionAvailabilityStates,
+  type IGitProvider,
   type IGraphStore,
+  type IHydrationService,
   type IKnowledgeGitService,
   type CallsProjectionCallerPolicy,
 } from "@workspace/contracts";
@@ -122,6 +124,23 @@ function createSnapshotCapabilities(input: {
         }
       : {}),
   };
+}
+
+/**
+ * For a graph built from nothing: takes over the decisions of the knowledge branch, which parsing
+ * cannot find. Call it before packing, or the new snapshot replaces the branch without them (#694).
+ */
+export async function takeOverDecisions(
+  workspaceRoot: string,
+  store: IGraphStore,
+  git: Pick<IGitProvider, "getBranchTipSha">,
+  hydrationService: Pick<IHydrationService, "importL3Cards">,
+): Promise<void> {
+  const tip = await git.getBranchTipSha(
+    workspaceRoot,
+    GitConstants.KNOWLEDGE_ROOT,
+  );
+  if (tip) await hydrationService.importL3Cards(workspaceRoot, tip, store);
 }
 
 /**

@@ -110,7 +110,10 @@ export class SnapshotWorkflow {
     );
   }
 
-  public async execute(): Promise<SnapshotResult> {
+  /** @param options.force also packs a graph that did not change: it can hold newer decisions. */
+  public async execute(
+    options: { force?: boolean } = {},
+  ): Promise<SnapshotResult> {
     const { workspaceRoot, logger } = this;
 
     logger.info(SNAPSHOT_MESSAGES.SNAPSHOTTING);
@@ -132,7 +135,7 @@ export class SnapshotWorkflow {
         store,
       );
 
-      if (shouldSkip) {
+      if (shouldSkip && !options.force) {
         logger.info(
           "Knowledge graph snapshot is already up to date with HEAD, skipping.",
         );

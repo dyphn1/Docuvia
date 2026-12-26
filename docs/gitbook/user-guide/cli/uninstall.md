@@ -14,13 +14,15 @@ _(This command does not accept positional arguments.)_
 
 ### Flags
 
-- `--platform=<slug1,slug2,...>`: Of the agent integrations, only remove the named ones. The Git hooks, the database and the Docuvia blocks in `CLAUDE.md`, `.cursorrules`, `.windsurfrules` and `llms.txt` are removed all the same; use `--keep-db` to keep the data. Available slugs: `cursor`, `claude`, `copilot`, `codex`, `continue`, `hermes`.
+- `--platform=<slug1,slug2,...>`: Remove only the integrations of the named platforms. The graph, the recorded decisions, the Git hooks and every other platform stay as they are. Available slugs: `cursor`, `claude`, `copilot`, `codex`, `continue`, `hermes`. Without this flag everything is removed.
+- `--keep-decisions`: Remove everything except the recorded decisions. They are saved to the hidden `docuvia-knowledge` branch first, and a later `docuvia init` brings them back. If they cannot be saved, nothing is removed. Decisions that still wait for a commit (`analyze --stage`) stay in `.docuvia/pending-l3-decisions.json`.
 - `--keep-db`: Reverse the agent integrations but leave `.docuvia/` (including `local.db`) and the hidden `docuvia-knowledge` git branch in place. By default `uninstall` drops all three — the local database (sharing logic with `docuvia clean`), the rest of the `.docuvia/` directory (logs, lockfiles, `export-topology` artifacts — `clean` deliberately leaves these behind, see [`docuvia clean`](clean.md)), and the orphan `docuvia-knowledge` branch itself.
-- `--interactive`, `-i`: Choose the integrations from a list of checkboxes, on a terminal outside CI and without `--platform`. There is no further confirmation. If both `--platform` and `--interactive` are absent, Docuvia will uninstall all platform integrations non-interactively.
+- `--skills`: Also remove the skill files that `docuvia init --skills` installed.
+- `--interactive`, `-i`: Choose the integrations from a list, on a terminal outside CI and without `--platform`. When all of them are chosen, you are asked what should stay: nothing, the decisions, or the whole graph. If you leave some out, only the chosen ones are removed.
 
 ## Under the Hood
 
-This command gracefully undoes the integration steps performed by `docuvia init` and leaves your own text in shared files alone. It deletes the local graph unless `--keep-db` is given, and `.continue/rules/docuvia.md` as a whole, with any edits you made there.
+This command gracefully undoes the integration steps performed by `docuvia init` and leaves your own text in shared files alone. Without `--platform` it deletes the local graph unless `--keep-db` is given. For Continue it deletes `.continue/rules/docuvia.md` as a whole, with any edits you made there.
 
 ### Features
 
@@ -37,8 +39,14 @@ Remove everything `init` installed, including the local database:
 docuvia uninstall
 ```
 
-Only remove the Cursor integration, keep the local database:
+Only remove the Cursor integration:
 
 ```bash
-docuvia uninstall --platform=cursor --keep-db
+docuvia uninstall --platform=cursor
+```
+
+Remove Docuvia, but keep the decisions for later:
+
+```bash
+docuvia uninstall --keep-decisions
 ```

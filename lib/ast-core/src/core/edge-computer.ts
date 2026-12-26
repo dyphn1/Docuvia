@@ -569,122 +569,66 @@ function collectPythonFromStatementDescriptors(
 }
 
 // ── Rust ──────────────────────────────────────────────────────────────
-function collectRustUseAsClauseDescriptor(
-  arg: Node,
-  descriptors: ParsedImportDescriptor[],
-): void {
-  const pathNode = arg.childForFieldName("path");
-  const aliasNode = arg.childForFieldName("alias");
-  if (pathNode && aliasNode) {
-    descriptors.push({
-      localName: aliasNode.text,
-      originalName: WILDCARD_IMPORT_MARKER,
-      modulePath: pathNode.text,
-    });
+function isInInlineRustModule(stmt: Node): boolean {
+  for (let outer = stmt.parent; outer; outer = outer.parent) {
+    if (outer.type === TreeSitterNodeTypes.MOD_ITEM) return true;
   }
+  return false;
 }
 
-function collectRustScopedUseListAsClauseDescriptor(
-  child: Node,
-  prefix: string,
-  descriptors: ParsedImportDescriptor[],
-): void {
-  const p = child.childForFieldName("path");
-  const a = child.childForFieldName("alias");
-  if (p && a) {
-    descriptors.push({
-      localName: a.text,
-      originalName: WILDCARD_IMPORT_MARKER,
-      modulePath: `${prefix}::${p.text}`,
-    });
-  }
+interface RustUseName {
+  localName: string;
+  modulePath: string;
 }
 
-function collectRustScopedUseListScopedIdentifierDescriptor(
-  child: Node,
-  prefix: string,
-  descriptors: ParsedImportDescriptor[],
-): void {
-  const lastPart = child.descendantsOfType("identifier").pop();
-  if (lastPart) {
-    descriptors.push({
-      localName: lastPart.text,
-      originalName: WILDCARD_IMPORT_MARKER,
-      modulePath: `${prefix}::${child.text}`,
-    });
-  }
+const joinRustPath = (...parts: (string | undefined)[]) =>
+  parts.filter(Boolean).join("::");
+const lastRustSegment = (path: string) => path.slice(path.lastIndexOf(":") + 1);
+
+/** How each part of a `use` adds to the names, given the path in front of it. */
+const RUST_USE_PARTS: Partial<
+  Record<string, (node: Node, prefix: string) => RustUseName[]>
+> = {
+  [TreeSitterNodeTypes.USE_LIST]: (node, prefix) =>
+    node.namedChildren.flatMap((child) =>
+      child ? rustUseNames(child, prefix) : [],
+    ),
+  [TreeSitterNodeTypes.SCOPED_USE_LIST]: (node, prefix) => {
+    const list = node.childForFieldName("list");
+    const path = node.childForFieldName("path")?.text;
+    return list ? rustUseNames(list, joinRustPath(prefix, path)) : [];
+  },
+  [TreeSitterNodeTypes.USE_AS_CLAUSE]: (node, prefix) => {
+    const localName = node.childForFieldName("alias")?.text;
+    const path = node.childForFieldName("path")?.text;
+    if (!localName || !path) return [];
+    const modulePath = path === "self" ? prefix : joinRustPath(prefix, path);
+    return [{ localName, modulePath }];
+  },
+  [TreeSitterNodeTypes.USE_WILDCARD]: (node, prefix) => {
+    const modulePath = joinRustPath(prefix, node.namedChildren[0]?.text);
+    const localName = joinRustPath(modulePath, WILDCARD_IMPORT_MARKER);
+    return [{ localName, modulePath }];
+  },
+  [TreeSitterNodeTypes.SELF]: (_node, prefix) => [
+    { localName: lastRustSegment(prefix), modulePath: prefix },
+  ],
+  [TreeSitterNodeTypes.IDENTIFIER]: rustUseOfPath,
+  [TreeSitterNodeTypes.SCOPED_IDENTIFIER]: rustUseOfPath,
+};
+
+function rustUseOfPath({ text }: Node, prefix: string): RustUseName[] {
+  return [
+    {
+      localName: lastRustSegment(text),
+      modulePath: joinRustPath(prefix, text),
+    },
+  ];
 }
 
-function collectRustScopedUseListChildDescriptor(
-  child: Node,
-  prefix: string,
-  descriptors: ParsedImportDescriptor[],
-): void {
-  if (child.type === TreeSitterNodeTypes.USE_AS_CLAUSE) {
-    collectRustScopedUseListAsClauseDescriptor(child, prefix, descriptors);
-    return;
-  }
-  if (child.type === TreeSitterNodeTypes.IDENTIFIER) {
-    descriptors.push({
-      localName: child.text,
-      originalName: WILDCARD_IMPORT_MARKER,
-      modulePath: `${prefix}::${child.text}`,
-    });
-    return;
-  }
-  if (child.type === TreeSitterNodeTypes.SCOPED_IDENTIFIER) {
-    collectRustScopedUseListScopedIdentifierDescriptor(
-      child,
-      prefix,
-      descriptors,
-    );
-  }
-}
-
-function collectRustScopedUseListDescriptors(
-  arg: Node,
-  descriptors: ParsedImportDescriptor[],
-): void {
-  const pathNode = arg.childForFieldName("path");
-  const listNode = arg.childForFieldName("list");
-  if (!pathNode || !listNode) return;
-
-  const prefix = pathNode.text;
-  for (const child of listNode.namedChildren) {
-    if (!child) continue;
-    collectRustScopedUseListChildDescriptor(child, prefix, descriptors);
-  }
-}
-
-function collectRustScopedOrPlainIdentifierDescriptor(
-  arg: Node,
-  descriptors: ParsedImportDescriptor[],
-): void {
-  const ids = arg.descendantsOfType("identifier");
-  const lastId = ids[ids.length - 1];
-  if (lastId) {
-    descriptors.push({
-      localName: lastId.text,
-      originalName: WILDCARD_IMPORT_MARKER,
-      modulePath: arg.text,
-    });
-  }
-}
-
-function collectRustUseListDescriptors(
-  arg: Node,
-  descriptors: ParsedImportDescriptor[],
-): void {
-  for (const child of arg.namedChildren) {
-    if (!child) continue;
-    if (child.type === TreeSitterNodeTypes.IDENTIFIER) {
-      descriptors.push({
-        localName: child.text,
-        originalName: WILDCARD_IMPORT_MARKER,
-        modulePath: child.text,
-      });
-    }
-  }
+/** The names a `use` brings in, each with its whole path: `use a::{b::{c, d as e}, f::*}`. */
+function rustUseNames(node: Node, prefix = ""): RustUseName[] {
+  return RUST_USE_PARTS[node.type]?.(node, prefix) ?? [];
 }
 
 function collectRustUseDescriptors(
@@ -693,29 +637,17 @@ function collectRustUseDescriptors(
 ): void {
   const arg = stmt.childForFieldName("argument");
   if (!arg) return;
-
-  if (arg.type === TreeSitterNodeTypes.USE_AS_CLAUSE) {
-    collectRustUseAsClauseDescriptor(arg, descriptors);
-    return;
-  }
-
-  if (arg.type === TreeSitterNodeTypes.USE_WILDCARD) return;
-
-  if (arg.type === TreeSitterNodeTypes.SCOPED_USE_LIST) {
-    collectRustScopedUseListDescriptors(arg, descriptors);
-    return;
-  }
-
-  if (
-    arg.type === TreeSitterNodeTypes.SCOPED_IDENTIFIER ||
-    arg.type === TreeSitterNodeTypes.IDENTIFIER
-  ) {
-    collectRustScopedOrPlainIdentifierDescriptor(arg, descriptors);
-    return;
-  }
-
-  if (arg.type === TreeSitterNodeTypes.USE_LIST) {
-    collectRustUseListDescriptors(arg, descriptors);
+  const isInline = isInInlineRustModule(stmt);
+  for (const { localName, modulePath } of rustUseNames(arg)) {
+    // `super` in an inline module is this very file, whose names need no import, and what its
+    // globs bring in is not visible to the rest of the file (#703).
+    const isGlob = localName.endsWith(WILDCARD_IMPORT_MARKER);
+    if (isInline && (isGlob || /^(super|self)\b/.test(modulePath))) continue;
+    descriptors.push({
+      localName,
+      originalName: WILDCARD_IMPORT_MARKER,
+      modulePath,
+    });
   }
 }
 

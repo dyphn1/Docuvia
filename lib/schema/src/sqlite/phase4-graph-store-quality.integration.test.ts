@@ -79,9 +79,9 @@ describe("Phase 4 GraphStore hardening", () => {
     );
 
     expect([...store.graph.getNamesInFiles([".py", ".go"])]).toEqual([
-      { id: ids[0], name: "a.py", file: "a.py" },
-      { id: ids[1], name: "run", file: "a.py" },
-      { id: ids[4], name: "c.go", file: "c.go" },
+      { id: ids[0], name: "a.py", file: "a.py", nodeKey: "a.py" },
+      { id: ids[1], name: "run", file: "a.py", nodeKey: "a.py#run" },
+      { id: ids[4], name: "c.go", file: "c.go", nodeKey: "c.go" },
     ]);
     expect([...store.graph.getNamesInFiles([])]).toEqual([]);
   });

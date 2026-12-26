@@ -1,13 +1,14 @@
 import path from "node:path";
 import {
   LinkTypes,
-  NODE_KEY_SYMBOL_SEPARATOR,
+  splitNodeKey,
   type IGraphStore,
   type ParsedAstFileResult,
 } from "@workspace/contracts";
 import { isPythonFile } from "./language-import-paths.js";
 import { PackageCallResolver } from "./package-call-resolver.js";
 import type { ScopeResolver } from "./scope-resolver.js";
+import { indexSymbolNodes, type SymbolNames } from "./symbol-names.js";
 
 const PASSES_ON: ReadonlySet<string> = new Set([
   LinkTypes.IMPORTS,
@@ -21,23 +22,39 @@ const PASSES_ON: ReadonlySet<string> = new Set([
  */
 export class StoredNames {
   private readonly originsByFile = new Map<string, Map<string, number>>();
+  private readonly symbolsByFile = new Map<string, Map<string, number>>();
 
   constructor(private readonly store: IGraphStore) {}
 
   public declares(file: string, name: string): boolean {
-    return (
-      name !== file &&
-      this.store.graph.findNodeIdByName(file, name) !== undefined
-    );
+    return name !== file && this.symbolId(file, name) !== undefined;
+  }
+
+  /** The node of a symbol, given as `Type.member` or `name`; undefined when several fit. */
+  public symbolId(file: string, name: string): number | undefined {
+    const { graph } = this.store;
+    if (!graph.getSymbolNodes) return graph.findNodeIdByName(file, name);
+    let symbols = this.symbolsByFile.get(file);
+    if (!symbols) {
+      symbols = indexSymbolNodes(graph.getSymbolNodes(file));
+      this.symbolsByFile.set(file, symbols);
+    }
+    return symbols.get(name);
   }
 
   /** The file that declares a name which `file` imports or passes on. */
   public originOf(file: string, name: string): string | undefined {
     const id = this.origins(file).get(name);
     if (id === undefined) return undefined;
-    return this.store.graph
-      .getNodeKeyById?.(id)
-      ?.split(NODE_KEY_SYMBOL_SEPARATOR)[0];
+    const nodeKey = this.store.graph.getNodeKeyById?.(id);
+    return nodeKey && splitNodeKey(nodeKey).file;
+  }
+
+  /** The files that `file` imports as a whole, such as `use module::*`. */
+  public importedFiles(file: string): string[] {
+    return [...this.origins(file)]
+      .filter(([name, id]) => this.store.graph.getNodeKeyById?.(id) === name)
+      .map(([name]) => name);
   }
 
   private origins(file: string): Map<string, number> {
@@ -75,10 +92,16 @@ export function registerIndexedFiles(
   );
   if (extensions.size === 0) return;
 
-  const symbolsByFile = new Map<string, Set<string>>();
-  for (const { name, file } of store.graph.getNamesInFiles([...extensions])) {
-    const symbols = symbolsByFile.get(file) ?? new Set();
-    if (name !== file) symbols.add(name);
+  const symbolsByFile = new Map<string, SymbolNames>();
+  for (const { name, file, nodeKey } of store.graph.getNamesInFiles([
+    ...extensions,
+  ])) {
+    const symbols = symbolsByFile.get(file) ?? { all: [], exact: [] };
+    if (name !== file) {
+      const exact = splitNodeKey(nodeKey).symbol;
+      symbols.all.push(name, exact);
+      symbols.exact.push(exact);
+    }
     symbolsByFile.set(file, symbols);
   }
   for (const [file, symbols] of symbolsByFile) {

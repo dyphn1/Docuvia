@@ -1,10 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { ImportDescriptor } from "./scope-resolver.js";
+import type { StoredNames } from "./stored-names.js";
+import { memberName } from "./symbol-names.js";
 
 const GO_EXTENSION = ".go";
 const RUST_EXTENSION = ".rs";
 export const GO_TEST_SUFFIX = "_test.go";
+/** How `use a::*` ends as a local name. */
+const RUST_GLOB = "::*";
 
 export interface ResolvedCall {
   targetFile: string;
@@ -41,7 +45,14 @@ export class PackageCallResolver {
   private goDirectories: ReadonlyMap<string, readonly string[]> | undefined;
   private rustCrates: ReadonlyMap<string, ReadonlySet<string>> | undefined;
 
-  public constructor(private readonly workspaceRoot: string) {}
+  /** @param importsOf what a parsed file imports; `undefined` for one that is only in the graph. */
+  public constructor(
+    private readonly workspaceRoot: string,
+    private readonly importsOf: (
+      file: string,
+    ) => readonly ImportDescriptor[] | undefined = () => undefined,
+    private readonly storedNames?: StoredNames,
+  ) {}
 
   public static supports(filePath: string): boolean {
     return filePath.endsWith(GO_EXTENSION) || filePath.endsWith(RUST_EXTENSION);
@@ -127,14 +138,99 @@ export class PackageCallResolver {
     receiver: string,
     callee: string,
   ): ResolvedCall | null {
-    const target = rustTarget(imports, receiver, callee);
-    if (!target) return null;
-    // `module::Type::name` is declared in the file of the module.
-    const module = /^[A-Z]/.test(target.path.at(-1) ?? "")
-      ? target.path.slice(0, -1)
-      : target.path;
-    const file = this.rustModuleFile(sourceFile, module);
-    return file ? this.at(file, target.name) : null;
+    if (callee.endsWith(RUST_GLOB)) {
+      const module = callee.slice(0, -RUST_GLOB.length).split("::");
+      const file = this.rustModuleFile(sourceFile, module);
+      return file ? { targetFile: file, targetSymbol: file } : null;
+    }
+    // `Glob::<u8>::new` is a member of `Glob`; `<T as Trait>::f` needs the type of `T`.
+    const [path = ""] = receiver.split(/(?:::)?</, 1);
+    if (receiver && !path) return null;
+    const target = rustTarget(imports, path, callee);
+    if (!target) return this.rustPassedOn(sourceFile, callee, new Set());
+    if (/^[A-Z]/.test(target.path.at(-1) ?? "")) {
+      return this.rustMember(sourceFile, target.path, target.name);
+    }
+    const file = this.rustModuleFile(sourceFile, target.path);
+    return file ? this.rustExported(file, target.name, new Set()) : null;
+  }
+
+  /** `module::Type::name` is declared in the file of the module, or where that takes `Type` from. */
+  private rustMember(
+    sourceFile: string,
+    typePath: readonly string[],
+    name: string,
+  ): ResolvedCall | null {
+    const type = typePath.at(-1)!;
+    const file = this.rustModuleFile(sourceFile, typePath.slice(0, -1));
+    if (!file) return null;
+    const declaration = this.rustExported(file, type, new Set());
+    return this.at(declaration?.targetFile ?? file, memberName(type, name));
+  }
+
+  /** What `file::name` means to others: declared there, or passed on with `pub use` (#703). */
+  private rustExported(
+    file: string,
+    name: string,
+    visited: Set<string>,
+  ): ResolvedCall | null {
+    return this.at(file, name) ?? this.rustPassedOn(file, name, visited);
+  }
+
+  private rustPassedOn(
+    file: string,
+    name: string,
+    visited: Set<string>,
+  ): ResolvedCall | null {
+    if (visited.has(file)) return null;
+    visited.add(file);
+    const imports = this.importsOf(file);
+    const named = imports?.find(({ localName }) => localName === name);
+    if (named) return this.rustNamedImport(file, named, name, visited);
+    const origin = imports ? undefined : this.storedNames?.originOf(file, name);
+    if (origin) return this.at(origin, name);
+    return this.rustThroughGlobs(file, imports, name, visited);
+  }
+
+  private rustNamedImport(
+    file: string,
+    { modulePath }: ImportDescriptor,
+    name: string,
+    visited: Set<string>,
+  ): ResolvedCall | null {
+    const path = modulePath.split("::");
+    // shortcut: `pub use a::b as c` is not followed, because the graph does not keep `c` (#705).
+    if (path.pop() !== name) return null;
+    const from = this.rustModuleFile(file, path);
+    return from ? this.rustExported(from, name, visited) : null;
+  }
+
+  private rustThroughGlobs(
+    file: string,
+    imports: readonly ImportDescriptor[] | undefined,
+    name: string,
+    visited: Set<string>,
+  ): ResolvedCall | null {
+    // Two globs with the same name: which one is meant is unknown.
+    const found = new Map<string, ResolvedCall>();
+    for (const from of this.rustGlobs(file, imports)) {
+      const target = this.rustExported(from, name, visited);
+      if (target) found.set(target.targetFile, target);
+    }
+    const [only, ...others] = found.values();
+    return only && others.length === 0 ? only : null;
+  }
+
+  private rustGlobs(
+    file: string,
+    imports: readonly ImportDescriptor[] | undefined,
+  ): readonly string[] {
+    if (!imports) return this.storedNames?.importedFiles(file) ?? [];
+    return imports.flatMap(({ localName, modulePath }) => {
+      if (!localName.endsWith(RUST_GLOB)) return [];
+      const from = this.rustModuleFile(file, modulePath.split("::"));
+      return from ? [from] : [];
+    });
   }
 
   private rustModuleFile(
@@ -252,6 +348,11 @@ export class PackageCallResolver {
     } catch {
       return undefined; // No manifest here.
     }
+  }
+
+  /** Whether the file has a function or type of this name, not only a method. */
+  public declares(file: string, name: string): boolean {
+    return this.at(file, name) !== null;
   }
 
   private at(file: string, symbol: string): ResolvedCall | null {

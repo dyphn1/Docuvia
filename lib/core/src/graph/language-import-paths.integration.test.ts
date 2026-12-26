@@ -381,6 +381,171 @@ describe("links of imports in the graph (#678)", () => {
     );
   });
 
+  // TDD-SOURCE: issue #703 calls through `pub use` had no link
+  it("[state-diff] follows pub use to the declaring file, also after an update (#703)", async () => {
+    const user = [
+      "use shop::{pay, refund, Price, Tax};",
+      "use shop::deep::ship;",
+      "",
+      "pub fn order() {",
+      "    pay();",
+      "    refund();",
+      "    ship();",
+      "    Price::new();",
+      "    Tax::rate();",
+      "    shop::pay();",
+      "}",
+      "",
+    ].join("\n");
+    const sources: Record<string, string> = {
+      "shop/src/lib.rs":
+        "pub mod api;\npub mod deep;\nmod tax;\nmod other;\npub use api::{pay, Price};\npub use tax::*;\npub use deep::back::refund;\n",
+      "shop/src/api.rs":
+        "pub struct Price {}\n\nimpl Price {\n    pub fn new() {}\n}\n\npub fn pay() {}\n",
+      "shop/src/tax.rs":
+        "pub struct Tax {}\n\nimpl Tax {\n    pub fn rate() {}\n}\n",
+      "shop/src/other.rs":
+        "pub fn pay() {}\n\npub fn new() {}\n\nmod tests {\n    use super::*;\n}\n",
+      "shop/src/deep/mod.rs": "pub mod back;\npub use self::back::*;\n",
+      "shop/src/deep/back.rs": "pub fn refund() {}\n\npub fn ship() {}\n",
+      "app/src/main.rs": user,
+    };
+    for (const crate of ["shop", "app"]) {
+      fs.mkdirSync(path.join(root, crate), { recursive: true });
+      fs.writeFileSync(
+        path.join(root, crate, "Cargo.toml"),
+        `[package]\nname = "${crate}"\n`,
+      );
+    }
+    await persist(sources, true);
+    const complete = links();
+    const calls = [...new Set(complete)].filter((link) =>
+      link.startsWith("calls "),
+    );
+    expect(calls).toEqual(
+      [
+        "api.rs#Price.new",
+        "api.rs#pay",
+        "deep/back.rs#refund",
+        "deep/back.rs#ship",
+        "tax.rs#Tax.rate",
+      ].map((to) => `calls app/src/main.rs#order -> shop/src/${to}`),
+    );
+    // `super` in an inline module is this file, not the one above it.
+    expect(complete.join()).not.toContain("shop/src/other.rs ->");
+
+    await persist({ "app/src/main.rs": `${user}\n` }, false);
+    expect(links()).toEqual(complete);
+  });
+
+  it("[boundary] does not take a Go package for a symbol of the same folder (#708)", async () => {
+    fs.writeFileSync(path.join(root, "go.mod"), "module x\n");
+    await persist(
+      {
+        "page/page.go": "package page\n\nfunc Load() {}\n",
+        "site/own.go": "package site\n\nfunc page() {}\n",
+        "site/use.go":
+          'package site\n\nimport "x/page"\n\nfunc Run() {\n\tpage.Load()\n}\n',
+        "site/idle.go": 'package site\n\nimport "x/page"\n\nvar P page.Kind\n',
+      },
+      true,
+    );
+    expect(links()).toEqual(["calls site/use.go#Run -> page/page.go#Load"]);
+  });
+
+  it("[happy] tells members with the same name apart, on both ends of a call", async () => {
+    const caller = [
+      "use crate::{glob::{Glob, make as build}, kinds::{self, *}};",
+      "",
+      "pub struct A {}",
+      "",
+      "impl A {",
+      "    pub fn go() {",
+      "        Self::own();",
+      "        Glob::<u8>::new();",
+      "        build();",
+      "    }",
+      "    pub fn own() {}",
+      "}",
+      "",
+      "pub struct B {}",
+      "",
+      "impl B {",
+      "    pub fn go() {",
+      "        Self::own();",
+      "        Missing::new();",
+      "        <A as Tr>::build();",
+      "        Kind::Glob(1);",
+      "        kinds::pick();",
+      "    }",
+      "    pub fn own() {}",
+      "}",
+      "",
+    ].join("\n");
+    fs.writeFileSync(path.join(root, "Cargo.toml"), '[package]\nname = "x"\n');
+    await persist(
+      {
+        "src/lib.rs": "mod glob;\nmod kinds;\nmod user;\n",
+        "src/glob.rs":
+          "pub struct Glob {}\n\nimpl Glob {\n    pub fn new() {}\n}\n\npub struct Builder {}\n\nimpl Builder {\n    pub fn new() {}\n    pub fn make() {}\n}\n\npub fn make() {}\n",
+        "src/kinds.rs":
+          "pub enum Kind {\n    Glob(u8),\n}\n\npub struct Glob {}\n\npub fn pick() {}\n",
+        "src/user.rs": caller,
+      },
+      true,
+    );
+    const complete = links();
+    expect(complete.filter((link) => link.startsWith("calls "))).toEqual([
+      "calls src/user.rs#A.go -> src/glob.rs#Glob.new",
+      "calls src/user.rs#A.go -> src/glob.rs#make",
+      "calls src/user.rs#A.go -> src/user.rs#A.own",
+      "calls src/user.rs#B.go -> src/kinds.rs#pick",
+      "calls src/user.rs#B.go -> src/user.rs#B.own",
+    ]);
+    await persist({ "src/user.rs": `${caller}\n` }, false);
+    expect(links()).toEqual(complete);
+  });
+
+  it("[boundary] a plain Go call means a function, never a method", async () => {
+    fs.writeFileSync(path.join(root, "go.mod"), "module x\n");
+    const caller =
+      'package site\n\nimport "x/page"\n\nfunc Run() {\n\tpage.New()\n\tpos()\n}\n';
+    await persist(
+      {
+        "page/page.go":
+          "package page\n\ntype P struct{}\n\nfunc New() {}\n\nfunc (p *P) New() {}\n",
+        "site/a.go":
+          "package site\n\ntype S struct{}\n\nfunc (s *S) pos() {}\n",
+        "site/b.go": "package site\n\nfunc pos() {}\n",
+        "site/use.go": caller,
+      },
+      true,
+    );
+    const complete = links();
+    expect(complete).toEqual([
+      "calls site/use.go#Run -> page/page.go#New",
+      "calls site/use.go#Run -> site/b.go#pos",
+    ]);
+    await persist({ "site/use.go": `${caller}\n` }, false);
+    expect(links()).toEqual(complete);
+  });
+
+  it("[boundary] links nothing when two globs pass on the same name (#703)", async () => {
+    fs.mkdirSync(path.join(root, "src"), { recursive: true });
+    fs.writeFileSync(path.join(root, "Cargo.toml"), '[package]\nname = "x"\n');
+    await persist(
+      {
+        "src/lib.rs":
+          "mod a;\nmod b;\nmod user;\npub use a::*;\npub use b::*;\n",
+        "src/a.rs": "pub use crate::b::*;\npub fn go() {}\n",
+        "src/b.rs": "pub use crate::a::*;\npub fn go() {}\n",
+        "src/user.rs": "pub fn run() {\n    crate::go();\n}\n",
+      },
+      true,
+    );
+    expect(links().filter((link) => link.startsWith("calls "))).toEqual([]);
+  });
+
   it("[state-diff] keeps an unused import of what a package declares when the importer is parsed again", async () => {
     const caller = "from pkg import run\n";
     await persist(

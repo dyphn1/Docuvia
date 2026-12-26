@@ -17,6 +17,7 @@ import {
 import { ConfigFilenames } from "../discovery/discovery-constants.js";
 import { readFileWithinRoot, resolveWithinRoot } from "../utils/safe-fs.js";
 import type { StoredNames } from "./stored-names.js";
+import { memberName, type SymbolNames } from "./symbol-names.js";
 
 /**
  * Cross-file call/implements/extends edge resolution — the logic `persist-ast-graph.ts` uses
@@ -76,6 +77,17 @@ const RESOLVABLE_INDEX_SUFFIXES = ["/index.ts", "/index.js"];
 /** Go source file extension — used to gate the directory-scoped same-package fallback in
  *  `resolveCall`/`resolveGoSamePackageCall` below (roadmap item 19). */
 const GO_FILE_EXTENSION = ".go";
+const RUST_FILE_EXTENSION = ".rs";
+
+/** How the languages write "the type this code belongs to". */
+const SELF_RECEIVERS: ReadonlySet<string> = new Set(["this", "self", "Self"]);
+
+interface MemberCallContext {
+  /** The type whose method contains the call. */
+  owner?: string;
+  /** `a.f()` on a value, as opposed to the path `a::f()`. */
+  isValue?: boolean;
+}
 
 const ScopeResolverMessages = {
   TSCONFIG_PARSE_FAILED: "Failed to JSON-parse tsconfig.json",
@@ -112,7 +124,11 @@ export class ScopeResolver {
     private readonly logger: ILogger = createNoopLogger(),
     private readonly storedNames?: StoredNames,
   ) {
-    this.packageCalls = new PackageCallResolver(workspaceRoot);
+    this.packageCalls = new PackageCallResolver(
+      workspaceRoot,
+      (file) => this.importsByFile.get(file),
+      storedNames,
+    );
     this.languageImports = new LanguageImportPaths(
       workspaceRoot,
       (file, name) => this.declaresLocal(file, name),
@@ -185,25 +201,26 @@ export class ScopeResolver {
     imports: ImportDescriptor[],
     exports: string[],
     locals: string[],
+    exact: string[] = locals,
   ) {
     // We store using relative paths to workspace root, using posix forward slashes
     const normalizedPath = filePath.replace(/\\/g, "/");
     this.importsByFile.set(normalizedPath, imports);
     this.exportsByFile.set(normalizedPath, new Set(exports));
-    this.registerSymbols(normalizedPath, new Set(locals));
+    this.registerSymbols(normalizedPath, { all: locals, exact });
   }
 
   /** A Go, Rust or Python file that is in the graph but not parsed now. Without it, updating one file
    *  dropped its calls into every file that did not change. */
-  public registerIndexedFile(filePath: string, symbols: ReadonlySet<string>) {
+  public registerIndexedFile(filePath: string, symbols: SymbolNames) {
     if (!this.localsByFile.has(filePath)) {
-      this.registerSymbols(filePath, new Set(symbols));
+      this.registerSymbols(filePath, symbols);
     }
   }
 
-  private registerSymbols(normalizedPath: string, locals: Set<string>) {
-    this.localsByFile.set(normalizedPath, locals);
-    this.packageCalls.register(normalizedPath, locals);
+  private registerSymbols(normalizedPath: string, { all, exact }: SymbolNames) {
+    this.localsByFile.set(normalizedPath, new Set(all));
+    this.packageCalls.register(normalizedPath, new Set(exact));
 
     if (normalizedPath.endsWith(GO_FILE_EXTENSION)) {
       const dir = path.posix.dirname(normalizedPath);
@@ -223,8 +240,11 @@ export class ScopeResolver {
     const normalizedSource = sourceFilePath.replace(/\\/g, "/");
 
     // 1. Check if it's local
-    const locals = this.localsByFile.get(normalizedSource);
-    if (locals && locals.has(callName)) {
+    // In Go and Rust, a plain name never means a method.
+    const isLocal = PackageCallResolver.supports(normalizedSource)
+      ? this.packageCalls.declares(normalizedSource, callName)
+      : this.localsByFile.get(normalizedSource)?.has(callName);
+    if (isLocal) {
       return { targetFile: normalizedSource, targetSymbol: callName };
     }
 
@@ -324,17 +344,36 @@ export class ScopeResolver {
     sourceFilePath: string,
     receiverText: string,
     calleeName: string,
+    { owner, isValue = false }: MemberCallContext = {},
   ): { targetFile: string; targetSymbol: string } | null {
     const normalizedSource = sourceFilePath.replace(/\\/g, "/");
 
+    const own = this.ownMember(
+      normalizedSource,
+      receiverText,
+      calleeName,
+      owner,
+    );
+    if (own) return own;
+
     // 1. this/super -> same-file method.
     if (receiverText === "this" || receiverText === "super") {
-      if (this.localsByFile.get(normalizedSource)?.has(calleeName)) {
-        return { targetFile: normalizedSource, targetSymbol: calleeName };
-      }
-      return null;
+      return this.sameFileSymbol(normalizedSource, calleeName);
     }
+    return this.resolveOnReceiver(
+      normalizedSource,
+      receiverText,
+      calleeName,
+      isValue,
+    );
+  }
 
+  private resolveOnReceiver(
+    normalizedSource: string,
+    receiverText: string,
+    calleeName: string,
+    isValue: boolean,
+  ): { targetFile: string; targetSymbol: string } | null {
     // 2. Receiver is an imported binding -> method lives in the binding's defining module.
     const viaImport = this.resolveImportReceiverMethod(
       normalizedSource,
@@ -342,16 +381,22 @@ export class ScopeResolver {
       calleeName,
     );
     if (viaImport) return viaImport;
-    const viaPackage = this.packageCalls.resolve(
-      normalizedSource,
-      this.importsByFile.get(normalizedSource) ?? [],
-      receiverText,
-      calleeName,
-    );
+    // `tt.f()` on a Rust value that is called like a crate.
+    const isPath = !isValue || !normalizedSource.endsWith(RUST_FILE_EXTENSION);
+    const viaPackage =
+      isPath &&
+      this.packageCalls.resolve(
+        normalizedSource,
+        this.importsByFile.get(normalizedSource) ?? [],
+        receiverText,
+        calleeName,
+      );
     if (viaPackage) return viaPackage;
+    // `fnv::HashMap::default()` leads somewhere else, not to a `default` of this file.
+    if (isPath && normalizedSource.endsWith(RUST_FILE_EXTENSION)) return null;
 
     // 3. Same-file static/local-object heuristic.
-    return this.isForeignRustType(normalizedSource, receiverText)
+    return this.cannotBeLocalMember(normalizedSource, calleeName)
       ? null
       : this.sameFileSymbol(normalizedSource, calleeName);
   }
@@ -362,13 +407,24 @@ export class ScopeResolver {
       : null;
   }
 
-  /** `Vec::new()` in a file with its own `new`: the type is not from this file. */
-  private isForeignRustType(sourceFile: string, receiver: string): boolean {
+  /** `this.run()` is the `run` of the type it is written in, and `Glob.new()` that of `Glob`. */
+  private ownMember(
+    sourceFile: string,
+    receiver: string,
+    callee: string,
+    owner: string | undefined,
+  ) {
+    const type = SELF_RECEIVERS.has(receiver) ? owner : receiver;
+    return type
+      ? this.sameFileSymbol(sourceFile, memberName(type, callee))
+      : null;
+  }
+
+  /** `t.New()` in a file with a function `New`: that is no method. */
+  private cannotBeLocalMember(sourceFile: string, callee: string): boolean {
     return (
-      sourceFile.endsWith(".rs") &&
-      /^[A-Z]/.test(receiver) &&
-      receiver !== "Self" &&
-      !this.localsByFile.get(sourceFile)?.has(receiver)
+      PackageCallResolver.supports(sourceFile) &&
+      this.packageCalls.declares(sourceFile, callee)
     );
   }
 
@@ -389,6 +445,14 @@ export class ScopeResolver {
         imp.originalName,
       );
       if (!bindingFile) continue;
+      const ofReceiver = this.memberOfReceiver(
+        normalizedSource,
+        imp,
+        receiverText,
+        calleeName,
+        bindingFile,
+      );
+      if (ofReceiver) return ofReceiver;
       const viaReexport = this.resolveReexportTarget(
         normalizedSource,
         bindingFile,
@@ -410,6 +474,24 @@ export class ScopeResolver {
       // re-exported members): keep scanning other same-named bindings, else fall through.
     }
     return null;
+  }
+
+  /** `Foo.create()` with an imported class `Foo` that has a member `create`. */
+  private memberOfReceiver(
+    source: string,
+    imp: ImportDescriptor,
+    receiver: string,
+    callee: string,
+    bindingFile: string,
+  ): { targetFile: string; targetSymbol: string } | null {
+    const type =
+      imp.originalName === WILDCARD_IMPORT_MARKER ? receiver : imp.originalName;
+    const targetSymbol = memberName(type, callee);
+    const declaration = this.resolveReexportTarget(source, bindingFile, type);
+    return declaration &&
+      this.declaresLocal(declaration.targetFile, targetSymbol)
+      ? { targetFile: declaration.targetFile, targetSymbol }
+      : null;
   }
 
   /**
@@ -606,7 +688,7 @@ export class ScopeResolver {
       ) {
         continue;
       }
-      if (this.localsByFile.get(file)?.has(callName)) {
+      if (this.packageCalls.declares(file, callName)) {
         return { targetFile: file, targetSymbol: callName };
       }
     }

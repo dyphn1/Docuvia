@@ -366,6 +366,8 @@ export interface IGraphNodesRepo {
     linkType: string;
   }): void;
   findNodeIdByName(filePath: string, name: string): number | undefined;
+  /** The nodes of one file and its symbols, oldest first. */
+  getSymbolNodes?(filePath: string): Array<{ id: number; nodeKey: string }>;
   /** Row counts of `l2_nodes`/`l3_nodes` — used by `status`. */
   count(): { l2Nodes: number; l3Nodes: number };
   /**
@@ -457,7 +459,7 @@ export interface IGraphNodesRepo {
    */
   getNamesInFiles(
     extensions: readonly string[],
-  ): Iterable<{ id: number; name: string; file: string }>;
+  ): Iterable<{ id: number; name: string; file: string; nodeKey: string }>;
   /** Every `node_links` row — used by `export-topology`. */
   getAllLinks(): NodeLinkRow[];
   /**

@@ -9,7 +9,7 @@ import { TestSandbox } from "../support/sandbox.js";
 const FILES: Record<string, string> = {
   "svc/go.mod": "module example.com/svc\n\ngo 1.22\n",
   "svc/auth/auth.go":
-    "package auth\n\nfunc Verify() {}\n\nfunc helper() {}\n\ntype T struct{}\n\nfunc (t T) Close() {}\n",
+    "package auth\n\nfunc Verify() {}\n\nfunc helper() {}\n\ntype T struct{}\n\nfunc (t T) Close() {}\n\nfunc closes(t T) {\n\tt.Close()\n}\n",
   "svc/auth/same.go": "package auth\n\nfunc samePackage() {\n\thelper()\n}\n",
   "svc/other/auth/auth.go": "package auth\n\nfunc Verify() {}\n",
   "svc/cmd/main.go":
@@ -20,7 +20,7 @@ const FILES: Record<string, string> = {
   "lib/lib.go": "package lib\n\nfunc Versioned() {}\n",
   "svc/cmd/v2.go":
     'package main\n\nimport "example.com/lib/v2"\n\nfunc useV2() {\n\tlib.Versioned()\n}\n',
-  "svc/auth/closes.go": "package auth\n\nfunc closes(t T) {\n\tClose()\n}\n",
+  "svc/auth/closes.go": "package auth\n\nfunc other() {}\n",
   "engine/Cargo.toml": '[package]\nname = "my-engine"\nversion = "0.1.0"\n',
   "engine/src/lib.rs":
     "pub mod grammar;\npub mod util;\nuse crate::util::imported;\npub fn run() { grammar::paths::vis_path(); imported(); }\n",
@@ -222,5 +222,42 @@ describe("Go and Rust callers in other files", () => {
       expect(JSON.parse(stdout).riskLevel).toBe("UNKNOWN");
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[state-diff] an update finds callers that did not change after a move or rename (#710)",
+    async () => {
+      const read = (file: string) => FILES[file];
+      const move = async (from: string, to: string, name: string) => {
+        await sandbox.runGit(["mv", from, to]);
+        await sandbox.runGit(["commit", "-q", "--no-verify", "-m", name]);
+        await sandbox.runCli(["analyze"]);
+      };
+
+      // The file of a Go package is renamed; its callers name the package only.
+      await move("svc/auth/auth.go", "svc/auth/verify.go", "rename");
+      expect((await callers("svc/auth/verify.go")).confirmed).toEqual([
+        "svc/auth/same.go",
+        "svc/cmd/main.go",
+      ]);
+
+      // One function moves to another file of the package, and both files change.
+      const [head, ...rest] =
+        read("svc/auth/auth.go").split("func helper() {}\n");
+      await writeFile(resolve(sandbox.dir, "svc/auth/verify.go"), head + rest);
+      await writeFile(
+        resolve(sandbox.dir, "svc/auth/closes.go"),
+        `${read("svc/auth/closes.go")}\nfunc helper() {}\n`,
+      );
+      await sandbox.runGit(["commit", "-qam", "move", "--no-verify"]);
+      await sandbox.runCli(["analyze"]);
+      expect((await callers("svc/auth/closes.go")).confirmed).toEqual([
+        "svc/auth/same.go",
+      ]);
+      expect((await callers("svc/auth/verify.go")).confirmed).toEqual([
+        "svc/cmd/main.go",
+      ]);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS * 2,
   );
 });

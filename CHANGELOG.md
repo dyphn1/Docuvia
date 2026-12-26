@@ -2,6 +2,14 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.36.2](https://github.com/dyphn1/Docuvia/compare/v1.36.1...v1.36.2) (2026-12-26)
+
+### Bug Fixes
+
+- **snapshot:** do not take over decisions that were judged obsolete ([2a89cd0](https://github.com/dyphn1/Docuvia/commit/2a89cd02245d1546ac9f384aa6ca537c51c2c444))
+- **snapshot:** write the carried decisions as new, private files ([f2b8fc9](https://github.com/dyphn1/Docuvia/commit/f2b8fc936501d01d101b10e6b95ede3eeab4bed5))
+- **uninstall:** never lose a decision with --keep-decisions ([4de4c85](https://github.com/dyphn1/Docuvia/commit/4de4c859635aaf2202ee852708399741fb1f33c8))
+
 ## [1.36.1](https://github.com/dyphn1/Docuvia/compare/v1.36.0...v1.36.1) (2026-12-26)
 
 ### Bug Fixes

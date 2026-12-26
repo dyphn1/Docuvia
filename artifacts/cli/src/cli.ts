@@ -38,7 +38,10 @@ import { UI_MESSAGES } from "./constants/ui-messages.js";
 import { CLI_ERROR_MESSAGES } from "./constants/cli-errors.js";
 import { ArgParser } from "./utils/arg-parser.js";
 import { resolveOutputFormat } from "./utils/resolve-output-format.js";
-import { runWithMemoryLimits } from "./utils/run-with-memory-limits.js";
+import {
+  keepParsersSmall,
+  runWithMemoryLimits,
+} from "./utils/run-with-memory-limits.js";
 import { readTextFile } from "./utils/read-text-file.js";
 import { getPackageVersion } from "./utils/package-version.js";
 
@@ -450,6 +453,7 @@ async function runCommand(
 async function main() {
   const firstArg = process.argv[2];
   if (handleGlobalFlags(firstArg)) return;
+  keepParsersSmall();
 
   const rawArgs = process.argv.slice(3);
   const parser = new ArgParser(rawArgs);

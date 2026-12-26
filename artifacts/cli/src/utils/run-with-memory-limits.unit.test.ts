@@ -1,9 +1,13 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import v8 from "node:v8";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ui } from "../ui/wizard.js";
-import { runWithMemoryLimits } from "./run-with-memory-limits.js";
+import {
+  keepParsersSmall,
+  runWithMemoryLimits,
+} from "./run-with-memory-limits.js";
 
 describe("runWithMemoryLimits()", () => {
   let dir: string;
@@ -126,5 +130,50 @@ describe("runWithMemoryLimits()", () => {
     } finally {
       process.execPath = execPath;
     }
+  });
+});
+
+/** `(func (export "f") (param i32) (result i32))` that counts its argument down to zero. */
+const COUNT_DOWN = [
+  0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, 1, 6, 1, 0x60, 1, 0x7f, 1, 0x7f, 3, 2, 1, 0,
+  7, 5, 1, 1, 0x66, 0, 0, 10, 18, 1, 16, 0, 3, 0x40, 0x20, 0, 0x41, 1, 0x6b,
+  0x22, 0, 0x0d, 0, 0x0b, 0x20, 0, 0x0b,
+];
+
+type CountDown = (from: number) => number;
+
+/** The types of Node have no values for WebAssembly. */
+const { Module, Instance } = (
+  globalThis as unknown as {
+    WebAssembly: {
+      Module: new (bytes: Uint8Array) => object;
+      Instance: new (module: object) => { exports: { f: CountDown } };
+    };
+  }
+).WebAssembly;
+
+/** V8 shares the code of equal modules, so `id` makes each one different. */
+function load(id: number): CountDown {
+  const bytes = new Uint8Array([...COUNT_DOWN, 0, 3, 1, 0x61, id]);
+  return new Instance(new Module(bytes)).exports.f;
+}
+
+async function isOptimizedAfterUse(countDown: CountDown): Promise<boolean> {
+  v8.setFlagsFromString("--allow-natives-syntax");
+  const isOptimized = new Function("f", "return %IsTurboFanFunction(f)");
+  for (let round = 0; round < 40; round++) {
+    countDown(1_000_000);
+    if (isOptimized(countDown)) return true;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  return false;
+}
+
+describe("keepParsersSmall()", () => {
+  it("[state-diff] stops V8 from optimizing WASM that runs a lot (#686)", async () => {
+    // Without the call V8 does optimize, so the second answer means something.
+    expect(await isOptimizedAfterUse(load(1))).toBe(true);
+    keepParsersSmall();
+    expect(await isOptimizedAfterUse(load(2))).toBe(false);
   });
 });

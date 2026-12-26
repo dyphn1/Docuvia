@@ -162,6 +162,16 @@ describe("imports of Python, C and C++ (#678)", () => {
     ]);
   });
 
+  it("[boundary] takes another spelling only where the system opens it, and names the real file", async () => {
+    fs.mkdirSync(path.join(root, "src", "Include"), { recursive: true });
+    fs.writeFileSync(path.join(root, "src", "Include", "Config.h"), "");
+    const opens = fs.existsSync(path.join(root, "src", "include", "config.h"));
+    const code = '#include "include/config.h"';
+    expect(await importsOf("src/main.c", code, [])).toEqual({
+      "include/config.h": opens ? "src/Include/Config.h" : null,
+    });
+  });
+
   it("[boundary] prefers what a package declares over its module of the same name", () => {
     fs.mkdirSync(path.join(root, "pkg"));
     for (const file of ["pkg/__init__.py", "pkg/run.py", "pkg/other.py"]) {
@@ -305,6 +315,21 @@ describe("links of imports in the graph (#678)", () => {
 
     await persist({ "app.py": `${caller}\n` }, false);
     expect(links()).toEqual(complete);
+  });
+
+  it("[state-diff] keeps an unused import of what a package declares when the importer is parsed again", async () => {
+    const caller = "from pkg import run\n";
+    await persist(
+      {
+        "pkg/__init__.py": "def run():\n    pass\n",
+        "pkg/run.py": "def other():\n    pass\n",
+        "app.py": caller,
+      },
+      true,
+    );
+    expect(links()).toEqual(["imports app.py -> pkg/__init__.py#run"]);
+    await persist({ "app.py": `${caller}\n` }, false);
+    expect(links()).toEqual(["imports app.py -> pkg/__init__.py#run"]);
   });
 
   it("[boundary] does not take a system include for a function of the same file", async () => {

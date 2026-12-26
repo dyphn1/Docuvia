@@ -83,6 +83,7 @@ describe("Phase 4 GraphStore hardening", () => {
       { id: ids[1], name: "run", file: "a.py" },
       { id: ids[4], name: "c.go", file: "c.go" },
     ]);
+    expect([...store.graph.getNamesInFiles([])]).toEqual([]);
   });
 
   it("[invalid-input] rejects a malformed database path before opening SQLite", async () => {

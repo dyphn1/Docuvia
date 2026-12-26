@@ -28,12 +28,18 @@ const isCFile = (file: string) =>
 export const hasOwnImportRules = (file: string) =>
   isPythonFile(file) || isCFile(file);
 
-type FileMatch = "exact" | "ignore-case";
+/** `as-opened` also takes other spellings, where the file system does. */
+type FileMatch = "exact" | "as-opened";
+
+interface Listing {
+  /** The folder from the root of the project, as the file system spells it. */
+  dir: string;
+  files: ReadonlySet<string>;
+}
 
 /** Finds the project file that a Python import or a C/C++ include names, or null. */
 export class LanguageImportPaths {
-  /** File names of a folder by their lower case form. */
-  private readonly listings = new Map<string, Map<string, string[]>>();
+  private readonly listings = new Map<string, Listing | null>();
   private readonly realRoot: string | null;
 
   /** @param declares whether a file itself declares a name, as opposed to importing it. */
@@ -63,12 +69,12 @@ export class LanguageImportPaths {
     if (path.win32.isAbsolute(include) || /^[a-z]:/i.test(include)) return null;
     const dir = path.posix.dirname(sourceFile);
     if (include.startsWith(".")) {
-      return this.firstFile([path.posix.join(dir, include)], "ignore-case");
+      return this.firstFile([path.posix.join(dir, include)], "as-opened");
     }
     for (const parent of ancestors(dir)) {
       const found = this.firstFile(
         INCLUDE_DIRS.map((sub) => path.posix.join(parent, sub, include)),
-        "ignore-case",
+        "as-opened",
       );
       if (found) return found;
     }
@@ -125,41 +131,50 @@ export class LanguageImportPaths {
   }
 
   /**
-   * Compares names from the listing: macOS and Windows also open `Config.py` as `config.py`.
+   * Compares names with the listing: macOS and Windows also open `Config.py` as `config.py`.
    * Python tells these apart on every system, while C compilers there do not.
    */
   private findFile(file: string, match: FileMatch = "exact"): string | null {
     const dir = path.posix.dirname(file);
     const name = path.posix.basename(file);
-    const spellings = this.filesIn(dir).get(name.toLowerCase()) ?? [];
-    if (spellings.includes(name)) return file;
-    return match === "ignore-case" && spellings.length === 1
-      ? path.posix.join(dir, spellings[0])
-      : null;
+    const listing = this.list(dir);
+    if (!listing) return null;
+    if (listing.files.has(name) && listing.dir === dir) return file;
+    return match === "as-opened" ? this.findOpened(listing, name) : null;
   }
 
-  private filesIn(dir: string): Map<string, string[]> {
-    let files = this.listings.get(dir);
-    if (!files) {
-      files = this.readFiles(dir);
-      this.listings.set(dir, files);
+  private findOpened({ dir, files }: Listing, name: string): string | null {
+    if (files.has(name)) return path.posix.join(dir, name);
+    const full = path.join(this.realRoot!, dir, name);
+    // Most includes name a file of another folder, so this is the usual way out.
+    if (!fs.existsSync(full)) return null;
+    const spelling = path.basename(realPath(full) ?? "");
+    return files.has(spelling) ? path.posix.join(dir, spelling) : null;
+  }
+
+  private list(dir: string): Listing | null {
+    let listing = this.listings.get(dir);
+    if (listing === undefined) {
+      listing = this.readListing(dir);
+      this.listings.set(dir, listing);
     }
-    return files;
+    return listing;
   }
 
-  /** Links are left out, as they can lead out of the project. */
-  private readFiles(dir: string): Map<string, string[]> {
-    const files = new Map<string, string[]>();
+  /** Null for folders that are missing or that a link leads out of the project. */
+  private readListing(dir: string): Listing | null {
     const full = resolveWithinRoot(this.workspaceRoot, dir);
-    if (!full || !this.realRoot) return files;
-    const real = realPath(full);
-    if (real !== path.join(this.realRoot, dir)) return files;
-    for (const entry of entriesOf(real)) {
-      if (!entry.isFile()) continue;
-      const key = entry.name.toLowerCase();
-      files.set(key, [...(files.get(key) ?? []), entry.name]);
-    }
-    return files;
+    const real = full && realPath(full);
+    if (!real || !this.realRoot) return null;
+    const relative = path.relative(this.realRoot, real);
+    if (!resolveWithinRoot(this.realRoot, relative)) return null;
+    const files = entriesOf(real)
+      .filter((entry) => entry.isFile())
+      .map((entry) => entry.name);
+    return {
+      dir: relative.split(path.sep).join("/") || ".",
+      files: new Set(files),
+    };
   }
 }
 

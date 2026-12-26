@@ -599,6 +599,7 @@ export class GraphNodesRepo implements IGraphNodesRepo {
   *getNamesInFiles(
     extensions: readonly string[],
   ): Iterable<{ id: number; name: string; file: string }> {
+    if (extensions.length === 0) return;
     // A node key is the path of the file, and `#` with the symbol after it.
     const file = `substr(${SchemaColumns.NODE_KEY}, 1, instr(${SchemaColumns.NODE_KEY} || '${NODE_KEY_SYMBOL_SEPARATOR}', '${NODE_KEY_SYMBOL_SEPARATOR}') - 1)`;
     const matches = extensions.map(() => `file LIKE '%' || ?`).join(" OR ");

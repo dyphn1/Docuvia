@@ -20,15 +20,17 @@ export function registerIndexedReexports(
 
   const fileOfNode = new Map<number, string>();
   const packageNodes: { id: number; file: string }[] = [];
+  const declared = new Map<string, Set<string>>();
   for (const { id, name, file } of store.graph.getNamesInFiles(
     PYTHON_EXTENSIONS,
   )) {
     fileOfNode.set(id, file);
-    if (name === file && isPythonPackageFile(file)) {
-      packageNodes.push({ id, file });
-    }
+    if (!isPythonPackageFile(file)) continue;
+    if (name === file) packageNodes.push({ id, file });
+    else declared.set(file, (declared.get(file) ?? new Set()).add(name));
   }
   for (const { id, file } of packageNodes) {
+    resolver.registerIndexedFile(file, declared.get(file) ?? new Set());
     const reexports = store.graph
       .getOutgoingRelations(id)
       .filter(({ linkType }) => linkType === LinkTypes.IMPORTS)

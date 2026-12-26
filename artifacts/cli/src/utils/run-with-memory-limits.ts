@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import os from "node:os";
 import process from "node:process";
+import v8 from "node:v8";
 import { ui } from "../ui/wizard.js";
 import { UI_MESSAGES } from "../constants/ui-messages.js";
 import { removeInitLockOf } from "./init-command-lock.js";
@@ -100,4 +101,15 @@ export async function runWithMemoryLimits(
     ui.warn(UI_MESSAGES.MEMORY_LIMIT_REACHED);
   }
   return true;
+}
+
+/**
+ * Keeps V8 from compiling the language parsers (WASM) a second time with its optimizing compiler.
+ * That took over 1 GB for the large grammars (TypeScript, C, C++), even to analyze one file, and
+ * did not make it faster (#686). Must run before the first parser loads. V8 needs both options:
+ * with one of them it still optimizes.
+ */
+export function keepParsersSmall(): void {
+  v8.setFlagsFromString("--no-wasm-dynamic-tiering");
+  v8.setFlagsFromString("--no-wasm-tier-up");
 }

@@ -2,6 +2,29 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+# [1.35.0](https://github.com/dyphn1/Docuvia/compare/v1.34.10...v1.35.0) (2026-12-26)
+
+### Bug Fixes
+
+- **init:** keep the recorded decisions when the graph is built again ([5cabfa0](https://github.com/dyphn1/Docuvia/commit/5cabfa09126fdc2ff7103dc25b9623146ce2c9ee)), closes [#694](https://github.com/dyphn1/Docuvia/issues/694)
+
+### Features
+
+- **uninstall:** remove only the named platforms, and offer to keep the decisions ([c4d937e](https://github.com/dyphn1/Docuvia/commit/c4d937e5347c4d144303d6fc1f8f4d07d9eb0c5e)), closes [#688](https://github.com/dyphn1/Docuvia/issues/688)
+
+## [1.34.10](https://github.com/dyphn1/Docuvia/compare/v1.34.9...v1.34.10) (2026-12-26)
+
+### Bug Fixes
+
+- **cli:** say what init and uninstall really did ([0a6d8dd](https://github.com/dyphn1/Docuvia/commit/0a6d8dd781ff1e2e60295a6fbd55e137b62e840d)), closes [#630](https://github.com/dyphn1/Docuvia/issues/630) [#688](https://github.com/dyphn1/Docuvia/issues/688)
+- **review:** fail for a base that git does not know ([e0b3b16](https://github.com/dyphn1/Docuvia/commit/e0b3b16294cdf70344e64703f70fdda8777baf6d)), closes [#687](https://github.com/dyphn1/Docuvia/issues/687)
+
+## [1.34.9](https://github.com/dyphn1/Docuvia/compare/v1.34.8...v1.34.9) (2026-12-26)
+
+### Performance Improvements
+
+- **cli:** keep V8 from optimizing the language parsers ([0ef701b](https://github.com/dyphn1/Docuvia/commit/0ef701bd1f34a70b4bd486220d9c49e6cf025110)), closes [#686](https://github.com/dyphn1/Docuvia/issues/686) [#624](https://github.com/dyphn1/Docuvia/issues/624) [#685](https://github.com/dyphn1/Docuvia/issues/685)
+
 ## [1.34.8](https://github.com/dyphn1/Docuvia/compare/v1.34.7...v1.34.8) (2026-12-26)
 
 ### Bug Fixes

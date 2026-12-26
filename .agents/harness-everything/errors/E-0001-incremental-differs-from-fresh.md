@@ -1,0 +1,35 @@
+---
+id: E-0001
+signature: incremental-differs-from-fresh
+class: partial-view
+title: "An update after a commit gave a different graph than a fresh init"
+sites:
+  - "lib/core/src/graph/persist-ast-graph.ts"
+  - "lib/core/src/graph/scope-resolver.ts"
+scope: in
+status: open
+mechanism_ref: scripts/version-baseline/compare.mjs
+episodes:
+  - episode: 620-decisions-detached
+    closed: true
+    result: "#620: parsing a file again gave its nodes new ids, and all 126 decisions of this repository pointed at nodes that were gone. Fixed in #622."
+  - episode: 631-go-links-lost
+    closed: true
+    result: "#631: the resolver knew only the files parsed again, so calls to unchanged Go files vanished (4 to 0). Fixed in #633."
+  - episode: 680-reexports-lost
+    closed: false
+    result: "#680: links through `index.ts`, `__init__.py` and `pub use` vanish for the same reason."
+  - episode: 681-overloads
+    closed: false
+    result: "#681: with several declarations of one name, an update picks the first and a fresh init the last."
+---
+
+## Cue
+
+You change parsing, linking, storing or anything that runs on part of the project.
+
+## Lesson
+
+- **Invariant:** updating after a commit gives the same graph as a fresh init of that commit.
+- Test it that way: build once, change a file, update, and compare with a fresh build. Do it for every language, not only the one in the issue.
+- The script in `mechanism_ref` compares this on six public projects, but nobody runs it automatically yet.

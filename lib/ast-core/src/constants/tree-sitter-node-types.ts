@@ -12,6 +12,7 @@ export const TreeSitterNodeTypes = {
   ALIASED_IMPORT: "aliased_import",
   USE_AS_CLAUSE: "use_as_clause",
   USE_WILDCARD: "use_wildcard",
+  MOD_ITEM: "mod_item",
   SCOPED_USE_LIST: "scoped_use_list",
   USE_LIST: "use_list",
   DOT: "dot",

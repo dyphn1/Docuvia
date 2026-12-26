@@ -687,6 +687,24 @@ function collectRustUseListDescriptors(
   }
 }
 
+/** `use a::b::*`. In an inline `mod tests { … }`, paths start elsewhere than in the file (#703). */
+function collectRustUseWildcardDescriptor(
+  stmt: Node,
+  arg: Node,
+  descriptors: ParsedImportDescriptor[],
+): void {
+  const modulePath = arg.namedChildren[0]?.text;
+  if (!modulePath) return;
+  for (let outer = stmt.parent; outer; outer = outer.parent) {
+    if (outer.type === TreeSitterNodeTypes.MOD_ITEM) return;
+  }
+  descriptors.push({
+    localName: `${modulePath}::${WILDCARD_IMPORT_MARKER}`,
+    originalName: WILDCARD_IMPORT_MARKER,
+    modulePath,
+  });
+}
+
 function collectRustUseDescriptors(
   stmt: Node,
   descriptors: ParsedImportDescriptor[],
@@ -699,7 +717,10 @@ function collectRustUseDescriptors(
     return;
   }
 
-  if (arg.type === TreeSitterNodeTypes.USE_WILDCARD) return;
+  if (arg.type === TreeSitterNodeTypes.USE_WILDCARD) {
+    collectRustUseWildcardDescriptor(stmt, arg, descriptors);
+    return;
+  }
 
   if (arg.type === TreeSitterNodeTypes.SCOPED_USE_LIST) {
     collectRustScopedUseListDescriptors(arg, descriptors);

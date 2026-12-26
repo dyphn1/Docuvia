@@ -112,7 +112,11 @@ export class ScopeResolver {
     private readonly logger: ILogger = createNoopLogger(),
     private readonly storedNames?: StoredNames,
   ) {
-    this.packageCalls = new PackageCallResolver(workspaceRoot);
+    this.packageCalls = new PackageCallResolver(
+      workspaceRoot,
+      (file) => this.importsByFile.get(file),
+      storedNames,
+    );
     this.languageImports = new LanguageImportPaths(
       workspaceRoot,
       (file, name) => this.declaresLocal(file, name),

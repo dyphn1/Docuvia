@@ -40,6 +40,13 @@ export class StoredNames {
       ?.split(NODE_KEY_SYMBOL_SEPARATOR)[0];
   }
 
+  /** The files that `file` imports as a whole, such as `use module::*`. */
+  public importedFiles(file: string): string[] {
+    return [...this.origins(file)]
+      .filter(([name, id]) => this.store.graph.getNodeKeyById?.(id) === name)
+      .map(([name]) => name);
+  }
+
   private origins(file: string): Map<string, number> {
     const known = this.originsByFile.get(file);
     if (known) return known;

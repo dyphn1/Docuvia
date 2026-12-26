@@ -381,6 +381,79 @@ describe("links of imports in the graph (#678)", () => {
     );
   });
 
+  // TDD-SOURCE: issue #703 calls through `pub use` had no link
+  it("[state-diff] follows pub use to the declaring file, also after an update (#703)", async () => {
+    const user = [
+      "use shop::{pay, refund, Price, Tax};",
+      "use shop::deep::ship;",
+      "",
+      "pub fn order() {",
+      "    pay();",
+      "    refund();",
+      "    ship();",
+      "    Price::new();",
+      "    Tax::rate();",
+      "    shop::pay();",
+      "}",
+      "",
+    ].join("\n");
+    const sources: Record<string, string> = {
+      "shop/src/lib.rs":
+        "pub mod api;\npub mod deep;\nmod tax;\nmod other;\npub use api::{pay, Price};\npub use tax::*;\npub use deep::back::refund;\n",
+      "shop/src/api.rs":
+        "pub struct Price {}\n\nimpl Price {\n    pub fn new() {}\n}\n\npub fn pay() {}\n",
+      "shop/src/tax.rs":
+        "pub struct Tax {}\n\nimpl Tax {\n    pub fn rate() {}\n}\n",
+      "shop/src/other.rs":
+        "pub fn pay() {}\n\npub fn new() {}\n\nmod tests {\n    use super::*;\n}\n",
+      "shop/src/deep/mod.rs": "pub mod back;\npub use self::back::*;\n",
+      "shop/src/deep/back.rs": "pub fn refund() {}\n\npub fn ship() {}\n",
+      "app/src/main.rs": user,
+    };
+    for (const crate of ["shop", "app"]) {
+      fs.mkdirSync(path.join(root, crate), { recursive: true });
+      fs.writeFileSync(
+        path.join(root, crate, "Cargo.toml"),
+        `[package]\nname = "${crate}"\n`,
+      );
+    }
+    await persist(sources, true);
+    const complete = links();
+    const calls = [...new Set(complete)].filter((link) =>
+      link.startsWith("calls "),
+    );
+    expect(calls).toEqual(
+      [
+        "api.rs#Price.new",
+        "api.rs#pay",
+        "deep/back.rs#refund",
+        "deep/back.rs#ship",
+        "tax.rs#Tax.rate",
+      ].map((to) => `calls app/src/main.rs#order -> shop/src/${to}`),
+    );
+    // `super` in an inline module is this file, not the one above it.
+    expect(complete.join()).not.toContain("shop/src/other.rs ->");
+
+    await persist({ "app/src/main.rs": `${user}\n` }, false);
+    expect(links()).toEqual(complete);
+  });
+
+  it("[boundary] links nothing when two globs pass on the same name (#703)", async () => {
+    fs.mkdirSync(path.join(root, "src"), { recursive: true });
+    fs.writeFileSync(path.join(root, "Cargo.toml"), '[package]\nname = "x"\n');
+    await persist(
+      {
+        "src/lib.rs":
+          "mod a;\nmod b;\nmod user;\npub use a::*;\npub use b::*;\n",
+        "src/a.rs": "pub use crate::b::*;\npub fn go() {}\n",
+        "src/b.rs": "pub use crate::a::*;\npub fn go() {}\n",
+        "src/user.rs": "pub fn run() {\n    crate::go();\n}\n",
+      },
+      true,
+    );
+    expect(links().filter((link) => link.startsWith("calls "))).toEqual([]);
+  });
+
   it("[state-diff] keeps an unused import of what a package declares when the importer is parsed again", async () => {
     const caller = "from pkg import run\n";
     await persist(

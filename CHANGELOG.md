@@ -2,6 +2,14 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.30.2](https://github.com/dyphn1/Docuvia/compare/v1.30.1...v1.30.2) (2026-12-26)
+
+### Bug Fixes
+
+- **hydrate:** keep a local graph that is newer than the snapshot ([6a9a4fc](https://github.com/dyphn1/Docuvia/commit/6a9a4fcefe52ef1cd64ca713c15ed77413b080cd)), closes [#650](https://github.com/dyphn1/Docuvia/issues/650)
+- **hydrate:** offer a skipped snapshot again after a branch switch ([c54b0cd](https://github.com/dyphn1/Docuvia/commit/c54b0cd90fb0f0d0a1cbd917085c6238fd9d879d))
+- **hydrate:** recognise an older snapshot in the old format ([311ef31](https://github.com/dyphn1/Docuvia/commit/311ef311e330fff8f8c74bc22a2d2b18237a0ad3))
+
 ## [1.30.1](https://github.com/dyphn1/Docuvia/compare/v1.30.0...v1.30.1) (2026-12-25)
 
 ### Bug Fixes

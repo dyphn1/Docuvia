@@ -2,6 +2,22 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+# [1.36.0](https://github.com/dyphn1/Docuvia/compare/v1.35.1...v1.36.0) (2026-12-26)
+
+### Bug Fixes
+
+- **doctor:** report only real faults, with advice that works ([628fa3e](https://github.com/dyphn1/Docuvia/commit/628fa3ef5b33e53d32d84ba21b96f9398a905631)), closes [#689](https://github.com/dyphn1/Docuvia/issues/689)
+
+### Features
+
+- **cli:** explain every command, and stop on wrong arguments ([ef06e7e](https://github.com/dyphn1/Docuvia/commit/ef06e7e118a926598d024c38211e5699ca148356))
+
+## [1.35.1](https://github.com/dyphn1/Docuvia/compare/v1.35.0...v1.35.1) (2026-12-26)
+
+### Bug Fixes
+
+- **mcp:** answer for the project named in DOCUVIA_WORKSPACE_ROOT ([c7ca6f5](https://github.com/dyphn1/Docuvia/commit/c7ca6f51370813c5cd05d769b03b5b63e854a822)), closes [#695](https://github.com/dyphn1/Docuvia/issues/695) [#696](https://github.com/dyphn1/Docuvia/issues/696)
+
 # [1.35.0](https://github.com/dyphn1/Docuvia/compare/v1.34.10...v1.35.0) (2026-12-26)
 
 ### Bug Fixes

@@ -2,6 +2,16 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+# [1.31.0](https://github.com/dyphn1/Docuvia/compare/v1.30.2...v1.31.0) (2026-12-26)
+
+### Bug Fixes
+
+- **review:** keep the decisions when the map cannot be drawn ([4c74616](https://github.com/dyphn1/Docuvia/commit/4c74616fe9ea1f3d79196394a9888e1112d7703a))
+
+### Features
+
+- **review:** print the brief as a page with an impact map ([c950af0](https://github.com/dyphn1/Docuvia/commit/c950af0530dbe708031cb789c09310a5af71cf3c)), closes [#597](https://github.com/dyphn1/Docuvia/issues/597) [#264](https://github.com/dyphn1/Docuvia/issues/264)
+
 ## [1.30.2](https://github.com/dyphn1/Docuvia/compare/v1.30.1...v1.30.2) (2026-12-26)
 
 ### Bug Fixes

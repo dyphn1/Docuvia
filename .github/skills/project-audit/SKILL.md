@@ -51,7 +51,7 @@ For each functional category in the Todo list, mark it `in-progress` and execute
 1. **Anti-Fake Sweep**: Run `grep -rnw -iE 'stub|todo|mock|dummy' artifacts/ lib/ --exclude-dir=test --exclude-dir=tests --exclude-dir=generated`. Any matches in production code MUST be flagged as Severe Architecture/Anti-Fake Violations.
 2. **Single Responsibility Principle (SRP) & Naming**: Inspect source files and their contents. Verify that file names accurately reflect their responsibilities. Internal functions must do exactly what their names imply without hidden side effects. Flag any file or function violating SRP (e.g., mixing presentation logic with DB queries).
 3. **DRY Principle (Don't Repeat Yourself)**: Scan for duplicated logic. If the same logic pattern, data transformation, or error-handling structure is repeated 3 or more times across the codebase, flag it to be refactored into a more concise, shared utility or helper.
-4. **Architectural Purity**: Ensure clean separation of concerns per AGENTS.md's Lifecycle mandate — implementations self-register to `docuviaFactory` and are instantiated by the Orchestration layer (`lib/ui-core`), not by each other. Verify `artifacts/cli/src/commands/*.ts` stay thin (call composition-root functions in `lib/core/src/composition/`, not raw services or business logic directly).
+4. **Architectural Purity**: Ensure clean separation of concerns per AGENTS.md's Lifecycle mandate — implementations self-register to `docuviaFactory` and are instantiated by the Orchestration layer (`lib/ui-core`), not by each other. Verify `artifacts/cli/src/commands/*.ts` stay thin (call `docuviaApi` from `lib/ui-core`, not raw services or business logic directly).
 
 ### Round 4: Test Quality Validation
 

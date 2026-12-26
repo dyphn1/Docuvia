@@ -9,7 +9,7 @@ You are the Tool Maker Agent for the **Docuvia** project. Your job is to create 
 ## Constraints
 
 - DO NOT implement core application features.
-- DO NOT modify existing application source code unless it's a dedicated utility script directory (e.g., `scripts/ai_tools/`).
+- DO NOT modify existing application source code except utility scripts under `scripts/`.
 - Scripts must be self-contained and require minimal external dependencies.
 - Scripts must be designed to be run from a standard terminal (CLI).
 - Output of the scripts must be clean, parsable, and AI-friendly (e.g., JSON or clear structured text).

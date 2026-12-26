@@ -116,6 +116,54 @@ describe("calls through Go packages and Rust modules", () => {
     expect(run("main.go", "other")).toBeNull();
   });
 
+  it("[invalid-input] a Go variable with the name of a package is not the package", () => {
+    const shadowing = [
+      "q := T{}",
+      "a, q := f()",
+      "var q T",
+      "func g(a int, q *T) {}",
+      "func (q T) g() {}",
+    ];
+    const results = shadowing.map((line, index) => {
+      const run = resolver({
+        "go.mod": "module x\n",
+        [`p/a${index}.go`]: ["Run"],
+        [`m${index}.go`]: [],
+        [`plain${index}.go`]: [],
+      });
+      mkdirSync(join(root, "p"), { recursive: true });
+      writeFileSync(join(root, `p/a${index}.go`), "package q\n");
+      writeFileSync(join(root, `m${index}.go`), `package main\n${line}\n`);
+      writeFileSync(join(root, `plain${index}.go`), "package main // q := 1\n");
+      return [run(`m${index}.go`, "q"), run(`plain${index}.go`, "q")];
+    });
+    expect(results).toEqual(
+      shadowing.map((_, index) => [null, `p/a${index}.go`]),
+    );
+  });
+
+  it("[boundary] binaries that share a folder do not lend each other their root", () => {
+    const run = resolver({
+      "Cargo.toml": `${cargo("a")}\n[[bin]]\npath = "cmd/a.rs"\n[[bin]]\npath = "cmd/b.rs"\n`,
+      "cmd/a.rs": [],
+      "cmd/b.rs": ["Run"],
+      "cmd/sub.rs": [],
+      "cmd/type.rs": ["Run"],
+    });
+    expect(run("cmd/sub.rs", "crate")).toBeNull();
+    expect(run("cmd/b.rs", "crate")).toBe("cmd/b.rs");
+    expect(run("cmd/sub.rs", "crate::r#type")).toBe("cmd/type.rs");
+  });
+
+  it("[boundary] a library path may be indented and in single quotes", () => {
+    const run = resolver({
+      "Cargo.toml": `${cargo("a")}\n[lib]\n  path = 'code/a.rs'\n`,
+      "code/a.rs": ["Run"],
+      "tests/t.rs": [],
+    });
+    expect(run("tests/t.rs", "a")).toBe("code/a.rs");
+  });
+
   it("[boundary] the caller's own copy of a Go module is used", () => {
     const run = resolver({
       "one/go.mod": "module x\n",

@@ -29,7 +29,8 @@ interface PackageRoot {
 /** The folder in which the modules of a crate start, and its first file when that is known. */
 interface RustCrate {
   directory: string;
-  file?: string;
+  /** `null` when several crates start in the folder and this one is not known. */
+  file?: string | null;
 }
 
 type ReadManifest = (
@@ -57,6 +58,7 @@ export class PackageCallResolver {
     PackageRoot | undefined
   >();
   private readonly goPackageNames = new Map<string, string>();
+  private readonly goVariables = new Map<string, ReadonlySet<string>>();
   private goDirectories: ReadonlyMap<string, readonly string[]> | undefined;
   private rustCrates: ReadonlyMap<string, ReadonlySet<string>> | undefined;
 
@@ -110,7 +112,8 @@ export class PackageCallResolver {
       imports.find(({ localName }) => localName === receiver) ??
       imports.find(
         ({ modulePath }) =>
-          this.goPackageName(sourceFile, modulePath) === receiver,
+          this.goPackageName(sourceFile, modulePath) === receiver &&
+          !this.goDeclaresVariable(sourceFile, receiver),
       );
     if (!imported) return null;
     const directory = this.goPackageDirectory(sourceFile, imported.modulePath);
@@ -121,6 +124,16 @@ export class PackageCallResolver {
       if (found) return found;
     }
     return null;
+  }
+
+  /** `util := T{}`: from there on, `util.Run()` is not the package. Refused for the whole file. */
+  private goDeclaresVariable(sourceFile: string, name: string): boolean {
+    let names = this.goVariables.get(sourceFile);
+    if (!names) {
+      names = goVariableNames(this.readText(sourceFile));
+      this.goVariables.set(sourceFile, names);
+    }
+    return names.has(name);
   }
 
   /** The name in the `package` line, which can differ from the folder (#711). */
@@ -307,8 +320,8 @@ export class PackageCallResolver {
     { directory, file }: RustCrate,
     segments: readonly string[],
   ): string | undefined {
-    return segments.length === 0 && file
-      ? file
+    return segments.length === 0 && file !== undefined
+      ? (file ?? undefined)
       : this.rustFile(directory, segments);
   }
 
@@ -318,7 +331,7 @@ export class PackageCallResolver {
     segments: readonly string[],
   ): string | undefined {
     let directory = start;
-    const remaining = [...segments];
+    const remaining = segments.map((segment) => segment.replace(/^r#/, ""));
     while (remaining[0] === "super") {
       directory = parent(directory);
       remaining.shift();
@@ -380,9 +393,13 @@ export class PackageCallResolver {
     const directory = parent(rootFile);
     // A library next to it: the modules belong to that one.
     if (this.symbolsByFile.has(join(directory, "lib.rs"))) return { directory };
-    const isRoot =
-      sourceFile && this.rustRoot(directory)?.rustRoots.includes(sourceFile);
-    return { directory, file: isRoot ? sourceFile : rootFile };
+    const roots = (this.rustRoot(directory)?.rustRoots ?? []).filter(
+      (file) => parent(file) === directory,
+    );
+    if (sourceFile && roots.includes(sourceFile)) {
+      return { directory, file: sourceFile };
+    }
+    return { directory, file: new Set(roots).size > 1 ? null : rootFile };
   }
 
   /** Where the source of a crate starts; `null` when several crates have the name. */
@@ -459,6 +476,20 @@ function readGoModule(
   return name ? { directory, name, rustRoots: [] } : undefined;
 }
 
+/** Names bound by `a, b := …`, `var a T`, or a parameter or receiver `(a T, b *T)`. */
+function goVariableNames(text: string): ReadonlySet<string> {
+  const names = new Set<string>();
+  const code = text.replace(/\/\/.*/g, "");
+  for (const [, list] of code.matchAll(/([\w, \t]+):=/g)) {
+    for (const name of list.match(/\w+/g) ?? []) names.add(name);
+  }
+  for (const [, name] of code.matchAll(/\bvar[ \t]+(\w+)/g)) names.add(name);
+  for (const [, name] of code.matchAll(/[(,]\s*(\w+)[ \t]+(?=[\w*[.])/g)) {
+    names.add(name);
+  }
+  return names;
+}
+
 function readCargoPackage(
   text: string,
   directory: string,
@@ -466,7 +497,9 @@ function readCargoPackage(
   // `[package]`, `[lib]`, `[[bin]]`: each header with the lines up to the next one.
   const sections = text.split(/^(?=\[)/m);
   const valueIn = (section: string, key: string) =>
-    section.match(new RegExp(`^${key}\\s*=\\s*"([^"]+)"`, "m"))?.[1];
+    section.match(
+      new RegExp(`^[ \\t]*${key}\\s*=\\s*["']([^"']+)["']`, "m"),
+    )?.[1];
   const find = (name: string) =>
     sections.find((section) => section.startsWith(`[${name}]`)) ?? "";
   const packageName = valueIn(find("package"), "name");

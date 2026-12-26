@@ -2,10 +2,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {
   DOCUVIA_DIR_NAME,
+  GitConstants,
   docuviaFactory,
   TOKENS,
   DocuviaError,
   ErrorCodes,
+  type IGitProvider,
   type IGraphStore,
   type ILogger,
 } from "@workspace/contracts";
@@ -126,10 +128,7 @@ export class InitWorkflow {
       // "refresh an existing graph," not `init`. This check applies to every `docuvia init`
       // invocation, not just `--platform=`-scoped ones (see init-workflow.unit.test.ts's
       // "already initialized" describe block and the plan this fix followed, §6).
-      const existingProject = store.projects.getFirst();
-      const { l2Nodes: existingL2Nodes } = store.graph.count();
-      const alreadyInitialized =
-        existingProject !== undefined && existingL2Nodes > 0;
+      const existingGraph = await findExistingGraph(store, git, workspaceRoot);
 
       // 1. Hidden knowledge-graph branch + (non-fatal) post-commit/pre-push hooks -- runs on
       // both paths; idempotent and cheap (no file discovery/parsing). Keeping this on the light
@@ -139,7 +138,7 @@ export class InitWorkflow {
       await ensureGitBranchAndHooks(knowledgeGit, workspaceRoot, logger);
       await keepDataOutOfGit(workspaceRoot, logger);
 
-      if (alreadyInitialized) {
+      if (existingGraph === "complete") {
         logger.info(INIT_MESSAGES.ALREADY_INITIALIZED);
         await appendInitLogLine(workspaceRoot, {
           event: INIT_EVENTS.ALREADY_INITIALIZED,
@@ -157,7 +156,7 @@ export class InitWorkflow {
         configScanner,
         vcsScanner,
         fileDiscovery,
-        filesRepo: store.files,
+        filesRepo: knownFiles(store, existingGraph),
         workspaceRoot,
       });
 
@@ -369,4 +368,30 @@ async function keepDataOutOfGit(
         logger.warn(INIT_MESSAGES.DATA_NOT_IGNORED, { error: error.message });
       }
     });
+}
+
+type ExistingGraph = "none" | "interrupted" | "complete";
+
+/**
+ * The graph is written in several steps and stamped with its commit at the end. Without the stamp
+ * an earlier run was interrupted, for example out of memory, and links can be missing (#672).
+ * Outside of Git there is no commit, so there never is a stamp.
+ */
+async function findExistingGraph(
+  store: IGraphStore,
+  git: IGitProvider,
+  workspaceRoot: string,
+): Promise<ExistingGraph> {
+  if (!store.projects.getFirst() || store.graph.count().l2Nodes === 0) {
+    return "none";
+  }
+  if (store.meta.get(GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA)) {
+    return "complete";
+  }
+  return (await git.getHeadSha(workspaceRoot)) ? "interrupted" : "complete";
+}
+
+/** After an interruption, files that were stored already must not count as done. */
+function knownFiles(store: IGraphStore, existing: ExistingGraph) {
+  return existing === "interrupted" ? { getAllHashes: () => [] } : store.files;
 }

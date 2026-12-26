@@ -38,6 +38,7 @@ import { ANALYZE_EVENTS } from "../analyze/analyze-messages.js";
 import { aggregateStoredCallResolution } from "../analyze/call-resolution-stats.js";
 import { resolveDbPath } from "../../utils/resolve-db-path.js";
 import { probeDocuviaResolvable } from "./git-hook-resolvability.js";
+import { findBrokenReferences } from "./document-references.js";
 import * as path from "path";
 import * as fs from "fs/promises";
 
@@ -80,6 +81,9 @@ export interface DoctorOptions {
    *  unconfigured; the `llm_reachability` check reports PASS ("not configured") either way. */
   llmModel?: string;
 }
+
+/** Enough to start with, and still readable in a table cell. */
+const MAX_LISTED_REFERENCES = 10;
 
 /** Any line that a run of the language server or LLM step leaves in `analyze.log`. */
 const OPTIONAL_STEP_EVENT = /"event":\s*"analyze\.tier[BC]\./;
@@ -164,6 +168,10 @@ export class DoctorWorkflow {
     // selected at init is a legitimate state, not a defect, so this must never affect allPassed.
     await this.runOrSkip(skipHooks, () =>
       this.runAgentHooksDiagnostic(diagnostics),
+    );
+    // Issue #598: a wrong document is worth a look, but says nothing about this installation.
+    await this.runOrSkip(skipGit, () =>
+      this.runDocumentReferencesDiagnostic(diagnostics),
     );
 
     return {
@@ -786,6 +794,37 @@ export class DoctorWorkflow {
    * "not configured is PASS" precedent. `DiagnosticStatus` has no severity between PASS and FAIL,
    * so this deliberately never reports FAIL; never affects `allPassed`. Never throws.
    */
+  private async runDocumentReferencesDiagnostic(
+    diagnostics: Record<string, DiagnosticResult>,
+  ): Promise<void> {
+    if (!docuviaFactory.has(TOKENS.GitProvider)) return;
+    try {
+      const { documents, broken } = await findBrokenReferences(
+        this.workspaceRoot,
+        docuviaFactory.resolve(TOKENS.GitProvider),
+      );
+      if (documents === 0) return;
+      diagnostics[DOCTOR_DIAGNOSTIC_KEYS.DOCUMENT_REFERENCES] =
+        broken.length === 0
+          ? {
+              status: DiagnosticStatus.PASS,
+              message: DOCTOR_MESSAGES.DOCUMENT_REFERENCES_FOUND(documents),
+            }
+          : {
+              status: DiagnosticStatus.FAIL,
+              message: DOCTOR_MESSAGES.DOCUMENT_REFERENCES_BROKEN(
+                broken.length,
+                broken
+                  .slice(0, MAX_LISTED_REFERENCES)
+                  .map((b) => `${b.document}:${b.line} ${b.target}`),
+              ),
+              suggestion: DOCTOR_MESSAGES.DOCUMENT_REFERENCES_SUGGESTION,
+            };
+    } catch (error: unknown) {
+      this.logger.debug(String(error));
+    }
+  }
+
   private async runAgentHooksDiagnostic(
     diagnostics: Record<string, DiagnosticResult>,
   ): Promise<void> {

@@ -69,6 +69,8 @@ export const DOCTOR_DIAGNOSTIC_KEYS = {
    *  rows. Catches lookup-plumbing regressions and a desynced `l2_nodes_fts` index (the sync
    *  triggers are suspended during bulk loads) that count-only diagnostics can't see. */
   CANARY_SELF_TEST: "canary_self_test",
+  /** Issue #598: files, folders and scripts that documents name but the repository lacks. */
+  DOCUMENT_REFERENCES: "document_references",
 } as const;
 
 /** Extension used to identify per-command run-log files under `.docuvia/logs/`. */
@@ -83,6 +85,12 @@ export const DOCTOR_AGENT_PLATFORM_NAMES = {
 
 /** Diagnostic messages/suggestions for the `doctor` workflow. */
 export const DOCTOR_MESSAGES = {
+  DOCUMENT_REFERENCES_FOUND: (documents: number) =>
+    `Every file, folder and script named in ${documents} documents exists.`,
+  DOCUMENT_REFERENCES_BROKEN: (count: number, listed: string[]) =>
+    `Documents name ${count} files, folders or scripts that do not exist: ${listed.join("; ")}${count > listed.length ? `; and ${count - listed.length} more` : ""}`,
+  DOCUMENT_REFERENCES_SUGGESTION:
+    "Correct the document, or restore what it names. This does not affect the exit code.",
   DB_RUNNER_NOT_REGISTERED: "DiagnosticRunnerDb not registered",
   DB_NOT_FOUND_AT: (dbPath: string) => `Local database not found at ${dbPath}`,
   /** Issue #57: `local.db` exists but nothing was ever ingested -- the exact precondition under

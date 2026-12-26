@@ -72,6 +72,10 @@ const CATEGORY_RULES: CategoryRule[] = [
     // Issue #139: docuvia-first workflow adoption -- a soft, informational diagnostic.
     test: (k) => k === "agent_authored_adoption" || k === "detached_decisions",
   },
+  {
+    category: UI_MESSAGES.DOCTOR_CATEGORY_DOCUMENTS,
+    test: (k) => k === "document_references",
+  },
 ];
 
 /** Render order for `doctorCommand`'s sections -- mirrors `DoctorWorkflow.execute()`'s check
@@ -87,6 +91,7 @@ export const DOCTOR_CATEGORY_ORDER: readonly string[] = [
   UI_MESSAGES.DOCTOR_CATEGORY_LSP,
   UI_MESSAGES.DOCTOR_CATEGORY_AGENT_HOOKS,
   UI_MESSAGES.DOCTOR_CATEGORY_AGENT_ADOPTION,
+  UI_MESSAGES.DOCTOR_CATEGORY_DOCUMENTS,
   UI_MESSAGES.DOCTOR_CATEGORY_OTHER,
 ];
 

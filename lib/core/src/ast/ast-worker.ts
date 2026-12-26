@@ -338,7 +338,19 @@ function getCallSitePosition(node: Node): { row: number; column: number } {
 /** Shape of a fully-populated `AstParseResponse["data"]` (i.e. the non-optional variant produced once parsing has actually run). */
 type AstExtractionResult = NonNullable<AstParseResponse["data"]>;
 
-/** Extracts call-site edges via the provider, attributing each call to its enclosing function (or "anonymous"), up to the 1000-call circuit breaker. */
+/** The most calls that are kept of a bundled or minified file: links inside one say little. Other
+ *  files have no limit (#722); their size is limited before they are parsed. */
+const MAX_CALLS_OF_MINIFIED_FILE = 1000;
+/** Characters a line; written code has about 40, bundles more than 1,000. */
+const MINIFIED_LINE_LENGTH = 500;
+
+function maxCallsOf(root: Node): number {
+  const isMinified =
+    root.endIndex > MINIFIED_LINE_LENGTH * (root.endPosition.row + 1);
+  return isMinified ? MAX_CALLS_OF_MINIFIED_FILE : Infinity;
+}
+
+/** Extracts call-site edges via the provider, attributing each call to its enclosing function (or "anonymous"). */
 function collectCallEdges(
   tree: Tree,
   provider: LanguageProvider,
@@ -347,10 +359,11 @@ function collectCallEdges(
   calls: AstExtractionResult["calls"],
 ): void {
   const receiverTypes = ReceiverTypes.for(tree.rootNode, language);
+  const maxCalls = maxCallsOf(tree.rootNode);
   const functionIds = new Set(functionNodes.map((n) => n.id));
   const callNodes = provider.extractCalls(tree.rootNode);
   for (const node of callNodes) {
-    if (calls.length >= 1000) break; // Circuit breaker limit
+    if (calls.length >= maxCalls) break;
     const position = getCallSitePosition(node);
     const evidence = getCalleeEvidence(node);
     calls.push({

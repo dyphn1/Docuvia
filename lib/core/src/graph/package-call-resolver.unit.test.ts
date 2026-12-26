@@ -70,6 +70,52 @@ describe("calls through Go packages and Rust modules", () => {
     expect(run("tests/check.rs", "a")).toBe("src/lib.rs");
   });
 
+  it("[happy] tests, examples and roots named in the manifest find their modules (#712)", () => {
+    const run = resolver({
+      "Cargo.toml": `${cargo("a")}\n[[bin]]\nname = "tool"\npath = "crates/core/main.rs"\n\n[[test]]\nname = "integration"\npath = "it/all.rs"\n`,
+      "crates/core/main.rs": ["Run"],
+      "crates/core/flags/mod.rs": ["Run"],
+      "crates/core/flags/doc.rs": ["Run"],
+      "it/all.rs": ["Run"],
+      "it/util.rs": ["Run"],
+      "it/misc.rs": [],
+      "tests/check.rs": [],
+      "tests/common/mod.rs": ["Run"],
+      "examples/big/main.rs": [],
+      "examples/big/part.rs": ["Run"],
+      "b/Cargo.toml": cargo("b", '\n[lib]\npath = "lib/b.rs"\n'),
+      "b/lib/b.rs": ["Run"],
+      "b/lib/inner.rs": ["Run"],
+    });
+    const cases = [
+      ["crates/core/flags/doc.rs", "crate::flags", "crates/core/flags/mod.rs"],
+      ["crates/core/flags/doc.rs", "crate", "crates/core/main.rs"],
+      ["it/misc.rs", "crate::util", "it/util.rs"],
+      ["it/misc.rs", "crate", "it/all.rs"],
+      ["tests/check.rs", "common", "tests/common/mod.rs"],
+      ["tests/check.rs", "crate::common", "tests/common/mod.rs"],
+      ["examples/big/main.rs", "crate::part", "examples/big/part.rs"],
+      ["it/misc.rs", "b", "b/lib/b.rs"],
+      ["it/misc.rs", "b::inner", "b/lib/inner.rs"],
+      ["b/lib/inner.rs", "crate", "b/lib/b.rs"],
+    ] as const;
+    expect(cases.map(([file, path]) => run(file, path))).toEqual(
+      cases.map(([, , target]) => target),
+    );
+  });
+
+  it("[happy] a Go package is known by its own name, not by its folder (#711)", () => {
+    const run = resolver({
+      "go.mod": "module x\n",
+      "p/a.go": ["Run"],
+      "main.go": [],
+    });
+    mkdirSync(join(root, "p"));
+    writeFileSync(join(root, "p/a.go"), "// Package q\npackage q // import\n");
+    expect(run("main.go", "q")).toBe("p/a.go");
+    expect(run("main.go", "other")).toBeNull();
+  });
+
   it("[boundary] the caller's own copy of a Go module is used", () => {
     const run = resolver({
       "one/go.mod": "module x\n",

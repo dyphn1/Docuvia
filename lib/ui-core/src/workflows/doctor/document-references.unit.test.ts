@@ -187,6 +187,17 @@ describe("findBrokenReferences()", () => {
     ).toEqual([".github/PULL_REQUEST_TEMPLATE.md:1 gone"]);
   });
 
+  it.each([
+    "`lib/old.ts` was removed in 2.0.",
+    "Renamed from `lib/old.ts`.",
+    "`lib/old.ts` no longer exists.",
+    "The retired `lib/old.ts` did this.",
+    "`lib/old.ts` 已移除。",
+    "不再使用 `lib/old.ts`。",
+  ])("[invalid-input] accepts a sentence about the past: %s", async (text) => {
+    expect(await check({ ...repo, "README.md": text })).toEqual([]);
+  });
+
   it("[boundary] names a missing folder once instead of each file in it", () => {
     const at = (line: number, target: string, document = "a.md") => ({
       document,

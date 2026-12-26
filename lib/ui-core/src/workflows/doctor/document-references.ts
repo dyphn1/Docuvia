@@ -16,8 +16,11 @@ const SUBMODULE_PATH = /^\s*path\s*=\s*(.+?)\s*$/gm;
 const GENERATED = /(?:^|\/)(?:dist|build|out|target|coverage|node_modules)\//;
 const FENCE = /^\s*(?:```|~~~)/;
 /** "If x exists", "written to x" and "create x" do not say that x is there. */
-const NO_CLAIM =
+const NOT_YET =
   /\bif\b.*\bexists?\b|\b(?:creat(?:e|es|ed|ing)|generat(?:e|es|ed|ing)|writ(?:e|es|ten|ing)|sav(?:e|es|ed|ing)|output)\b/i;
+/** "x was removed" is right to name what is gone. */
+const NO_LONGER =
+  /\b(?:removed|deleted|dropped|retired|renamed|replaced|superseded|formerly|no longer|used to)\b|已(?:經)?(?:移除|刪除|改名|退役|廢棄|取代)|不再/i;
 const COMMENT_START = "<!--";
 const COMMENT_END = "-->";
 const HTML_PAGE = /\.html?$/i;
@@ -295,7 +298,9 @@ async function brokenInDocument(
     for (const targets of [
       brokenScripts(line, inventory),
       await brokenLinks(line, folder, inventory),
-      NO_CLAIM.test(line) ? [] : await brokenPaths(line, folder, inventory),
+      NOT_YET.test(line) || NO_LONGER.test(line)
+        ? []
+        : await brokenPaths(line, folder, inventory),
     ]) {
       for (const target of targets) {
         broken.push({ document, line: index + 1, target });

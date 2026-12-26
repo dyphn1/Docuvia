@@ -218,12 +218,19 @@ jobs:
             const comments = result.comments || [];
             const warnings = result.warnings || [];
 
+            // The tool ends normally even when no file could be reviewed, for example without quota.
+            const notReviewed = (result.manifest?.coverage?.failed || []).map((item) => item.path);
+            const selected = (result.manifest?.coverage?.selected || []).length;
+            const gap = notReviewed.length > 0
+              ? `⚠️ **OpenCodeReview** did not review ${notReviewed.length} of ${selected} file(s), so this is no approval of them. This does not block the merge.\n\n${notReviewed.map((file) => `- \`${file}\``).join('\n')}`
+              : '';
+
             if (comments.length === 0) {
               await github.rest.issues.createComment({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 issue_number: context.issue.number,
-                body: `✅ **OpenCodeReview**: ${result.message || 'No comments generated. Looks good to me.'}`,
+                body: gap || `✅ **OpenCodeReview**: ${result.message || 'No comments generated. Looks good to me.'}`,
               });
               return;
             }
@@ -262,6 +269,7 @@ jobs:
             let summaryBody = `🔍 **OpenCodeReview** found **${comments.length}** issue(s) in this PR.`;
             summaryBody += `\n- ${reviewComments.length} posted as inline comment(s)`;
             summaryBody += `\n- ${commentsWithoutLine.length} included in this summary`;
+            if (gap) summaryBody += `\n\n${gap}`;
             if (warnings.length > 0) {
               summaryBody += `\n\n⚠️ ${warnings.length} warning(s) occurred during review.`;
             }

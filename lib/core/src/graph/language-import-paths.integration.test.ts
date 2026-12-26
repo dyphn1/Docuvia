@@ -311,6 +311,76 @@ describe("links of imports in the graph (#678)", () => {
     expect(links()).toEqual(complete);
   });
 
+  // TDD-SOURCE: issue #680 an update loses calls through index.ts
+  const BARREL = {
+    "src/factory.ts":
+      "export class Factory {\n  make() {}\n}\nexport const factory = new Factory();\nexport function helper() {}\n",
+    "src/api/index.ts":
+      'export { factory, helper } from "../factory";\nexport { LIMIT } from "../limit";\n',
+    "src/index.ts": 'export { factory, helper, LIMIT } from "./api/index";\n',
+    "src/limit.ts": "export const LIMIT = 1;\n",
+  };
+  const BARREL_USER =
+    'import { factory, helper, LIMIT } from "./index";\nexport function run() {\n  factory.make();\n  helper();\n  return LIMIT;\n}\n';
+
+  it.each([
+    ["only the caller", []],
+    ["the caller and the declaring file", ["src/factory.ts"]],
+    ["the caller and one index.ts", ["src/index.ts"]],
+  ] as const)(
+    "[state-diff] keeps calls through index.ts when %s is parsed again (#680)",
+    async (_name, others) => {
+      await persist({ ...BARREL, "src/user.ts": BARREL_USER }, true);
+      const complete = links();
+      expect(complete).toEqual(
+        expect.arrayContaining([
+          "calls src/user.ts#run -> src/factory.ts#Factory.make",
+          "calls src/user.ts#run -> src/factory.ts#helper",
+        ]),
+      );
+
+      const again = others.map((file) => [file, `${BARREL[file]}\n`]);
+      await persist(
+        { ...Object.fromEntries(again), "src/user.ts": `${BARREL_USER}\n` },
+        false,
+      );
+      expect(links()).toEqual(complete);
+    },
+  );
+
+  it("[state-diff] keeps calls through pub use when only the caller is parsed again (#680)", async () => {
+    const caller =
+      "use shop::pay;\nuse shop::api;\nuse shop::api::Price;\n\npub fn order() {\n    pay();\n    api::get();\n    Price::new();\n}\n";
+    fs.mkdirSync(path.join(root, "shop"), { recursive: true });
+    fs.mkdirSync(path.join(root, "app"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, "shop/Cargo.toml"),
+      '[package]\nname = "shop"\n',
+    );
+    fs.writeFileSync(
+      path.join(root, "app/Cargo.toml"),
+      '[package]\nname = "app"\n',
+    );
+    await persist(
+      {
+        "shop/src/lib.rs": "pub mod api;\npub use api::pay;\n",
+        "shop/src/api.rs":
+          "pub struct Price {}\n\npub struct Tax {}\n\nimpl Price {\n    pub fn new() {}\n}\n\nimpl Tax {\n    pub fn new() {}\n}\n\npub fn get() {}\n\npub fn pay() {}\n",
+        "app/src/main.rs": caller,
+      },
+      true,
+    );
+    const complete = links();
+    await persist({ "app/src/main.rs": `${caller}\n` }, false);
+    expect(links()).toEqual(complete);
+    expect(complete).toEqual(
+      expect.arrayContaining([
+        "calls app/src/main.rs#order -> shop/src/api.rs#get",
+        "imports app/src/main.rs -> shop/src/api.rs#Price",
+      ]),
+    );
+  });
+
   it("[state-diff] keeps an unused import of what a package declares when the importer is parsed again", async () => {
     const caller = "from pkg import run\n";
     await persist(

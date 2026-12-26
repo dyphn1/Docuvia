@@ -10,7 +10,7 @@ import {
 } from "@workspace/contracts";
 import { GraphPersisterService as BaseGraphPersisterService } from "./persist-ast-graph.js";
 import { ScopeResolver } from "./scope-resolver.js";
-import { registerIndexedReexports } from "./python-package-reexports.js";
+import { registerIndexedFiles, StoredNames } from "./stored-names.js";
 import { readFileWithinRoot } from "../utils/safe-fs.js";
 
 const CHILD_PROCESS_MODULES = new Set(["child_process", "node:child_process"]);
@@ -84,6 +84,7 @@ export class GraphPersisterService implements IGraphPersister {
           input.store,
           input.workspaceRoot,
           input.parsedResults,
+          input.sourceIndexComplete === true,
         );
         this.linkLiteralChildProcesses(
           input.store,
@@ -106,19 +107,31 @@ export class GraphPersisterService implements IGraphPersister {
     store: IGraphStore,
     workspaceRoot: string,
     parsedResults: ParsedAstFileResult[],
+    sourceIndexComplete: boolean,
   ): void {
-    const resolver = this.createScopeResolver(workspaceRoot, parsedResults);
-    registerIndexedReexports(store, resolver, parsedResults);
+    const resolver = this.createScopeResolver(
+      store,
+      workspaceRoot,
+      parsedResults,
+    );
+    if (!sourceIndexComplete) {
+      registerIndexedFiles(store, resolver, parsedResults);
+    }
     for (const result of parsedResults) {
       this.linkValueImportsForFile(store, resolver, result);
     }
   }
 
   private createScopeResolver(
+    store: IGraphStore,
     workspaceRoot: string,
     parsedResults: ParsedAstFileResult[],
   ): ScopeResolver {
-    const resolver = new ScopeResolver(workspaceRoot);
+    const resolver = new ScopeResolver(
+      workspaceRoot,
+      undefined,
+      new StoredNames(store),
+    );
     for (const result of parsedResults) {
       resolver.registerFile(
         result.file,

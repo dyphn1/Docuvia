@@ -16,6 +16,7 @@ import {
 } from "@workspace/contracts";
 import { ConfigFilenames } from "../discovery/discovery-constants.js";
 import { readFileWithinRoot, resolveWithinRoot } from "../utils/safe-fs.js";
+import type { StoredNames } from "./stored-names.js";
 
 /**
  * Cross-file call/implements/extends edge resolution — the logic `persist-ast-graph.ts` uses
@@ -101,8 +102,6 @@ export class ScopeResolver {
   private exportsByFile: Map<string, Set<string>> = new Map();
   private importsByFile: Map<string, ImportDescriptor[]> = new Map();
   private localsByFile: Map<string, Set<string>> = new Map();
-  private indexedReexports: Map<string, ReadonlyMap<string, string>> =
-    new Map();
   private tsConfigPaths: Record<string, string[]> = {};
   private goFilesByDirectory: Map<string, Set<string>> = new Map();
   private readonly packageCalls: PackageCallResolver;
@@ -111,6 +110,7 @@ export class ScopeResolver {
   constructor(
     private workspaceRoot: string,
     private readonly logger: ILogger = createNoopLogger(),
+    private readonly storedNames?: StoredNames,
   ) {
     this.packageCalls = new PackageCallResolver(workspaceRoot);
     this.languageImports = new LanguageImportPaths(
@@ -199,14 +199,6 @@ export class ScopeResolver {
     if (!this.localsByFile.has(filePath)) {
       this.registerSymbols(filePath, new Set(symbols));
     }
-  }
-
-  /** What a Python package that is not parsed now passes on, by name, from the graph. */
-  public registerIndexedReexports(
-    filePath: string,
-    reexports: ReadonlyMap<string, string>,
-  ) {
-    this.indexedReexports.set(filePath, reexports);
   }
 
   private registerSymbols(normalizedPath: string, locals: Set<string>) {
@@ -403,7 +395,7 @@ export class ScopeResolver {
         calleeName,
       );
       if (viaReexport) return viaReexport;
-      if (this.localsByFile.get(bindingFile)?.has(calleeName)) {
+      if (this.declaresLocal(bindingFile, calleeName)) {
         return { targetFile: bindingFile, targetSymbol: calleeName };
       }
       const viaReceiverDecl = this.resolveMethodAtReceiverDeclaration(
@@ -456,7 +448,7 @@ export class ScopeResolver {
       receiverSymbol,
     );
     if (!declaration) return null;
-    if (!this.localsByFile.get(declaration.targetFile)?.has(calleeName)) {
+    if (!this.declaresLocal(declaration.targetFile, calleeName)) {
       return null;
     }
     return { targetFile: declaration.targetFile, targetSymbol: calleeName };
@@ -497,8 +489,10 @@ export class ScopeResolver {
   /** Whether `name` is a symbol declared in `sourceFilePath` itself (issue #230) — the same
    *  `localsByFile` view `resolveCall` step 1 consults, exposed for call-origin classification. */
   public declaresLocal(sourceFilePath: string, name: string): boolean {
+    const file = sourceFilePath.replace(/\\/g, "/");
     return (
-      this.localsByFile.get(sourceFilePath.replace(/\\/g, "/"))?.has(name) ??
+      this.localsByFile.get(file)?.has(name) ??
+      this.storedNames?.declares(file, name) ??
       false
     );
   }
@@ -556,14 +550,14 @@ export class ScopeResolver {
     const visitedFiles = new Set<string>([originFile]);
     while (!visitedFiles.has(currentFile)) {
       visitedFiles.add(currentFile);
-      if (this.localsByFile.get(currentFile)?.has(currentSymbol)) {
+      if (this.declaresLocal(currentFile, currentSymbol)) {
         return { targetFile: currentFile, targetSymbol: currentSymbol };
       }
       const reexport = this.importsByFile
         .get(currentFile)
         ?.find((imp) => imp.localName === currentSymbol);
       if (!reexport) {
-        return this.indexedReexport(currentFile, currentSymbol);
+        return this.storedReexport(currentFile, currentSymbol);
       }
       const nextFile = this.resolveModulePath(
         currentFile,
@@ -580,9 +574,9 @@ export class ScopeResolver {
     return null;
   }
 
-  private indexedReexport(file: string, targetSymbol: string) {
+  private storedReexport(file: string, targetSymbol: string) {
     if (this.importsByFile.has(file)) return null;
-    const targetFile = this.indexedReexports.get(file)?.get(targetSymbol);
+    const targetFile = this.storedNames?.originOf(file, targetSymbol);
     return targetFile ? { targetFile, targetSymbol } : null;
   }
 

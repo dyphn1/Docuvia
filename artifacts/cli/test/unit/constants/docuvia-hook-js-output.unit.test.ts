@@ -73,6 +73,17 @@ describe.skipIf(process.platform === "win32")(
         "verifyToken",
       ],
       ["Bash", { command: "rg --type=ts verifyToken" }, "verifyToken"],
+      ["PowerShell", { command: "rg verifyToken src" }, "verifyToken"],
+      [
+        "PowerShell",
+        { command: "Select-String -Path src/*.ts -Pattern 'verifyToken'" },
+        "verifyToken",
+      ],
+      [
+        "PowerShell",
+        { command: 'gci -r *.ts | sls "func verifyToken" | select -First 5' },
+        "verifyToken",
+      ],
     ])("[happy] %s %j looks up %s", (tool, input, target) => {
       expect(contextOf(run(tool, input))).toContain(`name="${target}"`);
     });
@@ -89,6 +100,10 @@ describe.skipIf(process.platform === "win32")(
       ["Grep", { pattern: "TODO|FIXME" }],
       ["Grep", {}],
       ["Bash", { command: "npm test" }],
+      ["PowerShell", { command: "Get-ChildItem -Recurse" }],
+      ["PowerShell", { command: "sls -Path verifyToken.ts" }],
+      ["PowerShell", { command: "sls 'verifyToken','other' a.ts" }],
+      ["PowerShell", { command: "sls 'verifyToken|other' a.ts" }],
       ["Glob", { pattern: "**/*.ts" }],
       ["Read", { file_path: "/etc/hosts" }],
     ])("[boundary] %s %j is not a lookup of one name", (tool, input) => {
@@ -111,6 +126,59 @@ describe.skipIf(process.platform === "win32")(
       '{"tool_name":"Grep","tool_input":{"pattern":7}}',
     ])("[invalid-input] prints nothing for %j", (input) => {
       expect(runRaw(input)).toBe("");
+    });
+
+    describe("in one session (#647)", () => {
+      const ask = (fields: object, pattern = "verifyToken") =>
+        runRaw(
+          JSON.stringify({
+            session_id: "s1",
+            tool_name: "Grep",
+            tool_input: { pattern },
+            ...fields,
+          }),
+        );
+      const shown = () => path.join(dir, ".docuvia", "context-shown.json");
+      beforeEach(() => fs.mkdirSync(path.join(dir, ".docuvia")));
+
+      it("[state-diff] adds the same content once, and other content again", () => {
+        expect(ask({})).not.toBe("");
+        expect(ask({})).toBe("");
+        expect(ask({}, "otherName")).not.toBe("");
+        expect(ask({ session_id: "s2" })).not.toBe("");
+      });
+
+      it("[boundary] a subagent has a context of its own", () => {
+        expect(ask({})).not.toBe("");
+        expect(ask({ agent_id: "a1" })).not.toBe("");
+        expect(ask({ agent_id: "a1" })).toBe("");
+      });
+
+      it("[boundary] adds it again after an hour, and forgets old entries", () => {
+        ask({});
+        const [key] = Object.keys(JSON.parse(fs.readFileSync(shown(), "utf8")));
+        const old = Date.now() - 61 * 60 * 1000;
+        fs.writeFileSync(shown(), JSON.stringify({ [key]: old, gone: old }));
+        expect(ask({})).not.toBe("");
+        expect(
+          Object.keys(JSON.parse(fs.readFileSync(shown(), "utf8"))),
+        ).toEqual([key]);
+      });
+
+      it.each(["not json", "null", "[]", '{"x":"y"}'])(
+        "[invalid-input] still answers when its own file holds %s",
+        (content) => {
+          fs.writeFileSync(shown(), content);
+          expect(ask({})).not.toBe("");
+          expect(ask({})).toBe("");
+        },
+      );
+
+      it("[error-handling] answers every time when it cannot remember", () => {
+        fs.rmSync(path.join(dir, ".docuvia"), { recursive: true });
+        expect(ask({})).not.toBe("");
+        expect(ask({})).not.toBe("");
+      });
     });
 
     it("[error-handling] gives up before the host's 5 second limit", () => {

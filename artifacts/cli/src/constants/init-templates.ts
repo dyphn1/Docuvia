@@ -97,6 +97,9 @@ const root = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 const QUERY_TIMEOUT_MS = 4000;
 /** Keeps a file with many callers from filling the agent's context. */
 const MAX_CONTEXT_LENGTH = 4000;
+/** shortcut: the hook does not see when the host compacts the conversation, so the same content may
+ *  be added again after this time. Reset it from a PreCompact hook if that proves too coarse. */
+const REPEAT_AFTER_MS = 60 * 60 * 1000;
 
 function readInput() {
   try {
@@ -108,7 +111,7 @@ function readInput() {
 }
 
 // \`docuvia hooks disable ${HookNames.CONTEXT_INJECTION}\`'s enforcement (issue #42 §7.5) -- a
-// plain synchronous read, no subprocess: this hook fires on every Grep/Glob/Bash/Read, so a
+// plain synchronous read, no subprocess: this hook fires on every matched tool, so a
 // second \`npx docuvia ...\` spawn per call would be a real, continuous latency cost, not a
 // one-off. Missing/unparseable config -> enabled (fail open, matches the always-on behavior this
 // toggle is retrofitted onto).
@@ -149,6 +152,17 @@ function shellPattern(command) {
   return call ? call[2] || call[3] || call[4] : undefined;
 }
 
+/** The pattern of a Select-String call. A list of patterns is a wider search. */
+function selectStringPattern(command) {
+  const call = /(?:^|[\\s;&|({])(?:select-string|sls)((?:\\s+(?:"[^"]*"|'[^']*'|[^\\s"'|;]+)(?=[\\s|;)}]|$))*)/i.exec(
+    String(command || ''),
+  );
+  const args = (call && call[1].match(/"[^"]*"|'[^']*'|\\S+/g)) || [];
+  const option = args.findIndex((arg) => /^-pattern$/i.test(arg));
+  const pattern = args[option + 1];
+  return pattern && !pattern.startsWith('-') ? pattern : undefined;
+}
+
 /** A file of this project, named the way the graph names it. */
 function projectFile(file) {
   if (!file) return undefined;
@@ -165,6 +179,8 @@ function targetOf(input) {
       return nameIn(args.pattern);
     case 'Bash':
       return nameIn(shellPattern(args.command));
+    case 'PowerShell':
+      return nameIn(selectStringPattern(args.command) || shellPattern(args.command));
     case 'Read':
       return projectFile(args.file_path);
     default:
@@ -194,6 +210,36 @@ function queryGraph(target) {
   );
 }
 
+/** False when this agent already got the same content in this session. Without a session id, or when
+ *  nothing can be stored, the content is added every time. */
+function isNews(input, context) {
+  if (!input.session_id) return true;
+  const fs = require('fs');
+  const file = path.join(root, '${DOCUVIA_DIR_NAME}', 'context-shown.json');
+  const now = Date.now();
+  let shown = {};
+  try {
+    shown = Object.fromEntries(
+      Object.entries(JSON.parse(fs.readFileSync(file, 'utf-8')))
+        .filter(([, time]) => now - time < REPEAT_AFTER_MS),
+    );
+  } catch {
+    // Nothing stored yet, or not readable.
+  }
+  const key = require('crypto')
+    .createHash('sha256')
+    .update(JSON.stringify([input.session_id, input.agent_id, context]))
+    .digest('hex');
+  if (key in shown) return false;
+  shown[key] = now;
+  try {
+    fs.writeFileSync(file, JSON.stringify(shown));
+  } catch {
+    // Not remembered: the worst case is that the content is added again.
+  }
+  return true;
+}
+
 const input = readInput();
 const target = targetOf(input);
 
@@ -204,7 +250,7 @@ if (target && !target.startsWith('-') && isEnabled()) {
     // Similar names are a guess, and the search itself finds those better.
     // Only the first element counts: decision texts can contain anything.
     const isMatch = /^<docuvia_context>\\s*<l2_module [^>]*match_type="exact"/.test(found);
-    if (isMatch && /<(?:l3_decision|caller) /.test(found)) {
+    if (isMatch && /<(?:l3_decision|caller) /.test(found) && isNews(input, found)) {
       const context =
         found.length > MAX_CONTEXT_LENGTH
           ? found.slice(0, MAX_CONTEXT_LENGTH) + '\\n[cut; run docuvia query for the rest]'
@@ -230,6 +276,11 @@ if (target && !target.startsWith('-') && isEnabled()) {
 // desync the two).
 export const HOOK_EVENT_PRE_TOOL_USE = "PreToolUse";
 
+/** On Windows, Claude Code runs shell commands with the PowerShell tool first (#647). */
+export const HOOK_MATCHER = "Grep|Glob|Bash|Read|PowerShell";
+/** What versions before #647 installed. */
+export const OLD_HOOK_MATCHER = "Grep|Glob|Bash|Read";
+
 export const HOOKS_JSON = JSON.stringify(
   {
     [HOOK_EVENT_PRE_TOOL_USE]: [
@@ -242,7 +293,7 @@ export const HOOKS_JSON = JSON.stringify(
             type: "command",
           },
         ],
-        matcher: "Grep|Glob|Bash|Read",
+        matcher: HOOK_MATCHER,
       },
     ],
   },

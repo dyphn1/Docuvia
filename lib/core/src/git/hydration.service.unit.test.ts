@@ -1561,6 +1561,28 @@ describe("HydrationService keeps a local graph the snapshot does not build on (#
     expect((await service.hydrate("/workspace", store)).hydrated).toBe(true);
   });
 
+  it("does not load when another command updates the local graph after the check (#651)", async () => {
+    const { store, service } = setup([], { ingested: "local" });
+    store.withTransaction = (fn) => {
+      // What a background `analyze` commits while this one waits for the database.
+      store.meta.set(GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA, "newer");
+      return fn();
+    };
+
+    const result = await service.hydrate("/workspace", store);
+
+    expect(result).toMatchObject({
+      hydrated: false,
+      refused: true,
+      refusalReason: "local-graph-changed",
+    });
+    expect(store.graph.bulkLoadGraph).not.toHaveBeenCalled();
+    expect(store.meta.get(GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA)).toBe(
+      "newer",
+    );
+    expect(await service.isStale("/workspace", store)).toBe(true);
+  });
+
   it("still reads the snapshot's decisions, and --force loads the graph", async () => {
     const { store, git, service } = setup([["local", "HEAD"]]);
 

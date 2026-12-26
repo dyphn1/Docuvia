@@ -98,6 +98,8 @@ export const GitMessages = {
     "confirmed yet (its pack attempt is pending or failed); local.db was left untouched",
   HYDRATE_REFUSED_LOCAL_NEWER:
     "Kept local.db: the snapshot on the knowledge branch is of an older commit or of another line of work; only its decisions were read",
+  HYDRATE_REFUSED_LOCAL_CHANGED:
+    "Kept local.db: another command updated it while the snapshot was being read",
   hydrateRefusedCatastrophicShrink: (
     currentNodes: number,
     incomingNodes: number,

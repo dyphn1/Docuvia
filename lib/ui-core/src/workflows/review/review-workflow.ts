@@ -33,6 +33,19 @@ async function assertHeadMatchesCheckedOutCommit(
   }
 }
 
+/** Without this, Git's failure to compare would read as "nothing changed, low risk" (#687). */
+async function assertBaseExists(
+  git: Pick<IGitProvider, "getRefSha">,
+  workspaceRoot: string,
+  baseRef: string,
+): Promise<void> {
+  if (await git.getRefSha(workspaceRoot, baseRef)) return;
+  throw new DocuviaError(
+    ErrorCodes.INVALID_INPUT,
+    REVIEW_MESSAGES.BASE_NOT_FOUND(baseRef),
+  );
+}
+
 /** Resolves both ends of the review and the files changed between them. */
 async function resolveComparison(
   git: IGitProvider,
@@ -93,6 +106,7 @@ export class ReviewWorkflow {
 
       await assertHeadMatchesCheckedOutCommit(git, workspaceRoot, headRef);
     }
+    if (baseRef) await assertBaseExists(git, workspaceRoot, baseRef);
 
     logger.info(REVIEW_MESSAGES.DETECTING_CHANGES);
     await appendReviewLogLine(workspaceRoot, {

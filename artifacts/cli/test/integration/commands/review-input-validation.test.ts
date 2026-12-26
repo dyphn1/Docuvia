@@ -115,6 +115,30 @@ describe("Command: docuvia review --head input validation", () => {
   );
 
   it(
+    "[invalid-input] fails for a base that does not exist, in every format (#687)",
+    async () => {
+      await commitFile(sandbox, "base.ts", "export const base = 1;\n");
+      const init = await runSourceCli(sandbox, ["init", "--platform="]);
+      expect(init.exitCode).toBe(0);
+
+      const formats = [[], ["--format=json"], ["--format=html"]];
+      for (const format of formats) {
+        const result = await runSourceCli(sandbox, [
+          "review",
+          "mian",
+          ...format,
+        ]);
+        expect(result.exitCode).toBe(1);
+        expect(result.stderr).toContain('Git does not know "mian"');
+        expect(result.stdout).not.toContain("LOW");
+      }
+      const known = await runSourceCli(sandbox, ["review", "HEAD"]);
+      expect(known.exitCode).toBe(0);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
     "[error-handling] rejects a --head ref that is not the checked-out HEAD",
     async () => {
       await commitFile(sandbox, "base.ts", "export const base = 1;\n");

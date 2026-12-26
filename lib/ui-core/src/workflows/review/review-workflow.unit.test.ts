@@ -69,7 +69,7 @@ function makeMockGitProvider(
     packDirectoryToBranch: vi.fn().mockResolvedValue(undefined),
     fetchRef: vi.fn().mockResolvedValue(undefined),
     pushRef: vi.fn().mockResolvedValue(undefined),
-    getRefSha: vi.fn().mockResolvedValue(undefined),
+    getRefSha: vi.fn().mockResolvedValue("base-sha"),
     getMergeBase: vi.fn().mockResolvedValue("merge-base-sha"),
     isAncestor: vi.fn().mockResolvedValue(false),
     getTreeSha: vi.fn().mockResolvedValue("tree-sha"),
@@ -283,6 +283,22 @@ describe("ReviewWorkflow.execute()", () => {
       "merge-base-sha",
       "HEAD",
     );
+  });
+
+  it("[invalid-input] rejects a base that Git does not know instead of finding no changes (#687)", async () => {
+    const gitProvider = makeMockGitProvider({
+      getRefSha: vi.fn().mockResolvedValue(undefined),
+    });
+    docuviaFactory.register(TOKENS.GitProvider, () => gitProvider);
+    docuviaFactory.lock();
+
+    await expect(
+      new ReviewWorkflow("/workspace/demo", createMockLogger()).execute("mian"),
+    ).rejects.toMatchObject({
+      code: ErrorCodes.INVALID_INPUT,
+      message: REVIEW_MESSAGES.BASE_NOT_FOUND("mian"),
+    });
+    expect(gitProvider.getChangedFilesSince).not.toHaveBeenCalled();
   });
 
   it("rejects a head ref that is not the checked-out HEAD before computing its range", async () => {

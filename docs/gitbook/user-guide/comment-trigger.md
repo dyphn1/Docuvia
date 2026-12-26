@@ -93,9 +93,8 @@ Displays the current state of the knowledge graph (ingested SHA, node counts, et
 
 ## Output formats
 
-`review`, `impact` and `query` support `--format=json` and are rendered as tables. `analyze`
-and `status` have no `--format` flag — their human-readable output is posted verbatim in a
-plain code block rather than mislabelled as JSON.
+`review` is posted as the same comment that the pull request check writes. The other commands are
+posted in a code block, exactly as they appear in a terminal.
 
 ## Troubleshooting
 

@@ -9,7 +9,7 @@ import { TestSandbox } from "../support/sandbox.js";
 const FILES: Record<string, string> = {
   "svc/go.mod": "module example.com/svc\n\ngo 1.22\n",
   "svc/auth/auth.go":
-    "package auth\n\nfunc Verify() {}\n\nfunc helper() {}\n\ntype T struct{}\n\nfunc (t T) Close() {}\n",
+    "package auth\n\nfunc Verify() {}\n\nfunc helper() {}\n\ntype T struct{}\n\nfunc (t T) Close() {}\n\nfunc closes(t T) {\n\tt.Close()\n}\n",
   "svc/auth/same.go": "package auth\n\nfunc samePackage() {\n\thelper()\n}\n",
   "svc/other/auth/auth.go": "package auth\n\nfunc Verify() {}\n",
   "svc/cmd/main.go":
@@ -20,7 +20,7 @@ const FILES: Record<string, string> = {
   "lib/lib.go": "package lib\n\nfunc Versioned() {}\n",
   "svc/cmd/v2.go":
     'package main\n\nimport "example.com/lib/v2"\n\nfunc useV2() {\n\tlib.Versioned()\n}\n',
-  "svc/auth/closes.go": "package auth\n\nfunc closes(t T) {\n\tClose()\n}\n",
+  "svc/auth/closes.go": "package auth\n\nfunc other() {}\n",
   "engine/Cargo.toml": '[package]\nname = "my-engine"\nversion = "0.1.0"\n',
   "engine/src/lib.rs":
     "pub mod grammar;\npub mod util;\nuse crate::util::imported;\npub fn run() { grammar::paths::vis_path(); imported(); }\n",

@@ -392,9 +392,11 @@ export class ScopeResolver {
         calleeName,
       );
     if (viaPackage) return viaPackage;
+    // `fnv::HashMap::default()` leads somewhere else, not to a `default` of this file.
+    if (isPath && normalizedSource.endsWith(RUST_FILE_EXTENSION)) return null;
 
     // 3. Same-file static/local-object heuristic.
-    return this.cannotBeLocalMember(normalizedSource, receiverText, calleeName)
+    return this.cannotBeLocalMember(normalizedSource, calleeName)
       ? null
       : this.sameFileSymbol(normalizedSource, calleeName);
   }
@@ -418,16 +420,12 @@ export class ScopeResolver {
       : null;
   }
 
-  /** `Vec::new()` in a file with its own `new`, or `t.New()` in one with a function `New`. */
-  private cannotBeLocalMember(
-    sourceFile: string,
-    receiver: string,
-    callee: string,
-  ): boolean {
-    if (!PackageCallResolver.supports(sourceFile)) return false;
-    const isRustType =
-      sourceFile.endsWith(RUST_FILE_EXTENSION) && /^[A-Z]/.test(receiver);
-    return isRustType || this.packageCalls.declares(sourceFile, callee);
+  /** `t.New()` in a file with a function `New`: that is no method. */
+  private cannotBeLocalMember(sourceFile: string, callee: string): boolean {
+    return (
+      PackageCallResolver.supports(sourceFile) &&
+      this.packageCalls.declares(sourceFile, callee)
+    );
   }
 
   /** Ladder step 2 of `resolveMemberCall`: when the receiver identifier is a known import

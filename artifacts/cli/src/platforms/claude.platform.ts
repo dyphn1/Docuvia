@@ -15,6 +15,8 @@ import {
   HOOKS_CONFIG_FILENAME,
   SETTINGS_JSON_FILENAME,
   HOOK_EVENT_PRE_TOOL_USE,
+  HOOK_MATCHER,
+  OLD_HOOK_MATCHER,
   CLAUDE_DESKTOP_CONFIG_FILENAME,
   MCP_SERVER_ALIAS,
   PLATFORM_NAME_CLAUDE,
@@ -44,6 +46,20 @@ async function removeClaudeHookFile(claudeHooksPath: string): Promise<void> {
   }
 }
 
+const STOCK_HOOKS_JSON = HOOKS_JSON.replace(
+  /\$\{HOOKS_DIR\}/g,
+  CLAUDE_PLUGIN_HOOKS_DIR,
+);
+const OLD_STOCK_HOOKS_JSON = STOCK_HOOKS_JSON.replace(
+  HOOK_MATCHER,
+  OLD_HOOK_MATCHER,
+);
+
+/** True for the content that this or an earlier version wrote, unchanged by the user. */
+function isStockHooksJson(content: string): boolean {
+  return [STOCK_HOOKS_JSON, OLD_STOCK_HOOKS_JSON].includes(content.trim());
+}
+
 /** Removes the shared hooks config file, but only if it still matches Docuvia's stock content. */
 async function removeClaudeHooksConfig(
   claudeHooksPath: string,
@@ -51,10 +67,7 @@ async function removeClaudeHooksConfig(
   const hooksJsonPath = path.join(claudeHooksPath, HOOKS_CONFIG_FILENAME);
   try {
     const content = await fs.readFile(hooksJsonPath, UTF8_ENCODING);
-    if (
-      content.trim() ===
-      HOOKS_JSON.replace(/\$\{HOOKS_DIR\}/g, CLAUDE_PLUGIN_HOOKS_DIR).trim()
-    ) {
+    if (isStockHooksJson(content)) {
       await fs.unlink(hooksJsonPath);
       return true;
     }
@@ -165,11 +178,17 @@ async function mergeDocuviaHookIntoProjectSettings(
     settings.hooks[HOOK_EVENT_PRE_TOOL_USE];
 
   const command = docuviaProjectHookCommand(hookEntry);
-  if (preToolUse.some((entry) => preToolUseEntryHasCommand(entry, command))) {
-    return;
-  }
+  const installed = preToolUse.filter((entry) =>
+    preToolUseEntryHasCommand(entry, command),
+  );
+  // A matcher that the user changed stays as it is.
+  const outdated = installed.filter(
+    ({ matcher }) => matcher === OLD_HOOK_MATCHER,
+  );
+  if (installed.length > 0 && outdated.length === 0) return;
 
-  preToolUse.push(hookEntry);
+  for (const entry of outdated) entry.matcher = HOOK_MATCHER;
+  if (installed.length === 0) preToolUse.push(hookEntry);
 
   await fs.mkdir(path.dirname(settingsPath), { recursive: true });
   await fs.writeFile(
@@ -312,13 +331,16 @@ export class ClaudePlatform extends BasePlatform {
       },
     );
 
-    let claudeHooksConfig = HOOKS_JSON.replace(
-      /\${HOOKS_DIR}/g,
-      CLAUDE_PLUGIN_HOOKS_DIR,
-    );
+    const hooksJsonPath = path.join(claudeHooksPath, HOOKS_CONFIG_FILENAME);
+    const existing = await fs
+      .readFile(hooksJsonPath, UTF8_ENCODING)
+      .catch(() => "");
+    if (existing.trim() === OLD_STOCK_HOOKS_JSON) {
+      await fs.writeFile(hooksJsonPath, STOCK_HOOKS_JSON);
+    }
     await writeOrAppend(
-      path.join(claudeHooksPath, HOOKS_CONFIG_FILENAME),
-      claudeHooksConfig,
+      hooksJsonPath,
+      STOCK_HOOKS_JSON,
       DOCUVIA_HOOK_JS_FILENAME,
     );
 

@@ -119,6 +119,42 @@ describe("ClaudePlatform — project-level .claude/settings.json hook (roadmap i
     expect(docuviaEntries).toHaveLength(1);
   });
 
+  it("[state-diff] an older installation also gets the PowerShell tool, and is removed completely (#647)", async () => {
+    const platform = new ClaudePlatform();
+    await platform.installHooks(repoDir);
+    const hooksJson = path.join(repoDir, ".claude", "hooks", "hooks.json");
+    const current = await fs.readFile(hooksJson, "utf-8");
+    const settings = await fs.readFile(settingsPath(), "utf-8");
+    expect((await readSettings()).hooks.PreToolUse[0].matcher).toContain(
+      "PowerShell",
+    );
+    const older = (text: string) => text.replace("|PowerShell", "");
+    const makeOlder = async () => {
+      await fs.writeFile(hooksJson, older(current));
+      await fs.writeFile(settingsPath(), older(settings));
+    };
+
+    await makeOlder();
+    await platform.installHooks(repoDir);
+    expect(await fs.readFile(hooksJson, "utf-8")).toBe(current);
+    expect(await fs.readFile(settingsPath(), "utf-8")).toBe(settings);
+
+    await makeOlder();
+    await platform.uninstallHooks(repoDir);
+    await expect(fs.access(hooksJson)).rejects.toThrow();
+    await expect(fs.access(settingsPath())).rejects.toThrow();
+  });
+
+  it("[boundary] keeps a matcher that the user changed (#647)", async () => {
+    const platform = new ClaudePlatform();
+    await platform.installHooks(repoDir);
+    const settings = await readSettings();
+    settings.hooks.PreToolUse[0].matcher = "Grep";
+    await fs.writeFile(settingsPath(), JSON.stringify(settings));
+    await platform.installHooks(repoDir);
+    expect((await readSettings()).hooks.PreToolUse[0].matcher).toBe("Grep");
+  });
+
   const seedContent = {
     permissions: { allow: ["Bash(git *)"] },
     hooks: {

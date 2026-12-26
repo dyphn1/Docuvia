@@ -272,22 +272,30 @@ describe("packed npm distribution", () => {
 
       // The installed Claude Code hook answers a search through the globally installed package.
       await docuvia("init", "--platform=claude");
-      const hook = await execa(
-        process.execPath,
-        [join(app, ".claude", "hooks", "docuvia-hook.js")],
-        {
-          cwd: inner,
-          env: { ...env, CLAUDE_PROJECT_DIR: app },
-          input: JSON.stringify({
-            hook_event_name: "PreToolUse",
-            tool_name: "Grep",
-            tool_input: { pattern: "Hooked" },
-          }),
-        },
-      );
+      const askHook = async (tool_name: string, tool_input: object) => {
+        const { stdout } = await execa(
+          process.execPath,
+          [join(app, ".claude", "hooks", "docuvia-hook.js")],
+          {
+            cwd: inner,
+            env: { ...env, CLAUDE_PROJECT_DIR: app },
+            input: JSON.stringify({
+              hook_event_name: "PreToolUse",
+              session_id: "install-test",
+              tool_name,
+              tool_input,
+            }),
+          },
+        );
+        return stdout;
+      };
+      // The tool that Claude Code prefers on Windows (#647).
+      const command = "gci -r *.go | Select-String -Pattern 'Hooked'";
       expect(
-        JSON.parse(hook.stdout).hookSpecificOutput.additionalContext,
+        JSON.parse(await askHook("PowerShell", { command })).hookSpecificOutput
+          .additionalContext,
       ).toMatch(/libs\/core lib\/new\.go[^]*<caller name="Uses"/);
+      expect(await askHook("Grep", { pattern: "Hooked" })).toBe("");
     },
     SUBPROCESS_TEST_TIMEOUT_MS * 2,
   );

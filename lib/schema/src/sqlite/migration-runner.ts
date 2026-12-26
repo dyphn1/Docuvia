@@ -6,6 +6,20 @@ import { SchemaTables, SchemaColumns } from "./constants.js";
 
 const SQL_MIGRATION_FILE_EXTENSION = ".sql" as const;
 
+/** File names of the migrations this database already has, or nothing when it does not record any. */
+function appliedMigrations(db: Database.Database): Set<string> | undefined {
+  const hasTable = db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
+    .get(SchemaTables.SCHEMA_MIGRATIONS);
+  if (!hasTable) return undefined;
+  const rows = db
+    .prepare(
+      `SELECT ${SchemaColumns.FILENAME} FROM ${SchemaTables.SCHEMA_MIGRATIONS}`,
+    )
+    .all() as { filename: string }[];
+  return new Set(rows.map((row) => row.filename));
+}
+
 /**
  * Minimal, hand-written SQLite migration runner (no external migration
  * library — see the plan's "Schema single source of truth" section). Applies
@@ -24,6 +38,16 @@ export function applyMigrations(
   db: Database.Database,
   migrationsDir: string,
 ): void {
+  const filenames = fs
+    .readdirSync(migrationsDir)
+    .filter((f) => f.endsWith(SQL_MIGRATION_FILE_EXTENSION))
+    .sort();
+
+  // Reading needs no lock. Taking the write lock only to find nothing to do made every command wait
+  // for the busy timeout while `analyze` writes (#634).
+  const known = appliedMigrations(db);
+  if (known && filenames.every((filename) => known.has(filename))) return;
+
   db.exec(
     `CREATE TABLE IF NOT EXISTS ${SchemaTables.SCHEMA_MIGRATIONS} (
        id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -32,30 +56,16 @@ export function applyMigrations(
      )`,
   );
 
-  const filenames = fs
-    .readdirSync(migrationsDir)
-    .filter((f) => f.endsWith(SQL_MIGRATION_FILE_EXTENSION))
-    .sort();
-
   const recordApplied = db.prepare(
     `INSERT INTO ${SchemaTables.SCHEMA_MIGRATIONS} (${SchemaColumns.FILENAME}) VALUES (?)`,
   );
 
   const applyPending = db.transaction(() => {
-    const applied = new Set(
-      (
-        db
-          .prepare(
-            `SELECT ${SchemaColumns.FILENAME} FROM ${SchemaTables.SCHEMA_MIGRATIONS}`,
-          )
-          .all() as {
-          filename: string;
-        }[]
-      ).map((row) => row.filename),
-    );
+    // Read again: another process may have applied them while this one waited for the lock.
+    const applied = appliedMigrations(db);
 
     for (const filename of filenames) {
-      if (applied.has(filename)) continue;
+      if (applied?.has(filename)) continue;
 
       const sql = fs.readFileSync(
         path.join(migrationsDir, filename),

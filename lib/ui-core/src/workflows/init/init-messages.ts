@@ -1,5 +1,7 @@
 /** Progress/result messages for the `init` workflow — emitted as `logger.info()` events, which the Presentation layer's listener renders as spinner text, pino output, or both. */
 export const INIT_MESSAGES = {
+  DATA_NOT_IGNORED:
+    "Could not write .docuvia/.gitignore. Add .docuvia/ to your ignore file, or git may commit the local database.",
   INITIALIZING: (root: string) => `Initializing project in ${root}...`,
   INSTALLING_HOOK: "Installing post-commit hook...",
   INSTALLING_PRE_PUSH_HOOK: "Installing pre-push hook...",
@@ -18,6 +20,9 @@ export const INIT_MESSAGES = {
     `Project initialized — ${failed} of ${requested} files failed to parse (see .docuvia/logs/init.log)`,
   SUCCESS_WITH_SKIPPED_OVERSIZED: (skipped: number) =>
     `Project initialized successfully — ${skipped} oversized file(s) skipped (see .docuvia/logs/init.log)`,
+  /** Issue #626: appended to the result when submodules could not be read. */
+  MISSING_SUBMODULES: (submodules: readonly string[]) =>
+    `. Not in the graph, because they are not checked out: ${submodules.join(", ")}. Run "git submodule update --init --recursive", then "docuvia analyze --force"`,
   OPEN_DB_FAILED: "Failed to open the local database",
   TEMP_FILE_MANAGER_INITIALIZED: "Temp file manager initialized",
   TEMP_FILE_MANAGER_INIT_FAILED:

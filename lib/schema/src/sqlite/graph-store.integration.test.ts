@@ -8,6 +8,7 @@ import {
   ErrorCodes,
   L3DecisionSources,
 } from "@workspace/contracts";
+import { SUBPROCESS_TEST_TIMEOUT_MS } from "@workspace/contracts/testing/timeouts";
 import { GraphStore } from "./graph-store.js";
 
 /** Test-only fixture helper: `l3_nodes` has no repo/insert method yet (deliberately out of scope
@@ -2368,6 +2369,58 @@ describe("callSites repo: callee evidence columns (issue #192, migration 0012)",
   });
 });
 
+// #634: while `analyze` writes, every read command waited for the busy timeout just to open.
+describe("GraphStore.open() while another process writes", () => {
+  let folder: string;
+  let dbPath: string;
+  let writer: Database.Database;
+
+  beforeEach(async () => {
+    folder = fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-busy-"));
+    dbPath = path.join(folder, "local.db");
+    await (await GraphStore.open({ dbPath })).close();
+    writer = new Database(dbPath);
+  });
+
+  afterEach(() => {
+    if (writer.inTransaction) writer.exec("ROLLBACK");
+    writer.close();
+    fs.rmSync(folder, { recursive: true, force: true });
+  });
+
+  it("[state-diff] opens for writing at once when no migration is pending", async () => {
+    writer.exec("BEGIN IMMEDIATE");
+
+    const started = performance.now();
+    const store = await GraphStore.open({ dbPath });
+    const waited = performance.now() - started;
+
+    expect(store.graph.count().l2Nodes).toBe(0);
+    await store.close();
+    expect(waited).toBeLessThan(2_000);
+  });
+
+  it("[boundary] still applies a migration that is pending", async () => {
+    const last = "0019_l2_nodes_path_patterns_idx.sql";
+    const index = "l2_nodes_path_patterns_idx";
+    const present = () =>
+      writer
+        .prepare(
+          "SELECT (SELECT count(*) FROM schema_migrations WHERE filename = ?) AS recorded, (SELECT count(*) FROM sqlite_master WHERE name = ?) AS applied",
+        )
+        .get(last, index);
+    writer.exec(`DROP INDEX ${index}`);
+    writer
+      .prepare("DELETE FROM schema_migrations WHERE filename = ?")
+      .run(last);
+    expect(present()).toEqual({ recorded: 0, applied: 0 });
+
+    await (await GraphStore.open({ dbPath })).close();
+
+    expect(present()).toEqual({ recorded: 1, applied: 1 });
+  });
+});
+
 // ── Self-analysis: verify the real knowledge graph has correct structure ─────────────
 // These tests query the ACTUAL .docuvia/local.db to verify the graph is honest.
 // They fail when the graph is wrong. That's the point.
@@ -2396,7 +2449,8 @@ describe("Self-analysis: verify real knowledge graph structure", () => {
       name: "docuvia2",
       repoUrl: "file:///docuvia2",
     });
-  });
+    // The analysis that the post-commit hook starts can hold this database for a while (#634).
+  }, SUBPROCESS_TEST_TIMEOUT_MS);
 
   afterEach(async () => {
     if (store) await store.close();

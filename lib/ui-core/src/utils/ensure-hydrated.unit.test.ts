@@ -4,6 +4,8 @@ import {
   TOKENS,
   resetFactoryForTests,
   createMockLogger,
+  DocuviaError,
+  ErrorCodes,
   type GraphStoreOpenOptions,
   type IGraphStore,
   type IHydrationService,
@@ -176,6 +178,49 @@ describe("ensureHydrated()", () => {
           refusalReason: "catastrophic-shrink",
         }),
       }),
+    );
+    expect(store.close).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [
+      "[error-handling] goes on with the current graph when another command keeps the database locked (#634)",
+      Object.assign(new Error("database is locked"), { code: "SQLITE_BUSY" }),
+      undefined,
+    ],
+    [
+      "[error-handling] does not hide any other failure",
+      new Error("disk full"),
+      "disk full",
+    ],
+  ])("%s", async (_name, cause, thrown) => {
+    const store = makeMockStore();
+    docuviaFactory.register(TOKENS.GraphStoreOpener, () =>
+      vi.fn().mockResolvedValue(store),
+    );
+    const failure = new DocuviaError(
+      ErrorCodes.DB_QUERY_FAILED,
+      cause.message,
+      cause,
+    );
+    docuviaFactory.register(TOKENS.HydrationService, () => ({
+      resolveHydrationCommit: vi.fn(),
+      isStale: vi.fn().mockResolvedValue(true),
+      markSynced: vi.fn(),
+      hydrate: vi.fn().mockRejectedValue(failure),
+      importL3Cards: vi.fn(),
+    }));
+    docuviaFactory.lock();
+    const logger = createMockLogger();
+
+    const outcome = await ensureHydrated("/workspace/demo", logger).then(
+      () => undefined,
+      (error: Error) => error.message,
+    );
+
+    expect(outcome).toBe(thrown);
+    expect(logger.events.map((event) => event.level)).toEqual(
+      thrown ? [] : ["warn"],
     );
     expect(store.close).toHaveBeenCalledTimes(1);
   });

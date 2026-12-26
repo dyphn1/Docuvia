@@ -1,17 +1,8 @@
-import type {
-  BlastRadiusEntry,
-  DecisionEvidence,
-  DecisionItem,
-} from "@workspace/contracts";
+import type { DecisionEvidence, DecisionItem } from "@workspace/contracts";
 import type { ReviewResult } from "@workspace/ui-core";
 import { REVIEW_MARKDOWN as TEXT } from "../constants/review-markdown.js";
+import { impactMap, isGuess } from "./review-impact-map.js";
 
-/** More than this and the map no longer fits on a screen. */
-const MAX_MAP_NODES = 12;
-const MAX_MAP_EDGES = 20;
-/** One level ("lib") says nothing, so a map that is still too large there is trimmed instead. */
-const MIN_FOLDER_DEPTH = 2;
-const MAX_FOLDER_DEPTH = 6;
 const MAX_LISTED_DEPENDENTS = 5;
 const MAX_LISTED = 50;
 const MAX_CODE_LENGTH = 160;
@@ -69,6 +60,9 @@ function renderDecision(
     "",
     plain(decision.affected),
     "",
+    ...(decision.unmentioned?.length
+      ? [`**${inert(TEXT.NOT_IN_REQUEST(decision.unmentioned))}**`, ""]
+      : []),
     ...decision.evidence.map((e) =>
       quote(e, e.side === "base" ? TEXT.BEFORE : TEXT.AFTER),
     ),
@@ -76,117 +70,22 @@ function renderDecision(
   ].join("\n");
 }
 
-const isGuess = (entry: BlastRadiusEntry) => entry.edgeSource !== undefined;
-
-interface MapEdge {
-  from: string;
-  to: string;
-  guess: boolean;
-  dependents: Set<string>;
-}
-
-interface ImpactMap {
-  changed: Set<string>;
-  nodes: Set<string>;
-  edges: Map<string, MapEdge>;
-}
-
-function buildMap(
-  affected: ReviewResult["affectedNodes"],
-  group: (file: string) => string,
-): ImpactMap {
-  const map: ImpactMap = {
-    changed: new Set(affected.map(({ file }) => group(file))),
-    nodes: new Set(affected.map(({ file }) => group(file))),
-    edges: new Map(),
-  };
-  for (const { file, impactedBy } of affected) {
-    for (const entry of impactedBy) {
-      const [from, to, guess] = [
-        group(file),
-        group(entry.name),
-        isGuess(entry),
-      ];
-      if (from === to) continue;
-      map.nodes.add(to);
-      const key = JSON.stringify([from, to, guess]);
-      const edge = map.edges.get(key) ?? {
-        from,
-        to,
-        guess,
-        dependents: new Set<string>(),
-      };
-      edge.dependents.add(entry.name);
-      map.edges.set(key, edge);
-    }
-  }
-  return map;
-}
-
-/** Files when they fit, otherwise the most detailed folder level that does. */
-function readableMap(affected: ReviewResult["affectedNodes"]): {
-  map: ImpactMap;
-  grouped: boolean;
-} {
-  const files = buildMap(affected, (file) => file);
-  if (files.nodes.size <= MAX_MAP_NODES) return { map: files, grouped: false };
-  const atDepth = (depth: number) =>
-    buildMap(
-      affected,
-      (file) =>
-        file.split("/").slice(0, -1).slice(0, depth).join("/") || TEXT.ROOT,
-    );
-  let map = atDepth(MIN_FOLDER_DEPTH);
-  for (let depth = MIN_FOLDER_DEPTH + 1; depth <= MAX_FOLDER_DEPTH; depth++) {
-    const deeper = atDepth(depth);
-    if (deeper.nodes.size > MAX_MAP_NODES) break;
-    map = deeper;
-  }
-  return { map, grouped: true };
-}
-
-/** The strongest arrows that fit, and the names they connect. */
-function strongestEdges(edges: MapEdge[]): {
-  shown: MapEdge[];
-  names: string[];
-} {
-  const names = new Set<string>();
-  const shown: MapEdge[] = [];
-  for (const edge of edges) {
-    const added = [edge.from, edge.to].filter((name) => !names.has(name));
-    if (
-      shown.length === MAX_MAP_EDGES ||
-      names.size + added.length > MAX_MAP_NODES
-    ) {
-      continue;
-    }
-    added.forEach((name) => names.add(name));
-    shown.push(edge);
-  }
-  return { shown, names: [...names] };
-}
-
 /** Solid arrows are confirmed dependents, dotted ones are only possible. */
 function renderMap(affected: ReviewResult["affectedNodes"]): string {
-  const { map, grouped } = readableMap(affected);
-  const edges = [...map.edges.values()].sort(
-    (a, b) => b.dependents.size - a.dependents.size,
-  );
-  const { shown, names } = strongestEdges(edges);
+  const { grouped, changed, names, edges, omitted } = impactMap(affected);
   if (names.length === 0) return TEXT.INSIDE_ONE_FOLDER;
   const id = (name: string) => `n${names.indexOf(name)}`;
   const lines = [
     "flowchart LR",
     ...names.map((name) => `  ${id(name)}["${label(name)}"]`),
     ...names
-      .filter((name) => map.changed.has(name))
+      .filter((name) => changed.has(name))
       .map((name) => `  style ${id(name)} stroke-width:3px`),
-    ...shown.map(({ from, to, guess, dependents }) => {
+    ...edges.map(({ from, to, guess, dependents }) => {
       const count = grouped ? `|"${TEXT.files(dependents.size)}"|` : "";
       return `  ${id(from)} ${guess ? "-.->" : "-->"}${count} ${id(to)}`;
     }),
   ];
-  const omitted = edges.length - shown.length;
   return [
     grouped ? TEXT.MAP_LEGEND_FOLDERS : TEXT.MAP_LEGEND,
     "",
@@ -202,8 +101,22 @@ function renderUnverified(result: ReviewResult): string {
   if (result.unconfirmedCount > 0) {
     lines.push(TEXT.unconfirmed(result.unconfirmedCount));
   }
-  lines.push(TEXT.NOT_COVERED, TEXT.STATIC_ONLY);
+  lines.push(TEXT.STATIC_ONLY);
   return lines.map((line) => `- ${plain(line)}`).join("\n");
+}
+
+/** Like `plain`, and GitHub does not turn an address in it into a link either. */
+function inert(text: string): string {
+  return plain(text).replace(/:(?=\/\/)|www(?=\.)/gi, "$&\u200b");
+}
+
+function renderAsked(asked: string[] | undefined): string[] {
+  if (!asked?.length) return [];
+  return [
+    `### ${TEXT.ASKED}`,
+    TEXT.ASKED_NOTE,
+    asked.map((item) => `- ${inert(item)}`).join("\n"),
+  ];
 }
 
 /** `review --format=markdown`: what to decide first, then the impact, the gaps, and the details. */
@@ -222,6 +135,7 @@ export function renderReviewMarkdown(result: ReviewResult): string {
           .map((decision, i) => renderDecision(decision, i, brief.versions))
           .join("\n\n")
       : TEXT.NO_DECISIONS,
+    ...renderAsked(brief.asked),
     `### ${TEXT.IMPACT}`,
     affectedNodes.length > 0 ? renderMap(affectedNodes) : TEXT.NO_IMPACT,
     `### ${TEXT.UNVERIFIED}`,

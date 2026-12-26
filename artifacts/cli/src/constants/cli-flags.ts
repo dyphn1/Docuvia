@@ -2,6 +2,7 @@ export const CLI_FLAGS = {
   COMMIT_SHA: "--commitSha=",
   BASE_REF: "--baseRef=",
   HEAD: "--head=",
+  INTENT: "--intent=",
   ESCALATE_TO_LSP: "--escalate-to-lsp",
   FORMAT: "--format=",
   LIMIT: "--limit=",
@@ -56,6 +57,8 @@ export const CLI_FLAGS = {
   /** `doctor --fix` (phase1-decision-integration.md §10d, T6) -- the only `doctor` flag that
    *  mutates workspace files, and only for the legacy-hook duplicate-block condition. */
   FIX: "--fix",
+  /** `doctor --conflicts=<file>`: contradictions an agent found, turned into a page to decide on. */
+  CONFLICTS: "--conflicts=",
   HELP: "--help",
   HELP_SHORT: "-h",
   VERSION: "--version",
@@ -105,12 +108,13 @@ export const CLI_FLAGS = {
  *  prose; `prompt` (query only) emits the `<docuvia_context>` XML block agents are primed on; `json`
  *  emits the command's structured result verbatim (`JSON.stringify`) — mainly for the Bash-fallback/
  *  non-MCP path, mirroring what MCP tools (#49) will return natively; `markdown` (review only) is
- *  ready to post as a pull-request comment. */
+ *  ready to post as a pull-request comment; `html` (review only) is a page to open in a browser. */
 export const CLI_OUTPUT_FORMATS = {
   HUMAN: "human",
   PROMPT: "prompt",
   JSON: "json",
   MARKDOWN: "markdown",
+  HTML: "html",
 } as const;
 export type CliOutputFormat =
   (typeof CLI_OUTPUT_FORMATS)[keyof typeof CLI_OUTPUT_FORMATS];

@@ -37,6 +37,63 @@ export const DecisionBriefMessages = {
     `${dependency} from ${previous} to ${next}`,
   shipDependencies: (name: string, changes: string) =>
     `Ship these runtime dependency changes to users of ${name}: ${changes}?`,
+  raiseMinimum: (
+    toolchain: string,
+    previous: string,
+    next: string,
+    name: string,
+  ) =>
+    `Require ${toolchain} ${next} or newer for ${name}${previous ? `, up from ${previous}` : ", where no minimum was stated"}?`,
+  lowerMinimum: (
+    toolchain: string,
+    previous: string,
+    next: string,
+    name: string,
+  ) =>
+    next
+      ? `Promise that ${name} works with ${toolchain} ${next}, down from ${previous}?`
+      : `Stop stating a minimum ${toolchain} version for ${name}, which was ${previous}?`,
+  minimumAffected: (toolchain: string, next: string, name: string) =>
+    `Anyone who builds or imports ${name} with a ${toolchain} version older than ${next}, CI and build machines included.`,
+  changeEdition: (previous: string, next: string, name: string) =>
+    `Move ${name} from the Rust ${previous} edition to ${next}?`,
+  EDITION_AFFECTED:
+    "Anyone who builds it needs a Rust version that knows this edition. Code that behaves differently in it was not looked for.",
+  builtDependenciesAffected: (name: string) =>
+    `These come along for people who build or import ${name}, unless the manifest limits them to a platform or an optional feature. Their licence and supported platforms were not checked.`,
+  unjudgedDependencies: (file: string, dependencies: string[]) =>
+    `${file} changes these dependencies in a way that states nothing about compatibility: ${dependencies.join(", ")}.`,
+  droppedDependencies: (file: string, dependencies: string[]) =>
+    `${file} no longer asks for ${dependencies.join(", ")}. Whether something still uses it was not checked.`,
+  sameMinimum: (
+    file: string,
+    toolchain: string,
+    previous: string,
+    next: string,
+  ) =>
+    `${file} changes the minimum ${toolchain} version from ${previous} to ${next}. That difference was not judged.`,
+  inheritedSetting: (file: string, setting: string) =>
+    `${file} changes where its ${setting} comes from, so the old and the new value were not compared.`,
+  downgradedDependencies: (file: string, dependencies: string[]) =>
+    `${file} goes back to an older version of ${dependencies.join(", ")}. Whether something still needs the newer one was not checked.`,
+  newManifest: (file: string) =>
+    `${file} is new, so there was no earlier version to compare. Only the dependencies it adds were looked at.`,
+  removedManifest: (file: string) =>
+    `${file} was removed. Who still uses what it described was not checked.`,
+  movedPlaces: (file: string, dependencies: string[]) =>
+    `${file} changes where these dependencies apply: ${dependencies.join(", ")}. Whether something needs them elsewhere was not checked.`,
+  dependencyOptions: (file: string, dependencies: string[]) =>
+    `${file} changes options, such as features or a local path, of ${dependencies.join(", ")}; what that does was not checked.`,
+  otherSettings: (file: string, settings: string[]) =>
+    `${file} also changes ${settings.join(", ")}, which was not checked.`,
+  unreadableFiles: (files: string[]) =>
+    `These changes could not be read, so nothing in them was checked: ${files.join(", ")}.`,
+  unreadManifests: (files: string[]) =>
+    `Versions and dependencies in these files were not checked: ${files.join(", ")}.`,
+  unreadSources: (extensions: string[]) =>
+    `Removed commands and flags are only looked for in JavaScript and TypeScript, not in the changed ${extensions.join(", ")} files.`,
+  NOT_COVERED:
+    "Not looked for: changed permission or security rules, and changed defaults or behaviour.",
   dependenciesAffected: (name: string) =>
     `Everyone who installs ${name} also installs these. Their licence, size and supported platforms were not checked.`,
   removeFlag: (flag: string) => `Remove ${flag} from the command line?`,

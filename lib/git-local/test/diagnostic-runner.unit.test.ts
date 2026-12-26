@@ -20,12 +20,47 @@ describe("GitDiagnosticRunner", () => {
       opts: any,
       cb: any,
     ) => {
-      cb(null, { stdout: "some branches", stderr: "" });
+      cb(null, { stdout: "origin\n", stderr: "" });
     }) as any);
 
     const runner = new GitDiagnosticRunner();
     const result = await runner.checkHealth("/test");
+    expect(result["git_network"]).toEqual({
+      status: DiagnosticStatus.PASS,
+      message: "Git remote is reachable",
+    });
+  });
+
+  it("[boundary] passes without a network call when no origin is configured (#649)", async () => {
+    vi.mocked(child_process.exec).mockImplementation(((
+      cmd: string,
+      opts: any,
+      cb: any,
+    ) => {
+      if (cmd === "git remote") cb(null, { stdout: "upstream\n", stderr: "" });
+      else cb(new Error("'origin' does not appear to be a git repository"));
+    }) as any);
+
+    const result = await new GitDiagnosticRunner().checkHealth("/test");
+
     expect(result["git_network"].status).toBe(DiagnosticStatus.PASS);
+    expect(result["git_network"].message).toContain("No remote named origin");
+    expect(child_process.exec).toHaveBeenCalledTimes(1);
+  });
+
+  it("[error-handling] still fails when a configured origin cannot be reached", async () => {
+    vi.mocked(child_process.exec).mockImplementation(((
+      cmd: string,
+      opts: any,
+      cb: any,
+    ) => {
+      if (cmd === "git remote") cb(null, { stdout: "origin\n", stderr: "" });
+      else cb(new Error("Could not read from remote repository"));
+    }) as any);
+
+    await expect(
+      new GitDiagnosticRunner().checkHealth("/test"),
+    ).rejects.toThrow(/Git remote reachability check failed/);
   });
 
   it("throws DocuviaError for timeout (err.killed)", async () => {

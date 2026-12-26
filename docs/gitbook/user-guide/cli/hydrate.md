@@ -5,12 +5,12 @@ Rebuilds the local SQLite database (`local.db`) from the git knowledge branch (`
 ## Usage
 
 ```bash
-docuvia hydrate
+docuvia hydrate [flags]
 ```
 
 ## Options
 
-_(This command does not accept any options, arguments, or flags.)_
+- `--force`, `-f`: Load the snapshot even when it is refused: because it does not build on the local graph (it is of an older commit or of another line of work), because it is drastically smaller, or because a write from this workspace is not confirmed yet. The local graph is replaced.
 
 ## Under the Hood
 

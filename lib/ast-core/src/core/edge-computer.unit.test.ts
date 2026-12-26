@@ -416,18 +416,11 @@ describe("parseImportDescriptors", () => {
     const spec: FakeSpec = {
       type: "import_declaration",
       descendants: {
-        import_spec_list: [
+        import_spec: [
           {
-            type: "import_spec_list",
-            descendants: {
-              import_spec: [
-                {
-                  type: "import_spec",
-                  fields: {
-                    path: { type: "interpreted_string_literal", text: '"pkg"' },
-                  },
-                },
-              ],
+            type: "import_spec",
+            fields: {
+              path: { type: "interpreted_string_literal", text: '"pkg"' },
             },
           },
         ],

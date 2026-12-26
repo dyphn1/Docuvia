@@ -210,6 +210,11 @@ function printHumanResult(
       FORMAT_MARKERS.DOUBLE_QUOTE,
   );
   ui.log("");
+  if (result.targetUndefined) {
+    ui.warn(UI_MESSAGES.IMPACT_TARGET_UNDEFINED(target));
+  } else if (result.matchedName) {
+    ui.warn(UI_MESSAGES.IMPACT_MATCHED_NAME(target, result.matchedName));
+  }
   printBlastRadius(
     result.blastRadius,
     result.riskLevel,
@@ -220,7 +225,8 @@ function printHumanResult(
     result.lowerBoundReasons?.slice(1),
   );
   if (result.dirtyWorktree) {
-    ui.log(UI_MESSAGES.IMPACT_UNCOMMITTED(result.dirtyWorktree.changedFiles));
+    const { changedFiles, included } = result.dirtyWorktree;
+    ui.log(UI_MESSAGES.IMPACT_UNCOMMITTED(changedFiles, included === true));
   }
 }
 
@@ -229,6 +235,7 @@ function printHumanResult(
 function printNotFound(
   spinner: ReturnType<typeof ui.spinner> | undefined,
   target: string,
+  warnings: readonly string[],
 ): void {
   if (spinner) {
     spinner.warn(
@@ -237,6 +244,7 @@ function printNotFound(
         target +
         FORMAT_MARKERS.DOUBLE_QUOTE,
     );
+    warnings.forEach((message) => ui.warn(message));
     return;
   }
   ui.log("null");
@@ -279,6 +287,11 @@ export async function impactCommand(
   const scopeId = crypto.randomUUID();
   const logger = createPinoBackedLogger();
   wireSpinnerLogs(logger, spinner);
+  // Without a spinner the log itself, on stderr, carries them.
+  const warnings: string[] = [];
+  logger.onLog(({ level, message }) => {
+    if (level === LogLevels.WARN) warnings.push(message);
+  });
 
   docuviaMemory.createScope(scopeId);
   docuviaMemory.set(scopeId, MemoryKeys.WORKSPACE_ROOT, cwd);
@@ -294,7 +307,7 @@ export async function impactCommand(
     const result = await docuviaApi.impact(scopeId, logger);
 
     if (!result) {
-      printNotFound(spinner, target);
+      printNotFound(spinner, target, warnings);
       return;
     }
 

@@ -12,7 +12,7 @@ Docuvia supports **PR comment-triggered analysis** via GitHub Actions. When you 
 
 | Command                    | Description                                       |
 | -------------------------- | ------------------------------------------------- |
-| `/docuvia analyze`         | Run full AST analysis on the PR diff              |
+| `/docuvia analyze`         | Update the graph to the PR and report the result  |
 | `/docuvia review`          | Run blast-radius review against the base branch   |
 | `/docuvia impact <symbol>` | Run impact analysis for a specific symbol or file |
 | `/docuvia query <concept>` | Query the knowledge graph for a concept or file   |

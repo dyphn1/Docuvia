@@ -70,6 +70,12 @@ importers:
 
   artifacts/cli:
     dependencies:
+      "@coldtea/pr-lens-renderer":
+        specifier: 0.6.3
+        version: 0.6.3
+      "@coldtea/pr-lens-schema":
+        specifier: 0.10.0
+        version: 0.10.0
       "@inquirer/checkbox":
         specifier: ^5.2.1
         version: 5.2.1(@types/node@25.9.5)
@@ -210,6 +216,9 @@ importers:
       semver:
         specifier: ^7.8.5
         version: 7.8.5
+      smol-toml:
+        specifier: ^1.6.1
+        version: 1.7.0
       tree-sitter-wasms:
         specifier: ^0.1.13
         version: 0.1.13
@@ -421,6 +430,20 @@ packages:
       {
         integrity: sha512-0hYQ8SB4Db5zvZB4axdMHGwEaQjkZzFjQiN9LVYvIFB2nSUHW9tYpxWriPrWDASIxiaXax83REcLxuSdnGPZtw==,
       }
+
+  "@coldtea/pr-lens-renderer@0.6.3":
+    resolution:
+      {
+        integrity: sha512-ZOI2pi5K4Ox5ivYbicr5abcjfMge+qD5VWj5IPEelHJdMEJTiiDjgv5h7i0JIA+j8i2HnnBuiCS9tMJ0AqZ50A==,
+      }
+    engines: { node: ">=20.11" }
+
+  "@coldtea/pr-lens-schema@0.10.0":
+    resolution:
+      {
+        integrity: sha512-ot6U3bzPyOeBhhvUd9D9vyR8LQE+7DPb/TtFQG9qpV7+Ij9CG5x4iHPsmG6V3VCCIDzk2D7pI66NtV7uRJE0UQ==,
+      }
+    engines: { node: ">=20.11" }
 
   "@colors/colors@1.5.0":
     resolution:
@@ -6080,6 +6103,12 @@ packages:
         integrity: sha512-gzUt/qt81nXsFGKIFcC3YnfEAx5NkunCfnDlvuBSSFS02bcXu4Lmea0AFIUwbLWxWPx3d9p8S5QoaujKcNQxcQ==,
       }
 
+  zod@4.6.7:
+    resolution:
+      {
+        integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==,
+      }
+
 snapshots:
   "@actions/core@3.0.1":
     dependencies:
@@ -6122,6 +6151,14 @@ snapshots:
       "@babel/helper-validator-identifier": 7.29.7
 
   "@bcoe/v8-coverage@0.2.3": {}
+
+  "@coldtea/pr-lens-renderer@0.6.3":
+    dependencies:
+      "@coldtea/pr-lens-schema": 0.10.0
+
+  "@coldtea/pr-lens-schema@0.10.0":
+    dependencies:
+      zod: 4.6.7
 
   "@colors/colors@1.5.0":
     optional: true
@@ -9333,3 +9370,5 @@ snapshots:
       zod: 3.25.76
 
   zod@3.25.76: {}
+
+  zod@4.6.7: {}

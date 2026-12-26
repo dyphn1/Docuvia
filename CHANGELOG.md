@@ -2,6 +2,158 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.34.2](https://github.com/dyphn1/Docuvia/compare/v1.34.1...v1.34.2) (2026-12-26)
+
+### Bug Fixes
+
+- **doctor:** leave out records and write the whole list of references ([90967cd](https://github.com/dyphn1/Docuvia/commit/90967cd9c2c0b22b75ef11c421adb58f0c704ed9)), closes [#598](https://github.com/dyphn1/Docuvia/issues/598)
+
+## [1.34.1](https://github.com/dyphn1/Docuvia/compare/v1.34.0...v1.34.1) (2026-12-26)
+
+### Bug Fixes
+
+- **analyze:** rebuild when the ingested commit no longer exists ([534509e](https://github.com/dyphn1/Docuvia/commit/534509e0d9ddb5b61ded0e5ad020a7746cd8712e))
+- **snapshot:** name the commit a graph was really built from ([f0490c9](https://github.com/dyphn1/Docuvia/commit/f0490c9318d4193eb5b160f738af96cda98da5b7)), closes [#651](https://github.com/dyphn1/Docuvia/issues/651) [#652](https://github.com/dyphn1/Docuvia/issues/652)
+
+# [1.34.0](https://github.com/dyphn1/Docuvia/compare/v1.33.1...v1.34.0) (2026-12-26)
+
+### Bug Fixes
+
+- **doctor:** keep the exported answers safe and in step with the page ([a2dabc7](https://github.com/dyphn1/Docuvia/commit/a2dabc770124a8682ad263df746123998284424c))
+
+### Features
+
+- **doctor:** settle contradictions between documents on one page ([2dd9a8e](https://github.com/dyphn1/Docuvia/commit/2dd9a8ee66858e5ed4197a0b23c20bf2ac2c65f6)), closes [#599](https://github.com/dyphn1/Docuvia/issues/599)
+
+## [1.33.1](https://github.com/dyphn1/Docuvia/compare/v1.33.0...v1.33.1) (2026-12-26)
+
+### Bug Fixes
+
+- **doctor:** accept sentences that say a file was removed ([9187baf](https://github.com/dyphn1/Docuvia/commit/9187baf730ce1080de7e3c6050ed3db25166272e))
+- **doctor:** stop false alarms about document references ([d760939](https://github.com/dyphn1/Docuvia/commit/d7609391124000aaf61d5a7f7d8620459ca8903f)), closes [#598](https://github.com/dyphn1/Docuvia/issues/598)
+
+# [1.33.0](https://github.com/dyphn1/Docuvia/compare/v1.32.1...v1.33.0) (2026-12-26)
+
+### Bug Fixes
+
+- **review:** check and read the request through one file handle ([bb230e0](https://github.com/dyphn1/Docuvia/commit/bb230e0c8e7f93fbfb7099120d7c2555d5891c02))
+- **review:** read the request safely, and compare whole names ([ae6c58f](https://github.com/dyphn1/Docuvia/commit/ae6c58f3bb414f33fe1600e3d9129c64e0540242))
+
+### Features
+
+- **review:** compare a change with the request it answers ([2677937](https://github.com/dyphn1/Docuvia/commit/26779371310ed7485a91dd165f9aec3536fde76b)), closes [#655](https://github.com/dyphn1/Docuvia/issues/655)
+- **review:** show the request comparison on the page too ([e230611](https://github.com/dyphn1/Docuvia/commit/e230611dd586c2d4f19752dc97873867fe38d46a))
+
+## [1.32.1](https://github.com/dyphn1/Docuvia/compare/v1.32.0...v1.32.1) (2026-12-26)
+
+### Bug Fixes
+
+- **hydrate:** do not overwrite a graph that changes during the check ([1d718e7](https://github.com/dyphn1/Docuvia/commit/1d718e79e6b5bbbca1c1b3c6de8d726d6384a6cf)), closes [#651](https://github.com/dyphn1/Docuvia/issues/651)
+- **schema:** open the database without waiting for a running analysis ([21616dc](https://github.com/dyphn1/Docuvia/commit/21616dc5fbdff6a660fe4d1f8a83f2330e18a4e3)), closes [#634](https://github.com/dyphn1/Docuvia/issues/634)
+
+# [1.32.0](https://github.com/dyphn1/Docuvia/compare/v1.31.0...v1.32.0) (2026-12-26)
+
+### Bug Fixes
+
+- **doctor:** do not call a missing remote a failure ([9a946e0](https://github.com/dyphn1/Docuvia/commit/9a946e04fac164fdd20e6709c114053666a6eab9)), closes [#649](https://github.com/dyphn1/Docuvia/issues/649)
+- **doctor:** report a document reference only when it is certain ([f5d3ac3](https://github.com/dyphn1/Docuvia/commit/f5d3ac36df77c7b1478fed6356caf66c66d5273a))
+
+### Features
+
+- **doctor:** list what documents name but the repository lacks ([8cef495](https://github.com/dyphn1/Docuvia/commit/8cef495388b07798e6fbd2ea8964cd8c4f3e4128)), closes [#590](https://github.com/dyphn1/Docuvia/issues/590) [#598](https://github.com/dyphn1/Docuvia/issues/598)
+
+# [1.31.0](https://github.com/dyphn1/Docuvia/compare/v1.30.2...v1.31.0) (2026-12-26)
+
+### Bug Fixes
+
+- **review:** keep the decisions when the map cannot be drawn ([4c74616](https://github.com/dyphn1/Docuvia/commit/4c74616fe9ea1f3d79196394a9888e1112d7703a))
+
+### Features
+
+- **review:** print the brief as a page with an impact map ([c950af0](https://github.com/dyphn1/Docuvia/commit/c950af0530dbe708031cb789c09310a5af71cf3c)), closes [#597](https://github.com/dyphn1/Docuvia/issues/597) [#264](https://github.com/dyphn1/Docuvia/issues/264)
+
+## [1.30.2](https://github.com/dyphn1/Docuvia/compare/v1.30.1...v1.30.2) (2026-12-26)
+
+### Bug Fixes
+
+- **hydrate:** keep a local graph that is newer than the snapshot ([6a9a4fc](https://github.com/dyphn1/Docuvia/commit/6a9a4fcefe52ef1cd64ca713c15ed77413b080cd)), closes [#650](https://github.com/dyphn1/Docuvia/issues/650)
+- **hydrate:** offer a skipped snapshot again after a branch switch ([c54b0cd](https://github.com/dyphn1/Docuvia/commit/c54b0cd90fb0f0d0a1cbd917085c6238fd9d879d))
+- **hydrate:** recognise an older snapshot in the old format ([311ef31](https://github.com/dyphn1/Docuvia/commit/311ef311e330fff8f8c74bc22a2d2b18237a0ad3))
+
+## [1.30.1](https://github.com/dyphn1/Docuvia/compare/v1.30.0...v1.30.1) (2026-12-25)
+
+### Bug Fixes
+
+- **doctor:** do not call unused optional steps a failure, and leave no empty hooks behind ([a2b9dd7](https://github.com/dyphn1/Docuvia/commit/a2b9dd7a826b72ca941898227e265b1a607deda6)), closes [#641](https://github.com/dyphn1/Docuvia/issues/641) [#642](https://github.com/dyphn1/Docuvia/issues/642) [#641](https://github.com/dyphn1/Docuvia/issues/641) [#642](https://github.com/dyphn1/Docuvia/issues/642)
+- **doctor:** treat an unreadable log as unknown, and report hook blocks that stay ([5b65038](https://github.com/dyphn1/Docuvia/commit/5b6503824a6d7d060c845916b68c873017206a20)), closes [#641](https://github.com/dyphn1/Docuvia/issues/641) [#642](https://github.com/dyphn1/Docuvia/issues/642)
+- **git:** do not write a hook file on the strength of an earlier check ([7d74478](https://github.com/dyphn1/Docuvia/commit/7d74478cc74f5ec2f5baae898952a6749acaa1ea)), closes [#642](https://github.com/dyphn1/Docuvia/issues/642)
+- **hooks:** ignore an empty tool call in the search hook ([12668a7](https://github.com/dyphn1/Docuvia/commit/12668a7399367f74691fedeca2f20f881b492857)), closes [#644](https://github.com/dyphn1/Docuvia/issues/644)
+- **hooks:** send graph context to claude code, and share the graph only when asked ([b870f36](https://github.com/dyphn1/Docuvia/commit/b870f362bd1fa06cffa32827fb04ead8b518866c)), closes [#644](https://github.com/dyphn1/Docuvia/issues/644) [#644](https://github.com/dyphn1/Docuvia/issues/644) [#640](https://github.com/dyphn1/Docuvia/issues/640) [#640](https://github.com/dyphn1/Docuvia/issues/640) [#644](https://github.com/dyphn1/Docuvia/issues/644)
+
+# [1.30.0](https://github.com/dyphn1/Docuvia/compare/v1.29.1...v1.30.0) (2026-12-25)
+
+### Bug Fixes
+
+- **review:** keep a package apart from its workspace, and name local crate changes ([c6119c5](https://github.com/dyphn1/Docuvia/commit/c6119c52d3ed6f5b4597fe1559fbaa20ac6742bd)), closes [#639](https://github.com/dyphn1/Docuvia/issues/639)
+- **review:** name every manifest change that no rule judges ([1f8ad1b](https://github.com/dyphn1/Docuvia/commit/1f8ad1b7583481837a11f1df688f9392508b3851)), closes [#639](https://github.com/dyphn1/Docuvia/issues/639)
+- **review:** say what a new or removed manifest brings, and name downgrades ([32fad00](https://github.com/dyphn1/Docuvia/commit/32fad008b043f29e156b39d80ca22a230ab7cbbe)), closes [#639](https://github.com/dyphn1/Docuvia/issues/639)
+- **review:** say where a cargo dependency applies ([4e2e6e2](https://github.com/dyphn1/Docuvia/commit/4e2e6e216376c4e1773f12cc92716a99f0a0f437)), closes [#639](https://github.com/dyphn1/Docuvia/issues/639)
+
+### Features
+
+- **review:** list go and rust version and dependency decisions, and say what was not checked ([3b91cb1](https://github.com/dyphn1/Docuvia/commit/3b91cb1901b06448537b4df7b70c77cb4f496114)), closes [#639](https://github.com/dyphn1/Docuvia/issues/639)
+
+## [1.29.1](https://github.com/dyphn1/Docuvia/compare/v1.29.0...v1.29.1) (2026-12-25)
+
+### Bug Fixes
+
+- **impact:** judge staleness from the graph that gave the answer ([20fd663](https://github.com/dyphn1/Docuvia/commit/20fd663e843d4663bb8feed4d903276966a2ecc0))
+- **impact:** stop giving misleading answers after a rename, on a stale graph and in review ([a557266](https://github.com/dyphn1/Docuvia/commit/a557266f0f1715c6d6527176a436148bcdea878f)), closes [#637](https://github.com/dyphn1/Docuvia/issues/637)
+- **impact:** tell an undefined name from a member, and follow renames in review ([118f63f](https://github.com/dyphn1/Docuvia/commit/118f63f6f7f34f5c1f2faa7acb4a7aad13be45b0))
+
+# [1.29.0](https://github.com/dyphn1/Docuvia/compare/v1.28.0...v1.29.0) (2026-12-25)
+
+### Bug Fixes
+
+- **impact:** never use an incomplete copy of the graph, nor publish one ([07115e6](https://github.com/dyphn1/Docuvia/commit/07115e6b3d9a82f2c9b658cba830db3a6ce2b439))
+
+### Features
+
+- **impact:** answer from the files on disk, submodule commits included ([bb149b9](https://github.com/dyphn1/Docuvia/commit/bb149b9b7964e3d2114fb68847ee63696f61fb61))
+
+# [1.28.0](https://github.com/dyphn1/Docuvia/compare/v1.27.0...v1.28.0) (2026-12-25)
+
+### Bug Fixes
+
+- **graph:** confirm a go or rust caller only when one file fits ([178d942](https://github.com/dyphn1/Docuvia/commit/178d9428cd3aa27e5bab8c987e267ffd0d72e613)), closes [#631](https://github.com/dyphn1/Docuvia/issues/631)
+
+### Features
+
+- **graph:** confirm go and rust callers through packages and modules ([58bcf54](https://github.com/dyphn1/Docuvia/commit/58bcf54983327a7e9a4c37a49b33eba9cd83b813)), closes [#631](https://github.com/dyphn1/Docuvia/issues/631)
+
+# [1.27.0](https://github.com/dyphn1/Docuvia/compare/v1.26.2...v1.27.0) (2026-12-25)
+
+### Bug Fixes
+
+- **ast:** record rust calls made through a path ([b87c2cd](https://github.com/dyphn1/Docuvia/commit/b87c2cdfc3d1a5ebb5dc7479e863134665b3a31b)), closes [#625](https://github.com/dyphn1/Docuvia/issues/625)
+- **git:** follow submodules by commit and never pass off unread changes as safe ([78d0e15](https://github.com/dyphn1/Docuvia/commit/78d0e15bbc762eab53ee404983c299d7b7764095))
+
+### Features
+
+- **git:** read a superproject and its submodules as one tree ([a7ea93a](https://github.com/dyphn1/Docuvia/commit/a7ea93ad501921dbfc3736d0b73ce4db521ecf45)), closes [#626](https://github.com/dyphn1/Docuvia/issues/626)
+
+### Performance Improvements
+
+- **schema:** look up a file's nodes and call resolutions by index ([2280ee0](https://github.com/dyphn1/Docuvia/commit/2280ee0ca58835f0fc72b639405cdb9268531838)), closes [#623](https://github.com/dyphn1/Docuvia/issues/623)
+
+## [1.26.2](https://github.com/dyphn1/Docuvia/compare/v1.26.1...v1.26.2) (2026-12-25)
+
+### Bug Fixes
+
+- **analyze:** do not report docuvia's own files as uncommitted changes ([85e3175](https://github.com/dyphn1/Docuvia/commit/85e3175325aa3cd92f23a3fa1d4cf9312fe601e1)), closes [#618](https://github.com/dyphn1/Docuvia/issues/618)
+- **graph:** keep decisions linked when their file is parsed again ([0b8ecee](https://github.com/dyphn1/Docuvia/commit/0b8ecee19141b85cf7ef30c4980362aa185f753b)), closes [#620](https://github.com/dyphn1/Docuvia/issues/620) [#618](https://github.com/dyphn1/Docuvia/issues/618)
+- **graph:** link the live copy of a decision and cover late writes ([a4f28f4](https://github.com/dyphn1/Docuvia/commit/a4f28f4075b6ba4f3baf53a65ef249fbaf13a559))
+
 ## [1.26.1](https://github.com/dyphn1/Docuvia/compare/v1.26.0...v1.26.1) (2026-12-25)
 
 ### Bug Fixes

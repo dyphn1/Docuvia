@@ -21,9 +21,9 @@ sequenceDiagram
     participant Log as query.log (JSONL)
 
     User->>CLI: docuvia query target, format, limit
-    alt target missing and stdin is a TTY
+    alt target missing, --interactive on a terminal outside CI
         CLI->>Wizard: askInput for query target
-    else target missing, non TTY
+    else target missing
         CLI-->>User: error, exit 1
     end
 

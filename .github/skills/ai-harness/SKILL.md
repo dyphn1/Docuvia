@@ -23,7 +23,7 @@ Before starting work, identify your domain and apply the corresponding Harness.
 
 _Applies to: TypeScript/Node.js logic in `artifacts/cli/` (CLI + embedded MCP server) and `lib/*` packages. This project has no web frontend — do not apply this harness to React work._
 
-- **[ ] Gate 1: Impact Analysis**: Run `npx --no-install docuvia impact <target>` on the target (this project's own knowledge graph — do NOT use GitNexus here, see [[user-prefers-docuvia-over-gitnexus]] / `.github/memory/architecture.md`'s Navigation section). If blast radius > 15 files, stop and ask user. Note: `impact` currently only tracks `calls`/`implements`/`extends` edges (not raw imports or dynamically-loaded paths like `worker_threads`) — cross-check dynamically-loaded files by symbol name or manual grep if the target is one.
+- **[ ] Gate 1: Impact Analysis**: Run `npx --no-install docuvia impact <target>` on the target (this project's own knowledge graph — do NOT use GitNexus here, see [[user-prefers-docuvia-over-gitnexus]] / `.github/memory/architecture.md`'s Navigation section). If blast radius > 15 files, stop and ask user. Note: `impact` cannot follow most paths that are computed at run time (imports, workers, child processes) — grep for the file or symbol name if the target may be loaded that way.
 - **[ ] Gate 2: Contract**: Write TS Interfaces first. Run `pnpm run typecheck`. It MUST pass before writing logic.
 - **[ ] Gate 3: Red Test**: Write a failing test. Prove it fails with real terminal output.
 - **[ ] Gate 4: Green Implementation**: Write the logic. Prove the test passes.

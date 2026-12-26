@@ -36,6 +36,8 @@ import {
   listDirtyFiles,
   selectRelevantDirtyFiles,
 } from "../../utils/resolve-dirty-worktree.js";
+import { openWorktreeGraph } from "../../utils/open-worktree-graph.js";
+import { listMissingSubmodules } from "../../utils/list-missing-submodules.js";
 import * as path from "path";
 import * as fs from "fs/promises";
 
@@ -82,12 +84,70 @@ async function resolveStaleGraph(
   };
 }
 
+/** Finds the dependents, and the store to use for everything else said about the target. */
+function lookUp(
+  impactService: IImpactService,
+  store: IGraphStore,
+  target: string,
+  options: ImpactOptions | undefined,
+) {
+  const callers =
+    impactService.getCallersOfUndefinedName?.(store, target) ?? [];
+  return callers.length > 0
+    ? {
+        store: withoutName(store, target),
+        isUndefined: true,
+        initialBlastRadius: callers,
+      }
+    : {
+        store,
+        isUndefined: false,
+        initialBlastRadius: impactService.getBlastRadius(
+          store,
+          target,
+          options,
+        ),
+      };
+}
+
+/** The same store, where a name that nothing defines is not matched to one that contains it. Notes
+ *  about that other symbol would otherwise be added to the answer. */
+function withoutName(store: IGraphStore, target: string): IGraphStore {
+  const graph = Object.create(store.graph, {
+    findNodeByName: {
+      value: (name: string) =>
+        name === target ? undefined : store.graph.findNodeByName(name),
+    },
+  }) as IGraphStore["graph"];
+  return Object.create(store, { graph: { value: graph } }) as IGraphStore;
+}
+
+/** Says so when the answer is not about a symbol or file with exactly the requested name. */
+function resolveTargetMatch(
+  store: IGraphStore,
+  target: string,
+  isUndefined: boolean,
+): Pick<ImpactResult, "targetUndefined" | "matchedName"> {
+  if (isUndefined) return { targetUndefined: true };
+  const name = store.graph.findNodeByName(target)?.name;
+  return name === undefined || name === target ? {} : { matchedName: name };
+}
+
+/** Issue #626: the additive `missingSubmodules` field, ready to spread. */
+async function resolveMissingSubmodules(
+  workspaceRoot: string,
+): Promise<Pick<ImpactResult, "missingSubmodules">> {
+  const missingSubmodules = await listMissingSubmodules(workspaceRoot);
+  return missingSubmodules.length > 0 ? { missingSubmodules } : {};
+}
+
 /** Issue #523: the additive `dirtyWorktree` field, ready to spread; a clean tree omits it. */
 async function resolveDirtyWorktree(
   workspaceRoot: string,
   store: IGraphStore,
   target: string,
   options: { ignoreUncommitted?: boolean } | undefined,
+  included: boolean,
 ): Promise<Pick<ImpactResult, "dirtyWorktree">> {
   if (options?.ignoreUncommitted) return {};
   const dirtyFiles = await listDirtyFiles(workspaceRoot);
@@ -95,7 +155,11 @@ async function resolveDirtyWorktree(
   return {
     dirtyWorktree: {
       changedFiles: dirtyFiles.length,
-      relevantFiles: selectRelevantDirtyFiles(store, target, dirtyFiles),
+      ...(included
+        ? { relevantFiles: [], included }
+        : {
+            relevantFiles: selectRelevantDirtyFiles(store, target, dirtyFiles),
+          }),
     },
   };
 }
@@ -120,6 +184,11 @@ function countRealDependents(
   return confirmedEntries.filter((entry) => entry.name !== ownFile).length;
 }
 
+interface ImpactOptions {
+  explainResolution?: boolean;
+  ignoreUncommitted?: boolean;
+}
+
 /**
  * The `impact` workflow — 1-hop blast-radius lookup by target name (exact-then-LIKE), via the
  * Domain Core's `IImpactService` (mirrors old Docuvia's `QueryService.getImpact`, minus the
@@ -134,7 +203,7 @@ export class ImpactWorkflow {
 
   public async execute(
     target: string,
-    options?: { explainResolution?: boolean; ignoreUncommitted?: boolean },
+    options?: ImpactOptions,
   ): Promise<ImpactResult | null> {
     const { workspaceRoot, logger } = this;
 
@@ -145,6 +214,14 @@ export class ImpactWorkflow {
     });
 
     await ensureHydrated(workspaceRoot, logger);
+
+    const worktreeStore = options?.ignoreUncommitted
+      ? undefined
+      : await openWorktreeGraph(workspaceRoot, target, logger);
+    if (worktreeStore) {
+      const result = await this.answer(worktreeStore, target, options, true);
+      if (result) return result;
+    }
 
     const openStore = docuviaFactory.resolve(TOKENS.GraphStoreOpener);
     let store;
@@ -168,13 +245,24 @@ export class ImpactWorkflow {
       }
       throw err;
     }
+    return this.answer(store, target, options, false);
+  }
 
+  /** Answers from one graph and closes it. */
+  private async answer(
+    graphStore: IGraphStore,
+    target: string,
+    options: ImpactOptions | undefined,
+    includesWorktree: boolean,
+  ): Promise<ImpactResult | null> {
+    const { workspaceRoot, logger } = this;
     try {
       const impactService = docuviaFactory.resolve(TOKENS.ImpactService, {
         logger,
       });
-      const initialBlastRadius = impactService.getBlastRadius(
-        store,
+      const { store, isUndefined, initialBlastRadius } = lookUp(
+        impactService,
+        graphStore,
         target,
         options,
       );
@@ -187,6 +275,12 @@ export class ImpactWorkflow {
           blastRadiusCount: 0,
           riskLevel: null,
         });
+        // Read from the graph that gave this answer; a later look could find it updated meanwhile.
+        const { graphFreshness } = await resolveStaleGraph(
+          workspaceRoot,
+          store,
+        );
+        if (graphFreshness) logger.warn(IMPACT_MESSAGES.NOT_FOUND_GRAPH_STALE);
         return null;
       }
 
@@ -208,11 +302,13 @@ export class ImpactWorkflow {
         resolveCallSiteFallbackUnavailableReason(impactService, store, target);
       // #508 D8: resolved once -- it feeds both the epistemic ladder and the result field.
       const freshnessField = await resolveStaleGraph(workspaceRoot, store);
+      const submodulesField = await resolveMissingSubmodules(workspaceRoot);
       const dirtyField = await resolveDirtyWorktree(
         workspaceRoot,
         store,
         target,
         options,
+        includesWorktree,
       );
       // Issue #393: candidate entries are intentionally visible in the blast-radius table but do
       // not count as confirmed dependents for risk scoring. If candidates are the only evidence,
@@ -238,9 +334,11 @@ export class ImpactWorkflow {
 
       return {
         blastRadius,
+        ...resolveTargetMatch(store, target, isUndefined),
         ...resolveCallResolutionBreakdownField(blastRadius),
         ...freshnessField,
         ...dirtyField,
+        ...submodulesField,
         ...(dynamicEvidence.length > 0 ? { dynamicEvidence } : {}),
         ...(dynamicEvidenceUnavailable ? { dynamicEvidenceUnavailable } : {}),
         ...(await this.resolveEpistemicFields(
@@ -255,10 +353,11 @@ export class ImpactWorkflow {
           callSiteFallbackUnavailableReason,
           freshnessField.graphFreshness,
           dirtyField.dirtyWorktree,
+          submodulesField.missingSubmodules,
         )),
       };
     } finally {
-      await store.close();
+      await graphStore.close();
     }
   }
 
@@ -277,6 +376,7 @@ export class ImpactWorkflow {
     callSiteFallbackUnavailableReason: string | undefined,
     graphFreshness: ImpactGraphFreshness | undefined,
     dirtyWorktree: ImpactResult["dirtyWorktree"],
+    missingSubmodules: readonly string[] | undefined,
   ): Promise<
     Omit<
       ImpactResult,
@@ -306,6 +406,7 @@ export class ImpactWorkflow {
       callSiteFallbackUnavailableReason,
       graphStale: graphFreshness,
       dirtyWorktree,
+      missingSubmodules,
     });
 
     // Issue #192: partialCoverage flag -- true when Tier B coverage is incomplete. This remains

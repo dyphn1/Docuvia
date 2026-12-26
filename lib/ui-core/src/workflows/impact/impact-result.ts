@@ -21,12 +21,19 @@ export interface ImpactGraphFreshness {
 /** Issue #523: uncommitted changes, which the graph does not reflect. */
 export interface ImpactDirtyWorktree extends DirtyWorktree {
   /** Changed files that are the target's own or a direct dependent's; these make the result a
-   *  lower bound. */
+   *  lower bound. Empty when the answer includes them. */
   relevantFiles: string[];
+  /** The answer was computed from the files on disk, uncommitted changes included. */
+  included?: true;
 }
 
 export interface ImpactResult {
   blastRadius: BlastRadiusEntry[];
+  /** Nothing in the graph defines the target, but `blastRadius` still calls it: it was renamed or
+   *  removed, or comes from a library. */
+  targetUndefined?: true;
+  /** No name equals the target; the answer is for this one, which contains it. */
+  matchedName?: string;
   /** Call-edge contributions are separated by certainty; existing risk totals remain compatible. */
   callResolutionBreakdown?: CallResolutionImpactBreakdown;
   /** Issue #192: an empty confirmed blast radius is UNKNOWN, never LOW (see `RiskLevels.UNKNOWN`). */
@@ -65,4 +72,6 @@ export interface ImpactResult {
   partialCoverage?: boolean;
   /** Issue #523: omitted when the working tree is clean or the check is turned off. */
   dirtyWorktree?: ImpactDirtyWorktree;
+  /** Issue #626: submodules that are not checked out, so dependents in them are not listed. */
+  missingSubmodules?: string[];
 }

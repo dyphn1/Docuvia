@@ -369,8 +369,8 @@ export class KnowledgeGitService implements IKnowledgeGitService {
    * Docuvia block content via the same exact-content-match technique the install path's legacy
    * upgrade already uses (decision 1f: this is the established, accepted, best-effort technique;
    * `doctor`'s detection/repair is the safety net for whatever a hand-edited block causes it to
-   * miss). Preserves any non-Docuvia content in the file byte-for-byte; never deletes the file
-   * itself (`IGitProvider` has no delete primitive). Non-fatal by design.
+   * miss). Preserves any non-Docuvia content in the file byte-for-byte, and deletes a file that
+   * held nothing else. Non-fatal by design.
    */
   public async removePostCommitHook(
     cwd: string,
@@ -393,6 +393,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
         let remainder = recheckHook!;
         for (const content of [
           GitConstants.POST_COMMIT_HOOK_CONTENT,
+          GitConstants.PRE_NOHUP_POST_COMMIT_HOOK_CONTENT,
           GitConstants.PRE_FLUSH_L3_POST_COMMIT_HOOK_CONTENT,
           GitConstants.LEGACY_POST_COMMIT_HOOK_CONTENT,
         ]) {
@@ -400,7 +401,13 @@ export class KnowledgeGitService implements IKnowledgeGitService {
             remainder = remainder.split(content).join("");
           }
         }
-        await this.git.writeHookFile(cwd, hookName, remainder);
+        if (remainder !== recheckHook) {
+          await this.writeRemainder(cwd, hookName, remainder);
+        }
+        if (this.hasAnyPostCommitMarker(remainder)) {
+          this.logger.warn(GitMessages.HOOK_EDITED_BY_HAND(hookName));
+          return { removed: false };
+        }
       } catch (err) {
         this.logger.warn(GitMessages.FAILED_TO_REMOVE_POST_COMMIT_HOOK, {
           error: err instanceof Error ? err.message : String(err),
@@ -411,6 +418,19 @@ export class KnowledgeGitService implements IKnowledgeGitService {
       this.logger.info(GitMessages.REMOVED_POST_COMMIT_HOOK);
       return { removed: true };
     });
+  }
+
+  /** Writes back what is not Docuvia's, or deletes the hook when that is nothing (#642). */
+  private async writeRemainder(
+    cwd: string,
+    hookName: string,
+    remainder: string,
+  ): Promise<void> {
+    if (remainder.trim() === "") {
+      await this.git.deleteHookFile(cwd, hookName);
+    } else {
+      await this.git.writeHookFile(cwd, hookName, remainder);
+    }
   }
 
   private hasAnyPostCommitMarker(hook: string | undefined): boolean {
@@ -455,7 +475,13 @@ export class KnowledgeGitService implements IKnowledgeGitService {
             remainder = remainder.split(content).join("");
           }
         }
-        await this.git.writeHookFile(cwd, hookName, remainder);
+        if (remainder !== recheckHook) {
+          await this.writeRemainder(cwd, hookName, remainder);
+        }
+        if (remainder.includes(GitConstants.PRE_PUSH_HOOK_MARKER)) {
+          this.logger.warn(GitMessages.HOOK_EDITED_BY_HAND(hookName));
+          return { removed: false };
+        }
       } catch (err) {
         this.logger.warn(GitMessages.FAILED_TO_REMOVE_PRE_PUSH_HOOK, {
           error: err instanceof Error ? err.message : String(err),
@@ -519,6 +545,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     cwd: string,
     sourceDir: string,
     branchName: string = GitConstants.KNOWLEDGE_ROOT,
+    sourceSha?: string,
     /** When true (internal operations like snapshot), allows sourceDir outside workspace root. */
     allowOutsideWorkspace = true,
   ): Promise<void> {
@@ -527,6 +554,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
         cwd,
         sourceDir,
         branchName,
+        sourceSha,
         allowOutsideWorkspace,
       ),
     );
@@ -534,15 +562,23 @@ export class KnowledgeGitService implements IKnowledgeGitService {
 
   /** Core of `packSnapshotToKnowledgeBranch`, without acquiring the lock itself — for callers
    *  (`ensureKnowledgeBranch`) that already hold it, avoiding a same-process re-acquire deadlock
-   *  against the non-reentrant `acquireKnowledgeLock`. */
+   *  against the non-reentrant `acquireKnowledgeLock`.
+   *
+   *  The commit gets a `Snapshot [<7-char>]` subject for `git log --grep`, plus a full
+   *  `Docuvia-Source` trailer, because 7-char prefixes can collide (STOR-001 point 4). On an
+   *  unborn HEAD it is left unstamped rather than failing `snapshot`/`init`. */
   private async packSnapshotToKnowledgeBranchLocked(
     cwd: string,
     sourceDir: string,
     branchName: string,
+    graphSourceSha?: string,
     allowOutsideWorkspace = true,
   ): Promise<void> {
-    const commitMessage = await this.buildSnapshotCommitMessage(cwd);
-    const sourceSha = await this.git.getHeadSha(cwd);
+    // The graph can be behind HEAD (#652); a commit that was only looked up now would name the wrong one.
+    const sourceSha = graphSourceSha ?? (await this.git.getHeadSha(cwd));
+    const commitMessage = sourceSha
+      ? GitMessages.snapshotCommitMessage(sourceSha)
+      : GitMessages.SNAPSHOT_UNKNOWN;
     let timestamp: number | undefined;
     if (sourceSha) {
       try {
@@ -908,18 +944,5 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     fn: () => Promise<T>,
   ): Promise<T> {
     return withKnowledgeBranchLock(this.git, cwd, fn);
-  }
-
-  /**
-   * `Snapshot [<7-char>]` subject for human-facing `git log --grep` lookup, plus a full 40-char
-   * `Docuvia-Source` trailer for unambiguous machine lookup (STOR-001 point 4) — 7-char prefixes
-   * can collide in large repositories. Falls back to an unstamped message on an unborn HEAD (a
-   * freshly `git init`-ed source repo with no commits yet) rather than failing `snapshot`/`init`
-   * outright over a missing stamp.
-   */
-  private async buildSnapshotCommitMessage(cwd: string): Promise<string> {
-    const sourceSha = await this.git.getHeadSha(cwd);
-    if (!sourceSha) return GitMessages.SNAPSHOT_UNKNOWN;
-    return GitMessages.snapshotCommitMessage(sourceSha);
   }
 }

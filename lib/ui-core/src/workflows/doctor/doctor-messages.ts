@@ -69,6 +69,8 @@ export const DOCTOR_DIAGNOSTIC_KEYS = {
    *  rows. Catches lookup-plumbing regressions and a desynced `l2_nodes_fts` index (the sync
    *  triggers are suspended during bulk loads) that count-only diagnostics can't see. */
   CANARY_SELF_TEST: "canary_self_test",
+  /** Issue #598: files, folders and scripts that documents name but the repository lacks. */
+  DOCUMENT_REFERENCES: "document_references",
 } as const;
 
 /** Extension used to identify per-command run-log files under `.docuvia/logs/`. */
@@ -83,6 +85,16 @@ export const DOCTOR_AGENT_PLATFORM_NAMES = {
 
 /** Diagnostic messages/suggestions for the `doctor` workflow. */
 export const DOCTOR_MESSAGES = {
+  DOCUMENT_REFERENCES_FOUND: (documents: number) =>
+    `Every file, folder and script named in ${documents} documents exists.`,
+  DOCUMENT_REFERENCES_BROKEN: (
+    count: number,
+    listed: string[],
+    file?: string,
+  ) =>
+    `Documents name ${count} files, folders or scripts that do not exist: ${listed.join("; ")}${count > listed.length ? `; and ${count - listed.length} more${file ? `, all in ${file}` : ""}` : ""}`,
+  DOCUMENT_REFERENCES_SUGGESTION:
+    "Correct the document, or restore what it names. This does not affect the exit code.",
   DB_RUNNER_NOT_REGISTERED: "DiagnosticRunnerDb not registered",
   DB_NOT_FOUND_AT: (dbPath: string) => `Local database not found at ${dbPath}`,
   /** Issue #57: `local.db` exists but nothing was ever ingested -- the exact precondition under
@@ -145,6 +157,13 @@ export const DOCTOR_MESSAGES = {
    *  the always-PASS commit-cap check above. */
   TIER_B_COVERAGE_OK: (processed: number, total: number) =>
     `Tier B coverage: ${processed}/${total} files processed.`,
+  /** Issue #641: an optional step nobody has run is not a fault. */
+  TIER_B_NOT_ENABLED: (total: number) =>
+    `Not enabled: the language server analysis has not run on any of the ${total} files. Callers it would confirm are missing or marked as possible.`,
+  TIER_B_NOT_ENABLED_SUGGESTION:
+    "Optional: run `docuvia analyze --escalate-to-lsp --full`",
+  TIER_C_QUEUE_NOT_ENABLED: (queued: number) =>
+    `Not enabled: ${queued} item(s) wait for the optional LLM step, which runs with the language server analysis.`,
   TIER_B_COVERAGE_LOW: (processed: number, total: number, pct: number) =>
     `Only ${pct.toFixed(1)}% of tracked files have ever been Tier B-processed (${processed}/${total}) -- query results for the rest may show empty edges that mean "unprocessed", not "no relationships".`,
   TIER_B_COVERAGE_LOW_SUGGESTION:
@@ -257,6 +276,8 @@ export const DOCTOR_MESSAGES = {
   /** Issue #135: L2 semantic coverage (see `L2_SEMANTIC_COVERAGE`'s key doc comment). */
   L2_SEMANTIC_COVERAGE_OK: (described: number, total: number) =>
     `L2 semantic coverage: ${described}/${total} node(s) carry a description.`,
+  L2_SEMANTIC_COVERAGE_NOT_ENABLED: (described: number, total: number) =>
+    `Not enabled: ${described}/${total} node(s) carry a description. The optional LLM step that writes them has not run.`,
   L2_SEMANTIC_COVERAGE_LOW: (described: number, total: number, pct: number) =>
     `Only ${pct.toFixed(1)}% of L2 nodes carry a description (${described}/${total}) -- the knowledge graph is structurally correct but semantically empty, so query/impact results surface little "why" content.`,
   L2_SEMANTIC_COVERAGE_LOW_SUGGESTION:

@@ -6,5 +6,9 @@ export interface HydrateResult {
   edgesLoaded: number;
   edgesDropped: number;
   refused?: boolean;
-  refusalReason?: "pending-local-write" | "catastrophic-shrink";
+  refusalReason?:
+    | "pending-local-write"
+    | "catastrophic-shrink"
+    | "local-graph-newer"
+    | "local-graph-changed";
 }

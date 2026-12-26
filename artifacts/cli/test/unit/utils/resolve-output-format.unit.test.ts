@@ -22,10 +22,11 @@ describe("resolveOutputFormat()", () => {
     );
   });
 
-  it("[invalid-input] accepts markdown only where the command supports it", () => {
-    expect(resolveOutputFormat("markdown", { markdown: true })).toBe(
-      "markdown",
-    );
-    expect(() => resolveOutputFormat("markdown")).toThrow(/Unknown --format/);
-  });
+  it.each(["markdown", "html"])(
+    "[invalid-input] accepts %s only where the command supports it",
+    (format) => {
+      expect(resolveOutputFormat(format, { documents: true })).toBe(format);
+      expect(() => resolveOutputFormat(format)).toThrow(/Unknown --format/);
+    },
+  );
 });

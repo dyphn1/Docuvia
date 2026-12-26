@@ -1,0 +1,129 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ScopeResolver } from "./scope-resolver.js";
+
+// TDD-SOURCE: #631 a call is confirmed only when the manifests and modules lead to one file
+
+describe("calls through Go packages and Rust modules", () => {
+  let root: string;
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "package-calls-"));
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  /** Files map to the functions they declare; manifests map to their text. */
+  function resolver(files: Record<string, string[] | string>) {
+    for (const [file, text] of Object.entries(files)) {
+      if (typeof text !== "string") continue;
+      mkdirSync(dirname(join(root, file)), { recursive: true });
+      writeFileSync(join(root, file), text);
+    }
+    const scope = new ScopeResolver(root);
+    for (const [file, symbols] of Object.entries(files)) {
+      if (typeof symbols === "string") continue;
+      const imports = file.endsWith(".go")
+        ? [{ localName: "p", originalName: "*", modulePath: "x/p" }]
+        : [];
+      scope.registerFile(file, imports, [], symbols);
+    }
+    return (file: string, receiver: string) =>
+      (receiver
+        ? scope.resolveMemberCall(file, receiver, "Run")
+        : scope.resolveCall(file, "Run")
+      )?.targetFile ?? null;
+  }
+  const cargo = (name: string, lib = "") =>
+    `[package]\nversion = "1"\nname = "${name}"\n${lib}\n[dependencies]\n`;
+
+  it("[happy] paths lead to the file of the module, type or crate", () => {
+    const run = resolver({
+      "a/Cargo.toml": cargo("a"),
+      "a/src/lib.rs": ["Run"],
+      "a/src/m.rs": ["Run"],
+      "a/src/m/n.rs": ["Run"],
+      "b/Cargo.toml": cargo("b-pkg", '\n[lib]\nname = "util"\n'),
+      "b/src/lib.rs": ["Run"],
+    });
+    expect(run("a/src/lib.rs", "m")).toBe("a/src/m.rs");
+    expect(run("a/src/lib.rs", "m::Type")).toBe("a/src/m.rs");
+    expect(run("a/src/lib.rs", "m::n")).toBe("a/src/m/n.rs");
+    expect(run("a/src/m/n.rs", "super::super")).toBe("a/src/lib.rs");
+    expect(run("a/src/m/n.rs", "crate")).toBe("a/src/lib.rs");
+    expect(run("a/src/m/n.rs", "util")).toBe("b/src/lib.rs");
+  });
+
+  it("[boundary] binaries and tests are crates of their own", () => {
+    const run = resolver({
+      "Cargo.toml": cargo("a"),
+      "src/lib.rs": ["Run"],
+      "src/main.rs": ["Run"],
+      "src/bin/tool.rs": ["Run"],
+      "tests/check.rs": ["Run"],
+    });
+    for (const file of ["src/main.rs", "src/bin/tool.rs", "tests/check.rs"]) {
+      expect(run(file, "crate")).toBe(file);
+      expect(run(file, "self")).toBe(file);
+    }
+    expect(run("tests/check.rs", "a")).toBe("src/lib.rs");
+  });
+
+  it("[boundary] the caller's own copy of a Go module is used", () => {
+    const run = resolver({
+      "one/go.mod": "module x\n",
+      "one/p/a.go": ["Run"],
+      "one/main.go": [],
+      "two/go.mod": "module x\n",
+      "two/p/b.go": ["Run"],
+      "three/go.mod": "module y\n",
+      "three/main.go": [],
+    });
+    expect(run("one/main.go", "p")).toBe("one/p/a.go");
+    expect(run("three/main.go", "p")).toBeNull();
+  });
+
+  it("[invalid-input] an unclear path is not confirmed", () => {
+    const run = resolver({
+      "a/Cargo.toml": cargo("a"),
+      "a/src/lib.rs": [],
+      "a/src/m.rs": ["Run"],
+      "a/src/m/n.rs": [],
+      "a/src/util.rs": ["Run"],
+      "b/Cargo.toml": cargo("util"),
+      "b/src/lib.rs": ["Run"],
+      "c/Cargo.toml": cargo("twice"),
+      "c/src/lib.rs": ["Run"],
+      "d/Cargo.toml": cargo("twice"),
+      "d/src/lib.rs": ["Run"],
+    });
+    expect(run("a/src/lib.rs", "m::n")).toBeNull();
+    expect(run("a/src/lib.rs", "util")).toBeNull();
+    expect(run("a/src/lib.rs", "twice")).toBeNull();
+  });
+
+  it("[invalid-input] a Go file does not call into the tests next to it", () => {
+    const run = resolver({
+      "p/a.go": [],
+      "p/a_test.go": ["Run"],
+      "p/b.go": ["Run"],
+      "p/b_test.go": [],
+      "q/a.go": [],
+      "q/a_test.go": ["Run"],
+    });
+    expect(run("p/a.go", "")).toBe("p/b.go");
+    expect(run("q/a.go", "")).toBeNull();
+  });
+
+  it("[error-handling] a missing or broken manifest confirms nothing", () => {
+    const run = resolver({
+      "go.mod": "nonsense",
+      "p/a.go": ["Run"],
+      "main.go": [],
+      "r/src/lib.rs": ["Run"],
+      "r/src/m.rs": [],
+    });
+    expect(run("main.go", "p")).toBeNull();
+    expect(run("r/src/m.rs", "crate")).toBeNull();
+  });
+});

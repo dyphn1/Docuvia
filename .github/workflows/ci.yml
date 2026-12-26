@@ -378,12 +378,35 @@ jobs:
             > /tmp/doctor-report.log 2>&1 \
             || echo "doctor_exit=$?" >> "$GITHUB_OUTPUT"
 
+      - name: Collect the issues this pull request closes
+        # What was asked for, so that the review can name what the request does not mention (#655).
+        # Issue text only ever goes into a file: it is never part of the script or an argument.
+        # Without a linked issue, or when GitHub does not answer, the review runs without it.
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh api graphql \
+            -F owner="$GITHUB_REPOSITORY_OWNER" -F name="${GITHUB_REPOSITORY#*/}" -F number="$PR_NUMBER" \
+            -f query='query($owner: String!, $name: String!, $number: Int!) {
+              repository(owner: $owner, name: $name) {
+                pullRequest(number: $number) {
+                  closingIssuesReferences(first: 10) { nodes { title body } }
+                }
+              }
+            }' \
+            --jq '.data.repository.pullRequest.closingIssuesReferences.nodes[] | "# \(.title)\n\n\(.body)\n"' \
+            > /tmp/request.md || rm -f /tmp/request.md
+
       - name: Review blast radius against base
         # Non-blocking like the OCR review job (transient graph/git failures must not red the PR),
         # but the Markdown it prints is the comment below, verbatim (#595).
         id: review
         run: |
-          npx --no-install docuvia review "$BASE_REF" --head HEAD --format=markdown \
+          intent=()
+          if [ -s /tmp/request.md ]; then intent=(--intent=/tmp/request.md); fi
+          npx --no-install docuvia review "$BASE_REF" --head HEAD --format=markdown "${intent[@]}" \
             > /tmp/graph-review.md 2>/tmp/graph-review.err \
             || echo "review_exit=$?" >> "$GITHUB_OUTPUT"
 

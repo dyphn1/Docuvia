@@ -26,7 +26,8 @@ When you run `docuvia init`:
 3. **Idempotent Re-run Check**: If the workspace already has a populated graph (a project row plus at least one indexed node), the **AST Indexing step below is skipped entirely** — no discovery, parsing, or knowledge-branch pack — and `local.db`/the knowledge branch are left untouched. `init` then proceeds straight to Agent Integrations, which is what makes a repeat `docuvia init --platform=X` a light "add one more platform" operation instead of a full re-ingest. This applies to every re-run, not just `--platform=`-scoped ones. To force a real refresh of the graph itself, use [`docuvia analyze`](analyze.md) (incremental) or `docuvia clean` + `docuvia init` (full re-init).
 4. **AST Indexing**: Parses the repository and populates the local knowledge graph, reporting any files that failed to parse. Every parsed file is also queued for Tier B (see [`analyze`'s Mode C](analyze.md)), so a later `analyze --escalate-to-lsp` run resolves LSP-precision cross-file edges for this initial parse without needing a follow-up commit first — `init` stays behaviorally identical to `analyze`'s own empty-graph full-ingestion path here.
 5. **Agent Integrations**: Installs hooks/rules/MCP config for the selected platforms (`--platform=`, or the checkbox/all-platforms default described above). Each platform owns exactly one target — `cursor`/`claude` write a repo-scoped hooks dir plus MCP config, `copilot` writes `.github/copilot-instructions.md`, `codex` writes `AGENTS.md`, `continue` writes the dedicated `.continue/rules/docuvia.md`, `hermes` writes `.hermes.md` — see [PLAT-008](../../adr/platform/PLAT-008-retire-generic-markdown-for-named-platforms.md) for why the old single "Markdown Agents" bucket was split up. Everything written is repo-scoped ([IFCE-002](../../adr/interface/IFCE-002-strict-repo-scoped-boundaries.md) — no machine-global side effects). For Claude Desktop specifically, `init` prints the `mcpServers` JSON snippet and the machine-global config path instead of writing to it — copy-paste it yourself if you use Claude Desktop.
-6. **Command Logging**: A structured JSONL log is written to `.docuvia/logs/init.log`.
+6. **Sharing**: The graph stays on your machine. `init` prints how to share it on every `git push` (`docuvia hooks enable tier-b-c-prepush`), which sends the `docuvia-knowledge` branch to your remote.
+7. **Command Logging**: A structured JSONL log is written to `.docuvia/logs/init.log`.
 
 ## Examples
 
@@ -53,3 +54,9 @@ Only installing Codex and Continue integrations:
 ```bash
 docuvia init --platform=codex,continue
 ```
+
+## Submodules
+
+Run Docuvia in the superproject. One graph covers it and every checked-out submodule, nested ones included, with paths relative to the superproject. `init`, `status` and `impact` name submodules that are not checked out.
+
+A commit inside a submodule reaches this graph when the superproject commits the new pointer. Until then, `status`, `impact` and `review` report the changed files as uncommitted. Running `init` inside a submodule creates a separate graph for that submodule only.

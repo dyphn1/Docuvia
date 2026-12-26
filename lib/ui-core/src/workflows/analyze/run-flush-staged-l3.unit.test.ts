@@ -33,6 +33,7 @@ function makeMockGitProvider(
     readHookFile: vi.fn().mockResolvedValue(undefined),
     appendHookFile: vi.fn().mockResolvedValue(undefined),
     writeHookFile: vi.fn().mockResolvedValue(undefined),
+    deleteHookFile: vi.fn().mockResolvedValue(undefined),
     makeHookExecutable: vi.fn().mockResolvedValue(undefined),
     listTrackedFilesWithBlobHash: vi.fn().mockResolvedValue(new Map()),
     listUntrackedFiles: vi.fn().mockResolvedValue([]),

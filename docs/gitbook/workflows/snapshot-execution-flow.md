@@ -74,7 +74,7 @@ sequenceDiagram
 
 | Step                                                                                      | Governing ADR(s)                                                                                                             | Verdict  |
 | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------- |
-| Fired automatically by the `pre-push` hook (chained after `analyze --escalate-to-lsp`)    | [PLAT-007](../adr/platform/PLAT-007-tiered-background-knowledge-evolution.md#tier-b--lsp-escalation-batch---escalate-to-lsp) | ✅ Match |
+| Fired by the `pre-push` hook when `tier-b-c-prepush` is enabled (off by default)          | [PLAT-007](../adr/platform/PLAT-007-tiered-background-knowledge-evolution.md#tier-b--lsp-escalation-batch---escalate-to-lsp) | ✅ Match |
 | Renders into granular per-file/per-symbol markdown + `graph/*.jsonl`                      | [STOR-003](../adr/storage/STOR-003-jsonl-granular-markdown-format.md)                                                        | ✅ Match |
 | Packs onto `docuvia-knowledge`, stamped with source HEAD, under the knowledge-branch lock | [STOR-001](../adr/storage/STOR-001-git-branch-source-of-truth.md)                                                            | ✅ Match |
 | Reuses the same bulk-read methods as `export-topology`                                    | [GRPH-005](../adr/graph/GRPH-005-read-side-query-layer.md)                                                                   | ✅ Match |

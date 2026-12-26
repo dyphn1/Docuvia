@@ -11,6 +11,7 @@ import {
 } from "@workspace/contracts";
 
 const MANIFEST = "package.json";
+const NATIVE_MANIFEST = /(?:^|\/)(?:go\.mod|Cargo\.toml)$/;
 const MIGRATION =
   /(?:^|\/)migrations?\/(?:.*\/)?[^/]+\.(?:sql|[cm]?[jt]s|py|rb|go|php|java|kt|cs)$/;
 const SOURCE = /\.[cm]?[jt]sx?$/;
@@ -194,8 +195,12 @@ export async function collectBriefInput(
       graphSha:
         store.meta.get(GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA) ?? null,
     },
+    changes: comparison.changes,
     manifests: await reader.read(
       changed.filter((file) => path.posix.basename(file) === MANIFEST),
+    ),
+    nativeManifests: await reader.read(
+      changed.filter((file) => NATIVE_MANIFEST.test(file) && !isTest(file)),
     ),
     migrations: await reader.read(
       changed.filter((file) => MIGRATION.test(file) && !isTest(file)),

@@ -18,6 +18,7 @@ function makeMockGitProvider(
     readHookFile: vi.fn().mockResolvedValue(undefined),
     appendHookFile: vi.fn().mockResolvedValue(undefined),
     writeHookFile: vi.fn().mockResolvedValue(undefined),
+    deleteHookFile: vi.fn().mockResolvedValue(undefined),
     makeHookExecutable: vi.fn().mockResolvedValue(undefined),
     listTrackedFilesWithBlobHash: vi.fn().mockResolvedValue(new Map()),
     listUntrackedFiles: vi.fn().mockResolvedValue([]),
@@ -787,12 +788,66 @@ describe("KnowledgeGitService.removePostCommitHook() (phase1-decision-integratio
     const result = await service.removePostCommitHook("/workspace");
 
     expect(result).toEqual({ removed: true });
-    const writtenContent = (git.writeHookFile as ReturnType<typeof vi.fn>).mock
-      .calls[0][2];
-    expect(writtenContent).not.toContain(
-      GitConstants.LEGACY_POST_COMMIT_HOOK_MARKER,
+    expect(git.deleteHookFile).toHaveBeenCalledWith(
+      "/workspace",
+      GitConstants.POST_COMMIT_HOOK_NAME,
     );
-    expect(writtenContent).not.toContain(GitConstants.POST_COMMIT_HOOK_MARKER);
+    expect(git.writeHookFile).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["removePostCommitHook", GitConstants.POST_COMMIT_HOOK_CONTENT],
+    ["removePrePushHook", GitConstants.PRE_PUSH_HOOK_CONTENT],
+  ] as const)(
+    "[error-handling] %s does not claim to have removed a block that was edited",
+    async (remove, content) => {
+      const git = makeMockGitProvider({
+        readHookFile: vi
+          .fn()
+          .mockResolvedValue(content.replace("\nfi\n", "\n# mine\nfi\n")),
+      });
+      const logger = createMockLogger();
+      const result = await new KnowledgeGitService(git, logger)[remove](
+        "/workspace",
+      );
+      expect(result).toEqual({ removed: false });
+      expect(git.writeHookFile).not.toHaveBeenCalled();
+      expect(git.deleteHookFile).not.toHaveBeenCalled();
+      expect(logger.events.map((e) => e.message).join()).toContain("by hand");
+    },
+  );
+
+  it("[boundary] removes the intact block next to an edited one, but reports what stays", async () => {
+    const content = GitConstants.POST_COMMIT_HOOK_CONTENT;
+    const edited = content.replace("\nfi\n", "\n# mine\nfi\n");
+    const git = makeMockGitProvider({
+      readHookFile: vi.fn().mockResolvedValue(content + edited),
+    });
+    const result = await new KnowledgeGitService(git).removePostCommitHook(
+      "/workspace",
+    );
+    expect(result).toEqual({ removed: false });
+    expect(git.writeHookFile).toHaveBeenCalledWith(
+      "/workspace",
+      GitConstants.POST_COMMIT_HOOK_NAME,
+      edited,
+    );
+  });
+
+  it("[state-transition] strips the block from before nohup (#642)", async () => {
+    const git = makeMockGitProvider({
+      readHookFile: vi
+        .fn()
+        .mockResolvedValue(
+          `echo user\n${GitConstants.PRE_NOHUP_POST_COMMIT_HOOK_CONTENT}`,
+        ),
+    });
+    await new KnowledgeGitService(git).removePostCommitHook("/workspace");
+    expect(git.writeHookFile).toHaveBeenCalledWith(
+      "/workspace",
+      GitConstants.POST_COMMIT_HOOK_NAME,
+      "echo user\n",
+    );
   });
 
   it("strips a pre-flush-l3-era (issue #42 §8.3) block and preserves unrelated user content", async () => {
@@ -844,7 +899,7 @@ describe("KnowledgeGitService.removePostCommitHook() (phase1-decision-integratio
       readHookFile: vi
         .fn()
         .mockResolvedValue(GitConstants.POST_COMMIT_HOOK_CONTENT),
-      writeHookFile: vi.fn().mockRejectedValue(new Error("EACCES")),
+      deleteHookFile: vi.fn().mockRejectedValue(new Error("EACCES")),
     });
     const logger = createMockLogger();
     const service = new KnowledgeGitService(git, logger);
@@ -1002,7 +1057,7 @@ describe("KnowledgeGitService.removePrePushHook() (phase1-decision-integration.m
       readHookFile: vi
         .fn()
         .mockResolvedValue(GitConstants.PRE_PUSH_HOOK_CONTENT),
-      writeHookFile: vi.fn().mockRejectedValue(new Error("EACCES")),
+      deleteHookFile: vi.fn().mockRejectedValue(new Error("EACCES")),
     });
     const logger = createMockLogger();
     const service = new KnowledgeGitService(git, logger);
@@ -1142,6 +1197,29 @@ describe("KnowledgeGitService.packSnapshotToKnowledgeBranch()", () => {
       "custom-branch",
       "Snapshot [a1b2c3d]\n\nDocuvia-Source: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
       0,
+      true,
+    );
+  });
+
+  it("[state-diff] stamps the given source commit and its time instead of HEAD (#652)", async () => {
+    const getCommitTimestamp = vi.fn().mockResolvedValue(42);
+    const git = makeMockGitProvider({ getCommitTimestamp });
+    const built = "b".repeat(40);
+
+    await new KnowledgeGitService(git).packSnapshotToKnowledgeBranch(
+      "/workspace",
+      "/tmp/snapshot-render",
+      undefined,
+      built,
+    );
+
+    expect(getCommitTimestamp).toHaveBeenCalledWith("/workspace", built);
+    expect(git.packDirectoryToBranch).toHaveBeenCalledWith(
+      "/workspace",
+      "/tmp/snapshot-render",
+      GitConstants.KNOWLEDGE_ROOT,
+      `Snapshot [bbbbbbb]\n\nDocuvia-Source: ${built}`,
+      42,
       true,
     );
   });

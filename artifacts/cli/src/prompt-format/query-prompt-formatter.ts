@@ -24,6 +24,7 @@ export const XML_TAGS = {
   L3_COMMIT_MID: '" commit="',
   L3_CREATED_AT_MID: '" created_at="',
   L3_VALIDITY_MID: '" validity="',
+  L3_RECORDED_ON_MID: '" recorded_on="',
   L3_START_SUFFIX: '">',
   L3_CONTENT_PREFIX: "      ",
   L3_END: "    </l3_decision>",
@@ -57,6 +58,8 @@ function buildL3OpenTag(l3: LocalQueryResult["l3"][number]): string {
   if (l3.commitHash) tag += XML_TAGS.L3_COMMIT_MID + l3.commitHash;
   if (l3.createdAt) tag += XML_TAGS.L3_CREATED_AT_MID + l3.createdAt;
   if (l3.validityStatus) tag += XML_TAGS.L3_VALIDITY_MID + l3.validityStatus;
+  if (l3.recordedOn)
+    tag += XML_TAGS.L3_RECORDED_ON_MID + escapeXml(l3.recordedOn);
   return tag + XML_TAGS.L3_START_SUFFIX;
 }
 

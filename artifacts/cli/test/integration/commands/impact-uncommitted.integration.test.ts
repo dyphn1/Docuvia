@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { SUBPROCESS_TEST_TIMEOUT_MS } from "@workspace/contracts/testing/timeouts";
@@ -18,6 +18,10 @@ const FILES: Record<string, string> = {
   "src/a#b.ts":
     'import { run } from "./target.js";\nexport function odd() {\n  return run();\n}\n',
   "src/guess.ts": "export function guess(x: any) {\n  return x.lonely();\n}\n",
+  "src/load.ts": "export function load() {\n  return 1;\n}\n",
+  "src/reload.ts": "export function reload() {\n  return 2;\n}\n",
+  "src/boot.ts":
+    'import { load } from "./load.js";\nexport function boot() {\n  return load();\n}\n',
   "src/lonely.ts": "export function lonely() {\n  return 1;\n}\n",
 };
 
@@ -25,7 +29,11 @@ const CALLERS = ["src/a#b.ts", "src/caller.ts"];
 
 interface Impact {
   blastRadius: Array<{ name: string }>;
-  dirtyWorktree?: { changedFiles: number; relevantFiles: string[] };
+  dirtyWorktree?: {
+    changedFiles: number;
+    relevantFiles: string[];
+    included?: true;
+  };
   lowerBoundReasons?: Array<{ code: string; message: string }>;
 }
 
@@ -65,6 +73,7 @@ describe("uncommitted changes in impact and status (#523)", () => {
     await sandbox.runGit(["reset", "-q", "--hard"]);
     await rm(resolve(sandbox.dir, "src/new.ts"), { force: true });
     await rm(resolve(sandbox.dir, "go"), { force: true });
+    await rm(resolve(sandbox.dir, "src/呼叫.ts"), { force: true });
     await rm(resolve(sandbox.dir, "many"), { recursive: true, force: true });
   });
   afterAll(() => sandbox.teardown(), SUBPROCESS_TEST_TIMEOUT_MS);
@@ -84,73 +93,115 @@ describe("uncommitted changes in impact and status (#523)", () => {
     SUBPROCESS_TEST_TIMEOUT_MS,
   );
 
-  it.each([
-    ["the target", "src/target.ts", "src/target.ts"],
-    ["a direct dependent", "src/target.ts", "src/caller.ts"],
-    ["the file of a dependent symbol", "run", "src/caller.ts"],
-    ["a file whose path contains #", "run", "src/a#b.ts"],
-    ["the file that starts the symbol's file", "work", "src/launcher.ts"],
-  ])(
-    "[state-diff] an edit to %s makes the result a lower bound",
-    async (_label, target, file) => {
-      await edit(file);
-      const result = await impact(target);
-      expect(result.dirtyWorktree).toEqual({
-        changedFiles: 1,
-        relevantFiles: [file],
-      });
-      expect(isDirtyReason(result)).toBe(true);
-    },
-    SUBPROCESS_TEST_TIMEOUT_MS,
-  );
+  const names = (result: Impact) =>
+    result.blastRadius.map(({ name }) => name).sort();
+  const NEW_CALLER =
+    'import { run } from "./target.js";\nexport function fresh() {\n  return run();\n}\n';
 
   it(
-    "[state-diff] staged, deleted and renamed files count",
+    "[happy] new functions and callers on disk are part of the answer",
     async () => {
-      await edit("src/caller.ts");
-      await sandbox.runGit(["add", "-A", "src"]);
-      expect(isDirtyReason(await impact("src/target.ts"))).toBe(true);
-      await sandbox.runGit(["reset", "-q", "--hard"]);
-
-      await rm(resolve(sandbox.dir, "src/caller.ts"));
-      expect(isDirtyReason(await impact("src/target.ts"))).toBe(true);
-      await sandbox.runGit(["reset", "-q", "--hard"]);
-
-      await sandbox.runGit(["mv", "src/caller.ts", "src/new.ts"]);
-      const renamed = await impact("src/target.ts");
-      expect(renamed.dirtyWorktree?.relevantFiles).toEqual(["src/caller.ts"]);
-    },
-    SUBPROCESS_TEST_TIMEOUT_MS,
-  );
-
-  it(
-    "[boundary] unrelated and untracked files are reported without lowering the result",
-    async () => {
-      await edit("src/far.ts");
-      await write("src/new.ts", 'import { run } from "./target.js";\nrun();\n');
+      await write("src/new.ts", NEW_CALLER);
+      await write(
+        "src/far.ts",
+        `${FILES["src/far.ts"]}export function later() {\n  return top();\n}\n`,
+      );
       const result = await impact("src/target.ts");
+      expect(names(result)).toEqual([...CALLERS, "src/new.ts"]);
       expect(result.dirtyWorktree).toEqual({
         changedFiles: 2,
         relevantFiles: [],
+        included: true,
       });
       expect(isDirtyReason(result)).toBe(false);
-      const { stdout } = await sandbox.runCli(["status"]);
-      expect(stdout).toMatch(/Uncommitted Files\s*│\s*2\b/);
+      expect(names(await impact("later"))).toEqual(["src/far.ts"]);
+      const { stdout } = await sandbox.runCli(["query", "fresh"]);
+      expect(stdout).toContain("src/new.ts");
+      expect((await sandbox.runCli(["status"])).stdout).toMatch(
+        /Uncommitted Files\s*│\s*2\b/,
+      );
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );
 
   it(
-    "[boundary] a file named like a dependent, or a guessed dependent, does not count",
+    "[state-diff] the answer follows each edit and goes back when it is undone",
     async () => {
-      await write("go", "not the caller\n");
-      await edit("src/guess.ts");
-      expect((await impact("run")).dirtyWorktree?.relevantFiles).toEqual([]);
-      const guessed = await impact("lonely");
-      expect(guessed.blastRadius).toContainEqual(
-        expect.objectContaining({ name: "src/guess.ts" }),
+      const clean = names(await impact("src/target.ts"));
+      await write("src/caller.ts", "export function go() {\n  return 1;\n}\n");
+      expect(names(await impact("src/target.ts"))).toEqual(["src/a#b.ts"]);
+      await write("src/caller.ts", `${FILES["src/caller.ts"]}// kept\n`);
+      expect(names(await impact("src/target.ts"))).toEqual(clean);
+      await sandbox.runGit(["mv", "src/caller.ts", "src/new.ts"]);
+      expect(names(await impact("src/target.ts"))).toEqual([
+        "src/a#b.ts",
+        "src/new.ts",
+      ]);
+      await sandbox.runGit(["reset", "-q", "--hard"]);
+      const again = await impact("src/target.ts");
+      expect(names(again)).toEqual(clean);
+      expect(again).not.toHaveProperty("dirtyWorktree");
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[boundary] a deleted target still shows the callers it breaks",
+    async () => {
+      await rm(resolve(sandbox.dir, "src/target.ts"));
+      const result = await impact("src/target.ts");
+      expect(names(result)).toEqual(CALLERS);
+      expect(result.dirtyWorktree?.relevantFiles).toEqual(["src/target.ts"]);
+      expect(isDirtyReason(result)).toBe(true);
+
+      // Not the callers of `reload`, which merely contains the name.
+      await rm(resolve(sandbox.dir, "src/load.ts"));
+      expect(names(await impact("load"))).toEqual(["boot", "src/load.ts"]);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[boundary] unusual names, files written again and files too large are handled",
+    async () => {
+      await write("src/呼叫.ts", NEW_CALLER);
+      await sandbox.runGit(["rm", "-q", "src/caller.ts"]);
+      await write("src/caller.ts", FILES["src/caller.ts"]!);
+      expect(names(await impact("src/target.ts"))).toEqual([
+        ...CALLERS,
+        "src/呼叫.ts",
+      ]);
+      await write("src/呼叫.ts", NEW_CALLER + " ".repeat(600_000));
+      expect(names(await impact("src/target.ts"))).toEqual(CALLERS);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[state-diff] the shared graph and its copies stay clean",
+    async () => {
+      const directory = resolve(sandbox.dir, ".docuvia/worktree");
+      const databases = async () =>
+        (await readdir(directory)).filter((file) => file.endsWith(".db"));
+      await rm(directory, { recursive: true, force: true });
+      await write("src/new.ts", NEW_CALLER);
+      await impact("src/target.ts");
+      const [first] = await databases();
+      await impact("run");
+      expect(await databases()).toEqual([first]);
+      await write("src/new.ts", `${NEW_CALLER}// more\n`);
+      await impact("run");
+      await write("src/new.ts", `${NEW_CALLER}// even more\n`);
+      await impact("run");
+      // The newest and the one before it.
+      const copies = await databases();
+      expect(copies).toHaveLength(2);
+      expect(copies).not.toContain(first);
+      expect(names(await impact("run", "--ignore-uncommitted"))).not.toContain(
+        "fresh",
       );
-      expect(guessed.dirtyWorktree?.relevantFiles).toEqual([]);
+      const { stdout } = await sandbox.runGit(["status", "--porcelain"]);
+      expect(stdout.trim()).toBe("?? src/new.ts");
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );
@@ -190,18 +241,23 @@ describe("uncommitted changes in impact and status (#523)", () => {
     SUBPROCESS_TEST_TIMEOUT_MS,
   );
 
-  it(
-    "[stress] a relevant file is found among many changed files",
-    async () => {
+  it.each([
+    [500, { relevantFiles: [], included: true }],
+    [1100, { relevantFiles: ["src/caller.ts"] }],
+  ])(
+    "[stress] with %i new files the answer says whether they are included",
+    async (count, expected) => {
       await Promise.all(
-        Array.from({ length: 500 }, (_, i) =>
+        Array.from({ length: count }, (_, i) =>
           write(`many/f${i}.ts`, `export const v${i} = ${i};\n`),
         ),
       );
       await edit("src/caller.ts");
-      expect((await impact("src/target.ts")).dirtyWorktree).toEqual({
-        changedFiles: 501,
-        relevantFiles: ["src/caller.ts"],
+      const result = await impact("src/target.ts");
+      expect(names(result)).toEqual(CALLERS);
+      expect(result.dirtyWorktree).toEqual({
+        changedFiles: count + 1,
+        ...expected,
       });
     },
     SUBPROCESS_TEST_TIMEOUT_MS,

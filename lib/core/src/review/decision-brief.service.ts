@@ -4,9 +4,12 @@ import type {
   IDecisionBriefService,
 } from "@workspace/contracts";
 import { cliDecisions } from "./cli-decisions.js";
+import { coverageGaps } from "./coverage-gaps.js";
 import { DecisionBriefMessages as Messages } from "./decision-brief-messages.js";
 import { manifestDecisions } from "./manifest-decisions.js";
 import { migrationDecisions } from "./migration-decisions.js";
+import { nativeManifestDecisions } from "./native-manifest-decisions.js";
+import { checklistOf, compareWithRequest } from "./request.js";
 
 function versionGaps({
   headSha,
@@ -25,15 +28,24 @@ function versionGaps({
  */
 export class DecisionBriefService implements IDecisionBriefService {
   buildBrief(input: DecisionBriefInput): DecisionBrief {
-    const { versions, manifests, migrations, documents, skipped } = input;
+    const { versions, manifests, nativeManifests, documents, skipped } = input;
     const unverified = versionGaps(versions);
     if (skipped.commandSources) unverified.push(Messages.COMMANDS_NOT_CHECKED);
     if (skipped.documents) unverified.push(Messages.DOCUMENTS_LIMITED);
     const decisions = [
       ...manifestDecisions(manifests, documents, unverified),
+      ...nativeManifestDecisions(nativeManifests, documents, unverified),
       ...cliDecisions(input, unverified),
-      ...migrationDecisions(migrations),
+      ...migrationDecisions(input.migrations),
     ];
-    return { versions, decisions, unverified: [...new Set(unverified)] };
+    unverified.push(...coverageGaps(input.changes));
+    return {
+      versions,
+      decisions: compareWithRequest(decisions, input.request),
+      unverified: [...new Set(unverified)],
+      ...(input.request === undefined
+        ? {}
+        : { asked: checklistOf(input.request) }),
+    };
   }
 }

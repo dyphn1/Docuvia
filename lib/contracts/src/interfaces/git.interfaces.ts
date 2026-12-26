@@ -17,6 +17,8 @@ export interface ChangedFileEntry {
   status: ChangedFileStatus;
   /** Previous path for a `status: "renamed"` entry (the `old` half of git's `R###\told\tnew` name-status line). Undefined for every other status. */
   oldFile?: string;
+  /** `file` is a submodule whose changed files could not be read (#626). */
+  unreadable?: true;
 }
 
 /** 0-indexed, tree-sitter-convention `[startRow, endRow]` (inclusive) line range touched by a diff hunk. */
@@ -69,11 +71,15 @@ export interface IGitProvider {
    *  already computed the full replacement content (old Docuvia block removed, new block
    *  appended, any other user content preserved) and just needs it written back atomically. */
   writeHookFile(cwd: string, hookName: string, content: string): Promise<void>;
+  /** Deletes the hook file. A symbolic link stays, and only the file behind it is emptied. */
+  deleteHookFile(cwd: string, hookName: string): Promise<void>;
   makeHookExecutable(cwd: string, hookName: string): Promise<void>;
 
   listTrackedFilesWithBlobHash(cwd: string): Promise<Map<string, string>>;
   listUntrackedFiles(cwd: string): Promise<string[]>;
   listModifiedFiles(cwd: string): Promise<string[]>;
+  /** Submodules, nested ones included, whose files are not checked out and so cannot be read. */
+  listMissingSubmodules?(cwd: string): Promise<string[]>;
   readBlobContent(cwd: string, sha: string): Promise<string>;
   getRemoteUrl(cwd: string): Promise<string | undefined>;
   getRecentChangedFilePaths(

@@ -60,20 +60,30 @@ describe("DOCUVIA_HOOK_JS's shell-injection guard (issue #51)", () => {
   it("does not execute shell commands injected via a crafted query target", () => {
     const marker = path.join(tmpDir, "pwned");
     const payload = `foo" ; touch ${marker} ; "`;
-    runHookWithInput({ args: { query: payload } });
+    runHookWithInput({
+      tool_name: "Read",
+      tool_input: { file_path: payload },
+    });
     expect(fs.existsSync(marker)).toBe(false);
   });
 
   it("does not execute shell commands injected via a crafted grep pattern", () => {
     const marker = path.join(tmpDir, "pwned-pattern");
     const payload = `foo" && touch ${marker} && "`;
-    runHookWithInput({ args: { pattern: payload } });
+    runHookWithInput({
+      tool_name: "Grep",
+      tool_input: { pattern: payload },
+    });
     expect(fs.existsSync(marker)).toBe(false);
   });
 
   it("builds the command via execFileSync with an argument array, never execSync string interpolation", () => {
     expect(DOCUVIA_HOOK_JS).not.toMatch(
       /npx --no-install docuvia query "\$\{target\}"/,
+    );
+    // The one shell call, for Windows, comes after a check that leaves nothing to interpret.
+    expect(DOCUVIA_HOOK_JS).toMatch(
+      /if \(!\/\^\[\\w\$\.\/@-\]\+\$\/\.test\(target\)\) return '';\n\s+return execSync/,
     );
     expect(DOCUVIA_HOOK_JS).toContain("execFileSync");
   });

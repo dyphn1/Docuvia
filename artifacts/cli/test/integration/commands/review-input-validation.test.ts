@@ -53,6 +53,22 @@ describe("Command: docuvia review --head input validation", () => {
   );
 
   it(
+    "[invalid-input] rejects --intent without a readable file",
+    async () => {
+      const [empty, missing] = await Promise.all([
+        runSourceCli(sandbox, ["review", "HEAD", "--intent="]),
+        runSourceCli(sandbox, ["review", "HEAD", "--intent=no-such.md"]),
+      ]);
+      expect([empty.exitCode, missing.exitCode]).toEqual([1, 1]);
+      expect(empty.stderr).toContain(CLI_ERROR_MESSAGES.INTENT_REQUIRES_FILE);
+      expect(missing.stderr).toContain(
+        CLI_ERROR_MESSAGES.FILE_UNREADABLE("--intent", "no-such.md"),
+      );
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
     "[invalid-input] rejects an empty --head= value before running review",
     async () => {
       const result = await runSourceCli(sandbox, [

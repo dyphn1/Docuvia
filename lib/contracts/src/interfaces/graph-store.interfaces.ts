@@ -374,6 +374,8 @@ export interface IGraphNodesRepo {
    * old Docuvia's `SyncService.readLocalCandidates`).
    */
   findNodesForChangedFiles(changedFiles: string[]): L2NodeWithL3Children[];
+  /** Whether a symbol, not a file, has this name, on its own or as a member (`Type.name`). */
+  hasSymbolNamed?(name: string): boolean;
   /**
    * Resolves a node by name for `query`/`impact`/`review`'s blast-radius lookups: exact match
    * first, falling back to a `LIKE %target%` match (mirrors old Docuvia's
@@ -977,6 +979,8 @@ export interface IGraphStore {
    * another process committed in between (issue #480). Do not use it for read-only work.
    */
   withTransaction<T>(fn: () => T): T;
+  /** Writes a consistent copy of the whole database to a new file. */
+  copyTo?(dbPath: string): Promise<void>;
   close(): Promise<void>;
   /**
    * Surgically removes `project_files`/`l2_nodes` (and their `node_links`/`l2_node_l1_tags`) for

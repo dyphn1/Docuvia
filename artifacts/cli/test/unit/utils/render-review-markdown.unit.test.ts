@@ -42,8 +42,11 @@ describe("renderReviewMarkdown()", () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it("[happy] says plainly that nothing needs a decision, and what was checked", () => {
-    const markdown = renderReviewMarkdown(result());
+    const review = result();
+    review.brief.unverified = ["Not looked for: changed permission rules."];
+    const markdown = renderReviewMarkdown(review);
     expect(markdown).toMatch(/^### What you need to decide\n\nNothing found/);
+    expect(markdown).toContain("package.json, go.mod and Cargo.toml");
     expect(markdown).toContain("That does not prove there are none.");
     expect(markdown).toContain("Not looked for: changed permission");
   });
@@ -74,6 +77,32 @@ describe("renderReviewMarkdown()", () => {
     expect(markdown).not.toContain("@someone");
     expect(markdown).not.toContain("[users](");
     expect(markdown).toContain("`a ' ![x](http://evil) # title`");
+  });
+
+  it("[invalid-input] shows the request as text: what it leaves out, and its checklist", () => {
+    const review = withDecision("x.sql", "DROP");
+    review.brief.decisions[0].unmentioned = ["migration", "<b>@me</b>"];
+    review.brief.asked = [
+      "Keep [old](http://evil) data for @you, see https://x.y or www.x.y",
+      ...Array.from({ length: 60 }, (_, i) => `point ${i}`),
+    ];
+    const markdown = renderReviewMarkdown(review);
+    expect(markdown).toContain("**The request does not mention: migration, ");
+    expect(markdown).toContain("### What was asked for");
+    expect(markdown).toContain("was not checked; please confirm");
+    expect(markdown).not.toMatch(/<b>|@me|@you|\]\(http:\/\/evil/);
+    const asked = markdown.split("### ").find((x) => x.startsWith("What was"));
+    expect(asked).not.toMatch(/:\/\/|www\./);
+    expect(markdown).toContain("- point 59");
+  });
+
+  it("[happy] says nothing about a request when there was none, or it names everything", () => {
+    const review = withDecision("x.sql", "DROP");
+    const before = renderReviewMarkdown(review);
+    expect(before).not.toMatch(/request|asked for/i);
+    review.brief.decisions[0].unmentioned = [];
+    review.brief.asked = [];
+    expect(renderReviewMarkdown(review)).toBe(before);
   });
 
   it("[happy] draws confirmed and possible dependents differently", () => {

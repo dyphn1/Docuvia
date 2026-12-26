@@ -6,7 +6,7 @@
  */
 export const UI_MESSAGES = {
   // General CLI
-  CLI_HEADER: "Docuvia Knowledge Graph",
+  CLI_HEADER: "Docuvia",
   CLI_PROMPT_ACTION: "What would you like to do?",
   CLI_UNKNOWN_COMMAND: "Unknown command: ",
   CLI_FATAL_ERROR: "Fatal error: ",
@@ -25,6 +25,12 @@ export const UI_MESSAGES = {
   INIT_AGENT_HOOKS: "Initializing AI Agent integrations for Docuvia...",
   INIT_LOCK_WAITING:
     "Another `docuvia init` is already running in this workspace; waiting for it to finish...",
+
+  /** Issue #640: what leaves the machine is said, not assumed. */
+  INIT_SHARING_OFF:
+    "The graph stays on this machine. To share it with your team on every git push (branch docuvia-knowledge: file paths, code structure, recorded decisions), run: docuvia hooks enable tier-b-c-prepush",
+  INIT_SHARING_ON:
+    "Every git push also sends the branch docuvia-knowledge (file paths, code structure, recorded decisions) to the remote. To stop: docuvia hooks disable tier-b-c-prepush",
 
   // Init Agent Hooks
   INIT_HOOKS_CONFIG_MCP: "Configuring MCP Servers...",
@@ -85,8 +91,15 @@ export const UI_MESSAGES = {
     "⚠ stale (run 'docuvia analyze' or see 'docuvia doctor')",
   STATUS_FRESHNESS_UNKNOWN: "? unknown",
   STATUS_METRIC_UNCOMMITTED: "Uncommitted Files",
-  IMPACT_UNCOMMITTED: (count: number) =>
-    `${count} file(s) have uncommitted changes. New dependents in them are not listed.`,
+  STATUS_METRIC_MISSING_SUBMODULES: "Submodules Not Checked Out",
+  IMPACT_TARGET_UNDEFINED: (target: string) =>
+    `"${target}" is not defined in the graph, but these files still call it. It may have been renamed or removed, or come from a library.`,
+  IMPACT_MATCHED_NAME: (target: string, name: string) =>
+    `No exact match for "${target}". This is the answer for "${name}".`,
+  IMPACT_UNCOMMITTED: (count: number, included: boolean) =>
+    included
+      ? `Includes ${count} file(s) with uncommitted changes.`
+      : `${count} file(s) have uncommitted changes. New dependents in them are not listed.`,
 
   // Publish Command (IFCE-005: renamed from `sync`)
   PUBLISH_HEADER: "Publish to Docuvia",
@@ -280,8 +293,14 @@ export const UI_MESSAGES = {
   REVIEW_AGAINST: " against ",
   REVIEW_FAIL: "Review failed: ",
   REVIEW_DECISIONS_HEADER: "What you need to decide",
-  REVIEW_NO_DECISIONS: "Nothing found that needs a decision.",
+  REVIEW_NO_DECISIONS:
+    "Nothing found that needs a decision, in what was checked: versions and dependencies in package.json, go.mod and Cargo.toml, removed commands and flags in JavaScript and TypeScript, and database migrations. What was not checked is listed below.",
   REVIEW_OUTDATED_PREFIX: "Still says otherwise: ",
+  REVIEW_NOT_IN_REQUEST: (names: string[]) =>
+    `The request does not mention: ${names.join(", ")}`,
+  REVIEW_ASKED_HEADER: "What was asked for",
+  REVIEW_ASKED_NOTE:
+    "Copied from the request. Whether each point is met was not checked; please confirm.",
   REVIEW_UNVERIFIED_HEADER: "Not verified",
   REVIEW_FILES_CHANGED: "Files changed: ",
   REVIEW_RISK_PREFIX: "Risk level: ",
@@ -350,7 +369,7 @@ export const UI_MESSAGES = {
     postCommitRemoved: boolean,
     prePushRemoved: boolean,
   ) =>
-    `Removed git hooks (post-commit: ${postCommitRemoved ? "removed" : "not present"}, pre-push: ${prePushRemoved ? "removed" : "not present"}).`,
+    `Removed git hooks (post-commit: ${postCommitRemoved ? "removed" : "not removed"}, pre-push: ${prePushRemoved ? "removed" : "not removed"}).`,
   UNINSTALL_GIT_HOOKS_FAIL: "Failed to remove git hooks: ",
   UNINSTALL_GIT_HOOKS_FAIL_LOG: "uninstall's git hooks removal failed",
   UNINSTALL_GIT_HOOKS_FAILURE_NAME: "git hooks removal",
@@ -394,6 +413,7 @@ export const UI_MESSAGES = {
   DOCTOR_CATEGORY_LSP: "LSP Providers",
   DOCTOR_CATEGORY_AGENT_HOOKS: "AI Agent Hooks",
   DOCTOR_CATEGORY_AGENT_ADOPTION: "Recorded Decisions",
+  DOCTOR_CATEGORY_DOCUMENTS: "Documents",
   DOCTOR_CATEGORY_OTHER: "Other",
 
   // Query Command
@@ -471,7 +491,11 @@ export const UI_MESSAGES = {
     `Refused to hydrate: ${
       reason === "pending-local-write"
         ? "a knowledge-branch write from this workspace hasn't been confirmed yet"
-        : "this would replace local.db's graph with a drastically smaller one"
+        : reason === "local-graph-changed"
+          ? "another command updated local.db meanwhile"
+          : reason === "local-graph-newer"
+            ? "the snapshot on the knowledge branch is of an older commit or of another line of work, not newer than the local graph"
+            : "this would replace local.db's graph with a drastically smaller one"
     }. Local data was left untouched. Re-run with --force if you're sure.`,
 
   // Sync Knowledge Command

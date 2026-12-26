@@ -464,6 +464,28 @@ function isSnapshotCallResolutionsPayloadAvailable(
   );
 }
 
+interface ParsedSnapshot {
+  sourceSha: string | undefined;
+  nodes: ReturnType<typeof parseNodesJsonl>;
+  edges: ReturnType<typeof parseEdgesJsonl>;
+  metadata: ParsedSnapshotMetadata | undefined;
+  callSites: SnapshotCallSiteRow[] | undefined;
+  callResolutions: SnapshotCallResolutionRow[] | undefined;
+}
+
+function refused(
+  refusalReason: HydrationResult["refusalReason"],
+): HydrationResult {
+  return {
+    hydrated: false,
+    refused: true,
+    refusalReason,
+    nodesLoaded: 0,
+    edgesLoaded: 0,
+    edgesDropped: 0,
+  };
+}
+
 /**
  * Git-to-SQLite hydration (STOR-002), built entirely on `IGitProvider`'s raw primitives — the
  * reverse direction of `KnowledgeGitService`'s SQLite-to-Git snapshot write path.
@@ -595,7 +617,11 @@ export class HydrationService implements IHydrationService {
     const callSites = parseCallSitesJsonl(callSitesJsonl);
     const callResolutions = parseCallResolutionsJsonl(callResolutionsJsonl);
 
+    const snapshotSha = await this.sourceShaOf(cwd, knowledgeSha, metadata);
     const force = options?.force ?? false;
+    const localSha = store.meta.get(
+      GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA,
+    );
     if (!force) {
       const refusal = this.checkDestructiveRebuildGuard(store, nodes.length);
       if (refusal) {
@@ -603,34 +629,34 @@ export class HydrationService implements IHydrationService {
           knowledgeSha,
           incomingNodes: nodes.length,
         });
-        return {
-          hydrated: false,
-          refused: true,
-          refusalReason: refusal.reason,
-          nodesLoaded: 0,
-          edgesLoaded: 0,
-          edgesDropped: 0,
-        };
+        return refused(refusal.reason);
+      }
+      if (
+        snapshotSha &&
+        (await this.keepsLocalGraph(cwd, store, snapshotSha))
+      ) {
+        await this.skipSnapshotGraph(cwd, store, knowledgeSha, snapshotSha);
+        return refused("local-graph-newer");
       }
     }
 
     const bulkResult = await store.withWriteLock(async () => {
-      const projectId = this.restoreSnapshotMetadata(store, metadata);
-      store.callSiteResolutions?.invalidateAll(projectId);
-      this.restoreSnapshotCallSites(store, projectId, metadata, callSites);
-
-      const loaded = store.graph.bulkLoadGraph({
-        projectId,
-        nodes,
-        edges,
-      });
-      this.restoreSnapshotCallResolutions(
-        store,
-        projectId,
-        metadata,
-        callSites,
-        callResolutions,
+      // One transaction, so that no other process writes between this look and the load (#651).
+      const loaded = store.withTransaction(() =>
+        !force &&
+        store.meta.get(GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA) !==
+          localSha
+          ? undefined
+          : this.loadSnapshot(store, {
+              sourceSha: snapshotSha,
+              nodes,
+              edges,
+              metadata,
+              callSites,
+              callResolutions,
+            }),
       );
+      if (!loaded) return undefined;
       // L3DIST-007: the other half of the union (git -> local.db), absorbing any card this
       // developer never authored locally (a teammate's decision, or their own on a fresh clone).
       await importL3CardsFromKnowledgeBranch(
@@ -643,27 +669,135 @@ export class HydrationService implements IHydrationService {
       store.meta.set(GitConstants.META_KEY_KNOWLEDGE_TIP_SHA, knowledgeSha);
       return loaded;
     });
+    if (!bulkResult) {
+      this.logger.warn(GitMessages.HYDRATE_REFUSED_LOCAL_CHANGED, {
+        knowledgeSha,
+      });
+      return refused("local-graph-changed");
+    }
 
     this.logger.info(GitMessages.HYDRATED_KNOWLEDGE_GRAPH, {
       knowledgeSha,
       ...bulkResult,
     });
-    return { hydrated: true, knowledgeSha, ...bulkResult };
+    return {
+      hydrated: true,
+      knowledgeSha,
+      sourceSha: snapshotSha,
+      ...bulkResult,
+    };
+  }
+
+  private loadSnapshot(store: IGraphStore, snapshot: ParsedSnapshot) {
+    const { nodes, edges, metadata, callSites, callResolutions } = snapshot;
+    const projectId = this.restoreSnapshotMetadata(
+      store,
+      metadata,
+      snapshot.sourceSha,
+    );
+    store.callSiteResolutions?.invalidateAll(projectId);
+    this.restoreSnapshotCallSites(store, projectId, metadata, callSites);
+    const loaded = store.graph.bulkLoadGraph({ projectId, nodes, edges });
+    this.restoreSnapshotCallResolutions(
+      store,
+      projectId,
+      metadata,
+      callSites,
+      callResolutions,
+    );
+    return loaded;
+  }
+
+  /**
+   * True when the snapshot does not build on local.db, whose source commit is on HEAD's history
+   * (#650): it is older, or from a line of work that local.db does not have. Decided by commit
+   * ancestry, never by time. Without both commits, the snapshot is loaded as before.
+   */
+  private async keepsLocalGraph(
+    cwd: string,
+    store: IGraphStore,
+    snapshotSha: string | undefined,
+  ): Promise<boolean> {
+    const localSha = store.meta.get(
+      GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA,
+    );
+    if (!localSha || !snapshotSha || localSha === snapshotSha) return false;
+    if (store.graph.count().l2Nodes === 0) return false;
+    return (
+      (await this.isKnownAncestor(cwd, localSha, GitConstants.HEAD_REF)) &&
+      !(await this.isKnownAncestor(cwd, localSha, snapshotSha))
+    );
+  }
+
+  /** Snapshots written before their metadata named the source commit have it in the trailer only. */
+  private async sourceShaOf(
+    cwd: string,
+    knowledgeSha: string,
+    metadata: ParsedSnapshotMetadata | undefined,
+  ): Promise<string | undefined> {
+    if (metadata?.lastIngestedSourceSha) return metadata.lastIngestedSourceSha;
+    const [entry] = await this.git.getCommitLog(cwd, knowledgeSha, 1);
+    return entry && parseSourceTrailer(entry.message);
+  }
+
+  /** A commit this clone does not have is not on its history, so `git` failing means `false`. */
+  private async isKnownAncestor(
+    cwd: string,
+    ancestor: string,
+    descendant: string,
+  ): Promise<boolean> {
+    try {
+      return await this.git.isAncestor(cwd, ancestor, descendant);
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Takes the snapshot's decisions but not its graph. The snapshot is remembered as skipped, not as
+   * loaded, so that `isStale` can offer it again after another branch is checked out.
+   */
+  private async skipSnapshotGraph(
+    cwd: string,
+    store: IGraphStore,
+    knowledgeSha: string,
+    snapshotSha: string,
+  ): Promise<void> {
+    const { cardsFound, imported } = await store.withWriteLock(async () => {
+      store.meta.set(
+        GitConstants.META_KEY_SKIPPED_SNAPSHOT,
+        `${knowledgeSha} ${snapshotSha}`,
+      );
+      return importL3CardsFromKnowledgeBranch(
+        this.git,
+        cwd,
+        knowledgeSha,
+        store,
+        this.logger,
+      );
+    });
+    this.logger.warn(GitMessages.HYDRATE_REFUSED_LOCAL_NEWER, {
+      knowledgeSha,
+      snapshotSha,
+      cardsFound,
+      imported,
+    });
   }
 
   private restoreSnapshotMetadata(
     store: IGraphStore,
     metadata: ParsedSnapshotMetadata | undefined,
+    sourceSha: string | undefined,
   ): number {
     const projectId = this.resolveHydratedProjectId(store, metadata?.project);
     for (const file of metadata?.files ?? []) {
       this.restoreFileMetadata(store, projectId, file);
     }
-    if (metadata?.lastIngestedSourceSha) {
-      store.meta.set(
-        GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA,
-        metadata.lastIngestedSourceSha,
-      );
+    // Always replaced: the old value belongs to the graph that is being replaced (#652).
+    if (sourceSha) {
+      store.meta.set(GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA, sourceSha);
+    } else {
+      store.meta.delete?.(GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA);
     }
     store.meta.set(
       `${CALLS_PROJECTION_CALLER_POLICY_META_KEY_PREFIX}${projectId}`,
@@ -855,7 +989,13 @@ export class HydrationService implements IHydrationService {
     const hydratedFrom = store.meta.get(
       GitConstants.META_KEY_KNOWLEDGE_TIP_SHA,
     );
-    return hydratedFrom !== resolved;
+    if (hydratedFrom === resolved) return false;
+    const [skipped, snapshotSha] =
+      store.meta.get(GitConstants.META_KEY_SKIPPED_SNAPSHOT)?.split(" ") ?? [];
+    return (
+      skipped !== resolved ||
+      !(await this.keepsLocalGraph(cwd, store, snapshotSha))
+    );
   }
 
   public async markSynced(

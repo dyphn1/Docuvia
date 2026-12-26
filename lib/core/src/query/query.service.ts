@@ -12,6 +12,7 @@ import {
   LinkTypes,
   StructuralLinkTypes,
   QueryResultLayers,
+  ValidityStatuses,
 } from "@workspace/contracts";
 import { resolveTierBCoverageHint } from "../graph/tier-b-coverage.js";
 import {
@@ -280,35 +281,7 @@ export class QueryService implements IQueryService {
       );
     }
 
-    const nodeRef = target.trim();
-    if (nodeRef) {
-      const resolved = store.graph.findNodeByName(nodeRef);
-      if (resolved) {
-        put({
-          layer: QueryResultLayers.L2,
-          id: resolved.id,
-          title: resolved.name,
-          content: null,
-          score: 0.95,
-          matchType: "exact",
-        });
-
-        const neighbors = [
-          ...store.graph.getOutgoingEdges(resolved.id),
-          ...store.graph.getIncomingEdges(resolved.id),
-        ];
-        neighbors.slice(0, limit).forEach((neighbor, i) =>
-          put({
-            layer: QueryResultLayers.L2,
-            id: neighbor.id,
-            title: neighbor.name,
-            content: QueryMessages.linkedTo(resolved.name),
-            score: 0.7 - i * 0.01,
-            matchType: "neighbor",
-          }),
-        );
-      }
-    }
+    this.searchByName(store, target.trim(), limit).forEach(put);
 
     this.logger.debug(QueryMessages.SEARCHED_LOCAL_KNOWLEDGE_GRAPH, {
       target,
@@ -319,6 +292,39 @@ export class QueryService implements IQueryService {
       .sort((a, b) => b.score - a.score)
       .slice(0, limit)
       .map(({ score: _score, ...rest }) => rest);
+  }
+
+  /** The node a target names, and the nodes linked to it. */
+  private searchByName(
+    store: IGraphStore,
+    nodeRef: string,
+    limit: number,
+  ): ScoredResult[] {
+    const resolved = nodeRef ? store.graph.findNodeByName(nodeRef) : undefined;
+    if (!resolved) return [];
+    const neighbors = [
+      ...store.graph.getOutgoingEdges(resolved.id),
+      ...store.graph.getIncomingEdges(resolved.id),
+    ];
+    return [
+      {
+        layer: QueryResultLayers.L2,
+        id: resolved.id,
+        title: resolved.name,
+        content: null,
+        score: 0.95,
+        // `findNodeByName` falls back to a name that only contains the target.
+        matchType: resolved.name === nodeRef ? "exact" : "keyword",
+      },
+      ...neighbors.slice(0, limit).map((neighbor, i): ScoredResult => ({
+        layer: QueryResultLayers.L2,
+        id: neighbor.id,
+        title: neighbor.name,
+        content: QueryMessages.linkedTo(resolved.name),
+        score: 0.7 - i * 0.01,
+        matchType: "neighbor",
+      })),
+    ];
   }
 
   query(
@@ -353,6 +359,10 @@ export class QueryService implements IQueryService {
       ? store.graph.findNodeByName(l2Result.title)
       : undefined;
 
+    // An exact match always ranks first, so it is the node resolved above.
+    const isExact = results.some(({ matchType }) => matchType === "exact");
+    const l3 = this.decisionsFor(store, l2Node, isExact, l3Results);
+
     return {
       l2: l2Result
         ? {
@@ -362,9 +372,52 @@ export class QueryService implements IQueryService {
             matchType: l2Result.matchType,
           }
         : null,
-      l3: l3Results.map((r) => this.toL3Entry(store, r)),
+      l3: l3.slice(0, limit),
       context,
     };
+  }
+
+  /** A node and the file that holds it, once when they are the same. */
+  private scopesOf(
+    store: IGraphStore,
+    node: { id: number; name: string; filePath?: string },
+  ): { id: number; name: string }[] {
+    const file = node.filePath
+      ? store.graph.findNodeByName(node.filePath)
+      : undefined;
+    // The name lookup may answer with a similar name.
+    return file && file.name === node.filePath && file.id !== node.id
+      ? [node, file]
+      : [node];
+  }
+
+  /**
+   * Puts the live decisions recorded about a node, or about the file that holds it, before those
+   * that only share its words. Each says which of the two it was recorded on, because a
+   * decision about a file need not be about every function in it.
+   */
+  private decisionsFor(
+    store: IGraphStore,
+    node: { id: number; name: string; filePath?: string } | undefined,
+    isExact: boolean,
+    found: LocalSearchResult[],
+  ): LocalQueryResultL3Entry[] {
+    if (!node || !isExact) return found.map((r) => this.toL3Entry(store, r));
+    const recorded = new Map<number, LocalQueryResultL3Entry>();
+    for (const scope of this.scopesOf(store, node)) {
+      for (const row of store.l3.getByL2NodeId(scope.id)) {
+        if (row.validity_status === ValidityStatuses.GARBAGE) continue;
+        const { id, title, content } = row;
+        const entry = this.toL3Entry(store, { id, title, content });
+        recorded.set(id, { ...entry, recordedOn: scope.name });
+      }
+    }
+    return [
+      ...recorded.values(),
+      ...found
+        .filter(({ id }) => !recorded.has(id))
+        .map((r) => this.toL3Entry(store, r)),
+    ];
   }
 
   /**
@@ -377,7 +430,7 @@ export class QueryService implements IQueryService {
    */
   private toL3Entry(
     store: IGraphStore,
-    result: LocalSearchResult,
+    result: Pick<LocalSearchResult, "id" | "title" | "content">,
   ): LocalQueryResultL3Entry {
     const row = store.l3.getById(result.id);
     if (!row) return { title: result.title, content: result.content };

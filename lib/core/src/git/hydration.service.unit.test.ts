@@ -47,6 +47,7 @@ function makeMockGitProvider(
     readHookFile: vi.fn().mockResolvedValue(undefined),
     appendHookFile: vi.fn().mockResolvedValue(undefined),
     writeHookFile: vi.fn().mockResolvedValue(undefined),
+    deleteHookFile: vi.fn().mockResolvedValue(undefined),
     makeHookExecutable: vi.fn().mockResolvedValue(undefined),
     listTrackedFilesWithBlobHash: vi.fn().mockResolvedValue(new Map()),
     listUntrackedFiles: vi.fn().mockResolvedValue([]),
@@ -1005,6 +1006,53 @@ describe("HydrationService.hydrate()", () => {
     );
   });
 
+  it.each([
+    [
+      "the metadata",
+      '{"lastIngestedSourceSha":"from-metadata"}',
+      "from-metadata",
+    ],
+    ["the trailer of an old snapshot", "{}", "from-trailer"],
+  ])(
+    "[happy] reports the source commit it loaded, from %s (#651)",
+    async (_from, metadata, expected) => {
+      const git = makeMockGitProvider({
+        getBranchTipSha: vi.fn().mockResolvedValue("know-1"),
+        getCommitLog: vi.fn().mockResolvedValue([
+          {
+            sha: "know-1",
+            message: "Snapshot\n\nDocuvia-Source: from-trailer",
+          },
+        ]),
+        readFileAtRef: vi
+          .fn()
+          .mockImplementation((_cwd: string, _ref: string, filePath: string) =>
+            Promise.resolve(filePath === "graph/metadata.json" ? metadata : ""),
+          ),
+      });
+
+      await expect(
+        new HydrationService(git).hydrate("/workspace", makeMockGraphStore()),
+      ).resolves.toMatchObject({ hydrated: true, sourceSha: expected });
+    },
+  );
+
+  it("[boundary] forgets the old source commit when the loaded snapshot does not name one", async () => {
+    const git = makeMockGitProvider({
+      getBranchTipSha: vi.fn().mockResolvedValue("know-1"),
+      getCommitLog: vi.fn().mockResolvedValue([]),
+      readFileAtRef: vi.fn().mockResolvedValue(""),
+    });
+    const store = makeMockGraphStore();
+    store.meta.delete = vi.fn();
+
+    await new HydrationService(git).hydrate("/workspace", store);
+
+    expect(store.meta.delete).toHaveBeenCalledWith(
+      GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA,
+    );
+  });
+
   it("treats malformed snapshot metadata as absent instead of aborting hydration", async () => {
     const git = makeMockGitProvider({
       getBranchTipSha: vi.fn().mockResolvedValue("know-1"),
@@ -1461,5 +1509,136 @@ describe("HydrationService.markSynced()", () => {
     store.meta.get = vi.fn().mockReturnValue("know-1"); // reflect the write markSynced just made
 
     expect(await service.isStale("/workspace", store)).toBe(false);
+  });
+});
+
+describe("HydrationService keeps a local graph the snapshot does not build on (#650)", () => {
+  /** `ancestors` lists the `[ancestor, descendant]` pairs that hold; `unknown` shas make git fail. */
+  function setup(
+    ancestors: string[][],
+    { unknown = [] as string[], ingested = "snap" } = {},
+  ) {
+    const git = makeMockGitProvider({
+      getBranchTipSha: vi.fn().mockResolvedValue("know-1"),
+      readFileAtRef: vi.fn(async (_cwd, _ref, file: string) =>
+        file.endsWith(GitConstants.METADATA_JSON_NAME)
+          ? JSON.stringify({ files: [], lastIngestedSourceSha: ingested })
+          : undefined,
+      ),
+      isAncestor: vi.fn(async (_cwd, a: string, b: string) => {
+        if (unknown.includes(a)) throw new Error("bad object");
+        return ancestors.some(([x, y]) => x === a && y === b);
+      }),
+    });
+    const meta = makeMemoryMeta(
+      new Map([[GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA, "local"]]),
+    );
+    const store = makeMockGraphStore({ meta: meta.repo });
+    store.graph.count = vi.fn().mockReturnValue({ l2Nodes: 10, l3Nodes: 0 });
+    return { store, git, ancestors, service: new HydrationService(git) };
+  }
+
+  it.each([
+    [
+      "older snapshot",
+      [
+        ["local", "HEAD"],
+        ["snap", "local"],
+      ],
+      {},
+      true,
+    ],
+    ["snapshot of another branch", [["local", "HEAD"]], {}, true],
+    [
+      "both sides of a merge",
+      [
+        ["local", "HEAD"],
+        ["snap", "HEAD"],
+      ],
+      {},
+      true,
+    ],
+    [
+      "snapshot commit missing from this clone",
+      [["local", "HEAD"]],
+      { unknown: ["snap"] },
+      true,
+    ],
+    [
+      "newer snapshot",
+      [
+        ["local", "HEAD"],
+        ["local", "snap"],
+      ],
+      {},
+      false,
+    ],
+    [
+      "snapshot of the same commit",
+      [["local", "HEAD"]],
+      { ingested: "local" },
+      false,
+    ],
+    ["local graph of another branch", [["snap", "HEAD"]], {}, false],
+    [
+      "local commit missing from this clone",
+      [["snap", "HEAD"]],
+      { unknown: ["local"] },
+      false,
+    ],
+  ])("%s", async (_name, ancestors, options, kept) => {
+    const { store, service } = setup(ancestors, options);
+
+    const result = await service.hydrate("/workspace", store);
+
+    expect(result.hydrated).toBe(!kept);
+    expect(result.refusalReason).toBe(kept ? "local-graph-newer" : undefined);
+    expect(store.graph.bulkLoadGraph).toHaveBeenCalledTimes(kept ? 0 : 1);
+    // Settled either way, so the next read command does not repeat the work or the notice.
+    expect(await service.isStale("/workspace", store)).toBe(false);
+  });
+
+  it("loads the skipped snapshot once another branch is checked out", async () => {
+    const { store, ancestors, service } = setup([["local", "HEAD"]]);
+    await service.hydrate("/workspace", store);
+
+    ancestors.splice(0, 1, ["snap", "HEAD"]);
+
+    expect(await service.isStale("/workspace", store)).toBe(true);
+    expect((await service.hydrate("/workspace", store)).hydrated).toBe(true);
+  });
+
+  it("does not load when another command updates the local graph after the check (#651)", async () => {
+    const { store, service } = setup([], { ingested: "local" });
+    store.withTransaction = (fn) => {
+      // What a background `analyze` commits while this one waits for the database.
+      store.meta.set(GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA, "newer");
+      return fn();
+    };
+
+    const result = await service.hydrate("/workspace", store);
+
+    expect(result).toMatchObject({
+      hydrated: false,
+      refused: true,
+      refusalReason: "local-graph-changed",
+    });
+    expect(store.graph.bulkLoadGraph).not.toHaveBeenCalled();
+    expect(store.meta.get(GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA)).toBe(
+      "newer",
+    );
+    expect(await service.isStale("/workspace", store)).toBe(true);
+  });
+
+  it("still reads the snapshot's decisions, and --force loads the graph", async () => {
+    const { store, git, service } = setup([["local", "HEAD"]]);
+
+    await service.hydrate("/workspace", store);
+    expect(git.listFilesAtRef).toHaveBeenCalledTimes(1);
+
+    const forced = await service.hydrate("/workspace", store, undefined, {
+      force: true,
+    });
+    expect(forced.hydrated).toBe(true);
   });
 });

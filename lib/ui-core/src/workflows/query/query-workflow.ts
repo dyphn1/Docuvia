@@ -3,12 +3,14 @@ import {
   TOKENS,
   DocuviaError,
   ErrorCodes,
+  type IGraphStore,
   type ILogger,
 } from "@workspace/contracts";
 import { QUERY_EVENTS, QUERY_MESSAGES } from "./query-messages.js";
 import { appendQueryLogLine } from "./query-log-writer.js";
 import type { QueryResult } from "./query-result.js";
 import { resolveDbPath } from "../../utils/resolve-db-path.js";
+import { openWorktreeGraph } from "../../utils/open-worktree-graph.js";
 import { ensureHydrated } from "../../utils/ensure-hydrated.js";
 
 /**
@@ -38,6 +40,21 @@ export class QueryWorkflow {
 
     await ensureHydrated(workspaceRoot, logger);
 
+    const worktreeStore = await openWorktreeGraph(
+      workspaceRoot,
+      target,
+      logger,
+    );
+    if (worktreeStore) {
+      const { result, found } = await this.answer(
+        worktreeStore,
+        target,
+        limit,
+        options,
+      );
+      if (found) return result;
+    }
+
     const openStore = docuviaFactory.resolve(TOKENS.GraphStoreOpener);
     let store;
     try {
@@ -60,7 +77,17 @@ export class QueryWorkflow {
       }
       throw err;
     }
+    return (await this.answer(store, target, limit, options)).result;
+  }
 
+  /** Answers from one graph and closes it. */
+  private async answer(
+    store: IGraphStore,
+    target: string,
+    limit: number | undefined,
+    options: { explainResolution?: boolean } | undefined,
+  ): Promise<{ result: QueryResult; found: boolean }> {
+    const { workspaceRoot, logger } = this;
     try {
       const queryService = docuviaFactory.resolve(TOKENS.QueryService, {
         logger,
@@ -77,7 +104,7 @@ export class QueryWorkflow {
         found,
       });
 
-      return result;
+      return { result, found };
     } finally {
       await store.close();
     }

@@ -87,10 +87,10 @@ The testing strategy is segregated into specific lanes based on the architectura
 To prevent code rot, Docuvia2 enforces strict Quality Gates that AI Agents and human developers must pass before pushing code:
 
 1.  **Coverage Ratchets**:
-    - Core logic (`lib/*`) coverage must remain ≥ 85%.
+    - Overall coverage must remain ≥ 80% (`vitest.config.ts`).
     - CI pipelines will fail the build if a Pull Request drops the coverage below the threshold.
 2.  **Test Lane Segregation**:
-    - `pnpm run test:smoke`: Fast critical-path tests. Must pass locally before committing.
+    - On commit, `lint-staged` runs the tests related to the staged files.
     - `pnpm run test`: Full regression suite (Unit + Integration + E2E).
 3.  **No Bypassing (The AI Trap)**:
     - AI agents are forbidden from writing tests that merely `expect(true).toBe(true)` or silencing errors simply to pass the CI gate. The Adversarial Protocol dictates that QA/Challenger personas must verify the robustness of assertions.

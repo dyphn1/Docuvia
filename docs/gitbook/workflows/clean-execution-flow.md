@@ -20,7 +20,7 @@ sequenceDiagram
     participant Log as clean.log (JSONL)
 
     User->>CLI: docuvia clean
-    opt stdin is a TTY
+    opt --interactive, on a terminal outside CI
         CLI->>Wizard: askConfirm, default no
         Wizard-->>CLI: yes or no, exit 0 on no
     end

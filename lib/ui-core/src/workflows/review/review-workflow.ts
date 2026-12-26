@@ -78,6 +78,7 @@ export class ReviewWorkflow {
   public async execute(
     baseRef?: string,
     headRef?: string,
+    request?: string,
   ): Promise<ReviewResult> {
     const { workspaceRoot, logger } = this;
     const git = docuviaFactory.resolve(TOKENS.GitProvider);
@@ -108,6 +109,8 @@ export class ReviewWorkflow {
     const filesChanged = comparison.changes.map((c) => ({
       file: c.file,
       status: c.status,
+      ...(c.oldFile ? { oldFile: c.oldFile } : {}),
+      ...(c.unreadable ? { unreadable: c.unreadable } : {}),
     }));
 
     await ensureHydrated(workspaceRoot, logger);
@@ -146,9 +149,10 @@ export class ReviewWorkflow {
       });
       const brief = docuviaFactory
         .resolve(TOKENS.DecisionBriefService)
-        .buildBrief(
-          await collectBriefInput(workspaceRoot, git, store, comparison),
-        );
+        .buildBrief({
+          ...(await collectBriefInput(workspaceRoot, git, store, comparison)),
+          request,
+        });
 
       await appendReviewLogLine(workspaceRoot, {
         event: REVIEW_EVENTS.SUMMARY,

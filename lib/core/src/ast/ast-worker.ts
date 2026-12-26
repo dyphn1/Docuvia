@@ -202,6 +202,8 @@ function extractFallbackImports(code: string): ImportDescriptor[] {
  *   which need unwrapping to their `expression:` / `type:` child.
  */
 function unwrapToCalleeExpression(node: Node): Node {
+  // Rust `a::f` is the callee itself; its `name` field alone would drop the `a::` part.
+  if (node.type === "scoped_identifier") return node;
   return (
     node.childForFieldName("function") ||
     node.childForFieldName("expression") || // C# invocation_expression

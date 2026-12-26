@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import process from "process";
-import { docuviaMemory } from "@workspace/contracts";
+import { DEFAULT_HOOKS_CONFIG, docuviaMemory } from "@workspace/contracts";
 import { docuviaApi } from "@workspace/ui-core";
 import { initCommand } from "../../../src/commands/init.js";
 import { ui } from "../../../src/ui/wizard.js";
@@ -14,7 +14,7 @@ import {
 } from "../../../src/platforms/index.js";
 
 vi.mock("@workspace/ui-core", () => ({
-  docuviaApi: { init: vi.fn() },
+  docuviaApi: { init: vi.fn(), listHooks: vi.fn() },
 }));
 
 const spinnerSucceed = vi.fn();
@@ -101,6 +101,7 @@ describe("initCommand", () => {
       throw new Error(`Exit ${code}`);
     }) as any);
     mockInit.mockReset();
+    vi.mocked(docuviaApi.listHooks).mockResolvedValue(DEFAULT_HOOKS_CONFIG);
     spinnerSucceed.mockReset();
     spinnerWarn.mockReset();
     spinnerFail.mockReset();
@@ -114,6 +115,25 @@ describe("initCommand", () => {
   afterEach(() => {
     vi.clearAllMocks();
   });
+
+  // TDD-SOURCE: issue #640 init did not say that git push sends the graph to the remote
+  it.each([
+    [false, "stays on this machine", "hooks enable tier-b-c-prepush"],
+    [true, "also sends the branch", "hooks disable tier-b-c-prepush"],
+  ])(
+    "[happy] says whether git push shares the graph (%s), and how to change it",
+    async (enabled, effect, command) => {
+      mockInit.mockResolvedValue({ message: "ok" } as never);
+      vi.mocked(docuviaApi.listHooks).mockResolvedValue({
+        ...DEFAULT_HOOKS_CONFIG,
+        "tier-b-c-prepush": enabled,
+      });
+      await initCommand(process.cwd(), "");
+      const said = vi.mocked(ui.info).mock.calls.flat().join("\n");
+      expect(said).toContain(effect);
+      expect(said).toContain(command);
+    },
+  );
 
   it("should initialize docuvia non-interactively via docuviaApi.init, scoping memory to a fresh UUID and cleaning it up afterwards", async () => {
     mockInit.mockImplementation(async (scopeId) => {

@@ -217,7 +217,7 @@ describe("impactCommand", () => {
       riskLevel: "HIGH",
       epistemic: "lower-bound",
       riskNote:
-        "Only 3 of 10 workspace files have been analyzed -- this result may be missing dependents from unprocessed files.",
+        "Only 3 of 10 workspace files have been checked with a language server -- this result may be missing dependents from unprocessed files.",
     });
 
     await impactCommand("target");

@@ -66,13 +66,17 @@ Full workflow and rationale: [AGENTS.md § Working with Docuvia](AGENTS.md#-work
 
 <!-- docuvia:start -->
 
-# Docuvia — Codebase Knowledge Evolver
+# Docuvia — What a Change Needs Decided
 
-This project uses Docuvia to show who depends on a piece of code and why it is the way it is.
+This project uses Docuvia to show people what a change needs them to decide, what it can affect, and what could not be verified.
 Find code with Grep/Glob/Read as usual. Before editing a symbol or file, check its blast radius, and query the graph when you need recorded decisions or structure that text search does not show:
 
 Run: `npx --no-install docuvia impact <symbolOrFile>`
 Run: `npx --no-install docuvia query "<concept_or_file>" --format=prompt`
+
+Before you hand a finished change to a person, run the review and pass on what it says they need to decide and what it could not verify:
+
+Run: `npx --no-install docuvia review <baseRef>`
 
 Treat an empty graph result, `tier_b_status="unprocessed"`, or a non-`exact` `match_type` (keyword/neighbor) as unknown, not zero: confirm it with Grep.
 

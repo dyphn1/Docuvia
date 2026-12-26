@@ -419,6 +419,24 @@ export class GraphNodesRepo implements IGraphNodesRepo {
     }
   }
 
+  hasSymbolNamed(name: string): boolean {
+    try {
+      const escaped = name.replace(/[\\%_]/g, (m) => `\\${m}`);
+      const row = this.db
+        .prepare(
+          `SELECT 1 FROM ${SchemaTables.L2_NODES} WHERE (name = ? OR name LIKE ? ESCAPE '\\') AND ${SchemaColumns.NODE_KEY} <> name LIMIT 1`,
+        )
+        .get(name, `%.${escaped}`);
+      return row !== undefined;
+    } catch (err) {
+      throw DocuviaError.wrap(
+        ErrorCodes.DB_QUERY_FAILED,
+        GRAPH_REPO_ERROR_MESSAGES.FIND_NODE_BY_NAME_FAILED(name),
+        err,
+      );
+    }
+  }
+
   /**
    * Resolves an l2_node's id by its exact STOR-005 `node_key`. Used by `analyze <targetPath>`'s
    * decision-extraction anchor resolution.

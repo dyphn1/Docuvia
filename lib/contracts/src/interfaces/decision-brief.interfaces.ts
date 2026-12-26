@@ -1,3 +1,5 @@
+import type { ChangedFileEntry } from "./git.interfaces.js";
+
 /** One quoted line that backs a statement in the brief. */
 export interface DecisionEvidence {
   file: string;
@@ -9,9 +11,9 @@ export interface DecisionEvidence {
 }
 
 export const DecisionKinds = {
-  /** A published package's `engines` range no longer accepts versions it used to. */
+  /** The supported versions of a runtime or toolchain change. */
   RUNTIME_RANGE: "runtime-range",
-  /** A published package adds a runtime dependency, or moves one to another major version. */
+  /** A project adds a runtime dependency, or moves one to another major version. */
   DEPENDENCIES: "dependencies",
   /** A documented command or flag of a shipped CLI is gone. */
   CLI_REMOVAL: "cli-removal",
@@ -30,6 +32,8 @@ export interface DecisionItem {
   evidence: DecisionEvidence[];
   /** Lines elsewhere that still state the old situation. */
   outdated: DecisionEvidence[];
+  /** What this is about, by name, that the request does not mention. Only set with a request. */
+  unmentioned?: string[];
 }
 
 export interface DecisionBrief {
@@ -42,6 +46,8 @@ export interface DecisionBrief {
   decisions: DecisionItem[];
   /** What was not checked, or could not be. */
   unverified: string[];
+  /** The checklist of the request, word for word. Nothing here says that it was done. */
+  asked?: string[];
 }
 
 /** One file on both sides of the comparison; a missing side means it does not exist there. */
@@ -53,8 +59,14 @@ export interface FileSides {
 
 export interface DecisionBriefInput {
   versions: DecisionBrief["versions"];
-  /** Changed package manifests. */
+  /** The issue or plan the change answers, as written before the work (#655). */
+  request?: string;
+  /** Every changed file, to say which of them no detector reads. */
+  changes: ChangedFileEntry[];
+  /** Changed `package.json` files. */
   manifests: FileSides[];
+  /** Changed `go.mod` and `Cargo.toml` files. */
+  nativeManifests: FileSides[];
   /** Changed migration files. */
   migrations: FileSides[];
   /** Every source file of the packages that ship a command and were changed, so that a flag that

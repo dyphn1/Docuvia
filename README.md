@@ -1,23 +1,50 @@
 # Docuvia2
 
-> Universal VCS Knowledge Graph Engine
+> See what a change needs you to decide, before you merge it.
 
-Docuvia2 is the next-generation, simplified, and highly modular iteration of the Docuvia knowledge graph engine. It ingests Git history, documents, and code to construct a queryable knowledge graph, exposing it to AI agents via CLI and MCP.
+Docuvia reads a change and tells the person responsible for it three things: what they have to decide, what the change can affect, and what could not be verified. It runs locally, quotes the file and line behind each decision, and says so when it does not know.
 
-## Vision
+## What You Get
 
-Most AI coding agents re-derive the same architectural context on every session — re-reading files, re-grepping for callers, re-guessing why a module is shaped the way it is. That context already exists in the repo: in commit history, in diffs, in design docs, in the code itself. It's just not queryable.
+`docuvia review` prints a brief for a branch or pull request:
 
-Docuvia mines commit history, diffs, and spec documents alongside static code to surface the **why** behind every decision, not just the **what**, and packages it as a local, structured knowledge graph. The goal is a local-first, always-current source of architectural truth that both engineers and AI agents can query in milliseconds instead of re-exploring the codebase from scratch — see [Prologue: Vision & Goal](docs/gitbook/README.md) for the full write-up.
+| Part                        | What it tells you                                                                                                                                                                                                     |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **What you need to decide** | Changes to supported runtime or toolchain versions, new or breaking dependencies, removed commands and flags, and database migrations. README lines that still promise the old version are listed next to the change. |
+| **What it can affect**      | The files that depend on what changed. Confirmed dependents and possible ones are kept apart, and possible ones never raise the risk level.                                                                           |
+| **Not verified**            | What was not checked, and where the evidence is missing or out of date.                                                                                                                                               |
 
-## Features
+Which decisions are found depends on the project:
 
-- **Local-first knowledge graph** — SQLite-backed, lives next to your code, no cloud daemon or external vector DB required.
-- **Two-tier code intelligence** — Tier A: deterministic, multi-language AST parsing (10 languages, see below) that runs on every commit; Tier B: optional LSP escalation for cross-file, call-precision edges.
-- **Blast-radius & impact analysis** — `docuvia impact` and `docuvia review` compute who depends on a symbol, file, or changed diff before you touch it, with a color-coded risk level.
-- **Agent-ready query API** — `docuvia query` (keyword + structural FTS5 search) and `docuvia mcp` (a local stdio MCP server) expose the graph as structured, prompt-safe `<docuvia_context>` blocks.
-- **Self-hosting** — Git hooks keep the graph current automatically (`post-commit` for Tier A, `pre-push` for Tier B) — Docuvia2 builds and verifies itself with its own graph. See [Self-Hosting](#self-hosting-docuvia-analyzes-docuvia) below.
-- **Multi-platform agent integration** — one `docuvia init` installs hooks/rules for Claude, Cursor, GitHub Copilot, Codex, Continue, and Hermes in a single pass.
+| Decision                       | npm (`package.json`) | Go (`go.mod`) | Rust (`Cargo.toml`) | Others |
+| ------------------------------ | :------------------: | :-----------: | :-----------------: | :----: |
+| Supported runtime or toolchain |          ✅          |      ✅       |         ✅          |   —    |
+| New or breaking dependencies   |          ✅          |      ✅       |         ✅          |   —    |
+| Removed commands and flags     |          ✅          |       —       |          —          |   —    |
+| Database migrations            |          ✅          |      ✅       |         ✅          |   ✅   |
+
+When a change touches something marked "—", the brief names it under "Not verified" instead of staying silent.
+
+`--format=markdown` prints the same brief as a pull request comment with an impact map. `--format=html` prints it as one page to open in a browser: `npx docuvia review main --format=html > review.html`.
+
+Also included:
+
+- **`docuvia impact`** shows what depends on one symbol or file before you change it, including uncommitted changes and commits inside submodules.
+- **`docuvia doctor`** also lists files, links and scripts that your documents name but the repository does not have.
+- **Recorded decisions** keep the reason behind a piece of code next to it, and appear when that code is affected.
+- **Local data**: the graph is a SQLite database inside your repository. No cloud service is required.
+
+### Not done yet
+
+- `review` does not detect changed permission or security rules, or changed defaults and behaviour. The brief says this each time.
+- It does not infer what the author intended. It reports what the files show.
+- Docuvia does not find contradictions in meaning by itself. An agent can report them, and `docuvia doctor --conflicts=<file>` checks the quotes and puts both statements side by side for you to decide.
+
+The plan is in [#604](https://github.com/dyphn1/Docuvia/issues/604).
+
+### Add-on: code lookup for AI agents
+
+The same graph can be searched with `docuvia query` or through a local MCP server (`docuvia mcp`). `docuvia init` can install the integration for Claude, Cursor, GitHub Copilot, Codex, Continue and Hermes. Use plain text search to find code; use the graph for recorded decisions and dependents.
 
 ## Supported Languages
 
@@ -82,17 +109,17 @@ AST parsing (Tier A) covers every language below out of the box. LSP escalation 
 #    supported platform (pass --platform=claude,codex,... to pick a subset)
 npx docuvia init
 
-# 2. Ask the knowledge graph a question, human-readable
-npx docuvia query "AstWorkerPool" --format=human
-
-# 3. Check the blast radius before touching a symbol or file
-npx docuvia impact verifyToken
-
-# 4. See what a branch/PR touches and how risky it is
+# 2. See what your branch needs decided, what it can affect, and what was not verified
 npx docuvia review main
 
-# 5. Inspect graph size / row counts at any time
+# 3. Before changing a symbol or file, see what depends on it
+npx docuvia impact verifyToken
+
+# 4. Inspect graph size / row counts at any time
 npx docuvia status
+
+# Add-on: search the graph for a symbol or a recorded decision
+npx docuvia query "AstWorkerPool" --format=human
 ```
 
 Run `npx docuvia <command> --help` for the full flag reference, or see [CLI Commands](docs/gitbook/user-guide/cli.md) in the docs for a command-by-command deep dive (including `mcp`, `snapshot`/`hydrate`, and `export-topology`).
@@ -118,7 +145,7 @@ The complete documentation — including the critical system architecture and de
 Docuvia2 is self-hosted — it uses its own knowledge graph to develop and verify itself, rather than an external code-intelligence tool. Git hooks (installed via Husky) keep the local graph current as you work:
 
 - **`post-commit`**: fires `docuvia analyze` in the background (Tier A — deterministic AST delta, sub-second, never blocks the commit).
-- **`pre-push`**: runs `docuvia analyze --escalate-to-lsp --fallback-ast && docuvia snapshot && docuvia sync-knowledge` synchronously (Tier B — LSP-precision cross-file edges), so pushed code always carries corrected knowledge. `--fallback-ast` degrades to AST-only precision instead of failing when the LSP environment isn't ready — a manual `analyze --escalate-to-lsp` (without that flag) fails outright instead, so run `doctor` first. This never blocks the push on failure; see [PLAT-007: Tiered Background Knowledge Evolution](docs/gitbook/adr/platform/PLAT-007-tiered-background-knowledge-evolution.md).
+- **`pre-push`** (off by default, turn on with `docuvia hooks enable tier-b-c-prepush`): runs `docuvia analyze --escalate-to-lsp --fallback-ast && docuvia snapshot && docuvia sync-knowledge` synchronously (Tier B — LSP-precision cross-file edges), so pushed code always carries corrected knowledge. `--fallback-ast` degrades to AST-only precision instead of failing when the LSP environment isn't ready — a manual `analyze --escalate-to-lsp` (without that flag) fails outright instead, so run `doctor` first. This never blocks the push on failure; see [PLAT-007: Tiered Background Knowledge Evolution](docs/gitbook/adr/platform/PLAT-007-tiered-background-knowledge-evolution.md).
 
 Before making structural changes (by hand or via an AI agent), check the blast radius, and query the graph for the decisions behind the code:
 

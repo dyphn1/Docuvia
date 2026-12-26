@@ -260,4 +260,42 @@ describe("Go and Rust callers in other files", () => {
     },
     SUBPROCESS_TEST_TIMEOUT_MS * 2,
   );
+
+  it(
+    "[happy] a method call leads to the method of the variable's type (#713, #718)",
+    async () => {
+      const files = {
+        "svc/auth/tree.go":
+          "package auth\n\ntype Leaf struct{}\n\nfunc (l *Leaf) Drop() {}\n",
+        "svc/auth/user.go":
+          "package auth\n\ntype Box struct{ leaf *Leaf }\n\nfunc (b *Box) Drop() {\n\tb.leaf.Drop()\n}\n",
+        "svc/cmd/shadow.go":
+          'package main\n\nimport "example.com/svc/auth"\n\ntype local struct{}\n\nfunc (l local) Verify() {}\n\nfunc shadow() {\n\tauth := local{}\n\tauth.Verify()\n}\n\nfunc typed(l *auth.Leaf) {\n\tl.Drop()\n}\n',
+        "engine/src/walk.rs":
+          "use crate::build::Builder;\npub struct Walk;\nimpl Walk {\n    pub fn add(&self) {\n        let b = Builder::new();\n        b.add();\n    }\n}\n",
+        "engine/src/build.rs":
+          "pub struct Builder;\nimpl Builder {\n    pub fn new() -> Self { Builder }\n    pub fn add(&self) {}\n}\n",
+      };
+      for (const [file, text] of Object.entries(files)) {
+        await writeFile(resolve(sandbox.dir, file), text);
+      }
+      await sandbox.runGit(["add", "-A"]);
+      await sandbox.runGit(["commit", "-qm", "types", "--no-verify"]);
+      await sandbox.runCli(["analyze"]);
+
+      const byFile = async (target: string) =>
+        (await callers(target)).confirmed;
+      expect(await byFile("svc/auth/tree.go")).toEqual([
+        "svc/auth/user.go",
+        "svc/cmd/shadow.go",
+      ]);
+      expect(await byFile("svc/auth/auth.go")).not.toContain(
+        "svc/cmd/shadow.go",
+      );
+      expect(await byFile("engine/src/build.rs")).toEqual([
+        "engine/src/walk.rs",
+      ]);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
 });

@@ -86,6 +86,7 @@ interface MemberCall {
   calleeKind?: "bare" | "member" | "this" | "arg-chain" | "computed";
   /** The type whose method contains the call. */
   owner?: string;
+  receiverType?: string;
 }
 
 interface SymbolNode {
@@ -813,6 +814,7 @@ export class GraphPersisterService implements IGraphPersister {
           calleeName: call.calleeName,
           receiverText: call.receiverText,
           calleeKind: call.calleeKind,
+          receiverType: call.receiverType,
           owner: ownerAt(call.startLine, functionNodes),
         },
         projectionCaller.nodeId,
@@ -902,6 +904,7 @@ export class GraphPersisterService implements IGraphPersister {
           calleeName: call.calleeName,
           receiverText: call.receiverText,
           calleeKind: call.calleeKind,
+          receiverType: call.receiverType,
           owner: ownerAt(call.startLine, functionNodes),
         },
         projectionCaller.nodeId,
@@ -1135,6 +1138,7 @@ export class GraphPersisterService implements IGraphPersister {
         memberCall.calleeName,
         {
           owner: memberCall.owner,
+          type: memberCall.receiverType,
           isValue: !targetFunctionOrClass.endsWith(
             `::${memberCall.calleeName}`,
           ),

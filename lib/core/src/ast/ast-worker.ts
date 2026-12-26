@@ -1,4 +1,5 @@
 import { parentPort } from "worker_threads";
+import { ReceiverTypes } from "./receiver-types.js";
 import { Parser, Language, type Node, type Tree } from "web-tree-sitter";
 import * as path from "path";
 import * as fs from "fs";
@@ -116,6 +117,7 @@ export interface AstParseResponse {
       calleeName?: string;
       receiverText?: string;
       calleeKind?: "bare" | "member" | "this" | "arg-chain" | "computed";
+      receiverType?: string;
     }>;
     implements?: Array<{ sourceClass: string; targetInterface: string }>;
     extends?: Array<{ sourceClass: string; targetClass: string }>;
@@ -340,9 +342,11 @@ type AstExtractionResult = NonNullable<AstParseResponse["data"]>;
 function collectCallEdges(
   tree: Tree,
   provider: LanguageProvider,
+  language: SupportedLanguage,
   functionNodes: Node[],
   calls: AstExtractionResult["calls"],
 ): void {
+  const receiverTypes = ReceiverTypes.for(tree.rootNode, language);
   const functionIds = new Set(functionNodes.map((n) => n.id));
   const callNodes = provider.extractCalls(tree.rootNode);
   for (const node of callNodes) {
@@ -357,6 +361,7 @@ function collectCallEdges(
       calleeName: evidence.calleeName,
       receiverText: evidence.receiverText,
       calleeKind: evidence.calleeKind,
+      receiverType: receiverTypes?.receiverTypeOf(node),
     });
   }
 }
@@ -688,7 +693,7 @@ function extractAstData(
 
       collectVariableNodes(tree, provider, variables);
 
-      collectCallEdges(tree, provider, functionNodes, calls);
+      collectCallEdges(tree, provider, language, functionNodes, calls);
       collectImplementsEdges(tree, provider, classNodes, implementsList);
       collectExtendsEdges(tree, provider, classNodes, extendsList);
       collectWorkerSpawns(tree, language, functionNodes, workerSpawns);

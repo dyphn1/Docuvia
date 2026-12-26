@@ -85,6 +85,8 @@ const SELF_RECEIVERS: ReadonlySet<string> = new Set(["this", "self", "Self"]);
 interface MemberCallContext {
   /** The type whose method contains the call. */
   owner?: string;
+  /** The type of a Go or Rust variable; empty when it is not known. */
+  type?: string;
   /** `a.f()` on a value, as opposed to the path `a::f()`. */
   isValue?: boolean;
 }
@@ -344,13 +346,18 @@ export class ScopeResolver {
     sourceFilePath: string,
     receiverText: string,
     calleeName: string,
-    { owner, isValue = false }: MemberCallContext = {},
+    { owner, type, isValue = false }: MemberCallContext = {},
   ): { targetFile: string; targetSymbol: string } | null {
     const normalizedSource = sourceFilePath.replace(/\\/g, "/");
 
+    if (type !== undefined && type !== "Self") {
+      return type
+        ? this.resolveOnType(normalizedSource, type, calleeName)
+        : null;
+    }
     const own = this.ownMember(
       normalizedSource,
-      receiverText,
+      type ?? receiverText,
       calleeName,
       owner,
     );
@@ -365,6 +372,26 @@ export class ScopeResolver {
       receiverText,
       calleeName,
       isValue,
+    );
+  }
+
+  /** The method of a type as a Go or Rust file names it: `Type`, `pkg.Type` or `m::Type`. */
+  private resolveOnType(sourceFile: string, type: string, callee: string) {
+    const own = this.sameFileSymbol(sourceFile, memberName(type, callee));
+    if (own) return own;
+    const isGo = sourceFile.endsWith(GO_FILE_EXTENSION);
+    const [pkg, name] = type.split(".");
+    if (isGo && !name) {
+      return this.resolveGoSamePackageCall(
+        sourceFile,
+        memberName(type, callee),
+      );
+    }
+    return this.packageCalls.resolve(
+      sourceFile,
+      this.importsByFile.get(sourceFile) ?? [],
+      isGo ? pkg : type,
+      isGo ? memberName(name, callee) : callee,
     );
   }
 

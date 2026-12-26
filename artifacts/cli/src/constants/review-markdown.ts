@@ -7,6 +7,9 @@ export const REVIEW_MARKDOWN = {
   BEFORE: "Before:",
   AFTER: "After:",
   OUTDATED: "Still says otherwise:",
+  NOT_IN_REQUEST: UI_MESSAGES.REVIEW_NOT_IN_REQUEST,
+  ASKED: UI_MESSAGES.REVIEW_ASKED_HEADER,
+  ASKED_NOTE: UI_MESSAGES.REVIEW_ASKED_NOTE,
   IMPACT: "What it can affect",
   NO_IMPACT:
     "No dependents found for the changed files. That does not prove there are none.",

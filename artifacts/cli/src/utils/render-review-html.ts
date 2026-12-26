@@ -102,6 +102,11 @@ function renderDecision(decision: DecisionItem): string {
     `<dt>${html(note)} <code>${html(`${evidence.file}:${evidence.line}`)}</code></dt><dd><code>${html(evidence.text.trim())}</code></dd>`;
   return [
     `<li><h3>${html(decision.question)}</h3>`,
+    ...(decision.unmentioned?.length
+      ? [
+          `<p><strong>${html(TEXT.NOT_IN_REQUEST(decision.unmentioned))}</strong></p>`,
+        ]
+      : []),
     `<p>${html(decision.affected)}</p>`,
     "<dl>",
     ...decision.evidence.map((e) =>
@@ -116,6 +121,14 @@ function details(summary: string, items: string[]): string {
   return `<details><summary>${html(summary)}</summary><ul>${items
     .map((item) => `<li>${item}</li>`)
     .join("\n")}</ul></details>`;
+}
+
+function renderAsked(asked: string[] | undefined): string {
+  if (!asked?.length) return "";
+  return `<h2>${html(TEXT.ASKED)}</h2>
+<p class="note">${html(TEXT.ASKED_NOTE)}</p>
+<ul>${asked.map((item) => `<li>${html(item)}</li>`).join("\n")}</ul>
+`;
 }
 
 /** `review --format=html`: the same brief as the pull-request comment, as one page that works offline. */
@@ -144,7 +157,7 @@ ${
     ? `<ol>${brief.decisions.map(renderDecision).join("\n")}</ol>`
     : `<p>${html(TEXT.NO_DECISIONS)}</p>`
 }
-<h2>${html(TEXT.IMPACT)}</h2>
+${renderAsked(brief.asked)}<h2>${html(TEXT.IMPACT)}</h2>
 ${await renderImpact(result)}
 <h2>${html(TEXT.UNVERIFIED)}</h2>
 <ul>${unverified.map((gap) => `<li>${html(gap)}</li>`).join("\n")}</ul>

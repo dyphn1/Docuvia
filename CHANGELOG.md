@@ -2,6 +2,12 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.35.1](https://github.com/dyphn1/Docuvia/compare/v1.35.0...v1.35.1) (2026-12-26)
+
+### Bug Fixes
+
+- **mcp:** answer for the project named in DOCUVIA_WORKSPACE_ROOT ([c7ca6f5](https://github.com/dyphn1/Docuvia/commit/c7ca6f51370813c5cd05d769b03b5b63e854a822)), closes [#695](https://github.com/dyphn1/Docuvia/issues/695) [#696](https://github.com/dyphn1/Docuvia/issues/696)
+
 # [1.35.0](https://github.com/dyphn1/Docuvia/compare/v1.34.10...v1.35.0) (2026-12-26)
 
 ### Bug Fixes

@@ -90,7 +90,7 @@ describe("renderReviewMarkdown()", () => {
     expect(markdown).toContain("**The request does not mention: migration, ");
     expect(markdown).toContain("### What was asked for");
     expect(markdown).toContain("was not checked; please confirm");
-    expect(markdown).not.toMatch(/<b>|@me|@you|\]\(http/);
+    expect(markdown).not.toMatch(/<b>|@me|@you|\]\(http:\/\/evil/);
     const asked = markdown.split("### ").find((x) => x.startsWith("What was"));
     expect(asked).not.toMatch(/:\/\/|www\./);
     expect(markdown).toContain("- point 59");

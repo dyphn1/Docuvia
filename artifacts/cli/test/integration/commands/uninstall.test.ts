@@ -245,10 +245,12 @@ describe("Command: docuvia uninstall", () => {
       await sandbox.runGit(["add", "src"]);
       await sandbox.runGit(["commit", "-q", "--no-verify", "-m", "seed"]);
       await sandbox.runCli(["analyze"]);
-      const record = ["analyze", "src/index.ts", "--agent-authored"];
       const file = `--decisions-file=${payload}`;
-      await sandbox.runCli([...record, file]);
-      await sandbox.runCli([...record, "--stage", file]);
+      const record = (target: string, ...flags: string[]) =>
+        sandbox.runCli(["analyze", target, "--agent-authored", ...flags, file]);
+      await record("src/index.ts");
+      // For another file: a waiting decision is given up when its own file is deleted.
+      await record("src/other.ts", "--stage");
       const staged = resolve(sandbox.dir, ".docuvia/pending-l3-decisions.json");
       const waiting = readFileSync(staged, "utf8");
 

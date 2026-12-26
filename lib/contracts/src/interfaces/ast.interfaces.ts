@@ -122,6 +122,9 @@ export interface ParsedAstFileData {
     calleeName?: string;
     receiverText?: string;
     calleeKind?: "bare" | "member" | "this" | "arg-chain" | "computed";
+    /** Go and Rust: the type of the receiver as written in the file (`Type`, `pkg.Type`,
+     *  `m::Type`, `Self`). Empty for a variable whose type is not visible there. */
+    receiverType?: string;
   }>;
   implements?: Array<{ sourceClass: string; targetInterface: string }>;
   extends?: Array<{ sourceClass: string; targetClass: string }>;

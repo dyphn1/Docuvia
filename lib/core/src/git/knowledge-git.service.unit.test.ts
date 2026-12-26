@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, it, expect, vi } from "vitest";
 import type { IGitProvider } from "@workspace/contracts";
 import { createMockLogger } from "@workspace/contracts";
@@ -1243,6 +1246,47 @@ describe("KnowledgeGitService.packSnapshotToKnowledgeBranch()", () => {
       undefined,
       true,
     );
+  });
+
+  it("[state-diff] keeps decisions of files the graph lacks, but no obsolete ones", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "carry-over-"));
+    try {
+      fs.mkdirSync(path.join(dir, "knowledge"));
+      fs.writeFileSync(path.join(dir, "knowledge/here.ts.md"), "");
+      const files: Record<string, string> = {
+        gone: "knowledge/gone.ts.md",
+        obsolete: "knowledge/gone.ts.md",
+        here: "knowledge/here.ts.md",
+      };
+      const git = makeMockGitProvider({
+        getBranchTipSha: vi.fn().mockResolvedValue("tip"),
+        listFilesAtRef: vi
+          .fn()
+          .mockResolvedValue(
+            Object.keys(files).map((hash) => `knowledge/_l3/${hash}.md`),
+          ),
+        readFileAtRef: vi.fn(async (_cwd, _ref, file: string) => {
+          const hash = path.posix.basename(file, ".md");
+          const card = { content_hash: hash, l2_path: files[hash] };
+          return `---\n${JSON.stringify(card)}\n---\n\ntext\n`;
+        }),
+      });
+
+      await new KnowledgeGitService(git).packSnapshotToKnowledgeBranch(
+        "/workspace",
+        dir,
+        undefined,
+        undefined,
+        undefined,
+        ["obsolete"],
+      );
+
+      expect(fs.readdirSync(path.join(dir, "knowledge/_l3"))).toEqual([
+        "gone.md",
+      ]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("propagates a failure from the underlying git provider", async () => {

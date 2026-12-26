@@ -127,6 +127,23 @@ export class L3NodesRepo implements IL3NodesRepo {
     }
   }
 
+  getGarbageHashes(): string[] {
+    try {
+      return this.db
+        .prepare(
+          `SELECT content_hash FROM ${SchemaTables.L3_NODES} WHERE validity_status = '${ValidityStatuses.GARBAGE}' AND content_hash IS NOT NULL`,
+        )
+        .pluck()
+        .all() as string[];
+    } catch (err) {
+      throw DocuviaError.wrap(
+        ErrorCodes.DB_QUERY_FAILED,
+        L3_NODES_ERROR_MESSAGES.GET_ALL_EXPORTABLE_FAILED,
+        err,
+      );
+    }
+  }
+
   /** See `IL3NodesRepo.getAllAnchored`'s doc comment. */
   getAllAnchored(): L3NodeRow[] {
     try {

@@ -20,7 +20,9 @@ export async function carryOverDecisions(
   cwd: string,
   branchName: string,
   snapshotDir: string,
+  obsoleteHashes: readonly string[] = [],
 ): Promise<void> {
+  const obsolete = new Set(obsoleteHashes);
   const tip = await git.getBranchTipSha(cwd, branchName);
   if (!tip) return;
   const cards = await git.listFilesAtRef(
@@ -33,6 +35,7 @@ export async function carryOverDecisions(
     if (await exists(target)) continue;
     const raw = await git.readFileAtRef(cwd, tip, cardPath);
     const card = raw && parseL3Card(raw);
+    if (card && obsolete.has(card.content_hash)) continue;
     if (!card || (await exists(path.join(snapshotDir, card.l2_path)))) continue;
     await fs.mkdir(path.dirname(target), { recursive: true });
     await fs.writeFile(target, raw, UTF8_ENCODING);

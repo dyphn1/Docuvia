@@ -90,6 +90,9 @@ export interface IKnowledgeGitService {
     sourceDir: string,
     branchName?: string,
     sourceSha?: string,
+    allowOutsideWorkspace?: boolean,
+    /** Decisions that must not be taken over from the snapshot before. */
+    obsoleteHashes?: readonly string[],
   ): Promise<void>;
   /**
    * Cross-clone reconciliation (STOR-001 point 3): fetches `origin`'s copy of the knowledge

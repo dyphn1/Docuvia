@@ -548,6 +548,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     sourceSha?: string,
     /** When true (internal operations like snapshot), allows sourceDir outside workspace root. */
     allowOutsideWorkspace = true,
+    obsoleteHashes: readonly string[] = [],
   ): Promise<void> {
     await withKnowledgeBranchLock(this.git, cwd, () =>
       this.packSnapshotToKnowledgeBranchLocked(
@@ -556,6 +557,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
         branchName,
         sourceSha,
         allowOutsideWorkspace,
+        obsoleteHashes,
       ),
     );
   }
@@ -573,6 +575,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     branchName: string,
     graphSourceSha?: string,
     allowOutsideWorkspace = true,
+    obsoleteHashes: readonly string[] = [],
   ): Promise<void> {
     // The graph can be behind HEAD (#652); a commit that was only looked up now would name the wrong one.
     const sourceSha = graphSourceSha ?? (await this.git.getHeadSha(cwd));
@@ -587,7 +590,13 @@ export class KnowledgeGitService implements IKnowledgeGitService {
         // fallback quietly to current timestamp
       }
     }
-    await carryOverDecisions(this.git, cwd, branchName, sourceDir);
+    await carryOverDecisions(
+      this.git,
+      cwd,
+      branchName,
+      sourceDir,
+      obsoleteHashes,
+    );
     await this.git.packDirectoryToBranch(
       cwd,
       sourceDir,

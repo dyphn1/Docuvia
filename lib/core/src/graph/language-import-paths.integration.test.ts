@@ -438,6 +438,21 @@ describe("links of imports in the graph (#678)", () => {
     expect(links()).toEqual(complete);
   });
 
+  it("[boundary] does not take a Go package for a symbol of the same folder (#708)", async () => {
+    fs.writeFileSync(path.join(root, "go.mod"), "module x\n");
+    await persist(
+      {
+        "page/page.go": "package page\n\nfunc Load() {}\n",
+        "site/own.go": "package site\n\nfunc page() {}\n",
+        "site/use.go":
+          'package site\n\nimport "x/page"\n\nfunc Run() {\n\tpage.Load()\n}\n',
+        "site/idle.go": 'package site\n\nimport "x/page"\n\nvar P page.Kind\n',
+      },
+      true,
+    );
+    expect(links()).toEqual(["calls site/use.go#Run -> page/page.go#Load"]);
+  });
+
   it("[boundary] links nothing when two globs pass on the same name (#703)", async () => {
     fs.mkdirSync(path.join(root, "src"), { recursive: true });
     fs.writeFileSync(path.join(root, "Cargo.toml"), '[package]\nname = "x"\n');

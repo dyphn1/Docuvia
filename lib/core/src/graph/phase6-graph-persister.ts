@@ -167,6 +167,8 @@ export class GraphPersisterService implements IGraphPersister {
     descriptor: ImportDescriptor,
   ): void {
     if (descriptor.viaReexport) return;
+    // Go imports a package, never a symbol; one of that name in the same folder is another thing.
+    if (result.file.endsWith(".go")) return;
     if (this.hasStrongerSymbolRelationship(result, descriptor.localName))
       return;
 

@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import * as dotenv from "dotenv";
-import fs from "node:fs";
 import process from "process";
 import pc from "picocolors";
 
@@ -22,7 +21,7 @@ import { doctorCommand } from "./commands/doctor.js";
 import { hooksCommand } from "./commands/hooks.js";
 import { callResolutionQuarantineCommand } from "./commands/call-resolution-quarantine.js";
 import { runMcpServer } from "./mcp/server.js";
-import { UTF8_ENCODING, type TopologyCollapseMode } from "@workspace/contracts";
+import type { TopologyCollapseMode } from "@workspace/contracts";
 
 import { ui } from "./ui/wizard.js";
 import {
@@ -38,6 +37,7 @@ import { UI_MESSAGES } from "./constants/ui-messages.js";
 import { CLI_ERROR_MESSAGES } from "./constants/cli-errors.js";
 import { ArgParser } from "./utils/arg-parser.js";
 import { resolveOutputFormat } from "./utils/resolve-output-format.js";
+import { readRequest } from "./utils/read-request.js";
 import { getPackageVersion } from "./utils/package-version.js";
 
 dotenv.config({ quiet: true });
@@ -144,22 +144,6 @@ async function handleAnalyze(ctx: CommandContext): Promise<void> {
   });
 }
 
-/** The text of `--intent=<file>`, or nothing after saying why it cannot be used. */
-function readRequest(file: string | undefined): string | undefined {
-  if (!file?.trim()) {
-    ui.error(CLI_ERROR_MESSAGES.INTENT_REQUIRES_FILE);
-    process.exitCode = 1;
-    return undefined;
-  }
-  try {
-    return fs.readFileSync(file, UTF8_ENCODING);
-  } catch {
-    ui.error(CLI_ERROR_MESSAGES.INTENT_UNREADABLE(file));
-    process.exitCode = 1;
-    return undefined;
-  }
-}
-
 async function handleReview(ctx: CommandContext): Promise<void> {
   ctx.parser.checkUnknownFlags(CLI_COMMAND_FLAGS[CLI_COMMANDS.REVIEW]);
   const baseRef = ctx.parser.getPositional(0);
@@ -174,11 +158,11 @@ async function handleReview(ctx: CommandContext): Promise<void> {
     ctx.parser.getFlagValue(CLI_FLAGS.FORMAT),
     { markdown: true },
   );
-  let request: string | undefined;
-  if (ctx.parser.hasFlag(CLI_FLAGS.INTENT)) {
-    request = readRequest(ctx.parser.getFlagValue(CLI_FLAGS.INTENT));
-    if (request === undefined) return;
+  const intentFile = ctx.parser.getFlagValue(CLI_FLAGS.INTENT);
+  if (ctx.parser.hasFlag(CLI_FLAGS.INTENT) && !intentFile?.trim()) {
+    throw new Error(CLI_ERROR_MESSAGES.INTENT_REQUIRES_FILE);
   }
+  const request = intentFile ? readRequest(intentFile) : undefined;
   await reviewCommand(baseRef, { format, headRef, request }, ctx.workspaceRoot);
 }
 

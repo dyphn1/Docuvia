@@ -122,6 +122,42 @@ describe("reviewCommand", () => {
     expect(ui.log).toHaveBeenCalledWith(JSON.stringify(result, null, 2));
   });
 
+  it("[invalid-input] prints the request and quoted lines without terminal control codes", async () => {
+    const clear = "\u001b[2J";
+    const evidence = [
+      { file: "a.sql", line: 1, side: "head" as const, text: clear },
+    ];
+    mockReview.mockResolvedValue({
+      baseRef: "main",
+      filesChanged: [],
+      unconfirmedCount: 0,
+      affectedNodes: [],
+      riskLevel: "LOW",
+      analysis: "",
+      brief: {
+        ...EMPTY_BRIEF,
+        asked: [`Keep it ${clear}`],
+        decisions: [
+          {
+            kind: "migration",
+            question: clear,
+            affected: clear,
+            evidence,
+            outdated: evidence,
+            unmentioned: [`zod${clear}`],
+          },
+        ],
+      },
+    });
+
+    await reviewCommand("main", { request: "text" });
+
+    const printed = vi.mocked(ui.log).mock.calls.flat().join("\n");
+    expect(printed).not.toContain("\u001b");
+    expect(printed).toContain("does not mention: zod\\x1b[2J");
+    expect(printed).toContain("Keep it \\x1b[2J");
+  });
+
   it("stores the committed-range head ref for the review workflow", async () => {
     mockReview.mockImplementation(async (scopeId) => {
       expect(docuviaMemory.get(scopeId, MemoryKeys.HEAD_REF)).toBe("HEAD");

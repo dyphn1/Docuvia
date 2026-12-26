@@ -70,7 +70,7 @@ function renderDecision(
     plain(decision.affected),
     "",
     ...(decision.unmentioned?.length
-      ? [`**${plain(TEXT.NOT_IN_REQUEST(decision.unmentioned))}**`, ""]
+      ? [`**${inert(TEXT.NOT_IN_REQUEST(decision.unmentioned))}**`, ""]
       : []),
     ...decision.evidence.map((e) =>
       quote(e, e.side === "base" ? TEXT.BEFORE : TEXT.AFTER),
@@ -209,12 +209,18 @@ function renderUnverified(result: ReviewResult): string {
   return lines.map((line) => `- ${plain(line)}`).join("\n");
 }
 
+/** Like `plain`, and GitHub does not turn an address in it into a link either. */
+function inert(text: string): string {
+  return plain(text).replace(/:(?=\/\/)|www(?=\.)/gi, "$&\u200b");
+}
+
 function renderAsked(asked: string[] | undefined): string[] {
   if (!asked?.length) return [];
-  const items = asked.slice(0, MAX_LISTED).map((item) => `- ${plain(item)}`);
-  const hidden = asked.length - items.length;
-  if (hidden > 0) items.push(TEXT.more(hidden));
-  return [`### ${TEXT.ASKED}`, TEXT.ASKED_NOTE, items.join("\n")];
+  return [
+    `### ${TEXT.ASKED}`,
+    TEXT.ASKED_NOTE,
+    asked.map((item) => `- ${inert(item)}`).join("\n"),
+  ];
 }
 
 /** `review --format=markdown`: what to decide first, then the impact, the gaps, and the details. */

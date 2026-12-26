@@ -19,6 +19,7 @@ import {
 import { OUTPUT_FORMAT_MARKERS as FORMAT_MARKERS } from "../constants/cli-output-markers.js";
 import { wireSpinnerLogs } from "../utils/wire-spinner-logs.js";
 import { resolveErrorMessage } from "../utils/resolve-error-message.js";
+import { visibleText } from "../utils/visible-text.js";
 import { renderReviewMarkdown } from "../utils/render-review-markdown.js";
 
 /** Surfaces each impacted node's L3 "why" data, if any — mirrors query.ts's L3 display convention. */
@@ -64,16 +65,17 @@ function printDecision({
   unmentioned = [],
 }: ReviewResult["brief"]["decisions"][number]): void {
   const indent = FORMAT_MARKERS.INDENT_TWO;
-  ui.log(question);
+  const print = (line: string) => ui.log(visibleText(line));
+  print(question);
   if (unmentioned.length > 0) {
-    ui.log(indent + UI_MESSAGES.REVIEW_NOT_IN_REQUEST(unmentioned));
+    print(indent + UI_MESSAGES.REVIEW_NOT_IN_REQUEST(unmentioned));
   }
-  ui.log(indent + affected);
+  print(indent + affected);
   for (const { file, line, side, text } of evidence) {
-    ui.log(`${indent}${file}:${line} (${side}) ${text}`);
+    print(`${indent}${file}:${line} (${side}) ${text}`);
   }
   for (const { file, line, text } of outdated) {
-    ui.log(
+    print(
       `${indent}${UI_MESSAGES.REVIEW_OUTDATED_PREFIX}${file}:${line} ${text}`,
     );
   }
@@ -84,7 +86,8 @@ function printAsked(asked: string[]): void {
   if (asked.length === 0) return;
   ui.section(UI_MESSAGES.REVIEW_ASKED_HEADER);
   ui.log(UI_MESSAGES.REVIEW_ASKED_NOTE);
-  for (const item of asked) ui.log(FORMAT_MARKERS.INDENT_TWO + item);
+  for (const item of asked)
+    ui.log(FORMAT_MARKERS.INDENT_TWO + visibleText(item));
 }
 
 /** What the reviewer has to decide, with the quoted lines, and what was not verified. */

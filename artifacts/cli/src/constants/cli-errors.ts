@@ -9,6 +9,8 @@ export const CLI_ERROR_MESSAGES = {
     "The --intent flag requires a file with the text of the issue or plan (usage: --intent=<file>).",
   INTENT_UNREADABLE: (file: string) =>
     `The file given with --intent could not be read: ${file}`,
+  INTENT_NOT_TEXT: (file: string) =>
+    `The file given with --intent is empty, not text, or larger than 1 MB: ${file}`,
   INVALID_FORMAT: (raw: string, known: string) =>
     `Unknown --format value: ${raw}. Available formats: ${known}`,
 } as const;

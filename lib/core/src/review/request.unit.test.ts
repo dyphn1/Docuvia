@@ -61,10 +61,24 @@ describe("comparing a change with its request (#655)", () => {
   });
 
   it("[boundary] wants the whole name", () => {
-    const names = unmentioned("zodiac, --output, oldtools, @scope/drawing");
-    expect(names.flat()).toEqual(
-      expect.arrayContaining(["zod", "--out", "oldtool", "@scope/draw"]),
-    );
+    const wanted = [
+      "zod",
+      "--out",
+      "oldtool",
+      "@scope/draw",
+      "example.com/lib",
+    ];
+    for (const request of [
+      "zodiac, --output, oldtools, @scope/drawing, example.com/library",
+      "@org/zod --out-file old-oldtool @scope/draw.extra example.com/lib/v2",
+    ]) {
+      expect(unmentioned(request).flat()).toEqual(
+        expect.arrayContaining(wanted),
+      );
+    }
+    const sentence =
+      "Zod/v4, https://npmjs.com/package/zod. Then --out, oldtool; @scope/draw. And example.com/lib.";
+    expect(unmentioned(sentence).flat()).toEqual(["node", "Go", "migration"]);
   });
 
   it("[state-diff] changes nothing without a request", () => {
@@ -97,5 +111,25 @@ describe("comparing a change with its request (#655)", () => {
       ),
     ).toEqual(["first `one`", "nested", "numbered"]);
     expect(checklistOf("")).toEqual([]);
+  });
+
+  it("[error-handling] survives nested and unclosed fences, and keeps wrapped lines", () => {
+    expect(
+      checklistOf(
+        [
+          "````md",
+          "```",
+          "- [ ] example",
+          "````",
+          "- [ ] a real one",
+          "  that goes on",
+          "",
+          "  not this",
+          "- [ ] last",
+          "~~~",
+          "- [ ] never closed",
+        ].join("\n"),
+      ),
+    ).toEqual(["a real one that goes on", "last"]);
   });
 });

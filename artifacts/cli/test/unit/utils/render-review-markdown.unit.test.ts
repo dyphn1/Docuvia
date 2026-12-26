@@ -82,12 +82,18 @@ describe("renderReviewMarkdown()", () => {
   it("[invalid-input] shows the request as text: what it leaves out, and its checklist", () => {
     const review = withDecision("x.sql", "DROP");
     review.brief.decisions[0].unmentioned = ["migration", "<b>@me</b>"];
-    review.brief.asked = ["Keep [old](http://evil) data for @you"];
+    review.brief.asked = [
+      "Keep [old](http://evil) data for @you, see https://x.y or www.x.y",
+      ...Array.from({ length: 60 }, (_, i) => `point ${i}`),
+    ];
     const markdown = renderReviewMarkdown(review);
     expect(markdown).toContain("**The request does not mention: migration, ");
     expect(markdown).toContain("### What was asked for");
     expect(markdown).toContain("was not checked; please confirm");
     expect(markdown).not.toMatch(/<b>|@me|@you|\]\(http/);
+    const asked = markdown.split("### ").find((x) => x.startsWith("What was"));
+    expect(asked).not.toMatch(/:\/\/|www\./);
+    expect(markdown).toContain("- point 59");
   });
 
   it("[happy] says nothing about a request when there was none, or it names everything", () => {

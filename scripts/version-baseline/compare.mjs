@@ -47,8 +47,10 @@ if (!candidate || names.some((name) => !PROJECTS[name])) {
   );
   process.exit(2);
 }
+// Not the shared temporary folder: code in here is run, and others could put theirs there first.
 const work = path.resolve(
-  option("work") ?? path.join(os.tmpdir(), "docuvia-version-baseline"),
+  option("work") ??
+    path.join(os.homedir(), ".cache", "docuvia-version-baseline"),
 );
 const noHooks = path.join(work, "no-hooks");
 fs.mkdirSync(noHooks, { recursive: true });
@@ -63,13 +65,13 @@ fs.writeFileSync(
 
 function install(version) {
   if (version.endsWith(".js")) return path.resolve(version);
+  if (!/^\d[\w.-]*$/.test(version)) throw new Error(`No version: ${version}`);
   const dir = path.join(work, "versions", version);
   const cli = path.join(dir, "node_modules/docuvia/dist/cli.js");
   if (!fs.existsSync(cli)) {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, "package.json"), '{"private":true}');
-    // npm is a script on Windows, which needs a shell. The version is checked before.
-    if (!/^[\w.-]+$/.test(version)) throw new Error(`No version: ${version}`);
+    // npm is a script on Windows, which needs a shell. The version is checked above.
     const { status } = spawnSync(`npm install docuvia@${version}`, {
       cwd: dir,
       shell: true,

@@ -8,7 +8,7 @@ node scripts/version-baseline/compare.mjs artifacts/cli/dist/cli.js  # a local b
 node scripts/version-baseline/compare.mjs 1.35.0 --only=hugo,ripgrep # some of the projects
 ```
 
-It needs Node, Git and npm. All projects take about five minutes. Run nothing else meanwhile.
+It needs Node, Git and npm, and keeps projects and versions in `~/.cache/docuvia-version-baseline` (`--work=<folder>` changes that). All projects take about five minutes. Run nothing else meanwhile.
 
 | Measured                     | How                                                                 |
 | ---------------------------- | ------------------------------------------------------------------- |

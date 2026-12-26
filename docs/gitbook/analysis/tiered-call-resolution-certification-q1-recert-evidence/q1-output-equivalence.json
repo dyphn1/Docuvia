@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "issue": "#623",
+  "decidedBy": "owner",
+  "decidedOn": "2026-12-26",
+  "certifiedRuleConfigurationSha256": "96d314c147163bed22286b1116941a43c2065ed6d644bff8f77b2e449e9de728",
+  "currentRuleConfigurationSha256": "923fe0c03d61d2db066c273ef44df3181d32448c7bed688d142088b2013c4417",
+  "comparison": "docuvia init on the same commit with npm 1.34.1 and with the changed sources. Each table: row count and the first 16 hex digits of the SHA-256 over its sorted rows. Columns with times and the meta key hydratedKnowledgeSha are left out.",
+  "tracks": [
+    {
+      "name": "VS Code workbench",
+      "repository": "microsoft/vscode",
+      "revision": "4f2dfc552c95b9ff4729fa13f109bfda5f886d69",
+      "files": 1455,
+      "certified": {
+        "rules": {
+          "q1:named-import:v1": 5673,
+          "q2:reexport-trace:v1": 392,
+          "q3:new-receiver:v1": 839,
+          "q3:super-call:v1": 67,
+          "q3:typed-receiver:v1": 1224
+        },
+        "tables": {
+          "ast_call_sites": "76470 e40fab5cec6e3d73",
+          "call_site_resolution_candidates": "8195 b1ea795de4f2a58d",
+          "call_site_resolution_dependencies": "19051 df9e697e820a9aa4",
+          "call_site_resolution_observations": "8195 7e4b051c4541479b",
+          "call_site_resolution_projection_callers": "8195 e9b896d6329324e6",
+          "call_site_resolutions": "8195 67e3add19d5fcbc0",
+          "call_site_rule_quarantine_clear_audits": "0 e3b0c44298fc1c14",
+          "call_site_rule_quarantines": "0 e3b0c44298fc1c14",
+          "docuvia_meta": "9 bb5d5b51a40f18a0",
+          "l1_tags": "5 de2e8434cc80c916",
+          "l2_node_l1_tags": "7275 da72e9475a69ac16",
+          "l2_nodes": "39567 dcb05d49c74126d6",
+          "l3_nodes": "0 e3b0c44298fc1c14",
+          "node_links": "80718 004527b7c7c61493",
+          "project_files": "1455 db2b7df2ae3faa2b",
+          "projects": "1 ffa929a15d7cb27e",
+          "schema_migrations": "19 3793811589512ddc"
+        }
+      },
+      "current": {
+        "rules": {
+          "q1:named-import:v1": 5673,
+          "q2:reexport-trace:v1": 392,
+          "q3:new-receiver:v1": 839,
+          "q3:super-call:v1": 67,
+          "q3:typed-receiver:v1": 1224
+        },
+        "tables": {
+          "ast_call_sites": "76470 e40fab5cec6e3d73",
+          "call_site_resolution_candidates": "8195 b1ea795de4f2a58d",
+          "call_site_resolution_dependencies": "19051 df9e697e820a9aa4",
+          "call_site_resolution_observations": "8195 7e4b051c4541479b",
+          "call_site_resolution_projection_callers": "8195 e9b896d6329324e6",
+          "call_site_resolutions": "8195 67e3add19d5fcbc0",
+          "call_site_rule_quarantine_clear_audits": "0 e3b0c44298fc1c14",
+          "call_site_rule_quarantines": "0 e3b0c44298fc1c14",
+          "docuvia_meta": "9 bb5d5b51a40f18a0",
+          "l1_tags": "5 de2e8434cc80c916",
+          "l2_node_l1_tags": "7275 da72e9475a69ac16",
+          "l2_nodes": "39567 dcb05d49c74126d6",
+          "l3_nodes": "0 e3b0c44298fc1c14",
+          "node_links": "80718 004527b7c7c61493",
+          "project_files": "1455 db2b7df2ae3faa2b",
+          "projects": "1 ffa929a15d7cb27e",
+          "schema_migrations": "19 3793811589512ddc"
+        }
+      }
+    },
+    {
+      "name": "Docuvia temporal",
+      "repository": "dyphn1/Docuvia",
+      "revision": "113a2afe97d2407d0b6ba19624f42408875831cf",
+      "files": 907,
+      "certified": {
+        "rules": {
+          "q1:named-import:v1": 3347,
+          "q2:reexport-trace:v1": 47,
+          "q3:new-receiver:v1": 1029,
+          "q3:super-call:v1": 10,
+          "q3:typed-receiver:v1": 151
+        },
+        "tables": {
+          "ast_call_sites": "67717 3ee8b7f252e559a1",
+          "call_site_resolution_candidates": "4584 ce02b2c257ff7340",
+          "call_site_resolution_dependencies": "9199 556e452634d27dbf",
+          "call_site_resolution_observations": "4584 fd93ccf2bce17289",
+          "call_site_resolution_projection_callers": "4584 c9cf2f8a043846b3",
+          "call_site_resolutions": "4584 538c60b20da205e8",
+          "call_site_rule_quarantine_clear_audits": "0 e3b0c44298fc1c14",
+          "call_site_rule_quarantines": "0 e3b0c44298fc1c14",
+          "docuvia_meta": "9 f6ea10ef24ac782b",
+          "l1_tags": "7 f72966a141ce7810",
+          "l2_node_l1_tags": "6349 24ed37b1b43c53c3",
+          "l2_nodes": "17747 81bdeef951240102",
+          "l3_nodes": "0 e3b0c44298fc1c14",
+          "node_links": "34840 06d8f5cc7cd6d98e",
+          "project_files": "907 50ad7c0865616fa2",
+          "projects": "1 99b6426843cf3cb8",
+          "schema_migrations": "19 3793811589512ddc"
+        }
+      },
+      "current": {
+        "rules": {
+          "q1:named-import:v1": 3347,
+          "q2:reexport-trace:v1": 47,
+          "q3:new-receiver:v1": 1029,
+          "q3:super-call:v1": 10,
+          "q3:typed-receiver:v1": 151
+        },
+        "tables": {
+          "ast_call_sites": "67717 3ee8b7f252e559a1",
+          "call_site_resolution_candidates": "4584 ce02b2c257ff7340",
+          "call_site_resolution_dependencies": "9199 556e452634d27dbf",
+          "call_site_resolution_observations": "4584 fd93ccf2bce17289",
+          "call_site_resolution_projection_callers": "4584 c9cf2f8a043846b3",
+          "call_site_resolutions": "4584 538c60b20da205e8",
+          "call_site_rule_quarantine_clear_audits": "0 e3b0c44298fc1c14",
+          "call_site_rule_quarantines": "0 e3b0c44298fc1c14",
+          "docuvia_meta": "9 f6ea10ef24ac782b",
+          "l1_tags": "7 f72966a141ce7810",
+          "l2_node_l1_tags": "6349 24ed37b1b43c53c3",
+          "l2_nodes": "17747 81bdeef951240102",
+          "l3_nodes": "0 e3b0c44298fc1c14",
+          "node_links": "34840 06d8f5cc7cd6d98e",
+          "project_files": "907 50ad7c0865616fa2",
+          "projects": "1 99b6426843cf3cb8",
+          "schema_migrations": "19 3793811589512ddc"
+        }
+      }
+    }
+  ]
+}

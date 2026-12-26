@@ -34,6 +34,7 @@ import {
   isWorkspaceBoundSourcePath,
   resolveDirectConfiguredImportPath,
   resolveDirectRelativeImportPath,
+  workspaceFilePaths,
 } from "./call-resolution-hypothesis-index.js";
 import {
   boundProposals,
@@ -114,7 +115,7 @@ function hasNamedReexportBinding(
     CallResolutionHypothesisWorkspaceInput["sourceFiles"][number]["imports"]
   >[number],
 ): boolean {
-  const availableFilePaths = [...workspace.sourceFilesByPath.keys()];
+  const availableFilePaths = workspaceFilePaths(workspace);
   const targetPath =
     resolveDirectRelativeImportPath(
       request.callerFilePath,
@@ -137,6 +138,11 @@ function hasNamedReexportBinding(
         !route.isTypeOnly,
     ),
   );
+}
+
+function once<T>(compute: () => T): () => T {
+  let result: { value: T } | undefined;
+  return () => (result ??= { value: compute() }).value;
 }
 
 function strictProofForCandidates(
@@ -254,7 +260,7 @@ function importedClassTargetPath(
   >[number],
   workspace: IndexedWorkspace,
 ): string | undefined {
-  const availableFilePaths = [...workspace.sourceFilesByPath.keys()];
+  const availableFilePaths = workspaceFilePaths(workspace);
   return (
     resolveDirectRelativeImportPath(
       callerFilePath,
@@ -400,18 +406,19 @@ export class CallResolutionHypothesisService implements ICallResolutionHypothesi
       workspace,
       receiverTypeName,
     );
-    const ruleSignature = createRuleSignature(
-      request,
-      workspace,
-      indexedCandidates,
-      receiverFact,
-      this.configurationHash,
+    // Building the graph asks for one hypothesis per call site and reads neither hash. Computing
+    // them up front took most of the indexing time, so each is computed when first read.
+    const ruleSignature = once(() =>
+      createRuleSignature(
+        request,
+        workspace,
+        indexedCandidates,
+        receiverFact,
+        this.configurationHash,
+      ),
     );
-    const featureInputHash = hashFeatureInput(
-      request,
-      workspace,
-      generated,
-      receiverFact,
+    const featureInputHash = once(() =>
+      hashFeatureInput(request, workspace, generated, receiverFact),
     );
     const filtered = filterCandidates(
       generated,
@@ -430,16 +437,18 @@ export class CallResolutionHypothesisService implements ICallResolutionHypothesi
       generated,
       truncated,
     );
-    const matchingRecords = matchingCalibrationRecords(
-      this.options.calibrationRecords,
-      ruleSignature,
-    );
-    const calibration = selectValidCalibrationRecord(
-      matchingRecords,
-      this.options,
-      ruleSignature,
-      this.configurationHash,
-    );
+    const { calibrationRecords } = this.options;
+    const matchingRecords = calibrationRecords?.length
+      ? matchingCalibrationRecords(calibrationRecords, ruleSignature())
+      : [];
+    const calibration = matchingRecords.length
+      ? selectValidCalibrationRecord(
+          matchingRecords,
+          this.options,
+          ruleSignature(),
+          this.configurationHash,
+        )
+      : undefined;
     const decision = decideResolution(
       proposals,
       truncated,
@@ -454,8 +463,12 @@ export class CallResolutionHypothesisService implements ICallResolutionHypothesi
       candidateGeneratorVersion: workspace.handle.candidateGeneratorVersion,
       configurationHash: this.configurationHash,
       sourceFingerprint: workspace.handle.sourceFingerprint,
-      featureInputHash,
-      ruleSignature,
+      get featureInputHash() {
+        return featureInputHash();
+      },
+      get ruleSignature() {
+        return ruleSignature();
+      },
       candidateSetComplete:
         workspace.complete &&
         indexedCandidates.every(({ declarations }) => declarations.length > 0),
@@ -638,16 +651,50 @@ function mergeCandidatesByTargetKey(
   return [...combined.values()];
 }
 
+const classTargetsByWorkspace = new WeakMap<
+  IndexedWorkspace,
+  Map<string, ReadonlyMap<string, ReadonlySet<string>>>
+>();
+
+/** The search through every file has the same answer for each call that uses the name. */
+function classTargetsInWorkspace(
+  workspace: IndexedWorkspace,
+  importedName: string,
+): ReadonlyMap<string, ReadonlySet<string>> {
+  const known = classTargetsByWorkspace.get(workspace) ?? new Map();
+  classTargetsByWorkspace.set(workspace, known);
+  const cached = known.get(importedName);
+  if (cached) return cached;
+  const targets = classTargetsInFiles(
+    workspace,
+    importedName,
+    [...workspaceFilePaths(workspace)].sort((left, right) =>
+      left.localeCompare(right),
+    ),
+  );
+  known.set(importedName, targets);
+  return targets;
+}
+
 function classTargetsForImportedName(
   workspace: IndexedWorkspace,
   importedName: string,
   preferredPath: string | undefined,
 ): ReadonlyMap<string, ReadonlySet<string>> {
-  const paths = preferredPath
-    ? [preferredPath]
-    : [...workspace.sourceFilesByPath.keys()].sort((left, right) =>
-        left.localeCompare(right),
-      );
+  if (preferredPath) {
+    const targets = classTargetsInFiles(workspace, importedName, [
+      preferredPath,
+    ]);
+    if (targets.size > 0) return targets;
+  }
+  return classTargetsInWorkspace(workspace, importedName);
+}
+
+function classTargetsInFiles(
+  workspace: IndexedWorkspace,
+  importedName: string,
+  paths: readonly string[],
+): ReadonlyMap<string, ReadonlySet<string>> {
   const targets = new Map<string, Set<string>>();
   for (const filePath of paths) {
     const source = workspace.sourceFilesByPath.get(filePath);
@@ -658,7 +705,5 @@ function classTargetsForImportedName(
     names.add(className);
     targets.set(filePath, names);
   }
-  if (targets.size === 0 && preferredPath)
-    return classTargetsForImportedName(workspace, importedName, undefined);
   return targets;
 }

@@ -607,17 +607,48 @@ function isSupportedConfiguredSpecifier(
   );
 }
 
+/** The files of a list by normalized path. Every import resolution needs it, so it is built once per
+ *  list; callers must not change a list after passing it. */
+const filesByNormalizedPath = new WeakMap<
+  readonly string[],
+  ReadonlyMap<string, readonly string[]>
+>();
+
+function indexFilePaths(
+  filePaths: readonly string[],
+): ReadonlyMap<string, readonly string[]> {
+  const known = filesByNormalizedPath.get(filePaths);
+  if (known) return known;
+  const index = new Map<string, string[]>();
+  for (const filePath of filePaths) {
+    const key = normalizedWorkspacePath(filePath);
+    const paths = index.get(key) ?? [];
+    paths.push(filePath);
+    index.set(key, paths);
+  }
+  filesByNormalizedPath.set(filePaths, index);
+  return index;
+}
+
+const filePathsByWorkspace = new WeakMap<IndexedWorkspace, readonly string[]>();
+
+/** Every indexed file path, as one shared list per workspace so that its index is reused. */
+export function workspaceFilePaths(
+  workspace: IndexedWorkspace,
+): readonly string[] {
+  let filePaths = filePathsByWorkspace.get(workspace);
+  if (!filePaths) {
+    filePaths = Object.freeze([...workspace.sourceFilesByPath.keys()]);
+    filePathsByWorkspace.set(workspace, filePaths);
+  }
+  return filePaths;
+}
+
 function resolveUniqueImportPath(
   candidates: readonly string[],
   availableFilePaths: readonly string[],
 ): string | undefined {
-  const availableByPath = new Map<string, string[]>();
-  for (const filePath of availableFilePaths) {
-    const key = normalizedWorkspacePath(filePath);
-    const paths = availableByPath.get(key) ?? [];
-    paths.push(filePath);
-    availableByPath.set(key, paths);
-  }
+  const availableByPath = indexFilePaths(availableFilePaths);
   const matchingPaths = new Set<string>();
   for (const candidate of candidates) {
     const matches = availableByPath.get(candidate) ?? [];
@@ -1418,6 +1449,39 @@ export function createIndexedWorkspace(
     callSiteShapesByFile: builder.callSiteShapesByFile,
     duplicateSourcePaths: builder.duplicateSourcePaths,
   });
+}
+
+/** How often each call-site shape occurs in a file. The indexed lists are frozen, so a count stays
+ *  valid; hashing the whole file again for every call in it made indexing quadratic. */
+const callSiteCounts = new WeakMap<
+  readonly AstCallSiteShapeFact[],
+  ReadonlyMap<string, number>
+>();
+
+function countCallSites(
+  callSites: readonly AstCallSiteShapeFact[],
+): ReadonlyMap<string, number> {
+  const known = callSiteCounts.get(callSites);
+  if (known) return known;
+  const counts = new Map<string, number>();
+  for (const callSite of callSites) {
+    const key = hash(callSite);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  callSiteCounts.set(callSites, counts);
+  return counts;
+}
+
+/** Whether the requested call site occurs exactly once in its indexed file. */
+export function hasOneIndexedCallSite(
+  request: CallResolutionHypothesisRequest,
+  workspace: IndexedWorkspace,
+): boolean {
+  const callSites = workspace.callSiteShapesByFile.get(request.callerFilePath);
+  return (
+    callSites !== undefined &&
+    countCallSites(callSites).get(hash(request.callSite)) === 1
+  );
 }
 
 export function getReceiverTypeFact(

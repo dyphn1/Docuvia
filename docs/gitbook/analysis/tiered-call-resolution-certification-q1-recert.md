@@ -151,3 +151,24 @@ Q1 has zero valid contradictions and lower bounds above `0.990` in both tracks, 
 Per task-provided provenance, #570, #576, and #578 were developed without consulting these labels. #578 was found because the amendment-3 evaluation produced zero proofs (a proof-count observation, not a label-agreement observation). The corrected evaluation uses the exact existing VS Code label SHA-256 `0fa6f2facec99ce22f99280747f726f3e57aabca7e8bd7be7c7d4f49a333c66f` and Docuvia label SHA-256 `397626b438267e43320d01ef5a646ccda29060d222b74136d156da033412a2a3`; the task-provided provenance says those implementation changes were developed without consulting them. No new labels were made. The artifact's `labelsOpenedAt` field records when the corrected evaluator loaded the existing label bytes; it does not claim that this was their first opening or a new labeling event.
 
 The active artifact pins implementation `8013b99b1410f1302c576178e557c4484735077a`, current Q1 configuration `96d314c147163bed22286b1116941a43c2065ed6d644bff8f77b2e449e9de728`, and artifact SHA-256 `c81a6de05c1cd954f33238f160ac45cbcf0368fee1efec6fa693f67c825e651f`. The prior artifact remains as superseded evidence. See [amendment-3-aggregate.json](tiered-call-resolution-certification-q1-recert-evidence/amendment-3-aggregate.json) for input hashes, proof-output hashes, parity counts, file-level Q1 rule hashes, full-precision metrics, and the event record of the failed attempt. Raw proof inventories and evaluator outputs remain outside the repository in `/private/tmp/docuvia-q1-recert/amendment-3-corrected/`; no sample-level label data was added.
+
+## Output-equivalent source changes
+
+Owner decision, 2026-12-26 (#623): a frozen Q1 source may change without a new certification when the change only alters how results are computed, and the evidence below exists. The certified artifact and its digest stay as they are.
+
+- **Same results:** both versions index the sources of both certified tracks, and every row of every table is the same. The one exception is `hydratedKnowledgeSha`, which names the snapshot commit of the run itself.
+- **Not empty:** the number of proofs per rule equals the count recorded in amendment 3. Two empty results are no evidence.
+- **Same rules:** no condition, threshold, or reason of a rule changes.
+- **On record:** [q1-output-equivalence.json](tiered-call-resolution-certification-q1-recert-evidence/q1-output-equivalence.json) names both digests and the results. `test/semantic-corpus/q1-rule-configuration.unit.test.ts` fails when the sources change without it.
+- One different row means that a full recertification is required.
+
+This is not a recertification: accuracy was not measured again. It is unchanged because the output is.
+
+### #623: hash each call site once
+
+| Track             | Files |    Q1 |  Q2 |    Q3 | Rows      |
+| ----------------- | ----: | ----: | --: | ----: | --------- |
+| VS Code workbench | 1,455 | 5,673 | 392 | 2,130 | identical |
+| Docuvia temporal  |   907 | 3,347 |  47 | 1,190 | identical |
+
+The counts equal amendment 3. The certified version was npm 1.34.1, whose analysis sources equal `main` before the change. `src/vscode-dts/vscode.d.ts` (742 KB) was removed from the VS Code sources: it is above the size limit, and `docuvia init` then does not treat the index as complete, while the certification runner ignored the file.

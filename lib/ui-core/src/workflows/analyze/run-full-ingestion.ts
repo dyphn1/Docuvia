@@ -13,7 +13,10 @@ import {
   runParseAndPersist,
 } from "../init/run-parse-and-persist.js";
 import { stampFullIngestionForTierB } from "../init/stamp-full-ingestion-for-tier-b.js";
-import { packCurrentGraphOntoKnowledgeBranch } from "../snapshot/pack-current-graph.js";
+import {
+  packCurrentGraphOntoKnowledgeBranch,
+  takeOverDecisions,
+} from "../snapshot/pack-current-graph.js";
 import { appendAnalyzeLogLine } from "./analyze-log-writer.js";
 import { stampFullCallResolution } from "./call-resolution-stats.js";
 import { ANALYZE_EVENTS, ANALYZE_MESSAGES } from "./analyze-messages.js";
@@ -162,6 +165,7 @@ export async function runFullIngestion(deps: {
   // than leaving it empty until the next manual `docuvia snapshot` or `git push`. Non-fatal: the
   // local graph above is already intact and reportable as a successful analyze either way.
   try {
+    await takeOverDecisions(workspaceRoot, store, git, hydrationService);
     await packCurrentGraphOntoKnowledgeBranch(
       workspaceRoot,
       store,

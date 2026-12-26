@@ -29,7 +29,10 @@ import {
 } from "./init-result.js";
 import { resolveDbPath } from "../../utils/resolve-db-path.js";
 import { listMissingSubmodules } from "../../utils/list-missing-submodules.js";
-import { packCurrentGraphOntoKnowledgeBranch } from "../snapshot/pack-current-graph.js";
+import {
+  packCurrentGraphOntoKnowledgeBranch,
+  takeOverDecisions,
+} from "../snapshot/pack-current-graph.js";
 
 export { resolveDbPath };
 
@@ -216,6 +219,7 @@ export class InitWorkflow {
         logger,
       });
       try {
+        await takeOverDecisions(workspaceRoot, store, git, hydrationService);
         await packCurrentGraphOntoKnowledgeBranch(
           workspaceRoot,
           store,

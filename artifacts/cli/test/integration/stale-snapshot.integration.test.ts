@@ -225,4 +225,51 @@ describe("a read command and a snapshot of another commit (#650)", () => {
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );
+
+  it(
+    "records the commit of an old-format snapshot it loads, so the next snapshot names it (#652)",
+    async () => {
+      const ref = `refs/heads/${GitConstants.KNOWLEDGE_ROOT}`;
+      const older = await git("rev-parse", GitConstants.KNOWLEDGE_ROOT);
+      const head = await commit(
+        "src/b.ts",
+        "export function onlyInB() { return 2; }\n",
+      );
+      await cli("analyze");
+      await cli("snapshot");
+      const oldFormat = await withoutSourceInMetadata(
+        GitConstants.KNOWLEDGE_ROOT,
+      );
+      await git("update-ref", ref, older);
+      await cli("hydrate", "--force");
+      expect((await local()).hasB).toBe(false);
+
+      await git("update-ref", ref, oldFormat);
+      await cli("hydrate");
+      expect(await local()).toEqual({ source: head, hasB: true });
+      await cli("snapshot");
+      expect(
+        await git("log", "-1", "--format=%B", GitConstants.KNOWLEDGE_ROOT),
+      ).toContain(`Docuvia-Source: ${head}`);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[error-handling] rebuilds the graph when its commit was rewritten and removed",
+    async () => {
+      await commit("src/gone.ts", "export function gone() { return 0; }\n");
+      await cli("analyze");
+      await git("reset", "-q", "--hard", "HEAD~1");
+      const head = await commit(
+        "src/b.ts",
+        "export function onlyInB() { return 2; }\n",
+      );
+      await git("reflog", "expire", "--expire=now", "--all");
+      await git("gc", "-q", "--prune=now");
+      await cli("analyze");
+      expect(await local()).toEqual({ source: head, hasB: true });
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
 });

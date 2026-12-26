@@ -1037,6 +1037,22 @@ describe("HydrationService.hydrate()", () => {
     },
   );
 
+  it("[boundary] forgets the old source commit when the loaded snapshot does not name one", async () => {
+    const git = makeMockGitProvider({
+      getBranchTipSha: vi.fn().mockResolvedValue("know-1"),
+      getCommitLog: vi.fn().mockResolvedValue([]),
+      readFileAtRef: vi.fn().mockResolvedValue(""),
+    });
+    const store = makeMockGraphStore();
+    store.meta.delete = vi.fn();
+
+    await new HydrationService(git).hydrate("/workspace", store);
+
+    expect(store.meta.delete).toHaveBeenCalledWith(
+      GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA,
+    );
+  });
+
   it("treats malformed snapshot metadata as absent instead of aborting hydration", async () => {
     const git = makeMockGitProvider({
       getBranchTipSha: vi.fn().mockResolvedValue("know-1"),

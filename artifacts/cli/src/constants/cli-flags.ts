@@ -13,6 +13,7 @@ export const CLI_FLAGS = {
   COLLAPSE: "--collapse=",
   PLATFORM: "--platform=",
   KEEP_DB: "--keep-db",
+  KEEP_DECISIONS: "--keep-decisions",
   SKIP_DB: "--skip-db",
   SKIP_GIT: "--skip-git",
   SKIP_HOOKS: "--skip-hooks",

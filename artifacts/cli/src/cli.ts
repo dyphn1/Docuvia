@@ -239,6 +239,7 @@ async function handleUninstall(ctx: CommandContext): Promise<void> {
     keepDb,
     ctx.isInteractive,
     removeSkillsFlag,
+    ctx.parser.hasFlag(CLI_FLAGS.KEEP_DECISIONS),
   );
 }
 

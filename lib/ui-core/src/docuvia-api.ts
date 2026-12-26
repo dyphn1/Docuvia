@@ -422,12 +422,16 @@ export const docuviaApi = {
     });
   },
 
-  async snapshot(scopeId: string, logger: ILogger): Promise<SnapshotResult> {
+  async snapshot(
+    scopeId: string,
+    logger: ILogger,
+    options?: { force?: boolean },
+  ): Promise<SnapshotResult> {
     const workspaceRoot = requireMemory<string>(
       scopeId,
       MemoryKeys.WORKSPACE_ROOT,
     );
-    return new SnapshotWorkflow(workspaceRoot, logger).execute();
+    return new SnapshotWorkflow(workspaceRoot, logger).execute(options);
   },
 
   async hydrate(

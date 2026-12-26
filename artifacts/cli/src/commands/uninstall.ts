@@ -1,14 +1,22 @@
 import crypto from "node:crypto";
+import * as fs from "fs/promises";
 import * as path from "path";
 import { ui } from "../ui/wizard.js";
 import { UI_MESSAGES } from "../constants/ui-messages.js";
 import { OUTPUT_FORMAT_MARKERS } from "../constants/cli-output-markers.js";
-import { selectPlatforms } from "../utils/platform-selection.js";
+import {
+  getAvailablePlatforms,
+  selectPlatforms,
+} from "../utils/platform-selection.js";
 import {
   docuviaMemory,
+  DOCUVIA_DIR_NAME,
   DocuviaError,
+  ErrorCodes,
   LogLevels,
   MemoryKeys,
+  PENDING_L3_DECISIONS_FILE_NAME,
+  UTF8_ENCODING,
 } from "@workspace/contracts";
 import { docuviaApi } from "@workspace/ui-core";
 import { createPinoBackedLogger } from "../logging/create-logger.js";
@@ -217,12 +225,51 @@ function handleSkillRemoval(workspaceRoot: string): void {
   }
 }
 
+/** What stays when everything else goes. */
+interface Keep {
+  graph: boolean;
+  decisions: boolean;
+}
+
+async function askWhatStays(): Promise<Keep> {
+  const { NOTHING, DECISIONS, GRAPH } = UI_MESSAGES.UNINSTALL_KEEP_CHOICES;
+  const choice = await ui.askSelect(
+    UI_MESSAGES.UNINSTALL_KEEP_SELECT,
+    [NOTHING, DECISIONS, GRAPH].map((name) => ({ name, value: name })),
+  );
+  return { graph: choice === GRAPH, decisions: choice === DECISIONS };
+}
+
+/**
+ * Puts the decisions on the knowledge branch, where `init` finds them again. Throws when that
+ * fails: nothing has been removed yet, and decisions cannot be rebuilt.
+ */
+async function saveDecisions(
+  workspaceRoot: string,
+  logger: UninstallLogger,
+): Promise<void> {
+  const scopeId = crypto.randomUUID();
+  docuviaMemory.createScope(scopeId);
+  docuviaMemory.set(scopeId, MemoryKeys.WORKSPACE_ROOT, workspaceRoot);
+  try {
+    await docuviaApi.snapshot(scopeId, logger, { force: true });
+  } catch (error: unknown) {
+    // Without a database, the branch already holds all there is.
+    const isMissing =
+      error instanceof DocuviaError && error.code === ErrorCodes.DB_NOT_FOUND;
+    if (!isMissing) throw error;
+  } finally {
+    docuviaMemory.deleteScope(scopeId);
+  }
+}
+
 async function runCleanupSteps(
   selectedPlatforms: Awaited<ReturnType<typeof selectPlatforms>>,
   workspaceRoot: string,
-  keepDb: boolean,
+  keep: Keep,
   logger: UninstallLogger,
 ): Promise<string[]> {
+  const keepDb = keep.graph;
   const failures = await uninstallPlatformHooks(
     selectedPlatforms,
     workspaceRoot,
@@ -233,7 +280,7 @@ async function runCleanupSteps(
 
   const gitHooksFailure = await removeGitHooksStep(
     workspaceRoot,
-    keepDb,
+    keep.graph || keep.decisions,
     logger,
   );
   if (gitHooksFailure) failures.push(gitHooksFailure);
@@ -253,6 +300,65 @@ async function runCleanupSteps(
   return failures;
 }
 
+/** Everything but the decisions, which `init` cannot rebuild. */
+async function cleanUpAroundDecisions(
+  selectedPlatforms: Awaited<ReturnType<typeof selectPlatforms>>,
+  workspaceRoot: string,
+  logger: UninstallLogger,
+): Promise<string[]> {
+  await saveDecisions(workspaceRoot, logger);
+  // Decisions that wait for a later commit are in a file of the folder that goes away.
+  const stagedPath = path.join(
+    workspaceRoot,
+    DOCUVIA_DIR_NAME,
+    PENDING_L3_DECISIONS_FILE_NAME,
+  );
+  const staged = await fs
+    .readFile(stagedPath, UTF8_ENCODING)
+    .catch(() => undefined);
+
+  const failures = await runCleanupSteps(
+    selectedPlatforms,
+    workspaceRoot,
+    { graph: false, decisions: true },
+    logger,
+  );
+
+  if (staged !== undefined) {
+    await fs.mkdir(path.dirname(stagedPath), { recursive: true });
+    await fs.writeFile(stagedPath, staged, UTF8_ENCODING);
+  }
+  ui.success(UI_MESSAGES.UNINSTALL_KEEP_DECISIONS_SAVED);
+  return failures;
+}
+
+/** Naming platforms means "only these": the rest still serves the other platforms (#688). */
+async function removeSelected(
+  selectedPlatforms: Awaited<ReturnType<typeof selectPlatforms>>,
+  onlyPlatforms: boolean,
+  workspaceRoot: string,
+  asked: Keep,
+  isInteractive: boolean,
+  logger: UninstallLogger,
+): Promise<string[]> {
+  if (onlyPlatforms) {
+    const failures = await uninstallPlatformHooks(
+      selectedPlatforms,
+      workspaceRoot,
+      logger,
+    );
+    ui.info(UI_MESSAGES.UNINSTALL_ONLY_PLATFORMS);
+    return failures;
+  }
+  const keep =
+    isInteractive && !asked.graph && !asked.decisions
+      ? await askWhatStays()
+      : asked;
+  return keep.decisions && !keep.graph
+    ? cleanUpAroundDecisions(selectedPlatforms, workspaceRoot, logger)
+    : runCleanupSteps(selectedPlatforms, workspaceRoot, keep, logger);
+}
+
 function reportUninstallOutcome(failures: string[]): void {
   if (failures.length > 0) {
     ui.warn(UI_MESSAGES.UNINSTALL_PARTIAL + failures.join(", "));
@@ -268,6 +374,7 @@ export async function uninstallCommand(
   keepDb: boolean = false,
   isInteractive: boolean = false,
   removeSkillFiles: boolean = false,
+  keepDecisions: boolean = false,
 ): Promise<void> {
   if (!workspaceRoot) {
     ui.error(UI_MESSAGES.UNINSTALL_INVALID_WORKSPACE_ROOT);
@@ -287,10 +394,13 @@ export async function uninstallCommand(
       isInteractive,
     );
 
-    const failures = await runCleanupSteps(
+    const failures = await removeSelected(
       selectedPlatforms,
+      platformFilter !== undefined ||
+        selectedPlatforms.length < getAvailablePlatforms().length,
       workspaceRoot,
-      keepDb,
+      { graph: keepDb, decisions: keepDecisions },
+      isInteractive,
       logger,
     );
 

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { TestSandbox } from "../../support/sandbox.js";
 import { resolve } from "path";
 import { execFileSync } from "child_process";
-import { existsSync, writeFileSync, readFileSync } from "fs";
+import { existsSync, writeFileSync, readFileSync, rmSync } from "fs";
 import { GitConstants } from "@workspace/contracts";
 import { REAL_SUBPROCESS_TEST_TIMEOUT_MS } from "../../support/integration-env.js";
 
@@ -165,6 +165,65 @@ describe("Command: docuvia uninstall", () => {
         { cwd: sandbox.dir, encoding: "utf8" },
       );
       expect(branchList).toContain(GitConstants.KNOWLEDGE_ROOT);
+    },
+    REAL_SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[state-diff] --keep-decisions: a later init brings the decisions back",
+    async () => {
+      const payload = resolve(sandbox.dir, ".git", "decisions.json");
+      const decision = {
+        title: "Keep the greeting short",
+        content: "It is read aloud.",
+        nodeType: "decision",
+        confidence: 0.9,
+      };
+      writeFileSync(payload, JSON.stringify({ decisions: [decision] }));
+      await sandbox.runGit(["add", "src"]);
+      await sandbox.runGit(["commit", "-q", "--no-verify", "-m", "seed"]);
+      await sandbox.runCli(["analyze"]);
+      const file = `--decisions-file=${payload}`;
+      await sandbox.runCli([
+        "analyze",
+        "src/index.ts",
+        "--agent-authored",
+        file,
+      ]);
+      await sandbox.runCli([
+        "analyze",
+        "src/index.ts",
+        "--agent-authored",
+        "--stage",
+        file,
+      ]);
+      const staged = resolve(sandbox.dir, ".docuvia/pending-l3-decisions.json");
+      const waiting = readFileSync(staged, "utf8");
+
+      const result = await sandbox.runCli(["uninstall", "--keep-decisions"]);
+      expect(result.exitCode).toBe(0);
+      expect(existsSync(resolve(sandbox.dir, ".docuvia/local.db"))).toBe(false);
+      expect(readFileSync(staged, "utf8")).toBe(waiting);
+
+      await sandbox.runCli(["init", "--platform="]);
+      const found = await sandbox.runCli(["query", "greeting short"]);
+      expect(found.stdout).toContain(decision.title);
+
+      // Deleting the folder by hand is the documented way to start over (#694).
+      rmSync(resolve(sandbox.dir, ".docuvia"), { recursive: true });
+      await sandbox.runCli(["analyze"]);
+      const again = await sandbox.runCli(["query", "greeting short"]);
+      expect(again.stdout).toContain(decision.title);
+      rmSync(resolve(sandbox.dir, ".docuvia"), { recursive: true });
+      await sandbox.runCli(["init", "--platform="]);
+      const cards = await sandbox.runGit([
+        "ls-tree",
+        "-r",
+        "--name-only",
+        GitConstants.KNOWLEDGE_ROOT,
+        "knowledge/_l3/",
+      ]);
+      expect(cards.stdout.trim().split("\n")).toHaveLength(1);
     },
     REAL_SUBPROCESS_TEST_TIMEOUT_MS,
   );

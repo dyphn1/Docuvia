@@ -25,6 +25,7 @@ vi.mock("@workspace/ui-core", () => ({
       failed: [],
     }),
     removeDocuviaDir: vi.fn().mockResolvedValue({ removed: true }),
+    snapshot: vi.fn(),
   },
 }));
 
@@ -86,11 +87,13 @@ vi.mock("../../../src/platforms/index.js", () => {
 
 const mockClean = vi.mocked(docuviaApi.clean);
 const mockUninstallGitHooks = vi.mocked(docuviaApi.uninstallGitHooks);
+const mockSnapshot = vi.mocked(docuviaApi.snapshot);
 const mockRemoveDocuviaDir = vi.mocked(docuviaApi.removeDocuviaDir);
 
 describe("uninstallCommand", () => {
   beforeEach(() => {
     mockClean.mockReset();
+    mockSnapshot.mockReset();
     mockUninstallGitHooks.mockReset();
     mockUninstallGitHooks.mockResolvedValue({
       postCommitRemoved: true,
@@ -293,6 +296,11 @@ describe("uninstallCommand", () => {
       expect(copilotInstance.uninstallHooks).toHaveBeenCalledWith(
         process.cwd(),
       );
+      // The other platforms still need these (#688).
+      expect(mockClean).not.toHaveBeenCalled();
+      expect(mockUninstallGitHooks).not.toHaveBeenCalled();
+      expect(mockRemoveDocuviaDir).not.toHaveBeenCalled();
+      expect(process.exitCode ?? 0).toBe(0);
     });
 
     it("reports an error and sets exitCode to 1 for an unknown platform slug", async () => {
@@ -302,6 +310,59 @@ describe("uninstallCommand", () => {
         expect.stringContaining("Unknown --platform value"),
       );
       expect(process.exitCode).toBe(1);
+    });
+  });
+
+  describe("--keep-decisions", () => {
+    it("[state-diff] saves the decisions first, then keeps only the branch", async () => {
+      mockClean.mockResolvedValue({ message: "Cleaned" } as any);
+      let keepsBranch: unknown;
+      mockUninstallGitHooks.mockImplementation(async (scopeId) => {
+        expect(mockSnapshot).toHaveBeenCalledTimes(1);
+        keepsBranch = docuviaMemory.get(scopeId, "keepDb");
+        return {
+          postCommitRemoved: true,
+          prePushRemoved: true,
+          knowledgeBranchDeleted: false,
+          failed: [],
+        };
+      });
+
+      await uninstallCommand(
+        process.cwd(),
+        undefined,
+        false,
+        false,
+        false,
+        true,
+      );
+
+      expect(mockSnapshot.mock.calls[0][2]).toEqual({ force: true });
+      expect(keepsBranch).toBe(true);
+      expect(mockClean).toHaveBeenCalled();
+      expect(mockRemoveDocuviaDir).toHaveBeenCalled();
+    });
+
+    it("[error-handling] removes nothing when the decisions cannot be saved", async () => {
+      mockSnapshot.mockRejectedValue(new Error("disk full"));
+
+      await uninstallCommand(
+        process.cwd(),
+        undefined,
+        false,
+        false,
+        false,
+        true,
+      );
+
+      expect(ui.warn).toHaveBeenCalledWith(
+        expect.stringContaining("disk full"),
+      );
+      expect(process.exitCode).toBe(1);
+      const claude = vi.mocked(ClaudePlatform).mock.results[0].value;
+      expect(claude.uninstallHooks).not.toHaveBeenCalled();
+      expect(mockUninstallGitHooks).not.toHaveBeenCalled();
+      expect(mockClean).not.toHaveBeenCalled();
     });
   });
 

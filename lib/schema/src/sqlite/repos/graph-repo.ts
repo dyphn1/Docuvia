@@ -262,10 +262,11 @@ export class GraphNodesRepo implements IGraphNodesRepo {
 
   /** Resolves an l2_node's id by (file path, symbol/file name), or undefined if not found. */
   findNodeIdByName(filePath: string, name: string): number | undefined {
+    // Of several members with this name, the last one, as in a complete build (#680).
     const pattern = JSON.stringify([filePath]);
     const row = this.db
       .prepare(
-        `SELECT id FROM ${SchemaTables.L2_NODES} WHERE ${SchemaColumns.PATH_PATTERNS} = ? AND name = ?`,
+        `SELECT id FROM ${SchemaTables.L2_NODES} WHERE ${SchemaColumns.PATH_PATTERNS} = ? AND name = ? ORDER BY id DESC LIMIT 1`,
       )
       .get(pattern, name) as { id: number } | undefined;
     return row?.id;

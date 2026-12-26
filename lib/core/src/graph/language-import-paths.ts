@@ -18,9 +18,6 @@ const hasExtension = (file: string, extensions: readonly string[]) =>
 
 export const isPythonFile = (file: string) =>
   hasExtension(file, PYTHON_EXTENSIONS);
-/** `from .api import get` in here lets others import `get` from the package. */
-export const isPythonPackageFile = (file: string) =>
-  path.posix.basename(file) === PYTHON_PACKAGE_FILE;
 const isCFile = (file: string) =>
   hasExtension(file, C_EXTENSIONS) || hasExtension(file, CPP_EXTENSIONS);
 

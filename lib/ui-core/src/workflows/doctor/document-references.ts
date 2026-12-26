@@ -1,13 +1,23 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { UTF8_ENCODING, type IGitProvider } from "@workspace/contracts";
+import {
+  DOCUVIA_DIR_NAME,
+  DOCUVIA_LOGS_DIR_NAME,
+  UTF8_ENCODING,
+  type IGitProvider,
+} from "@workspace/contracts";
 
 const DOCUMENT = /\.mdx?$/i;
 /** Documents that record the past are right to name what no longer exists. */
 const HISTORY =
-  /(?:^|\/)(?:changelog[^/]*|history[^/]*|(?:adrs?|decisions)\/.*)$/i;
+  /(?:^|\/)(?:changelog[^/]*|history[^/]*|(?:adrs?|decisions|archives?|results)\/.*)$/i;
 /** Input for tests, not text for readers. */
 const TEST_DATA = /(?:^|\/)(?:testdata|fixtures|__fixtures__|__snapshots__)\//i;
+const FULL_LIST = path.posix.join(
+  DOCUVIA_DIR_NAME,
+  DOCUVIA_LOGS_DIR_NAME,
+  "document-references.txt",
+);
 const MANIFEST = "package.json";
 const IGNORE_FILE = ".gitignore";
 const SUBMODULES_FILE = ".gitmodules";
@@ -344,4 +354,20 @@ export async function findBrokenReferences(
     }
   }
   return { documents: documents.length, broken };
+}
+
+/** Where the whole list was written, or `undefined` in a project that Docuvia has no folder in. */
+export async function saveFullList(
+  root: string,
+  described: string[],
+): Promise<string | undefined> {
+  try {
+    await fs.access(path.join(root, DOCUVIA_DIR_NAME));
+    const file = path.join(root, FULL_LIST);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, described.join("\n") + "\n");
+    return FULL_LIST;
+  } catch {
+    return undefined;
+  }
 }

@@ -41,6 +41,7 @@ import { probeDocuviaResolvable } from "./git-hook-resolvability.js";
 import {
   describeReferences,
   findBrokenReferences,
+  saveFullList,
 } from "./document-references.js";
 import * as path from "path";
 import * as fs from "fs/promises";
@@ -808,6 +809,10 @@ export class DoctorWorkflow {
       );
       if (documents === 0) return;
       const described = describeReferences(broken);
+      const fullList =
+        described.length > MAX_LISTED_REFERENCES
+          ? await saveFullList(this.workspaceRoot, described)
+          : undefined;
       diagnostics[DOCTOR_DIAGNOSTIC_KEYS.DOCUMENT_REFERENCES] =
         broken.length === 0
           ? {
@@ -819,6 +824,7 @@ export class DoctorWorkflow {
               message: DOCTOR_MESSAGES.DOCUMENT_REFERENCES_BROKEN(
                 described.length,
                 described.slice(0, MAX_LISTED_REFERENCES),
+                fullList,
               ),
               suggestion: DOCTOR_MESSAGES.DOCUMENT_REFERENCES_SUGGESTION,
             };

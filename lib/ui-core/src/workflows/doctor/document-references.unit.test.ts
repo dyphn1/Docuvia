@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   describeReferences,
   findBrokenReferences,
+  saveFullList,
 } from "./document-references.js";
 
 describe("findBrokenReferences()", () => {
@@ -88,8 +89,14 @@ describe("findBrokenReferences()", () => {
         "CHANGELOG.md": text,
         "docs/adr/0001.md": text,
         "docs/adrenaline.md": text,
+        "ci/archive/2025/plan.md": text,
+        "bench/results/run-1/report.md": text,
+        "docs/archived.md": text,
       }),
-    ).toEqual(["docs/adrenaline.md:1 lib/gone.ts"]);
+    ).toEqual([
+      "docs/adrenaline.md:1 lib/gone.ts",
+      "docs/archived.md:1 lib/gone.ts",
+    ]);
   });
 
   it("[invalid-input] stays silent when the notation leaves room for doubt", async () => {
@@ -236,5 +243,28 @@ describe("findBrokenReferences()", () => {
         listTrackedFilesWithBlobHash: async () => new Map([["README.md", "h"]]),
       }),
     ).toEqual({ documents: 1, broken: [] });
+  });
+});
+
+describe("saveFullList()", () => {
+  let root: string;
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "doc-list-"));
+  });
+  afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  it("[state-diff] writes every entry to a file and replaces an older list", async () => {
+    fs.mkdirSync(path.join(root, ".docuvia"));
+    await saveFullList(root, ["old.md:1 x"]);
+    const file = await saveFullList(root, ["a.md:1 x", "b.md:2 y"]);
+    expect(file).toBe(".docuvia/logs/document-references.txt");
+    expect(fs.readFileSync(path.join(root, file as string), "utf8")).toBe(
+      "a.md:1 x\nb.md:2 y\n",
+    );
+  });
+
+  it("[error-handling] creates nothing in a project without Docuvia, and names no file", async () => {
+    expect(await saveFullList(root, ["a.md:1 x"])).toBeUndefined();
+    expect(fs.readdirSync(root)).toEqual([]);
   });
 });

@@ -657,6 +657,7 @@ describe("InitWorkflow.execute()", () => {
     it("returns skippedExistingGraph:true and runs ensureGitBranchAndHooks but not discovery/parse/persist/pack when a project row and a populated L2 graph already exist", async () => {
       (store.projects.getFirst as any).mockReturnValue(existingProjectRow);
       (store.graph.count as any).mockReturnValue({ l2Nodes: 42, l3Nodes: 10 });
+      (store.meta.get as any).mockReturnValue("stamped");
 
       const knowledgeGit = docuviaFactory.resolve(TOKENS.KnowledgeGitService, {
         logger: createMockLogger(),
@@ -745,19 +746,29 @@ describe("InitWorkflow.execute()", () => {
       expect(known.getAllHashes()).toEqual([]);
     });
 
-    it("[boundary] still skips a graph without a stamp where there is no commit to name", async () => {
-      (store.projects.getFirst as any).mockReturnValue(existingProjectRow);
-      (store.graph.count as any).mockReturnValue({ l2Nodes: 42, l3Nodes: 0 });
-      (store.meta.get as any).mockReturnValue(undefined);
-      gitOverrides.getHeadSha = vi.fn().mockResolvedValue(undefined);
+    it.each([
+      [undefined, false],
+      ["true", true],
+    ])(
+      "[boundary] without a commit, the end marker %s decides whether to skip: %s",
+      async (marker, skipped) => {
+        (store.projects.getFirst as any).mockReturnValue(existingProjectRow);
+        (store.graph.count as any).mockReturnValue({ l2Nodes: 42, l3Nodes: 0 });
+        (store.meta.get as any).mockImplementation((key: string) =>
+          key === GitConstants.META_KEY_INGESTED_WITHOUT_COMMIT
+            ? marker
+            : undefined,
+        );
+        gitOverrides.getHeadSha = vi.fn().mockResolvedValue(undefined);
 
-      const result = await new InitWorkflow(
-        tmpDir,
-        createMockLogger(),
-      ).execute();
+        const result = await new InitWorkflow(
+          tmpDir,
+          createMockLogger(),
+        ).execute();
 
-      expect(result.skippedExistingGraph).toBe(true);
-    });
+        expect(result.skippedExistingGraph).toBe(skipped);
+      },
+    );
 
     it("does NOT take the light path when a project row exists but l2Nodes === 0 (matches dispatchAutoMode's !project || l2Nodes === 0 condition -- both must be satisfied to skip)", async () => {
       (store.projects.getFirst as any).mockReturnValue(existingProjectRow);

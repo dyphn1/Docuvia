@@ -38,6 +38,7 @@ import { UI_MESSAGES } from "./constants/ui-messages.js";
 import { CLI_ERROR_MESSAGES } from "./constants/cli-errors.js";
 import { ArgParser } from "./utils/arg-parser.js";
 import { resolveOutputFormat } from "./utils/resolve-output-format.js";
+import { runWithMemoryLimits } from "./utils/run-with-memory-limits.js";
 import { readTextFile } from "./utils/read-text-file.js";
 import { getPackageVersion } from "./utils/package-version.js";
 
@@ -422,6 +423,16 @@ async function runCommand(
 
   if (parser.hasFlag(CLI_FLAGS.HELP) || parser.hasFlag(CLI_FLAGS.HELP_SHORT)) {
     ui.log(getCommandUsageText(command));
+    return;
+  }
+
+  // Only `init` reads a whole project at once; for the others a second process costs more. A
+  // second process would ask the questions of an interactive run again.
+  if (
+    command === CLI_COMMANDS.INIT &&
+    !wantsInteractive &&
+    (await runWithMemoryLimits())
+  ) {
     return;
   }
 

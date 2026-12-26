@@ -154,19 +154,18 @@ describe("stampFullIngestionForTierB()", () => {
     ]);
   });
 
-  it("is a no-op on an unborn/headless HEAD (no commit to stamp against yet)", async () => {
+  it("[boundary] only marks the end of the ingestion when there is no commit (#672)", async () => {
     const store = makeMockStore();
-    const git = makeMockGitProvider(undefined);
-
     await stampFullIngestionForTierB({
       store,
-      git,
+      git: makeMockGitProvider(undefined),
       workspaceRoot: "/workspace",
       parsedResults,
     });
 
-    expect(store.meta.set).not.toHaveBeenCalled();
-    expect(readTierBQueue(store)).toEqual([]);
+    expect((store.meta.set as any).mock.calls).toEqual([
+      [GitConstants.META_KEY_INGESTED_WITHOUT_COMMIT, "true"],
+    ]);
   });
 
   it("does not queue anything when nothing was parsed, even with a valid headSha", async () => {

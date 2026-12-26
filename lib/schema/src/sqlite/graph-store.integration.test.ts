@@ -8,6 +8,7 @@ import {
   ErrorCodes,
   L3DecisionSources,
 } from "@workspace/contracts";
+import { SUBPROCESS_TEST_TIMEOUT_MS } from "@workspace/contracts/testing/timeouts";
 import { GraphStore } from "./graph-store.js";
 
 /** Test-only fixture helper: `l3_nodes` has no repo/insert method yet (deliberately out of scope
@@ -2396,7 +2397,8 @@ describe("Self-analysis: verify real knowledge graph structure", () => {
       name: "docuvia2",
       repoUrl: "file:///docuvia2",
     });
-  });
+    // The analysis that the post-commit hook starts can hold this database for a while (#634).
+  }, SUBPROCESS_TEST_TIMEOUT_MS);
 
   afterEach(async () => {
     if (store) await store.close();

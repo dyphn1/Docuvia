@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createHash } from "node:crypto";
+import os from "node:os";
 import type { DiscoveredFile } from "@workspace/contracts";
 import { AstProcessingService } from "./ast-processing.service.js";
 import { AstWorkerCrashError, type IASTWorkerPool } from "./ast-worker-pool.js";
@@ -55,6 +56,29 @@ describe("AstProcessingService.processFiles()", () => {
   afterEach(() => {
     vi.useRealTimers();
   });
+
+  it.each([
+    [1, 1],
+    [2, 2],
+    [500, Math.max(1, Math.min(4, os.availableParallelism() - 1))],
+  ])(
+    "[boundary] starts no more workers for %i files than they can use (#624)",
+    async (fileCount, expected) => {
+      const pool = makeFakePool(async () => ({
+        taskId: "t",
+        success: true,
+        data: emptyData,
+      }));
+      const initialize = vi.spyOn(pool, "initialize");
+      await new AstProcessingService(pool).processFiles(
+        "/workspace",
+        Array.from({ length: fileCount }, (_, i) => makeFile(`f${i}.ts`)),
+      );
+      expect(initialize).toHaveBeenCalledWith(
+        Math.min(expected, Math.max(1, os.availableParallelism() - 1)),
+      );
+    },
+  );
 
   it("returns all files under 'parsed' when every parse succeeds", async () => {
     const files = [makeFile("a.ts"), makeFile("b.ts"), makeFile("c.ts")];

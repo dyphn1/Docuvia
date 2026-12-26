@@ -19,6 +19,10 @@ import {
 import { detectLanguageForFile } from "../utils/language-detection.js";
 import { AstMessages } from "./ast-constants.js";
 
+/** Each worker holds a parser and its own heap. Writing the graph is single-threaded and takes most
+ *  of the time: nine workers instead of four saved 3% of it and cost up to 130 MB (#624). */
+const MAX_WORKERS = 4;
+
 export class AstProcessingService implements IAstProcessor {
   // `workerPool` is a required constructor parameter — no `?? new AstWorkerPool()` default.
   // Only `lib/ui-core`'s composition is allowed to construct a concrete service.
@@ -47,7 +51,10 @@ export class AstProcessingService implements IAstProcessor {
     filesToParse: DiscoveredFile[],
   ): Promise<AstProcessResult> {
     const pool = this.workerPool;
-    const workerCount = Math.max(1, (os.cpus().length || 4) - 1);
+    const workerCount = Math.max(
+      1,
+      Math.min(filesToParse.length, MAX_WORKERS, os.availableParallelism() - 1),
+    );
     await pool.initialize(workerCount);
 
     // Fallback preserved for behavioral parity — pre-existing smell (files with no detected

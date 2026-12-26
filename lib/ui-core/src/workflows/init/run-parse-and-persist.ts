@@ -53,7 +53,8 @@ export function markCallSitesAvailableAfterCompleteIngestion(input: {
 }
 
 export interface RunParseAndPersistResult {
-  parsedResults: ParsedAstFileResult[];
+  /** Names only: the syntax data of a whole project is large, and is stored by now (#624). */
+  parsedResults: Pick<ParsedAstFileResult, "file">[];
   failures: AstParseFailure[];
   tags: Set<string>;
   /** Issue #221: per-file Tier A call-site resolution counters from this run's persist, absent
@@ -69,6 +70,10 @@ export interface RunParseAndPersistLogEvents {
   fileSkippedOversized: string;
 }
 
+function releaseSourceText(files: DiscoveredFile[]): void {
+  for (const file of files) file.code = "";
+}
+
 /** Phase 4: AST parse, per-file language-tag merge, then hands off to `IGraphPersister` (the Domain Core service resolved from the factory) for graph persistence. */
 export async function runParseAndPersist(deps: {
   astProcessor: IAstProcessor;
@@ -76,6 +81,7 @@ export async function runParseAndPersist(deps: {
   store: IGraphStore;
   workspaceRoot: string;
   projectId: number;
+  /** In a full pass, `code` is emptied once it is parsed: a whole project must not stay in memory. */
   filesToParse: DiscoveredFile[];
   /** Full-discovery candidate count; omitted by delta ingestion, which can never claim a complete index. */
   candidateFileCount?: number;
@@ -108,6 +114,14 @@ export async function runParseAndPersist(deps: {
     filesToParse,
   );
 
+  if (candidateFileCount !== undefined) releaseSourceText(filesToParse);
+  const isIndexComplete =
+    candidateFileCount !== undefined &&
+    [failures, skippedOversized].every((files) => files.length === 0) &&
+    [filesToParse.length, candidateFileCount].every(
+      (count) => count === parsedResults.length,
+    );
+
   const tags = new Set(deps.tags);
   for (const result of parsedResults) {
     if (result.language) tags.add(result.language);
@@ -132,17 +146,11 @@ export async function runParseAndPersist(deps: {
     projectId,
     parsedResults,
     tags: Array.from(tags),
-    ...(candidateFileCount !== undefined &&
-    failures.length === 0 &&
-    skippedOversized.length === 0 &&
-    parsedResults.length === filesToParse.length &&
-    parsedResults.length === candidateFileCount
-      ? { sourceIndexComplete: true }
-      : {}),
+    ...(isIndexComplete ? { sourceIndexComplete: true } : {}),
   });
 
   return {
-    parsedResults,
+    parsedResults: parsedResults.map(({ file }) => ({ file })),
     failures,
     tags,
     callResolutionByFile: persistResult.callResolutionByFile,

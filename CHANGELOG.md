@@ -2,6 +2,17 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+# [1.32.0](https://github.com/dyphn1/Docuvia/compare/v1.31.0...v1.32.0) (2026-12-26)
+
+### Bug Fixes
+
+- **doctor:** do not call a missing remote a failure ([9a946e0](https://github.com/dyphn1/Docuvia/commit/9a946e04fac164fdd20e6709c114053666a6eab9)), closes [#649](https://github.com/dyphn1/Docuvia/issues/649)
+- **doctor:** report a document reference only when it is certain ([f5d3ac3](https://github.com/dyphn1/Docuvia/commit/f5d3ac36df77c7b1478fed6356caf66c66d5273a))
+
+### Features
+
+- **doctor:** list what documents name but the repository lacks ([8cef495](https://github.com/dyphn1/Docuvia/commit/8cef495388b07798e6fbd2ea8964cd8c4f3e4128)), closes [#590](https://github.com/dyphn1/Docuvia/issues/590) [#598](https://github.com/dyphn1/Docuvia/issues/598)
+
 # [1.31.0](https://github.com/dyphn1/Docuvia/compare/v1.30.2...v1.31.0) (2026-12-26)
 
 ### Bug Fixes

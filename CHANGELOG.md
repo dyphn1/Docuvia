@@ -2,6 +2,16 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+# [1.37.0](https://github.com/dyphn1/Docuvia/compare/v1.36.3...v1.37.0) (2026-12-26)
+
+### Bug Fixes
+
+- **graph:** refuse Go variables and shared Rust roots ([5e9620e](https://github.com/dyphn1/Docuvia/commit/5e9620e815c5062acd2f4b3400fdf3c779660d73))
+
+### Features
+
+- **graph:** find calls in Rust tests, examples and crates with own paths ([7f84248](https://github.com/dyphn1/Docuvia/commit/7f8424864dbbf92d673cefeed71c4c8ba6c54a6b)), closes [#712](https://github.com/dyphn1/Docuvia/issues/712) [#711](https://github.com/dyphn1/Docuvia/issues/711)
+
 ## [1.36.3](https://github.com/dyphn1/Docuvia/compare/v1.36.2...v1.36.3) (2026-12-26)
 
 ### Bug Fixes

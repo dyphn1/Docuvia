@@ -8,14 +8,14 @@ node scripts/version-baseline/compare.mjs artifacts/cli/dist/cli.js  # a local b
 node scripts/version-baseline/compare.mjs 1.35.0 --only=hugo,ripgrep # some of the projects
 ```
 
-It needs Node, Git and npm, and keeps projects and versions in `~/.cache/docuvia-version-baseline` (`--work=<folder>` changes that). All projects take about five minutes. Run nothing else meanwhile.
+It needs Node, Git and npm, and keeps projects and versions in `~/.cache/docuvia-version-baseline` (`--work=<folder>` changes that). All projects take about ten minutes. Run nothing else meanwhile.
 
-| Measured                     | How                                                                 |
-| ---------------------------- | ------------------------------------------------------------------- |
-| Time and memory of `init`    | Median of three, on six public projects at a fixed tag              |
-| Time and memory of an update | Median of three commits that each change one file                   |
-| Links lost or wrong          | The updated graph against a fresh `init` of the same commit         |
-| Links gone or new            | The candidate against the baseline; a person decides which is right |
+| Measured                     | How                                                                                            |
+| ---------------------------- | ---------------------------------------------------------------------------------------------- |
+| Time and memory of `init`    | Median of three (five when short), the versions take turns; six public projects at a fixed tag |
+| Time and memory of an update | Median of three commits that each change one file                                              |
+| Links lost or wrong          | The updated graph against a fresh `init` of the same commit                                    |
+| Links gone or new            | The candidate against the baseline, listed in `links-*.txt`; a person decides which is right   |
 
 ## Replacing the baseline
 

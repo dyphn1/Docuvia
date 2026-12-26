@@ -1,83 +1,83 @@
 {
-  "version": "1.37.0",
+  "version": "1.38.2",
   "recorded": "2026-12-27",
   "system": "darwin arm64, Node 24.22.1, 16 GB",
   "projects": {
     "requests": {
       "init": {
-        "seconds": 1.14,
-        "megabytes": 184
+        "seconds": 1.09,
+        "megabytes": 188
       },
       "update": {
         "seconds": 0.29,
-        "megabytes": 128
+        "megabytes": 129
       },
-      "links": 835,
+      "links": 878,
       "updateLost": 0,
       "updateWrong": 0
     },
     "hiredis": {
       "init": {
-        "seconds": 2.37,
-        "megabytes": 222
+        "seconds": 1.26,
+        "megabytes": 224
       },
       "update": {
-        "seconds": 0.36,
+        "seconds": 0.3,
         "megabytes": 133
       },
-      "links": 408,
+      "links": 429,
       "updateLost": 0,
       "updateWrong": 0
     },
     "fmt": {
       "init": {
-        "seconds": 2.21,
-        "megabytes": 300
+        "seconds": 3.86,
+        "megabytes": 273
       },
       "update": {
-        "seconds": 0.86,
-        "megabytes": 159
+        "seconds": 0.78,
+        "megabytes": 162
       },
-      "links": 964,
+      "links": 978,
       "updateLost": 0,
       "updateWrong": 0
     },
     "ripgrep": {
       "init": {
-        "seconds": 2.2,
-        "megabytes": 218
+        "seconds": 2.24,
+        "megabytes": 255
       },
       "update": {
-        "seconds": 0.28,
+        "seconds": 0.29,
         "megabytes": 129
       },
-      "links": 2219,
+      "links": 2916,
       "updateLost": 0,
       "updateWrong": 0
     },
     "hugo": {
       "init": {
-        "seconds": 17.54,
-        "megabytes": 366
+        "seconds": 21.39,
+        "megabytes": 378
       },
       "update": {
-        "seconds": 0.34,
-        "megabytes": 151
+        "seconds": 0.38,
+        "megabytes": 152
       },
-      "links": 7761,
+      "links": 8671,
       "updateLost": 0,
       "updateWrong": 0
     },
     "docuvia": {
       "init": {
-        "seconds": 18.45,
-        "megabytes": 893
+        "seconds": 19.22,
+        "megabytes": 909
       },
       "update": {
-        "seconds": 0.38,
+        "seconds": 0.46,
         "megabytes": 178
       },
-      "links": 13227,
+      "links": 13255,
       "updateLost": 0,
       "updateWrong": 0
     }

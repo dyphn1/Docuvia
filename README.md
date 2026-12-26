@@ -25,7 +25,7 @@ Which decisions are found depends on the project:
 
 When a change touches something marked "—", the brief names it under "Not verified" instead of staying silent.
 
-`--format=markdown` prints the same brief as a pull request comment with an impact map.
+`--format=markdown` prints the same brief as a pull request comment with an impact map. `--format=html` prints it as one page to open in a browser: `npx docuvia review main --format=html > review.html`.
 
 Also included:
 

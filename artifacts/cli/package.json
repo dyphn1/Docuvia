@@ -48,6 +48,8 @@
     "vitest": "^1.6.1"
   },
   "dependencies": {
+    "@coldtea/pr-lens-renderer": "0.6.3",
+    "@coldtea/pr-lens-schema": "0.10.0",
     "@inquirer/checkbox": "^5.2.1",
     "@inquirer/prompts": "^8.5.2",
     "@modelcontextprotocol/sdk": "^1.29.0",

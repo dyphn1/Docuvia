@@ -105,12 +105,13 @@ export const CLI_FLAGS = {
  *  prose; `prompt` (query only) emits the `<docuvia_context>` XML block agents are primed on; `json`
  *  emits the command's structured result verbatim (`JSON.stringify`) — mainly for the Bash-fallback/
  *  non-MCP path, mirroring what MCP tools (#49) will return natively; `markdown` (review only) is
- *  ready to post as a pull-request comment. */
+ *  ready to post as a pull-request comment; `html` (review only) is a page to open in a browser. */
 export const CLI_OUTPUT_FORMATS = {
   HUMAN: "human",
   PROMPT: "prompt",
   JSON: "json",
   MARKDOWN: "markdown",
+  HTML: "html",
 } as const;
 export type CliOutputFormat =
   (typeof CLI_OUTPUT_FORMATS)[keyof typeof CLI_OUTPUT_FORMATS];

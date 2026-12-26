@@ -7,10 +7,10 @@ import {
 } from "../constants/review-html.js";
 import { impactMap, isGuess, type ImpactMap } from "./review-impact-map.js";
 
-/** The renderer refuses longer labels. */
-const MAX_LABEL = 120;
-/** The renderer wants a commit; the page itself never shows this one. */
-const UNKNOWN_SHA = "0".repeat(40);
+/** What fits on a box; the lists hold the full paths. */
+const MAX_LABEL = 40;
+/** The renderer wants commits, in SHA-1 form only. The page does not show them. */
+const UNUSED_SHA = "0".repeat(40);
 
 /** ASCII only, so that a Windows shell that redirects the page to a file cannot garble it. */
 function html(text: string): string {
@@ -20,16 +20,21 @@ function html(text: string): string {
   );
 }
 
-/** The end of a path says more than its start. */
+/** The end of a path says more than its start. The renderer drops control characters, which would
+ *  make two names look the same, so they are spelled out. */
 function label(text: string): string {
-  return text.length > MAX_LABEL ? `…${text.slice(1 - MAX_LABEL)}` : text;
+  const visible = text.replace(
+    /[\p{Cc}\p{Cs}]/gu,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+  const letters = [...visible];
+  return letters.length > MAX_LABEL
+    ? `…${letters.slice(1 - MAX_LABEL).join("")}`
+    : visible;
 }
 
 /** Our own map in, PR Lens's document out: the only place that knows its format. */
-async function drawMap(
-  { changed, names, edges }: ImpactMap,
-  versions: ReviewResult["brief"]["versions"],
-): Promise<string> {
+async function drawMap({ changed, names, edges }: ImpactMap): Promise<string> {
   const { render } = await import("@coldtea/pr-lens-renderer");
   const { parseGraphDoc } = await import("@coldtea/pr-lens-schema");
   const id = (name: string) => `n${names.indexOf(name)}`;
@@ -40,8 +45,8 @@ async function drawMap(
     lenses: ["architecture"],
     provenance: {
       repo: { owner: "local", name: "repository" },
-      base: { sha: versions.baseSha ?? UNKNOWN_SHA },
-      head: { sha: versions.headSha ?? UNKNOWN_SHA },
+      base: { sha: UNUSED_SHA },
+      head: { sha: UNUSED_SHA },
     },
     // Two columns whatever the size of the change, so the text stays readable.
     lanes: [
@@ -62,9 +67,7 @@ async function drawMap(
       kind: "dependency",
       delta: "unchanged",
       emphasis: guess ? "muted" : "normal",
-      label: guess
-        ? PAGE.possible(dependents.size)
-        : TEXT.files(dependents.size),
+      label: PAGE.dependents(dependents.size, guess),
     })),
   });
   const image = (theme: "light" | "dark") =>
@@ -74,16 +77,20 @@ async function drawMap(
   return `<picture><source media="(prefers-color-scheme: dark)" srcset="${image("dark")}"><img src="${image("light")}" alt="${html(PAGE.mapAlt(names.length, edges.length))}"></picture>`;
 }
 
-async function renderImpact({
-  affectedNodes,
-  brief,
-}: ReviewResult): Promise<string> {
+async function renderImpact({ affectedNodes }: ReviewResult): Promise<string> {
   if (affectedNodes.length === 0) return `<p>${html(TEXT.NO_IMPACT)}</p>`;
   const map = impactMap(affectedNodes);
   if (map.names.length === 0) return `<p>${html(TEXT.INSIDE_ONE_FOLDER)}</p>`;
+  let drawing: string;
+  try {
+    drawing = await drawMap(map);
+  } catch {
+    // The decisions matter more than the picture, and the lists hold the same facts.
+    return `<p>${html(PAGE.NO_DRAWING)}</p>`;
+  }
   return [
     `<p class="note">${html(map.grouped ? PAGE.LEGEND_FOLDERS : PAGE.LEGEND)}</p>`,
-    `<div class="map">${await drawMap(map, brief.versions)}</div>`,
+    `<div class="map">${drawing}</div>`,
     ...(map.omitted > 0
       ? [`<p class="note">${html(TEXT.moreArrows(map.omitted))}</p>`]
       : []),
@@ -130,7 +137,7 @@ export async function renderReviewHtml(result: ReviewResult): Promise<string> {
 </head>
 <body>
 <h1>${html(PAGE.TITLE)}</h1>
-<p class="note">${html(PAGE.summary(result.baseRef, filesChanged.length, brief.decisions.length))}</p>
+<p class="note">${html(PAGE.summary(result.baseRef, filesChanged.length, brief.decisions.length, result.riskLevel))}</p>
 <h2>${html(TEXT.DECISIONS)}</h2>
 ${
   brief.decisions.length > 0

@@ -1,5 +1,3 @@
-import { REVIEW_MARKDOWN } from "./review-markdown.js";
-
 const count = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
@@ -13,11 +11,19 @@ export const REVIEW_HTML = {
   LEGEND_FOLDERS:
     "Files are grouped by folder. An arrow leads to files that depend on the change; a faint one marked “possible” is not confirmed. Effects inside one folder are not drawn; the full list is below.",
   ONLY_POSSIBLE: " (only possible)",
-  possible: (files: number) => `${REVIEW_MARKDOWN.files(files)}, possible`,
+  NO_DRAWING:
+    "The map could not be drawn; the lists below hold the same facts.",
+  dependents: (n: number, guess: boolean) =>
+    guess ? `${n} possible` : count(n, "dependent", "dependents"),
   mapAlt: (boxes: number, arrows: number) =>
     `Impact map with ${count(boxes, "place", "places")} and ${count(arrows, "arrow", "arrows")}; the lists below hold the same information.`,
-  summary: (baseRef: string | null, files: number, decisions: number) =>
-    `${baseRef ? `Compared with ${baseRef}: ` : ""}${count(files, "changed file", "changed files")}, ${count(decisions, "decision", "decisions")} for you.`,
+  summary: (
+    baseRef: string | null,
+    files: number,
+    decisions: number,
+    riskLevel: string,
+  ) =>
+    `${baseRef ? `Compared with ${baseRef}: ` : ""}${count(files, "changed file", "changed files")}, ${count(decisions, "decision", "decisions")} for you. Risk level: ${riskLevel}.`,
   dependentsOf: (file: string, dependents: number) =>
     `${file}: ${count(dependents, "dependent", "dependents")}`,
 } as const;

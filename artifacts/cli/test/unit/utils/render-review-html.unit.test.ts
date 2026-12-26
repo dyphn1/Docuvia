@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReviewResult } from "@workspace/ui-core";
 import { renderReviewHtml } from "../../../src/utils/render-review-html.js";
 
@@ -30,6 +30,43 @@ function drawing(page: string): string {
 const module = (name: string) => ({ name, type: "module" });
 
 describe("renderReviewHtml()", () => {
+  afterEach(() => vi.doUnmock("@coldtea/pr-lens-renderer"));
+
+  it("[error-handling] still shows everything else when the map cannot be drawn", async () => {
+    vi.doMock("@coldtea/pr-lens-renderer", () => ({
+      render: () => {
+        throw new Error("no layout");
+      },
+    }));
+    const page = await renderReviewHtml(
+      review({
+        affectedNodes: [{ file: "a.ts", impactedBy: [module("b.ts")] }],
+      }),
+    );
+    expect(page).toContain("The map could not be drawn");
+    expect(page).toContain("a.ts: 1 dependent<");
+  });
+
+  it("[boundary] draws for SHA-256 commits and keeps control characters visible", async () => {
+    const page = await renderReviewHtml(
+      review({
+        affectedNodes: [
+          { file: "a.ts", impactedBy: [module("x\u0001.ts"), module("x.ts")] },
+        ],
+        brief: {
+          versions: {
+            baseSha: "a".repeat(64),
+            headSha: "b".repeat(64),
+            graphSha: null,
+          },
+          decisions: [],
+          unverified: [],
+        },
+      }),
+    );
+    expect(drawing(page)).toContain("x\\u0001.ts");
+  });
+
   it("[happy] puts the decision with its quoted lines before the map and the gaps", async () => {
     const page = await renderReviewHtml(
       review({
@@ -53,7 +90,7 @@ describe("renderReviewHtml()", () => {
       }),
     );
     const order = [
-      "Compared with main: 1 changed file, 1 decision for you.",
+      "Compared with main: 1 changed file, 1 decision for you. Risk level: LOW.",
       "Drop the table?",
       "Before: <code>x.sql:7</code>",
       "After: <code>x.sql:8</code>",
@@ -80,7 +117,7 @@ describe("renderReviewHtml()", () => {
         ],
       }),
     );
-    expect(drawing(page)).toContain("1 file, possible");
+    expect(drawing(page)).toContain("1 possible");
     expect(page).toContain("<code>src/guess.ts</code> (only possible)");
     expect(page).toContain("<code>src/real.ts</code></li>");
     expect(page).toContain("1 dependents are only possible ones");

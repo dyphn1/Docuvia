@@ -2,6 +2,12 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.34.3](https://github.com/dyphn1/Docuvia/compare/v1.34.2...v1.34.3) (2026-12-26)
+
+### Bug Fixes
+
+- **hook:** cover the PowerShell tool, and add the same content once ([3052849](https://github.com/dyphn1/Docuvia/commit/3052849aa1f1f58ab400eb04015f07a8cf60ca89)), closes [#647](https://github.com/dyphn1/Docuvia/issues/647)
+
 ## [1.34.2](https://github.com/dyphn1/Docuvia/compare/v1.34.1...v1.34.2) (2026-12-26)
 
 ### Bug Fixes

@@ -2,6 +2,12 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.38.3](https://github.com/dyphn1/Docuvia/compare/v1.38.2...v1.38.3) (2026-12-26)
+
+### Bug Fixes
+
+- **init:** keep uncommitted changes out of the shared graph ([37b054f](https://github.com/dyphn1/Docuvia/commit/37b054f8951bff9903e57d335b6710fc50f62868)), closes [#635](https://github.com/dyphn1/Docuvia/issues/635)
+
 ## [1.38.2](https://github.com/dyphn1/Docuvia/compare/v1.38.1...v1.38.2) (2026-12-26)
 
 ### Bug Fixes

@@ -26,6 +26,7 @@ export function buildInitResult(input: {
   failures: AstParseFailure[];
   filesSkippedOversized: number;
   missingSubmodules?: readonly string[];
+  uncommittedCount?: number;
 }): InitResult {
   const {
     filesRequested,
@@ -34,6 +35,7 @@ export function buildInitResult(input: {
     failures,
     filesSkippedOversized,
     missingSubmodules = [],
+    uncommittedCount = 0,
   } = input;
 
   const message =
@@ -46,10 +48,14 @@ export function buildInitResult(input: {
   return {
     success: true,
     partialFailure: filesFailed > 0 || missingSubmodules.length > 0,
-    message:
-      missingSubmodules.length > 0
-        ? message + INIT_MESSAGES.MISSING_SUBMODULES(missingSubmodules)
-        : message,
+    message: [
+      message,
+      missingSubmodules.length > 0 &&
+        INIT_MESSAGES.MISSING_SUBMODULES(missingSubmodules),
+      uncommittedCount > 0 && INIT_MESSAGES.UNCOMMITTED(uncommittedCount),
+    ]
+      .filter(Boolean)
+      .join(""),
     filesRequested,
     filesParsed,
     filesFailed,

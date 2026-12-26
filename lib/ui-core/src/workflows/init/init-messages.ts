@@ -20,6 +20,9 @@ export const INIT_MESSAGES = {
     `Project initialized — ${failed} of ${requested} files failed to parse (see .docuvia/logs/init.log)`,
   SUCCESS_WITH_SKIPPED_OVERSIZED: (skipped: number) =>
     `Project initialized successfully — ${skipped} oversized file(s) skipped (see .docuvia/logs/init.log)`,
+  /** #635: the graph is the one of HEAD. */
+  UNCOMMITTED: (count: number) =>
+    `\n${count} source file${count === 1 ? " has" : "s have"} uncommitted changes. The graph has the last commit; a commit updates it.`,
   /** Issue #626: appended to the result when submodules could not be read. */
   MISSING_SUBMODULES: (submodules: readonly string[]) =>
     `. Not in the graph, because they are not checked out: ${submodules.join(", ")}. Run "git submodule update --init --recursive", then "docuvia analyze --force"`,

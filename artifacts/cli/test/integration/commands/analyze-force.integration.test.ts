@@ -186,4 +186,72 @@ describe("analyze --force (#618)", () => {
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );
+
+  it(
+    "[state-diff] the shared graph has what is committed, not what is on disk (#635)",
+    async () => {
+      const readGraph = () => {
+        const db = new Database(dbPath(), { readonly: true });
+        try {
+          return db
+            .prepare("SELECT node_key FROM l2_nodes ORDER BY node_key")
+            .pluck()
+            .all() as string[];
+        } finally {
+          db.close();
+        }
+      };
+      const file = (name: string) => resolve(sandbox.dir, name);
+      await sandbox.setup({
+        initGit: true,
+        files: {
+          ...FILES,
+          "src/moved.ts": "export function moved() {}\n",
+          "src/staged.ts": "export function staged() {}\n",
+        },
+      });
+      await sandbox.runGit(["add", "-A"]);
+      await sandbox.runGit(["commit", "-q", "--no-verify", "-m", "files"]);
+
+      // Changed, deleted, renamed, staged and new files.
+      await writeFile(file("src/target.ts"), "export function draft() {}\n");
+      await rm(file("src/caller.ts"));
+      await sandbox.runGit(["mv", "src/moved.ts", "src/elsewhere.ts"]);
+      await writeFile(file("src/staged.ts"), "export function other() {}\n");
+      await writeFile(file("src/added.ts"), "export function added() {}\n");
+      await sandbox.runGit(["add", "src/staged.ts", "src/added.ts"]);
+      await writeFile(file("src/new.ts"), "export function fresh() {}\n");
+
+      const { stdout, stderr } = await sandbox.runCli(["init", "--platform="]);
+      expect(stdout + stderr).toContain("uncommitted changes");
+      expect(readGraph()).toEqual([
+        "src/caller.ts",
+        "src/caller.ts#go",
+        "src/moved.ts",
+        "src/moved.ts#moved",
+        "src/staged.ts",
+        "src/staged.ts#staged",
+        "src/target.ts",
+        "src/target.ts#run",
+      ]);
+
+      // A commit brings all of it into the graph.
+      await sandbox.runGit(["add", "-A"]);
+      await sandbox.runGit(["commit", "-q", "--no-verify", "-m", "all"]);
+      await sandbox.runCli(["analyze"]);
+      expect(readGraph()).toEqual([
+        "src/added.ts",
+        "src/added.ts#added",
+        "src/elsewhere.ts",
+        "src/elsewhere.ts#moved",
+        "src/new.ts",
+        "src/new.ts#fresh",
+        "src/staged.ts",
+        "src/staged.ts#other",
+        "src/target.ts",
+        "src/target.ts#draft",
+      ]);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
 });

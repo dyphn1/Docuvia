@@ -20,7 +20,11 @@ import {
 } from "@workspace/contracts";
 import { GitConstants } from "@workspace/contracts";
 import { GitMessages } from "./git-constants.js";
-import { computeL2GitPathsByNodeId, renderL3Card } from "./l3-card-renderer.js";
+import {
+  computeL2GitPathsByNodeId,
+  lastKnownPath,
+  renderL3Card,
+} from "./l3-card-renderer.js";
 import { toL2NodeId } from "../constants/node-ids.js";
 
 // Bounded concurrency for the per-symbol/per-file markdown write loop below, mirroring old
@@ -382,7 +386,7 @@ export class SnapshotRendererService implements ISnapshotRenderer {
     await Promise.all(
       l3Rows.map(async (row) => {
         if (!row.content_hash) return;
-        const l2Path = l2GitPaths.get(row.l2_node_id);
+        const l2Path = l2GitPaths.get(row.l2_node_id) ?? lastKnownPath(row);
         if (!l2Path) return;
         await fs.writeFile(
           path.join(l3Dir, `${row.content_hash}.md`),

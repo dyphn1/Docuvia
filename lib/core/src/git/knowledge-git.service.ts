@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type {
   IGitProvider,
+  HookRemoval,
   IKnowledgeGitService,
   ILogger,
   KnowledgeBranchSyncResult,
@@ -14,6 +15,7 @@ import {
 import { GitConstants, parseSourceTrailer } from "@workspace/contracts";
 import { GitMessages } from "./git-constants.js";
 import { withKnowledgeBranchLock } from "./knowledge-branch-lock.js";
+import { carryOverDecisions } from "./carry-over-decisions.js";
 
 /** Escapes regex metacharacters in a literal string before embedding it in a `RegExp` — used by
  *  `DOCUVIA_HOOK_BLOCK_PATTERN` below (defensive; `DOCUVIA_HOOK_HEADER_COMMENT` itself carries no
@@ -372,9 +374,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
    * miss). Preserves any non-Docuvia content in the file byte-for-byte, and deletes a file that
    * held nothing else. Non-fatal by design.
    */
-  public async removePostCommitHook(
-    cwd: string,
-  ): Promise<{ removed: boolean }> {
+  public async removePostCommitHook(cwd: string): Promise<HookRemoval> {
     const hookName = GitConstants.POST_COMMIT_HOOK_NAME;
 
     const existingHook = await this.git.readHookFile(cwd, hookName);
@@ -406,13 +406,13 @@ export class KnowledgeGitService implements IKnowledgeGitService {
         }
         if (this.hasAnyPostCommitMarker(remainder)) {
           this.logger.warn(GitMessages.HOOK_EDITED_BY_HAND(hookName));
-          return { removed: false };
+          return { removed: false, isLeft: true };
         }
       } catch (err) {
         this.logger.warn(GitMessages.FAILED_TO_REMOVE_POST_COMMIT_HOOK, {
           error: err instanceof Error ? err.message : String(err),
         });
-        return { removed: false };
+        return { removed: false, isLeft: true };
       }
 
       this.logger.info(GitMessages.REMOVED_POST_COMMIT_HOOK);
@@ -447,7 +447,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
    * sync-knowledge, and pre `--fallback-ast` env-gate) content variants of its own (SKSCHED-003;
    * the 2026-07 C#/TS benchmark environment-detection follow-up). Non-fatal by design.
    */
-  public async removePrePushHook(cwd: string): Promise<{ removed: boolean }> {
+  public async removePrePushHook(cwd: string): Promise<HookRemoval> {
     const hookName = GitConstants.PRE_PUSH_HOOK_NAME;
 
     const existingHook = await this.git.readHookFile(cwd, hookName);
@@ -480,13 +480,13 @@ export class KnowledgeGitService implements IKnowledgeGitService {
         }
         if (remainder.includes(GitConstants.PRE_PUSH_HOOK_MARKER)) {
           this.logger.warn(GitMessages.HOOK_EDITED_BY_HAND(hookName));
-          return { removed: false };
+          return { removed: false, isLeft: true };
         }
       } catch (err) {
         this.logger.warn(GitMessages.FAILED_TO_REMOVE_PRE_PUSH_HOOK, {
           error: err instanceof Error ? err.message : String(err),
         });
-        return { removed: false };
+        return { removed: false, isLeft: true };
       }
 
       this.logger.info(GitMessages.REMOVED_PRE_PUSH_HOOK);
@@ -587,6 +587,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
         // fallback quietly to current timestamp
       }
     }
+    await carryOverDecisions(this.git, cwd, branchName, sourceDir);
     await this.git.packDirectoryToBranch(
       cwd,
       sourceDir,

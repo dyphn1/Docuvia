@@ -142,7 +142,8 @@ describe("importL3CardsFromKnowledgeBranch", () => {
         return Promise.resolve(undefined);
       }),
     });
-    const store = makeStore({ importCard });
+    const findNodeIdByNodeKey = vi.fn().mockReturnValue(undefined);
+    const store = makeStore({ findNodeIdByNodeKey, importCard });
 
     const result = await importL3CardsFromKnowledgeBranch(
       git,
@@ -153,6 +154,14 @@ describe("importL3CardsFromKnowledgeBranch", () => {
 
     expect(importCard).not.toHaveBeenCalled();
     expect(result).toEqual({ cardsFound: 1, imported: 0 });
+
+    // The file came back after that snapshot: the decision names it itself.
+    findNodeIdByNodeKey.mockReturnValue(7);
+    importCard.mockReturnValue({ id: 1, imported: true });
+    await importL3CardsFromKnowledgeBranch(git, "/repo", "sha1", store);
+    expect(importCard).toHaveBeenCalledWith(
+      expect.objectContaining({ l2NodeId: 7 }),
+    );
   });
 
   it("skips a card whose resolved nodeKey has no matching local l2_node_id yet", async () => {

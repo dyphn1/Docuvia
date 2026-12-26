@@ -4,6 +4,7 @@ import {
   DOCUVIA_DIR_NAME,
   DocuviaError,
   ErrorCodes,
+  PENDING_L3_DECISIONS_FILE_NAME,
   type ILogger,
 } from "@workspace/contracts";
 import { isPathWithinWorkspace } from "../../utils/is-path-within-workspace.js";
@@ -23,6 +24,7 @@ const REMOVE_DOCUVIA_DIR_MESSAGES = {
 export async function removeDocuviaDataDir(
   workspaceRoot: string,
   logger: ILogger,
+  { keepStagedDecisions = false }: { keepStagedDecisions?: boolean } = {},
 ): Promise<{ removed: boolean }> {
   const dirPath = path.join(workspaceRoot, DOCUVIA_DIR_NAME);
 
@@ -35,15 +37,21 @@ export async function removeDocuviaDataDir(
     );
   }
 
-  let exists = true;
-  try {
-    await fs.access(dirPath);
-  } catch {
-    exists = false;
+  const entries = await fs.readdir(dirPath).catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  });
+  if (!entries) {
+    logger.debug(REMOVE_DOCUVIA_DIR_MESSAGES.NOT_FOUND);
+    return { removed: false };
   }
 
-  if (!exists) {
-    logger.debug(REMOVE_DOCUVIA_DIR_MESSAGES.NOT_FOUND);
+  if (keepStagedDecisions && entries.includes(PENDING_L3_DECISIONS_FILE_NAME)) {
+    // The file is never read or written here, so nothing can go wrong with it.
+    for (const entry of entries) {
+      if (entry === PENDING_L3_DECISIONS_FILE_NAME) continue;
+      await fs.rm(path.join(dirPath, entry), { recursive: true, force: true });
+    }
     return { removed: false };
   }
 

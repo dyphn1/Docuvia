@@ -23,6 +23,12 @@ export interface KnowledgeBranchSyncResult {
   branchTipSha?: string;
 }
 
+/** `isLeft`: Docuvia's lines are still in the hook, because they were edited or cannot be written. */
+export interface HookRemoval {
+  removed: boolean;
+  isLeft?: boolean;
+}
+
 /**
  * Docuvia-specific git behavior — implemented by `lib/core/git` on top of `IGitProvider`.
  * This is the "generating knowledge branches" example named directly in
@@ -51,14 +57,14 @@ export interface IKnowledgeGitService {
    * either marker is a clean no-op (`{ removed: false }`). Never throws — non-fatal by the same
    * convention as the install methods.
    */
-  removePostCommitHook(cwd: string): Promise<{ removed: boolean }>;
+  removePostCommitHook(cwd: string): Promise<HookRemoval>;
   /**
    * Removes the Docuvia pre-push hook block from `.git/hooks/pre-push`, preserving any
    * non-Docuvia content in the same file byte-for-byte (phase1-decision-integration.md §10a) —
    * `uninstall`'s symmetric counterpart to `installPrePushHook`. A hook file that's absent or
    * doesn't carry the marker is a clean no-op (`{ removed: false }`). Never throws.
    */
-  removePrePushHook(cwd: string): Promise<{ removed: boolean }>;
+  removePrePushHook(cwd: string): Promise<HookRemoval>;
   /**
    * `uninstall`'s teardown of the hidden knowledge branch itself — the orphan branch
    * `ensureKnowledgeBranch` creates. `{ deleted: false }` (never throws) when the branch doesn't

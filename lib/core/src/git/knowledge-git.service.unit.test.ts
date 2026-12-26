@@ -810,7 +810,7 @@ describe("KnowledgeGitService.removePostCommitHook() (phase1-decision-integratio
       const result = await new KnowledgeGitService(git, logger)[remove](
         "/workspace",
       );
-      expect(result).toEqual({ removed: false });
+      expect(result).toEqual({ removed: false, isLeft: true });
       expect(git.writeHookFile).not.toHaveBeenCalled();
       expect(git.deleteHookFile).not.toHaveBeenCalled();
       expect(logger.events.map((e) => e.message).join()).toContain("by hand");
@@ -826,7 +826,7 @@ describe("KnowledgeGitService.removePostCommitHook() (phase1-decision-integratio
     const result = await new KnowledgeGitService(git).removePostCommitHook(
       "/workspace",
     );
-    expect(result).toEqual({ removed: false });
+    expect(result).toEqual({ removed: false, isLeft: true });
     expect(git.writeHookFile).toHaveBeenCalledWith(
       "/workspace",
       GitConstants.POST_COMMIT_HOOK_NAME,
@@ -906,7 +906,7 @@ describe("KnowledgeGitService.removePostCommitHook() (phase1-decision-integratio
 
     const result = await service.removePostCommitHook("/workspace");
 
-    expect(result).toEqual({ removed: false });
+    expect(result).toEqual({ removed: false, isLeft: true });
     expect(logger.events.some((e) => e.level === "warn")).toBe(true);
   });
 
@@ -1064,7 +1064,7 @@ describe("KnowledgeGitService.removePrePushHook() (phase1-decision-integration.m
 
     const result = await service.removePrePushHook("/workspace");
 
-    expect(result).toEqual({ removed: false });
+    expect(result).toEqual({ removed: false, isLeft: true });
     expect(logger.events.some((e) => e.level === "warn")).toBe(true);
   });
 });

@@ -139,6 +139,13 @@ export interface IGitProvider {
     ref: string,
     filePath: string,
   ): Promise<string | undefined>;
+  /** The id of the content of `filePath` in each commit, in one call; equal ids are equal files.
+   *  A commit without the file is left out. */
+  getBlobIds(
+    cwd: string,
+    shas: readonly string[],
+    filePath: string,
+  ): Promise<Map<string, string>>;
   /**
    * Names of the files directly inside `dirPath` at `ref` (`git ls-tree --name-only <ref> --
    * <dirPath>/`, full repo-relative posix paths, not basenames), or `[]` if `ref`/`dirPath`

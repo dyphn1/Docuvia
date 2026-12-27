@@ -561,24 +561,11 @@ export class HydrationService implements IHydrationService {
     return newest;
   }
 
-  /** The source commit that the graph in a commit of the knowledge branch describes. */
-  private async sourceAt(
-    cwd: string,
-    knowledgeSha: string,
-  ): Promise<string | undefined> {
-    const file = path.posix.join(
-      GitConstants.GRAPH_DIR_NAME,
-      GitConstants.METADATA_JSON_NAME,
-    );
-    return parseSnapshotMetadata(
-      await this.git.readFileAtRef(cwd, knowledgeSha, file),
-    )?.lastIngestedSourceSha;
-  }
-
   /**
-   * The newest commit with decisions for the same source commit as the snapshot, or the snapshot.
-   * The order of the log says nothing: after clones have met, it mixes the commits of both, and a
-   * merge has the graph of only one.
+   * The newest commit with decisions for the source commit of the snapshot, or the snapshot. Such
+   * a commit keeps the metadata of the snapshot it was made on, and a merge has that of one side,
+   * so the same file means the same snapshot. The order of the log says nothing: after clones have
+   * met, it mixes the commits of both.
    */
   private async withSavedDecisions(
     cwd: string,
@@ -590,27 +577,36 @@ export class HydrationService implements IHydrationService {
       branchName,
       GitConstants.KNOWLEDGE_LOG_SCAN_LIMIT,
     );
+    const at = log.findIndex(({ sha }) => sha === knowledgeSha);
     const above = log
-      .slice(
-        0,
-        Math.max(
-          0,
-          log.findIndex(({ sha }) => sha === knowledgeSha),
-        ),
-      )
+      .slice(0, Math.max(0, at))
       .filter(
         ({ message }) =>
           isDecisionsCommit(message) || isKnowledgeMerge(message),
       );
     if (above.length === 0) return knowledgeSha;
 
-    const source = await this.sourceAt(cwd, knowledgeSha);
-    // Usually the first one. shortcut: older source commits look at the nearest 50 only, read all
-    // with one `git cat-file --batch` if decisions are ever missed there.
-    for (const { sha } of [above[0]!, ...above.slice(-50)]) {
-      if ((await this.sourceAt(cwd, sha)) === source) return sha;
-    }
-    return knowledgeSha;
+    const metadata = await this.git.getBlobIds(
+      cwd,
+      log.map(({ sha }) => sha),
+      `${GitConstants.GRAPH_DIR_NAME}/${GitConstants.METADATA_JSON_NAME}`,
+    );
+    // One source commit can have several snapshots, for example one of each clone.
+    const source = parseSourceTrailer(log[at]!.message);
+    const wanted = new Set(
+      log
+        .filter(
+          ({ sha, message }) =>
+            sha === knowledgeSha ||
+            (source && parseSourceTrailer(message) === source),
+        )
+        .map(({ sha }) => metadata.get(sha)),
+    );
+    wanted.delete(undefined);
+    return (
+      above.find(({ sha }) => wanted.has(metadata.get(sha)))?.sha ??
+      knowledgeSha
+    );
   }
 
   /**

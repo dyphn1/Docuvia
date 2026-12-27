@@ -39,6 +39,7 @@ function makeMockGitProvider(
       .mockResolvedValue("a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2"),
     getBranchTipSha: vi.fn().mockResolvedValue(undefined),
     readFileAtRef: vi.fn().mockResolvedValue(undefined),
+    getBlobIds: vi.fn().mockResolvedValue(new Map()),
     listFilesAtRef: vi.fn().mockResolvedValue([]),
     getCommitLog: vi.fn().mockResolvedValue([]),
     getCommitAncestry: vi.fn().mockResolvedValue([]),

@@ -771,6 +771,24 @@ describe("GitLocalProvider (integration, real git shell-outs)", () => {
     ).resolves.not.toThrow();
   });
 
+  it("[boundary] getBlobIds tells equal files of several commits from others", async () => {
+    const shas: string[] = [];
+    for (const content of ["one", "one", "two", undefined]) {
+      if (content) fs.writeFileSync(path.join(tmpDir, "data.json"), content);
+      else fs.rmSync(path.join(tmpDir, "data.json"));
+      await git(tmpDir, ["add", "-A"]);
+      await git(tmpDir, ["commit", "-q", "--allow-empty", "-m", "x"]);
+      shas.push((await provider.getHeadSha(tmpDir))!);
+    }
+    const ids = await provider.getBlobIds(tmpDir, shas, "data.json");
+    expect([...ids.keys()]).toEqual(shas.slice(0, 3));
+    expect(ids.get(shas[0]!)).toBe(ids.get(shas[1]!));
+    expect(ids.get(shas[0]!)).not.toBe(ids.get(shas[2]!));
+    expect(await provider.getBlobIds(tmpDir, [], "data.json")).toEqual(
+      new Map(),
+    );
+  });
+
   it("[boundary] getFilesChangedByCommit lists the files of the first commit, of a merge, and names with spaces around them", async () => {
     const write = (name: string) =>
       fs.writeFileSync(path.join(tmpDir, name), `${name}\n`);

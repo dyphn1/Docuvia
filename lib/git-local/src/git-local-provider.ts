@@ -298,12 +298,23 @@ export class GitLocalProvider implements IGitProvider {
     file: string,
     args: readonly string[],
     options: ExecFileOptions = {},
+    input?: string,
   ): Promise<{ stdout: string; stderr: string }> {
-    return rawGitExecFileAsync(file, [...LITERAL_PATHS_ARGS, ...args], {
-      ...options,
-      encoding: "utf8",
-      env: buildGitProcessEnvironment(this.hostEnvironment, options.env),
-    });
+    const running = rawGitExecFileAsync(
+      file,
+      [...LITERAL_PATHS_ARGS, ...args],
+      {
+        ...options,
+        encoding: "utf8",
+        env: buildGitProcessEnvironment(this.hostEnvironment, options.env),
+      },
+    );
+    if (input !== undefined) {
+      // When Git ends early, its exit code says why; the closed pipe does not.
+      running.child.stdin?.on("error", () => {});
+      running.child.stdin?.end(input);
+    }
+    return running;
   }
 
   private async getGitCommonDir(cwd: string): Promise<string> {
@@ -641,6 +652,26 @@ export class GitLocalProvider implements IGitProvider {
       // branch that hasn't been snapshotted yet), not a fatal error.
       return undefined;
     }
+  }
+
+  public async getBlobIds(
+    cwd: string,
+    shas: readonly string[],
+    filePath: string,
+  ): Promise<Map<string, string>> {
+    const { stdout } = await this.execFileAsync(
+      GIT_BIN,
+      [GIT_SUBCOMMAND.CAT_FILE, "--batch-check=%(objectname)"],
+      { cwd, maxBuffer: MAX_FILE_AT_REF_BYTES },
+      shas.map((sha) => `${sha}:${filePath}\n`).join(""),
+    );
+    const ids = stdout.split("\n");
+    return new Map(
+      shas.flatMap((sha, i): [string, string][] => {
+        const id = ids[i] ?? "";
+        return /^[0-9a-f]{40,64}$/.test(id) ? [[sha, id]] : [];
+      }),
+    );
   }
 
   public async listFilesAtRef(

@@ -40,6 +40,7 @@ function makeGitProvider(overrides: Partial<IGitProvider> = {}): IGitProvider {
   return {
     listFilesAtRef: vi.fn().mockResolvedValue([]),
     readFileAtRef: vi.fn().mockResolvedValue(undefined),
+    getBlobIds: vi.fn().mockResolvedValue(new Map()),
     ...overrides,
   } as unknown as IGitProvider;
 }

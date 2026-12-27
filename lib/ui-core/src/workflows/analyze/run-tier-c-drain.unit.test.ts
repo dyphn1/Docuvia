@@ -243,6 +243,7 @@ function makeGit(overrides: Partial<IGitProvider> = {}): IGitProvider {
   return {
     getFilesChangedByCommit: vi.fn().mockResolvedValue([]),
     readFileAtRef: vi.fn().mockResolvedValue(undefined),
+    getBlobIds: vi.fn().mockResolvedValue(new Map()),
     ...overrides,
   } as unknown as IGitProvider;
 }

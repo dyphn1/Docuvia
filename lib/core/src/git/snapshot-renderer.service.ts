@@ -1,7 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
-import pLimit from "p-limit";
 import {
   type ISnapshotRenderer,
   type SnapshotRenderInput,
@@ -82,6 +81,34 @@ function compareCallResolutions(
       : 0;
 }
 
+/** Lines that are put together before they are written. */
+const LINES_AT_ONCE = 1000;
+
+/** Writes one line per row, without holding the text of all of them. */
+async function writeJsonLines<T>(
+  file: string,
+  rows: readonly T[],
+  toValue: (row: T) => unknown,
+): Promise<void> {
+  const handle = await fs.open(file, "w");
+  try {
+    for (let at = 0; at < rows.length; at += LINES_AT_ONCE) {
+      let text = "";
+      for (const row of rows.slice(at, at + LINES_AT_ONCE)) {
+        text += `${JSON.stringify(toValue(row))}\n`;
+      }
+      await handle.writeFile(text, UTF8_ENCODING);
+    }
+  } finally {
+    await handle.close();
+  }
+}
+
+/** macOS and Windows take `Name.md` and `name.md` for one file. */
+function sameFileKey(file: string): string {
+  return process.platform === "linux" ? file : file.toLowerCase();
+}
+
 /**
  * Renders the current knowledge-graph state (already persisted to `IGraphStore`) into the
  * git-diffable directory shape `snapshot` packs onto the hidden knowledge branch — `graph/
@@ -159,14 +186,6 @@ export class SnapshotRendererService implements ISnapshotRenderer {
       })
       .sort((a, b) => a.id.localeCompare(b.id));
 
-    const nodesData = nodes.map((node) =>
-      JSON.stringify({
-        id: node.id,
-        type: node.kind,
-        name: node.name,
-        filePath: node.filePath,
-      }),
-    );
     const edges = linkRows
       .map((link) => ({
         source:
@@ -183,20 +202,24 @@ export class SnapshotRendererService implements ISnapshotRenderer {
           a.target.localeCompare(b.target) ||
           a.type.localeCompare(b.type),
       );
-    const edgesData = edges.map((edge) => JSON.stringify(edge));
 
-    if (nodesData.length > 0) {
-      await fs.writeFile(
+    if (nodes.length > 0) {
+      await writeJsonLines(
         path.join(graphDir, GitConstants.NODES_JSONL_NAME),
-        nodesData.join("\n") + "\n",
-        UTF8_ENCODING,
+        nodes,
+        (node) => ({
+          id: node.id,
+          type: node.kind,
+          name: node.name,
+          filePath: node.filePath,
+        }),
       );
     }
-    if (edgesData.length > 0) {
-      await fs.writeFile(
+    if (edges.length > 0) {
+      await writeJsonLines(
         path.join(graphDir, GitConstants.EDGES_JSONL_NAME),
-        edgesData.join("\n") + "\n",
-        UTF8_ENCODING,
+        edges,
+        (edge) => edge,
       );
     }
 
@@ -205,35 +228,9 @@ export class SnapshotRendererService implements ISnapshotRenderer {
 
     await this.writeSnapshotMetadata(graphDir, metadata);
 
-    const limit = pLimit(MARKDOWN_WRITE_CONCURRENCY);
-    let markdownFilesWritten = 0;
-    // Per-node failures (e.g. a malformed/AST-derived `filePath`/`name` that still resolves
-    // outside `knowledgeDir` after sanitization) are collected here rather than rejecting the
-    // whole `Promise.all(...)` — mirrors old Docuvia's `GitNativePersistenceService.
-    // processEvents()`, which accumulated per-file failures into `result.errors` instead of
-    // aborting the batch. Safe to push from concurrent promises: JS's single-threaded event loop
-    // never interleaves array pushes mid-operation.
-    const errors: string[] = [];
-
-    await Promise.all(
-      nodes.map((node) =>
-        limit(async () => {
-          try {
-            const mdPath = markdownPathFor(knowledgeDir, node);
-            if (!mdPath) return;
-            await this.writeMarkdown(mdPath, node);
-            markdownFilesWritten++;
-          } catch (err) {
-            errors.push(
-              GitMessages.failedToWriteMarkdown(
-                node.id,
-                node.name,
-                err instanceof Error ? err.message : String(err),
-              ),
-            );
-          }
-        }),
-      ),
+    const { markdownFilesWritten, errors } = await this.writeMarkdownFiles(
+      knowledgeDir,
+      nodes,
     );
 
     if (l3Rows && l3Rows.length > 0) {
@@ -241,11 +238,58 @@ export class SnapshotRendererService implements ISnapshotRenderer {
     }
 
     return {
-      nodesWritten: nodesData.length,
-      edgesWritten: edgesData.length,
+      nodesWritten: nodes.length,
+      edgesWritten: edges.length,
       markdownFilesWritten,
       errors,
     };
+  }
+
+  private async writeMarkdownFiles(
+    knowledgeDir: string,
+    nodes: readonly RenderNode[],
+  ): Promise<{ markdownFilesWritten: number; errors: string[] }> {
+    // Per-node failures (e.g. a malformed/AST-derived `filePath`/`name` that still resolves
+    // outside `knowledgeDir` after sanitization) are collected here rather than failing the whole
+    // snapshot.
+    const errors: string[] = [];
+    let markdownFilesWritten = 0;
+    const attempt = async (node: RenderNode, work: () => unknown) => {
+      try {
+        await work();
+      } catch (err) {
+        errors.push(
+          GitMessages.failedToWriteMarkdown(
+            node.id,
+            node.name,
+            err instanceof Error ? err.message : String(err),
+          ),
+        );
+      }
+    };
+
+    // Several symbols can have one file (a name in two impl blocks). Always the last one gets it,
+    // or the same graph gives another snapshot each time.
+    const nodeByFile = new Map<string, RenderNode>();
+    for (const node of nodes) {
+      await attempt(node, () => {
+        const mdPath = markdownPathFor(knowledgeDir, node);
+        if (mdPath) nodeByFile.set(sameFileKey(mdPath), node);
+      });
+    }
+    const waiting = nodeByFile.values();
+    const writeWaiting = async () => {
+      for (const node of waiting) {
+        await attempt(node, async () => {
+          await this.writeMarkdown(markdownPathFor(knowledgeDir, node)!, node);
+          markdownFilesWritten++;
+        });
+      }
+    };
+    await Promise.all(
+      Array.from({ length: MARKDOWN_WRITE_CONCURRENCY }, writeWaiting),
+    );
+    return { markdownFilesWritten, errors };
   }
 
   private async writeSnapshotMetadata(
@@ -291,8 +335,10 @@ export class SnapshotRendererService implements ISnapshotRenderer {
     callSites: SnapshotRenderInput["callSites"],
   ): Promise<void> {
     if (callSites === undefined) return;
-    const callSitesData = callSites
-      .map((row) => ({
+    await writeJsonLines(
+      path.join(graphDir, SNAPSHOT_CALL_SITES_JSONL_FILE_NAME),
+      [...callSites].sort(compareCallSites),
+      (row) => ({
         filePath: row.filePath,
         targetFunction: row.targetFunction,
         startLine: row.startLine,
@@ -300,13 +346,7 @@ export class SnapshotRendererService implements ISnapshotRenderer {
         calleeName: row.calleeName,
         receiverText: row.receiverText,
         calleeKind: row.calleeKind,
-      }))
-      .sort(compareCallSites)
-      .map((row) => JSON.stringify(row));
-    await fs.writeFile(
-      path.join(graphDir, SNAPSHOT_CALL_SITES_JSONL_FILE_NAME),
-      callSitesData.length > 0 ? `${callSitesData.join("\n")}\n` : "",
-      UTF8_ENCODING,
+      }),
     );
   }
 
@@ -315,9 +355,10 @@ export class SnapshotRendererService implements ISnapshotRenderer {
     callResolutions: SnapshotRenderInput["callResolutions"],
   ): Promise<void> {
     if (callResolutions === undefined) return;
-    const rows = [...callResolutions]
-      .sort(compareCallResolutions)
-      .map((row) => ({
+    await writeJsonLines(
+      path.join(graphDir, SNAPSHOT_CALL_RESOLUTIONS_JSONL_FILE_NAME),
+      [...callResolutions].sort(compareCallResolutions),
+      (row) => ({
         callSiteKey: row.callSiteKey,
         identityVersion: row.identityVersion,
         filePath: row.filePath,
@@ -356,12 +397,7 @@ export class SnapshotRendererService implements ISnapshotRenderer {
             ordinal: candidate.ordinal,
             evidenceJson: candidate.evidenceJson,
           })),
-      }))
-      .map((row) => JSON.stringify(row));
-    await fs.writeFile(
-      path.join(graphDir, SNAPSHOT_CALL_RESOLUTIONS_JSONL_FILE_NAME),
-      rows.length > 0 ? `${rows.join("\n")}\n` : "",
-      UTF8_ENCODING,
+      }),
     );
   }
 

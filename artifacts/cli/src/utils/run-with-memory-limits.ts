@@ -113,3 +113,12 @@ export function keepParsersSmall(): void {
   v8.setFlagsFromString("--no-wasm-dynamic-tiering");
   v8.setFlagsFromString("--no-wasm-tier-up");
 }
+
+/**
+ * For the server, which stays in memory as long as the agent runs: with plenty of memory Node lets
+ * the space for short-lived data grow, and it went from 58 to 167 MB over 70 queries. Unlike the
+ * size of that space, its growth can still be stopped after the start.
+ */
+export function keepSmallWhileRunning(): void {
+  v8.setFlagsFromString("--semi-space-growth-factor=1");
+}

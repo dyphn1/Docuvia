@@ -2,13 +2,14 @@ import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { execFile } from "child_process";
+import { execFile, execFileSync } from "child_process";
 import { promisify } from "util";
 import {
   FAST_IMPORT_EXIT_ERROR_MESSAGE,
   buildFastImportData,
-  collectDirectoryFiles,
+  listDirectoryFiles,
   runFastImport,
+  streamDirectory,
 } from "../src/fast-import.js";
 import { SUBPROCESS_TEST_TIMEOUT_MS } from "@workspace/contracts/testing/timeouts";
 
@@ -98,7 +99,7 @@ describe("buildFastImportData", () => {
   });
 });
 
-describe("collectDirectoryFiles", () => {
+describe("listDirectoryFiles", () => {
   let tmpDir: string;
 
   beforeEach(() => {
@@ -111,7 +112,7 @@ describe("collectDirectoryFiles", () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it("recursively collects all files with their relative paths and content", async () => {
+  it("recursively lists all files with their relative paths", async () => {
     fs.mkdirSync(path.join(tmpDir, "src"), { recursive: true });
     fs.writeFileSync(path.join(tmpDir, "readme.md"), "# Hello\n");
     fs.writeFileSync(
@@ -123,22 +124,18 @@ describe("collectDirectoryFiles", () => {
       "export const y = 2;\n",
     );
 
-    const files = await collectDirectoryFiles(tmpDir, tmpDir);
+    const files = await listDirectoryFiles(tmpDir, tmpDir);
 
-    expect(files.size).toBe(3);
-    expect(files.has("readme.md")).toBe(true);
-    expect(
-      files.has(path.join("src", "index.ts")) || files.has("src/index.ts"),
-    ).toBe(true);
-    expect(
-      files.has(path.join("src", "util.ts")) || files.has("src/util.ts"),
-    ).toBe(true);
-    expect(files.get("readme.md")).toBe("# Hello\n");
+    expect(files.sort()).toEqual([
+      "readme.md",
+      path.join("src", "index.ts"),
+      path.join("src", "util.ts"),
+    ]);
   });
 
-  it("returns an empty map for an empty directory", async () => {
-    const files = await collectDirectoryFiles(tmpDir, tmpDir);
-    expect(files.size).toBe(0);
+  it("returns nothing for an empty directory", async () => {
+    const files = await listDirectoryFiles(tmpDir, tmpDir);
+    expect(files).toEqual([]);
   });
 
   it("throws FS_PATH_TRAVERSAL when sourceDir escapes allowed root", async () => {
@@ -147,12 +144,10 @@ describe("collectDirectoryFiles", () => {
     );
     fs.writeFileSync(path.join(outsideDir, "secret.txt"), "secret\n");
 
-    await expect(collectDirectoryFiles(outsideDir, tmpDir)).rejects.toThrow(
+    await expect(listDirectoryFiles(outsideDir, tmpDir)).rejects.toThrow(
       /escapes allowed root/,
     );
-    await expect(
-      collectDirectoryFiles(outsideDir, tmpDir),
-    ).rejects.toMatchObject({
+    await expect(listDirectoryFiles(outsideDir, tmpDir)).rejects.toMatchObject({
       code: "FS_PATH_TRAVERSAL",
     });
 
@@ -166,7 +161,7 @@ describe("collectDirectoryFiles", () => {
 
     // Try to escape using relative path
     await expect(
-      collectDirectoryFiles(path.join(subDir, "..", ".."), tmpDir),
+      listDirectoryFiles(path.join(subDir, "..", ".."), tmpDir),
     ).rejects.toThrow(/escapes allowed root/);
   });
 });
@@ -206,10 +201,9 @@ describe("runFastImport — git tree structure verification", () => {
     fs.writeFileSync(path.join(sourceDir, "graph.md"), "card a\n");
     fs.writeFileSync(path.join(sourceDir, "readme.md"), "# Project\n");
 
-    const files = await collectDirectoryFiles(sourceDir, sourceDir);
-    const stream = buildFastImportData(
+    const stream = streamDirectory(
       "docuvia-knowledge",
-      files,
+      sourceDir,
       Math.floor(Date.now() / 1000),
       "Snapshot [root]",
     );
@@ -254,10 +248,9 @@ describe("runFastImport — git tree structure verification", () => {
 
   it("parents a second import on the previous tip (continuous stacking) and replaces the tree wholesale", async () => {
     fs.writeFileSync(path.join(sourceDir, "old.md"), "stale\n");
-    let files = await collectDirectoryFiles(sourceDir);
-    let stream = buildFastImportData(
+    let stream = streamDirectory(
       "docuvia-knowledge",
-      files,
+      sourceDir,
       Math.floor(Date.now() / 1000),
       "Snapshot [first]",
     );
@@ -270,10 +263,9 @@ describe("runFastImport — git tree structure verification", () => {
 
     fs.rmSync(path.join(sourceDir, "old.md"));
     fs.writeFileSync(path.join(sourceDir, "new.md"), "fresh\n");
-    files = await collectDirectoryFiles(sourceDir);
-    stream = buildFastImportData(
+    stream = streamDirectory(
       "docuvia-knowledge",
-      files,
+      sourceDir,
       Math.floor(Date.now() / 1000),
       "Snapshot [second]",
       firstSha,
@@ -315,10 +307,9 @@ describe("runFastImport — git tree structure verification", () => {
       "card b\n",
     );
 
-    const files = await collectDirectoryFiles(sourceDir, sourceDir);
-    const stream = buildFastImportData(
+    const stream = streamDirectory(
       "docuvia-knowledge",
-      files,
+      sourceDir,
       Math.floor(Date.now() / 1000),
       "Snapshot [nested]",
     );
@@ -341,5 +332,82 @@ describe("runFastImport — git tree structure verification", () => {
       "docuvia-knowledge:knowledge/_l3/aaa.md",
     ]);
     expect(content).toBe("card a\n");
+  });
+});
+
+describe("streamDirectory", () => {
+  let repoDir: string;
+  let sourceDir: string;
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd: repoDir, encoding: "utf8" }).trim();
+  const pack = (branch = "packed") =>
+    runFastImport(
+      repoDir,
+      streamDirectory(branch, sourceDir, 1_700_000_000, "Snapshot"),
+      { ...process.env },
+    );
+
+  beforeEach(() => {
+    repoDir = fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-stream-repo-"));
+    sourceDir = fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-stream-src-"));
+    git("init", "-q");
+  });
+  afterEach(() => {
+    fs.rmSync(repoDir, { recursive: true, force: true });
+    fs.rmSync(sourceDir, { recursive: true, force: true });
+  });
+
+  it("[stress] packs more files than are read ahead, with their exact bytes", async () => {
+    for (let n = 0; n < 300; n++) {
+      fs.writeFileSync(
+        path.join(sourceDir, `f${n}.md`),
+        `檔案 ${n}\n`.repeat(n),
+      );
+    }
+    await pack();
+    expect(git("ls-tree", "--name-only", "packed").split("\n").length).toBe(
+      300,
+    );
+    expect(git("show", "packed:f299.md")).toBe("檔案 299\n".repeat(299).trim());
+    expect(git("cat-file", "-s", "packed:f0.md")).toBe("0");
+  });
+
+  it("[error-handling] a file that cannot be read leaves no commit with the others", async () => {
+    for (let n = 0; n < 200; n++) {
+      fs.writeFileSync(path.join(sourceDir, `f${n}.md`), "text\n");
+    }
+    const stream = streamDirectory(
+      "packed",
+      sourceDir,
+      1_700_000_000,
+      "Snapshot",
+    );
+    const removing = async function* () {
+      let count = 0;
+      for await (const chunk of stream) {
+        if (++count === 10) fs.rmSync(path.join(sourceDir, "f99.md"));
+        yield chunk;
+      }
+    };
+    await expect(
+      runFastImport(repoDir, removing(), { ...process.env }),
+    ).rejects.toThrow(/ENOENT/);
+    expect(git("branch", "--list", "packed")).toBe("");
+  });
+
+  it("[state-diff] gives the same commit as the stream that is built at once", async () => {
+    fs.writeFileSync(path.join(sourceDir, "a.md"), "one\n");
+    await pack();
+    await runFastImport(
+      repoDir,
+      buildFastImportData(
+        "whole",
+        new Map([["a.md", "one\n"]]),
+        1_700_000_000,
+        "Snapshot",
+      ),
+      { ...process.env },
+    );
+    expect(git("rev-parse", "packed")).toBe(git("rev-parse", "whole"));
   });
 });

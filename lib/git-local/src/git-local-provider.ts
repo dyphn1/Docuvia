@@ -22,7 +22,7 @@ import {
 } from "@workspace/contracts";
 import {
   buildFastImportData,
-  collectDirectoryFiles,
+  streamDirectory,
   runFastImport,
 } from "./fast-import.js";
 import { DOCUVIA_GIT_IDENTITY } from "./constants/git-identity.js";
@@ -1117,23 +1117,19 @@ export class GitLocalProvider implements IGitProvider {
     allowOutsideWorkspace = false,
   ): Promise<void> {
     try {
-      const files = await collectDirectoryFiles(
-        sourceDir,
-        allowOutsideWorkspace ? undefined : cwd,
-      );
       const now =
         timestamp !== undefined ? timestamp : Math.floor(Date.now() / 1000);
       const parentCommitSha = await this.getBranchTipSha(cwd, branchName);
-      const fastImportData = buildFastImportData(
-        branchName,
-        files,
-        now,
-        commitMessage,
-        parentCommitSha,
-      );
       await runFastImport(
         cwd,
-        fastImportData,
+        streamDirectory(
+          branchName,
+          sourceDir,
+          now,
+          commitMessage,
+          parentCommitSha,
+          allowOutsideWorkspace ? undefined : cwd,
+        ),
         buildGitProcessEnvironment(this.hostEnvironment, undefined),
       );
     } catch (err) {

@@ -17,8 +17,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@workspace/contracts": "workspace:^",
-    "p-limit": "^7.3.0"
+    "@workspace/contracts": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "catalog:",

@@ -40,6 +40,7 @@ import { ArgParser } from "./utils/arg-parser.js";
 import { resolveOutputFormat } from "./utils/resolve-output-format.js";
 import {
   keepParsersSmall,
+  keepSmallWhileRunning,
   runWithMemoryLimits,
 } from "./utils/run-with-memory-limits.js";
 import { readTextFile } from "./utils/read-text-file.js";
@@ -84,6 +85,7 @@ async function handleInit(ctx: CommandContext): Promise<void> {
 async function handleMcp(ctx: CommandContext): Promise<void> {
   ctx.parser.checkUnknownFlags(CLI_COMMAND_FLAGS[CLI_COMMANDS.MCP]);
   // Its library is a fifth of what a command needs, and only this one uses it.
+  keepSmallWhileRunning();
   const { runMcpServer } = await import("./mcp/server.js");
   await runMcpServer();
 }

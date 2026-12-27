@@ -139,9 +139,36 @@ export async function persistDecisions(deps: {
       deduped: counts.deduped,
     });
 
+    await saveOnKnowledgeBranch(workspaceRoot, store, logger);
+
     return { ...counts, noGraphToAttach: false, notAttachedReason: null };
   } finally {
     await store.close();
+  }
+}
+
+/** Decisions exist nowhere else, so they must outlive `.docuvia/` from now on, not from the next
+ *  snapshot (#730). They are safe in local.db: a failure here is no reason to fail the write. */
+async function saveOnKnowledgeBranch(
+  workspaceRoot: string,
+  store: IGraphStore,
+  logger: ILogger,
+): Promise<void> {
+  try {
+    const knowledgeGit = docuviaFactory.resolve(TOKENS.KnowledgeGitService, {
+      logger,
+    });
+    await knowledgeGit.saveDecisions?.(
+      workspaceRoot,
+      store.l3.getAllExportable().map((row) => ({
+        row,
+        nodeKey: store.graph.getNodeKeyById?.(row.l2_node_id),
+      })),
+    );
+  } catch (error) {
+    logger.warn(ANALYZE_MESSAGES.DECISIONS_NOT_SAVED, {
+      error: error instanceof Error ? error.message : String(error),
+    });
   }
 }
 

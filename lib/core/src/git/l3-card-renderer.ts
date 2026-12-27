@@ -1,5 +1,10 @@
-import type { L2NodeRow, L3NodeRow, NodeLinkRow } from "@workspace/contracts";
-import { LinkTypes } from "@workspace/contracts";
+import type {
+  L2NodeRow,
+  L3NodeRow,
+  NodeLinkRow,
+  SavableDecision,
+} from "@workspace/contracts";
+import { LinkTypes, splitNodeKey } from "@workspace/contracts";
 import { GitConstants } from "@workspace/contracts";
 
 /** Extension applied to every rendered L2 markdown file (mirrors `snapshot-renderer.service.ts`'s own constant of the same purpose). */
@@ -151,6 +156,27 @@ export function computeL2GitPathsByNodeId(
     if (gitPath) result.set(row.id, gitPath);
   }
   return result;
+}
+
+/** The same path for one node, from its key alone. */
+function l2GitPathOfKey(nodeKey: string): string | undefined {
+  const { file, symbol } = splitNodeKey(nodeKey);
+  const name = symbol?.split(".").pop();
+  return l2GitPathFor({ name: name ?? file, filePath: file }, Boolean(symbol));
+}
+
+/** A decision as the file of the knowledge branch that holds it. */
+export function toDecisionCard({
+  row,
+  nodeKey,
+}: SavableDecision): { path: string; content: string } | undefined {
+  const l2Path =
+    (nodeKey ? l2GitPathOfKey(nodeKey) : undefined) ?? lastKnownPath(row);
+  if (!row.content_hash || !l2Path) return undefined;
+  return {
+    path: `${GitConstants.KNOWLEDGE_DIR_NAME}/${GitConstants.L3_DIR_NAME}/${row.content_hash}.md`,
+    content: renderL3Card(row, l2Path),
+  };
 }
 
 /** Where the decision belongs when its file is no longer in the graph. */

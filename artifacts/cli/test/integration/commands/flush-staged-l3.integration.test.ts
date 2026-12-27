@@ -70,9 +70,9 @@ describe("analyze --agent-authored --stage / --flush-staged-l3 (issue #42 §8): 
     }
   });
 
-  it(
-    "flushes a staged decision once its file is part of the triggering commit, tagged with that commit's real sha, and empties the staging file",
-    async () => {
+  it.each(["commit", "merge"])(
+    "flushes a staged decision once its file is part of the triggering %s, tagged with that commit's real sha, and empties the staging file",
+    async (kind) => {
       const sandbox = new TestSandbox();
       await sandbox.setup({ initGit: true, files: FIXTURE_FILES });
       tempDirs.push(sandbox.dir);
@@ -100,6 +100,7 @@ describe("analyze --agent-authored --stage / --flush-staged-l3 (issue #42 §8): 
       expect(stageResult.exitCode).toBe(0);
       expect(readPendingDecisions(sandbox.dir)).toHaveLength(1);
 
+      if (kind === "merge") await sandbox.runGit(["checkout", "-qb", "side"]);
       // Second commit that touches src/index.ts -- the same file the decision was staged against.
       fs.appendFileSync(
         path.resolve(sandbox.dir, "src/index.ts"),
@@ -107,6 +108,10 @@ describe("analyze --agent-authored --stage / --flush-staged-l3 (issue #42 §8): 
       );
       await sandbox.runGit(["add", "-A"]);
       await sandbox.runGit(["commit", "-m", "touch index.ts"]);
+      if (kind === "merge") {
+        await sandbox.runGit(["checkout", "-q", "-"]);
+        await sandbox.runGit(["merge", "-q", "--no-ff", "--no-edit", "side"]);
+      }
       const { stdout: headShaRaw } = await sandbox.runGit([
         "rev-parse",
         "HEAD",

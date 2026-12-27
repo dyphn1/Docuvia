@@ -230,6 +230,12 @@ describe("HydrationService.resolveHydrationCommit()", () => {
   });
 });
 
+/** That many commits with decisions, each on the one before. */
+const many = (count: number) =>
+  Array.from({ length: count }, (_, i) => count - i)
+    .map((n) => `D${n}<${n === 1 ? "K" : `D${n - 1}`}`)
+    .join(" ");
+
 describe("HydrationService.hydrate()", () => {
   it("is a no-op when there's nothing to hydrate from yet", async () => {
     const git = makeMockGitProvider({
@@ -1172,6 +1178,57 @@ describe("HydrationService.hydrate()", () => {
       }),
     );
   });
+
+  // Newest first, `commit<parents`. K is the snapshot for the source commit "old", N one for "new"
+  // and O another for "old". D are decisions, L and R merges in which the first or second side won.
+  it.each([
+    ["its own below those of the other clone", "D2<N D1<K N", "D1"],
+    ["only those of the other clone", "D2<N N", "K"],
+    ["several, one on the other", "D3<D2 D2<D1 D1<K", "D3"],
+    ["more than anybody counts", many(60), "D60"],
+    ["a merge that its side won", "L<D1,N D1<K N", "L"],
+    ["a merge that the other side won", "R<D1,N D1<K N", "D1"],
+    ["decisions on a merge", "D2<R R<N,D1 D1<K N", "D2"],
+    ["those on another snapshot of its source", "D1<O", "D1"],
+    ["decisions whose snapshot is not here", "D1<gone", "K"],
+    ["nothing", "", "K"],
+  ])(
+    "[boundary] reads the newest decisions for the source commit that was asked for: %s",
+    async (_name, above, read) => {
+      const messages: Record<string, string> = {
+        K: "Snapshot\n\nDocuvia-Source: old",
+        O: "Snapshot\n\nDocuvia-Source: old",
+        N: "Snapshot\n\nDocuvia-Source: new",
+        L: "Merge knowledge branch (local wins)",
+        R: "Merge knowledge branch (remote wins)",
+      };
+      const git = makeMockGitProvider({
+        getCommitLog: vi.fn().mockResolvedValue(
+          `${above} K O`
+            .trim()
+            .split(" ")
+            .map((commit) => {
+              const [sha = "", parents = ""] = commit.split("<");
+              return {
+                sha,
+                message: messages[sha] ?? "Decisions [+1]",
+                parents: parents.split(","),
+              };
+            }),
+        ),
+        getCommitAncestry: vi.fn().mockResolvedValue(["old"]),
+      });
+      await new HydrationService(git).hydrate(
+        "/workspace",
+        makeMockGraphStore(),
+        undefined,
+        { force: true },
+      );
+      expect(vi.mocked(git.listFilesAtRef).mock.calls.map((c) => c[1])).toEqual(
+        [read],
+      );
+    },
+  );
 
   it("treats a missing graph/*.jsonl (nothing analyzed yet) as an empty graph rather than throwing", async () => {
     const git = makeMockGitProvider({

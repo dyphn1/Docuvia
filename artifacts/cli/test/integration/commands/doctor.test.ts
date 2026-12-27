@@ -64,7 +64,7 @@ describe("Command: docuvia doctor, on a real repository", () => {
             "detached_decisions",
             "document_references",
             "git_hook",
-            "git_network",
+            "git_reachability",
             "graph_empty",
             "l2_semantic_coverage",
             "logs",

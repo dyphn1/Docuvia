@@ -122,9 +122,9 @@ const GIT_ARG = {
   NAME_ONLY: "--name-only",
   BLOB: "blob",
   MAX_COUNT_FLAG: "-n",
-  /** `%H` full sha, `%x01` field separator, `%B` raw body, `%x00` record separator — see
+  /** `%H` full sha, `%P` those of its parents, `%x01` field separator, `%B` raw body, `%x00` record separator — see
    *  `getCommitLog`'s comment on why these bytes were chosen. */
-  LOG_FORMAT_SHA_AND_BODY: "--format=%H%x01%B%x00",
+  LOG_FORMAT_SHA_AND_BODY: "--format=%H %P%x01%B%x00",
   GET_URL: "get-url",
   /** `--format=` with nothing after `=` — suppresses the commit line itself so `git log
    *  --name-only` output is purely the touched file paths. */
@@ -137,6 +137,7 @@ const GIT_ARG = {
   NAME_STATUS: "--name-status",
   END_OF_OPTIONS: "--end-of-options",
   NO_COMMIT_ID: "--no-commit-id",
+  ROOT: "--root",
   RECURSIVE: "-r",
   VERIFY: "--verify",
   QUIET: "--quiet",
@@ -572,10 +573,7 @@ export class GitLocalProvider implements IGitProvider {
         [GIT_SUBCOMMAND.LS_FILES, GIT_ARG.OTHERS, GIT_ARG.EXCLUDE_STANDARD],
         { cwd, maxBuffer: 64 * 1024 * 1024 },
       );
-      return stdout
-        .split("\n")
-        .map((f) => f.trim())
-        .filter(Boolean);
+      return stdout.split("\n").filter(Boolean);
     } catch (err) {
       throw DocuviaError.wrap(
         ErrorCodes.GIT_COMMAND_FAILED,
@@ -592,10 +590,7 @@ export class GitLocalProvider implements IGitProvider {
         [GIT_SUBCOMMAND.DIFF, GIT_ARG.NAME_ONLY],
         { cwd },
       );
-      return stdout
-        .split("\n")
-        .map((f) => f.trim())
-        .filter(Boolean);
+      return stdout.split("\n").filter(Boolean);
     } catch (err) {
       throw DocuviaError.wrap(
         ErrorCodes.GIT_COMMAND_FAILED,
@@ -673,10 +668,7 @@ export class GitLocalProvider implements IGitProvider {
         ],
         { cwd },
       );
-      return stdout
-        .split("\n")
-        .map((f) => f.trim())
-        .filter(Boolean);
+      return stdout.split("\n").filter(Boolean);
     } catch {
       // Ref or dirPath doesn't exist — a normal, expected outcome (e.g. a knowledge branch with
       // no L3 cards packed yet), not a fatal error.
@@ -688,7 +680,7 @@ export class GitLocalProvider implements IGitProvider {
     cwd: string,
     ref: string,
     maxCount = 1000,
-  ): Promise<Array<{ sha: string; message: string }>> {
+  ): Promise<Array<{ sha: string; message: string; parents: string[] }>> {
     try {
       // See `GIT_LOG_RECORD_SEPARATOR`/`GIT_LOG_FIELD_SEPARATOR`'s doc comment on why the log is
       // parsed on these separators rather than split on `\n`.
@@ -709,10 +701,11 @@ export class GitLocalProvider implements IGitProvider {
         .filter(Boolean)
         .map((record) => {
           const sepIndex = record.indexOf(GIT_LOG_FIELD_SEPARATOR);
-          return {
-            sha: record.slice(0, sepIndex),
-            message: record.slice(sepIndex + 1),
-          };
+          const [sha = "", ...parents] = record
+            .slice(0, sepIndex)
+            .trim()
+            .split(" ");
+          return { sha, message: record.slice(sepIndex + 1), parents };
         });
     } catch {
       // Ref doesn't exist / no commits yet.
@@ -775,10 +768,7 @@ export class GitLocalProvider implements IGitProvider {
         ],
         { cwd },
       );
-      return stdout
-        .split("\n")
-        .map((f) => f.trim())
-        .filter(Boolean);
+      return stdout.split("\n").filter(Boolean);
     } catch {
       // No commits yet, or git unavailable; gracefully return no changed paths
       return [];
@@ -987,9 +977,10 @@ export class GitLocalProvider implements IGitProvider {
   public async getFilesChangedByCommit(
     cwd: string,
     sha: string,
+    options: { firstAndMerges?: boolean } = {},
   ): Promise<string[]> {
-    try {
-      // See `getChangedFilesSince()`'s comment above on `--end-of-options` vs a bare `--`.
+    // See `getChangedFilesSince()`'s comment above on `--end-of-options` vs a bare `--`.
+    const changed = async (...args: string[]) => {
       const { stdout } = await this.execFileAsync(
         GIT_BIN,
         [
@@ -997,15 +988,24 @@ export class GitLocalProvider implements IGitProvider {
           GIT_ARG.NO_COMMIT_ID,
           GIT_ARG.NAME_ONLY,
           GIT_ARG.RECURSIVE,
-          GIT_ARG.END_OF_OPTIONS,
-          sha,
+          ...args,
         ],
         { cwd },
       );
-      return stdout
-        .split("\n")
-        .map((f) => f.trim())
-        .filter(Boolean);
+      return stdout.split("\n").filter(Boolean);
+    };
+    try {
+      const files = await changed(GIT_ARG.END_OF_OPTIONS, sha);
+      if (files.length > 0 || !options.firstAndMerges) return files;
+      const parents = await this.countParents(cwd, sha);
+      if (parents === 0) {
+        return await changed(GIT_ARG.ROOT, GIT_ARG.END_OF_OPTIONS, sha);
+      }
+      if (parents === 1) return [];
+      // At the edge of a shallow clone the branch it was made on is not here.
+      return await changed(GIT_ARG.END_OF_OPTIONS, `${sha}^1`, sha).catch(
+        () => [],
+      );
     } catch (err) {
       throw DocuviaError.wrap(
         ErrorCodes.GIT_COMMAND_FAILED,
@@ -1013,6 +1013,18 @@ export class GitLocalProvider implements IGitProvider {
         err,
       );
     }
+  }
+
+  /** From the commit itself: at the edge of a shallow clone Git pretends that it has no parent. */
+  private async countParents(cwd: string, sha: string): Promise<number> {
+    const { stdout } = await this.execFileAsync(
+      GIT_BIN,
+      [GIT_SUBCOMMAND.CAT_FILE, "commit", sha],
+      { cwd },
+    );
+    const [header = ""] = stdout.split("\n\n", 1);
+    return header.split("\n").filter((line) => line.startsWith("parent "))
+      .length;
   }
 
   public async getHeadSha(cwd: string): Promise<string | undefined> {

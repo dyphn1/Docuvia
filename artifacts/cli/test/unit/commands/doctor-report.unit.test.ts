@@ -16,7 +16,7 @@ describe("categorizeDiagnosticKey", () => {
     ["db_runner", UI_MESSAGES.DOCTOR_CATEGORY_DATABASE],
     ["git_hook", UI_MESSAGES.DOCTOR_CATEGORY_GIT_HOOKS],
     ["pre_push_hook", UI_MESSAGES.DOCTOR_CATEGORY_GIT_HOOKS],
-    ["git_network", UI_MESSAGES.DOCTOR_CATEGORY_GIT],
+    ["git_reachability", UI_MESSAGES.DOCTOR_CATEGORY_GIT],
     ["git_reachability", UI_MESSAGES.DOCTOR_CATEGORY_GIT],
     ["git_runner", UI_MESSAGES.DOCTOR_CATEGORY_GIT],
     ["logs", UI_MESSAGES.DOCTOR_CATEGORY_LOGS],
@@ -43,7 +43,7 @@ describe("groupDiagnosticsByCategory", () => {
   it("buckets diagnostics by category and preserves insertion order within a bucket", () => {
     const groups = groupDiagnosticsByCategory({
       sqlite_connection: { status: "pass", message: "a" },
-      git_network: { status: "pass", message: "b" },
+      git_reachability: { status: "pass", message: "b" },
       sqlite_integrity: { status: "fail", message: "c" },
     });
 
@@ -52,7 +52,7 @@ describe("groupDiagnosticsByCategory", () => {
     ).toEqual(["sqlite_connection", "sqlite_integrity"]);
     expect(
       groups.get(UI_MESSAGES.DOCTOR_CATEGORY_GIT)?.map(([k]) => k),
-    ).toEqual(["git_network"]);
+    ).toEqual(["git_reachability"]);
   });
 
   it("returns an empty map for an empty diagnostics record", () => {
@@ -90,14 +90,14 @@ describe("buildDiagnosticRow", () => {
   });
 
   it("renders a FAIL row with its suggestion in the Fix cell", () => {
-    const row = buildDiagnosticRow("git_network", {
+    const row = buildDiagnosticRow("git_reachability", {
       status: "fail",
       message: "Git remote reachability check failed",
       suggestion: "Check your internet connection",
     });
 
     expect(row).toEqual([
-      "git_network",
+      "git_reachability",
       "✗ FAIL",
       "Git remote reachability check failed",
       "Check your internet connection",

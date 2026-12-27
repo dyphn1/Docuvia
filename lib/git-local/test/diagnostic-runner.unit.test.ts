@@ -25,7 +25,7 @@ describe("GitDiagnosticRunner", () => {
 
     const runner = new GitDiagnosticRunner();
     const result = await runner.checkHealth("/test");
-    expect(result["git_network"]).toEqual({
+    expect(result["git_reachability"]).toEqual({
       status: DiagnosticStatus.PASS,
       message: "Git remote is reachable",
     });
@@ -43,8 +43,10 @@ describe("GitDiagnosticRunner", () => {
 
     const result = await new GitDiagnosticRunner().checkHealth("/test");
 
-    expect(result["git_network"].status).toBe(DiagnosticStatus.PASS);
-    expect(result["git_network"].message).toContain("No remote named origin");
+    expect(result["git_reachability"].status).toBe(DiagnosticStatus.PASS);
+    expect(result["git_reachability"].message).toContain(
+      "No remote named origin",
+    );
     expect(child_process.exec).toHaveBeenCalledTimes(1);
   });
 

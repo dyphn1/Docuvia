@@ -33,6 +33,33 @@ const DOCUVIA_HOOK_BLOCK_PATTERN = new RegExp(
   "gm",
 );
 
+const POST_COMMIT_VERSIONS = [
+  GitConstants.POST_COMMIT_HOOK_CONTENT,
+  GitConstants.PARALLEL_POST_COMMIT_HOOK_CONTENT,
+  GitConstants.PRE_NOHUP_POST_COMMIT_HOOK_CONTENT,
+  GitConstants.PRE_FLUSH_L3_POST_COMMIT_HOOK_CONTENT,
+  GitConstants.LEGACY_POST_COMMIT_HOOK_CONTENT,
+];
+const PRE_PUSH_VERSIONS = [
+  GitConstants.PRE_PUSH_HOOK_CONTENT,
+  GitConstants.HOOKS_CHECK_PRE_PUSH_HOOK_CONTENT,
+  GitConstants.ENV_GATE_PRE_PUSH_HOOK_CONTENT,
+  GitConstants.SYNC_KNOWLEDGE_PRE_PUSH_HOOK_CONTENT,
+  GitConstants.LEGACY_PRE_PUSH_HOOK_CONTENT,
+];
+
+/** Git and editors can turn a tracked hook, as in `.husky/`, into CRLF; `sh` cannot run it then. */
+const withCrlf = (text: string) => text.replaceAll("\n", "\r\n");
+
+function withoutBlocks(hook: string, versions: readonly string[]): string {
+  return versions
+    .flatMap((block) => [block, withCrlf(block)])
+    .reduce((rest, block) => rest.split(block).join(""), hook);
+}
+
+const hasCrlfBlock = (hook: string, versions: readonly string[]) =>
+  versions.some((block) => hook.includes(withCrlf(block)));
+
 /** The knowledge branch and the hooks, on top of `IGitProvider`. */
 export class KnowledgeGitService implements IKnowledgeGitService {
   constructor(
@@ -115,7 +142,8 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     return (
       !!hook?.includes(GitConstants.POST_COMMIT_HOOK_MARKER) &&
       !!hook?.includes(GitConstants.POST_COMMIT_FLUSH_L3_MARKER) &&
-      !!hook?.includes(GitConstants.POST_COMMIT_SEQUENTIAL_MARKER)
+      !!hook?.includes(GitConstants.POST_COMMIT_SEQUENTIAL_MARKER) &&
+      !hasCrlfBlock(hook, POST_COMMIT_VERSIONS)
     );
   }
 
@@ -169,7 +197,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
       try {
         if (upgradeFrom) {
           const upgradedHook =
-            recheckHook!.split(upgradeFrom).join("") +
+            withoutBlocks(recheckHook!, POST_COMMIT_VERSIONS) +
             GitConstants.POST_COMMIT_HOOK_CONTENT;
           await this.git.writeHookFile(cwd, hookName, upgradedHook);
         } else {
@@ -232,7 +260,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
       try {
         if (upgradeFrom) {
           const upgradedHook =
-            recheckHook!.split(upgradeFrom).join("") +
+            withoutBlocks(recheckHook!, PRE_PUSH_VERSIONS) +
             GitConstants.PRE_PUSH_HOOK_CONTENT;
           await this.git.writeHookFile(cwd, hookName, upgradedHook);
         } else {
@@ -260,13 +288,16 @@ export class KnowledgeGitService implements IKnowledgeGitService {
   }
 
   /** Whether the hook has everything the current version has. */
-  private hasCurrentPrePushHook(hook: string | undefined): boolean {
+  private hasCurrentPrePushHook(hook = ""): boolean {
     return (
-      !!hook?.includes(GitConstants.PRE_PUSH_HOOK_MARKER) &&
-      !!hook?.includes(GitConstants.PRE_PUSH_SYNC_KNOWLEDGE_MARKER) &&
-      !!hook?.includes(GitConstants.PRE_PUSH_ENV_GATE_MARKER) &&
-      !!hook?.includes(GitConstants.PRE_PUSH_HOOKS_CHECK_MARKER) &&
-      !!hook?.includes(GitConstants.PRE_PUSH_FAILURE_HINT_MARKER)
+      [
+        GitConstants.PRE_PUSH_HOOK_MARKER,
+        GitConstants.PRE_PUSH_SYNC_KNOWLEDGE_MARKER,
+        GitConstants.PRE_PUSH_ENV_GATE_MARKER,
+        GitConstants.PRE_PUSH_HOOKS_CHECK_MARKER,
+        GitConstants.PRE_PUSH_FAILURE_HINT_MARKER,
+      ].every((marker) => hook.includes(marker)) &&
+      !hasCrlfBlock(hook, PRE_PUSH_VERSIONS)
     );
   }
 
@@ -306,18 +337,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
       }
 
       try {
-        let remainder = recheckHook!;
-        for (const content of [
-          GitConstants.POST_COMMIT_HOOK_CONTENT,
-          GitConstants.PARALLEL_POST_COMMIT_HOOK_CONTENT,
-          GitConstants.PRE_NOHUP_POST_COMMIT_HOOK_CONTENT,
-          GitConstants.PRE_FLUSH_L3_POST_COMMIT_HOOK_CONTENT,
-          GitConstants.LEGACY_POST_COMMIT_HOOK_CONTENT,
-        ]) {
-          if (remainder.includes(content)) {
-            remainder = remainder.split(content).join("");
-          }
-        }
+        const remainder = withoutBlocks(recheckHook!, POST_COMMIT_VERSIONS);
         if (remainder !== recheckHook) {
           await this.writeRemainder(cwd, hookName, remainder);
         }
@@ -374,18 +394,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
       }
 
       try {
-        let remainder = recheckHook;
-        for (const content of [
-          GitConstants.PRE_PUSH_HOOK_CONTENT,
-          GitConstants.HOOKS_CHECK_PRE_PUSH_HOOK_CONTENT,
-          GitConstants.ENV_GATE_PRE_PUSH_HOOK_CONTENT,
-          GitConstants.SYNC_KNOWLEDGE_PRE_PUSH_HOOK_CONTENT,
-          GitConstants.LEGACY_PRE_PUSH_HOOK_CONTENT,
-        ]) {
-          if (remainder.includes(content)) {
-            remainder = remainder.split(content).join("");
-          }
-        }
+        const remainder = withoutBlocks(recheckHook, PRE_PUSH_VERSIONS);
         if (remainder !== recheckHook) {
           await this.writeRemainder(cwd, hookName, remainder);
         }

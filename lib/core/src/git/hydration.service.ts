@@ -15,6 +15,8 @@ import {
   GitConstants,
   KNOWLEDGE_SNAPSHOT_FORMAT_VERSION,
   parseSourceTrailer,
+  DocuviaError,
+  ErrorCodes,
   SNAPSHOT_CALL_SITES_AVAILABILITY_META_KEY_PREFIX,
   SNAPSHOT_CALL_SITES_JSONL_FILE_NAME,
   SNAPSHOT_CALL_SITES_VERSION,
@@ -31,7 +33,12 @@ import {
   CallSiteResolutionClasses,
   CallSiteVerificationStatuses,
 } from "@workspace/contracts";
-import { GitMessages, isDecisionsCommit } from "./git-constants.js";
+import {
+  GitMessages,
+  isDecisionsCommit,
+  isLocalWinner,
+  isKnowledgeMerge,
+} from "./git-constants.js";
 import { importL3CardsFromKnowledgeBranch } from "./l3-import.service.js";
 import { readDynamicDependencyEvidenceState } from "../impact/dynamic-dependency-evidence.js";
 
@@ -66,6 +73,7 @@ interface ParsedSnapshotMetadata {
   lastIngestedSourceSha?: string;
   snapshotVersion?: unknown;
   capabilities?: unknown;
+  counts?: unknown;
 }
 
 /** Line by line: splitting the text first keeps every line in memory a second time. */
@@ -405,7 +413,26 @@ function parseSnapshotMetadata(
         : undefined,
     snapshotVersion: parsed.snapshotVersion,
     capabilities: parsed.capabilities,
+    counts: parsed.counts,
   };
+}
+
+/** A file that is missing or could not be read looks like an empty one (#757). Snapshots from before
+ *  1.39.10 do not say how much they hold. */
+function assertComplete(
+  metadata: ParsedSnapshotMetadata | undefined,
+  found: { nodes: number; edges: number },
+): void {
+  const { counts } = metadata ?? {};
+  if (!isRecord(counts)) return;
+  for (const kind of ["nodes", "edges"] as const) {
+    if (typeof counts[kind] === "number" && counts[kind] !== found[kind]) {
+      throw new DocuviaError(
+        ErrorCodes.GIT_COMMAND_FAILED,
+        GitMessages.snapshotIncomplete(kind, counts[kind], found[kind]),
+      );
+    }
+  }
 }
 
 function getSnapshotDynamicEvidence(
@@ -459,6 +486,44 @@ function isSnapshotCallResolutionsPayloadAvailable(
     isRecord(capability) &&
     capability.version === SNAPSHOT_CALL_RESOLUTIONS_VERSION
   );
+}
+
+type KnowledgeCommit = Awaited<
+  ReturnType<IGitProvider["getCommitLog"]>
+>[number];
+
+/** Finds the snapshot whose graph a commit has: decisions are made on one, a merge takes the graph
+ *  of one side. */
+function snapshotsBelow(
+  log: readonly KnowledgeCommit[],
+): (sha: string) => KnowledgeCommit | undefined {
+  const commits = new Map(log.map((commit) => [commit.sha, commit]));
+  const found = new Map<string, KnowledgeCommit | undefined>();
+  return (sha) => {
+    const passed: string[] = [];
+    let at = commits.get(sha);
+    while (at && !found.has(at.sha)) {
+      const below = graphParent(at);
+      if (below === at.sha) found.set(at.sha, at);
+      else {
+        passed.push(at.sha);
+        at = below === undefined ? undefined : commits.get(below);
+      }
+    }
+    const snapshot = at && found.get(at.sha);
+    for (const one of passed) found.set(one, snapshot);
+    return snapshot;
+  };
+}
+
+/** The commit itself when it is a snapshot. */
+function graphParent({
+  sha,
+  message,
+  parents = [],
+}: KnowledgeCommit): string | undefined {
+  if (isKnowledgeMerge(message)) return parents[isLocalWinner(message) ? 0 : 1];
+  return isDecisionsCommit(message) ? parents[0] : sha;
 }
 
 interface ParsedSnapshot {
@@ -535,7 +600,10 @@ export class HydrationService implements IHydrationService {
     return newest;
   }
 
-  /** The commit with the decisions that were saved on top of the snapshot, or the snapshot. */
+  /**
+   * The newest commit with decisions for the source commit of the snapshot, or the snapshot. Only
+   * the parents tell whose decisions they are: the order of the log mixes clones that have met.
+   */
   private async withSavedDecisions(
     cwd: string,
     branchName: string,
@@ -546,9 +614,20 @@ export class HydrationService implements IHydrationService {
       branchName,
       GitConstants.KNOWLEDGE_LOG_SCAN_LIMIT,
     );
-    let at = log.findIndex(({ sha }) => sha === knowledgeSha);
-    while (at > 0 && isDecisionsCommit(log[at - 1]!.message)) at--;
-    return log[at]?.sha ?? knowledgeSha;
+    const snapshotOf = snapshotsBelow(log);
+    const wanted = log.find(({ sha }) => sha === knowledgeSha);
+    const source = wanted && parseSourceTrailer(wanted.message);
+    const newest = log.find(({ sha }) => {
+      const snapshot = snapshotOf(sha);
+      return (
+        snapshot !== undefined &&
+        (snapshot.sha === knowledgeSha ||
+          // One source commit can have several snapshots, for example one of each clone.
+          (source !== undefined &&
+            parseSourceTrailer(snapshot.message) === source))
+      );
+    });
+    return newest?.sha ?? knowledgeSha;
   }
 
   /**
@@ -588,6 +667,7 @@ export class HydrationService implements IHydrationService {
     const metadata = parseSnapshotMetadata(
       await read(GitConstants.METADATA_JSON_NAME),
     );
+    assertComplete(metadata, { nodes: nodes.length, edges: edges.length });
     const callSites = parseCallSitesJsonl(
       await read(SNAPSHOT_CALL_SITES_JSONL_FILE_NAME),
     );

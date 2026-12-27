@@ -278,7 +278,9 @@ export async function runFlushStagedL3(deps: {
   }
 
   const changedFiles = new Set(
-    await git.getFilesChangedByCommit(workspaceRoot, headSha),
+    await git.getFilesChangedByCommit(workspaceRoot, headSha, {
+      firstAndMerges: true,
+    }),
   );
 
   const { toFlush, stillPending } = partitionByDiffMatch(pending, changedFiles);

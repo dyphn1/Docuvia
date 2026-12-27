@@ -145,8 +145,9 @@ export class SubmoduleGitProvider extends GitLocalProvider {
   public override async getFilesChangedByCommit(
     cwd: string,
     sha: string,
+    options?: { firstAndMerges?: boolean },
   ): Promise<string[]> {
-    const files = await super.getFilesChangedByCommit(cwd, sha);
+    const files = await super.getFilesChangedByCommit(cwd, sha, options);
     const from = await this.gitlinksAt(cwd, `${sha}^`);
     const to = await this.gitlinksAt(cwd, sha);
     const inner = await Promise.all(

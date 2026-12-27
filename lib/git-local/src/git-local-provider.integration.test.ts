@@ -595,6 +595,7 @@ describe("GitLocalProvider (integration, real git shell-outs)", () => {
     );
     expect(log[1].message).toContain("Snapshot [aaa1111]");
     expect(log.every((entry) => /^[0-9a-f]{40}$/.test(entry.sha))).toBe(true);
+    expect(log.map(({ parents }) => parents)).toEqual([[log[1].sha], []]);
   });
 
   it("getCommitAncestry returns ancestry shas (newest first), and [] with no commits yet", async () => {
@@ -769,6 +770,50 @@ describe("GitLocalProvider (integration, real git shell-outs)", () => {
     await expect(
       provider.getChangedFilesSince(tmpDir, "--upload-pack=/bin/sh"),
     ).resolves.not.toThrow();
+  });
+
+  it("[boundary] getFilesChangedByCommit lists the files of the first commit, of a merge, and names with spaces around them", async () => {
+    const write = (name: string) =>
+      fs.writeFileSync(path.join(tmpDir, name), `${name}\n`);
+    const commit = async (name: string) => {
+      write(name);
+      await git(tmpDir, ["add", "-A"]);
+      await git(tmpDir, ["commit", "-qm", name]);
+    };
+    const changed = (firstAndMerges = true) =>
+      provider.getFilesChangedByCommit(tmpDir, "HEAD", { firstAndMerges });
+    // At the edge of a shallow clone every commit looks like the first one.
+    const changedInShallowClone = async (name: string) => {
+      const clone = path.join(tmpDir, `.git/${name}`);
+      await git(tmpDir, [
+        "clone",
+        "-q",
+        "--depth=1",
+        `file://${tmpDir}`,
+        clone,
+      ]);
+      return provider.getFilesChangedByCommit(clone, "HEAD", {
+        firstAndMerges: true,
+      });
+    };
+    await commit("first.ts");
+    expect(await changed()).toEqual(["first.ts"]);
+    await git(tmpDir, ["branch", "side"]);
+    await commit(" space.ts");
+    expect(await changed()).toEqual([" space.ts"]);
+    await git(tmpDir, ["checkout", "-q", "side"]);
+    await commit("side.ts");
+    await git(tmpDir, ["checkout", "-q", "-"]);
+    await git(tmpDir, ["merge", "-q", "--no-edit", "side"]);
+    expect(await changed()).toEqual(["side.ts"]);
+    expect(await changed(false)).toEqual([]);
+    expect(await changedInShallowClone("merge")).toEqual([]);
+    await git(tmpDir, ["commit", "-q", "--allow-empty", "-m", "empty"]);
+    expect(await changed()).toEqual([]);
+
+    expect(await changedInShallowClone("empty")).toEqual([]);
+    await commit("last.ts");
+    expect(await changedInShallowClone("commit")).toEqual([]);
   });
 
   it("getFilesChangedByCommit treats a flag-like sha as a literal ref (errors) instead of parsing it as a git option", async () => {

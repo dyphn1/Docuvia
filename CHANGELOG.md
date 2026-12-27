@@ -2,6 +2,16 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.39.10](https://github.com/dyphn1/Docuvia/compare/v1.39.9...v1.39.10) (2026-12-27)
+
+### Bug Fixes
+
+- choose decisions by their source commit, not by the order of the log ([f3ad2b7](https://github.com/dyphn1/Docuvia/commit/f3ad2b704965b2fd3b8b852e35182a8367658550))
+- find saved decisions by the snapshot they were made on ([c711b45](https://github.com/dyphn1/Docuvia/commit/c711b45e28ef256507d7e7a978f7ee18907baf85))
+- keep a shallow clone and an older version apart from what is newer ([bd9dfd9](https://github.com/dyphn1/Docuvia/commit/bd9dfd9d9a47c11d7595fa1310237676378d7d45))
+- read from the parents which snapshot decisions belong to ([8dd7ca0](https://github.com/dyphn1/Docuvia/commit/8dd7ca0bacce98cce8b898638f90b8d71555f723))
+- six small problems with hooks, shared graphs and waiting decisions ([b621012](https://github.com/dyphn1/Docuvia/commit/b6210129ec3036b1cd1c81dac8869a7ff573812c)), closes [#756](https://github.com/dyphn1/Docuvia/issues/756) [#757](https://github.com/dyphn1/Docuvia/issues/757) [#759](https://github.com/dyphn1/Docuvia/issues/759) [#752](https://github.com/dyphn1/Docuvia/issues/752) [#621](https://github.com/dyphn1/Docuvia/issues/621) [#628](https://github.com/dyphn1/Docuvia/issues/628) [#621](https://github.com/dyphn1/Docuvia/issues/621) [#628](https://github.com/dyphn1/Docuvia/issues/628) [#752](https://github.com/dyphn1/Docuvia/issues/752) [#756](https://github.com/dyphn1/Docuvia/issues/756) [#757](https://github.com/dyphn1/Docuvia/issues/757) [#759](https://github.com/dyphn1/Docuvia/issues/759)
+
 ## [1.39.9](https://github.com/dyphn1/Docuvia/compare/v1.39.8...v1.39.9) (2026-12-27)
 
 ### Performance Improvements

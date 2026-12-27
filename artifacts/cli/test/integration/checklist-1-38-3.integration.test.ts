@@ -1,4 +1,4 @@
-import { chmod, mkdir, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -150,6 +150,69 @@ describe("what a check of the feature list found in 1.38.3", () => {
       );
       const { stdout } = await run("impact", "A.cs", "--format=json");
       expect(stdout).not.toContain("Many.java");
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[boundary] a class may have the name of its base class in another folder",
+    async () => {
+      await mkdir(at("core"));
+      await mkdir(at("app"));
+      await writeFile(
+        at("core/Base.cs"),
+        "namespace Core { public class Base { } }\n",
+      );
+      await writeFile(
+        at("app/Base.cs"),
+        "using Core;\nnamespace App { public class Base : Base { } }\n",
+      );
+      await writeFile(
+        at("app/Plain.cs"),
+        "using Core;\nnamespace App2 { public class Other { } }\n",
+      );
+      await sandbox.runGit(["add", "-A"]);
+      await sandbox.runGit(["commit", "-q", "--no-verify", "-m", "bases"]);
+      await run("init", "--platform=");
+      const { stdout } = await run("impact", "core/Base.cs", "--format=json");
+      expect(stdout).toContain("app/Base.cs");
+      expect(stdout).not.toContain("app/Plain.cs");
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[state-diff] a project without source files is up to date until some are added",
+    async () => {
+      await sandbox.runGit(["rm", "-q", ...Object.keys(FILES)]);
+      await writeFile(at("README.md"), "text\n");
+      const commit = async () => {
+        await sandbox.runGit(["add", "-A"]);
+        await sandbox.runGit(["commit", "-q", "--no-verify", "-m", "step"]);
+      };
+      await commit();
+      await run("init", "--platform=");
+      expect((await run("analyze")).text).toContain("Already up to date");
+      await writeFile(at("new.go"), "package m\nfunc Fresh() {}\n");
+      await commit();
+      await run("analyze");
+      expect((await run("query", "Fresh")).text).toContain("new.go");
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[happy] the reminder after a commit follows DOCUVIA_TIER_B_COMMIT_CAP",
+    async () => {
+      await run("init", "--platform=");
+      await writeFile(at("lib.rs"), "pub fn changed() {}\n");
+      await sandbox.runGit(["commit", "-qam", "change", "--no-verify"]);
+      const env = { DOCUVIA_TIER_B_COMMIT_CAP: "1" };
+      await sandbox.runCli(["analyze"], { env });
+      await sandbox.runCli(["analyze"], { env });
+      expect(await readFile(at(".docuvia/logs/analyze.log"), "utf8")).toContain(
+        "tier_b_cap_nudge",
+      );
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );

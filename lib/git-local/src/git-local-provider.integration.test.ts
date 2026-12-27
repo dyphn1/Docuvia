@@ -1102,6 +1102,21 @@ describe("GitLocalProvider — acquireKnowledgeLock / releaseKnowledgeLock", () 
     await removeTempDir(tmpDir);
   });
 
+  it("acquireKnowledgeLock takes one lock for all worktrees, because they write the same branch", async () => {
+    await git(tmpDir, ["commit", "--allow-empty", "-m", "first"]);
+    const linked = fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-linked-"));
+    const lockPath = path.join(tmpDir, ".git", "docuvia-knowledge.lock");
+    try {
+      await git(tmpDir, ["worktree", "add", "-q", "--force", linked]);
+      await provider.acquireKnowledgeLock(linked);
+      expect(fs.existsSync(lockPath)).toBe(true);
+      await provider.releaseKnowledgeLock(tmpDir);
+      expect(fs.existsSync(lockPath)).toBe(false);
+    } finally {
+      fs.rmSync(linked, { recursive: true, force: true });
+    }
+  });
+
   it("acquires and releases the lock file under .git/", async () => {
     const lockPath = path.join(tmpDir, ".git", "docuvia-knowledge.lock");
     expect(fs.existsSync(lockPath)).toBe(false);

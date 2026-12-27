@@ -98,6 +98,8 @@ export const GitMessages = {
   snapshotCommitMessage: (sourceSha: string) =>
     `Snapshot [${sourceSha.slice(0, 7)}]\n\n${GitConstants.SOURCE_COMMIT_TRAILER_KEY}: ${sourceSha}`,
 
+  decisionNotReadable: (card: string) =>
+    `The snapshot was not saved: a decision of the last one cannot be read (${card}).`,
   decisionsCommitMessage: (count: number) =>
     `${DECISIONS_COMMIT_PREFIX}${count}]`,
 

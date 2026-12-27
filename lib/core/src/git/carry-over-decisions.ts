@@ -1,11 +1,14 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
+  DocuviaError,
+  ErrorCodes,
   FS_FLAG_EXCLUSIVE_CREATE_WRITE,
   GitConstants,
   UTF8_ENCODING,
   type IGitProvider,
 } from "@workspace/contracts";
+import { GitMessages } from "./git-constants.js";
 import { parseL3Card } from "./l3-card-renderer.js";
 
 /** The snapshot is put together in the temporary folder of the system. */
@@ -38,7 +41,14 @@ export async function carryOverDecisions(
     const target = path.join(snapshotDir, cardPath);
     if (await exists(target)) continue;
     const raw = await git.readFileAtRef(cwd, tip, cardPath);
-    const card = raw && parseL3Card(raw);
+    // It was listed, so it is there. A snapshot without it would be the end of the decision.
+    if (raw === undefined) {
+      throw new DocuviaError(
+        ErrorCodes.GIT_COMMAND_FAILED,
+        GitMessages.decisionNotReadable(cardPath),
+      );
+    }
+    const card = parseL3Card(raw);
     if (card && obsolete.has(card.content_hash)) continue;
     if (!card || (await exists(path.join(snapshotDir, card.l2_path)))) continue;
     await fs.mkdir(path.dirname(target), { recursive: true });

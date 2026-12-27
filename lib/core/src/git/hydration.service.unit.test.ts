@@ -63,7 +63,6 @@ function makeMockGitProvider(
     getHeadSha: vi.fn().mockResolvedValue(undefined),
     getBranchTipSha: vi.fn().mockResolvedValue("tip-sha"),
     readFileAtRef: vi.fn().mockResolvedValue(undefined),
-    getBlobIds: vi.fn().mockResolvedValue(new Map()),
     listFilesAtRef: vi.fn().mockResolvedValue([]),
     getCommitLog: vi.fn().mockResolvedValue([]),
     getCommitAncestry: vi.fn().mockResolvedValue([]),
@@ -230,6 +229,12 @@ describe("HydrationService.resolveHydrationCommit()", () => {
     expect(await service.resolveHydrationCommit("/workspace")).toBe("know-2");
   });
 });
+
+/** That many commits with decisions, each on the one before. */
+const many = (count: number) =>
+  Array.from({ length: count }, (_, i) => count - i)
+    .map((n) => `D${n}<${n === 1 ? "K" : `D${n - 1}`}`)
+    .join(" ");
 
 describe("HydrationService.hydrate()", () => {
   it("is a no-op when there's nothing to hydrate from yet", async () => {
@@ -1174,51 +1179,44 @@ describe("HydrationService.hydrate()", () => {
     );
   });
 
-  // `commit:metadata`, newest first, above the snapshot K for the source commit "old".
+  // Newest first, `commit<parents`. K is the snapshot for the source commit "old", N one for "new"
+  // and O another for "old". D are decisions, L and R merges in which the first or second side won.
   it.each([
-    ["a merge with its graph", "merge:K", "merge"],
-    ["a merge with the graph of another source", "merge:N N:N", "K"],
-    ["its own below those of the other clone", "D2:N N:N D1:K", "D1"],
-    ["only those of the other clone", "D2:N N:N", "K"],
-    [
-      "a merge with the graph that the other clone made of it",
-      "merge:O",
-      "merge",
-    ],
-    ["more than anybody counts", `D2:N N:N ${"D:K ".repeat(60)}`, "D"],
-    ["commits without metadata", "D2:- N:-", "K"],
+    ["its own below those of the other clone", "D2<N D1<K N", "D1"],
+    ["only those of the other clone", "D2<N N", "K"],
+    ["several, one on the other", "D3<D2 D2<D1 D1<K", "D3"],
+    ["more than anybody counts", many(60), "D60"],
+    ["a merge that its side won", "L<D1,N D1<K N", "L"],
+    ["a merge that the other side won", "R<D1,N D1<K N", "D1"],
+    ["decisions on a merge", "D2<R R<N,D1 D1<K N", "D2"],
+    ["those on another snapshot of its source", "D1<O", "D1"],
+    ["decisions whose snapshot is not here", "D1<gone", "K"],
     ["nothing", "", "K"],
   ])(
     "[boundary] reads the newest decisions for the source commit that was asked for: %s",
     async (_name, above, read) => {
-      const commits = [...above.split(" ").filter(Boolean), "K:K", "O:O"].map(
-        (commit, i) => {
-          const [name, metadata] = commit.split(":") as [string, string];
-          return { sha: name === "D" ? `D-${i}` : name, metadata };
-        },
-      );
       const messages: Record<string, string> = {
         K: "Snapshot\n\nDocuvia-Source: old",
         O: "Snapshot\n\nDocuvia-Source: old",
         N: "Snapshot\n\nDocuvia-Source: new",
-        merge: "Merge knowledge branch (local wins)",
+        L: "Merge knowledge branch (local wins)",
+        R: "Merge knowledge branch (remote wins)",
       };
       const git = makeMockGitProvider({
         getCommitLog: vi.fn().mockResolvedValue(
-          commits.map(({ sha }) => ({
-            sha,
-            message: messages[sha] ?? "Decisions [+1]",
-          })),
+          `${above} K O`
+            .trim()
+            .split(" ")
+            .map((commit) => {
+              const [sha = "", parents = ""] = commit.split("<");
+              return {
+                sha,
+                message: messages[sha] ?? "Decisions [+1]",
+                parents: parents.split(","),
+              };
+            }),
         ),
         getCommitAncestry: vi.fn().mockResolvedValue(["old"]),
-        getBlobIds: vi.fn(
-          async (_cwd, shas) =>
-            new Map(
-              commits
-                .filter((c) => shas.includes(c.sha) && c.metadata !== "-")
-                .map((c) => [c.sha, c.metadata]),
-            ),
-        ),
       });
       await new HydrationService(git).hydrate(
         "/workspace",
@@ -1227,7 +1225,7 @@ describe("HydrationService.hydrate()", () => {
         { force: true },
       );
       expect(vi.mocked(git.listFilesAtRef).mock.calls.map((c) => c[1])).toEqual(
-        [read === "D" ? "D-2" : read],
+        [read],
       );
     },
   );

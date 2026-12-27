@@ -36,6 +36,7 @@ import {
 import {
   GitMessages,
   isDecisionsCommit,
+  isLocalWinner,
   isKnowledgeMerge,
 } from "./git-constants.js";
 import { importL3CardsFromKnowledgeBranch } from "./l3-import.service.js";
@@ -487,6 +488,44 @@ function isSnapshotCallResolutionsPayloadAvailable(
   );
 }
 
+type KnowledgeCommit = Awaited<
+  ReturnType<IGitProvider["getCommitLog"]>
+>[number];
+
+/** Finds the snapshot whose graph a commit has: decisions are made on one, a merge takes the graph
+ *  of one side. */
+function snapshotsBelow(
+  log: readonly KnowledgeCommit[],
+): (sha: string) => KnowledgeCommit | undefined {
+  const commits = new Map(log.map((commit) => [commit.sha, commit]));
+  const found = new Map<string, KnowledgeCommit | undefined>();
+  return (sha) => {
+    const passed: string[] = [];
+    let at = commits.get(sha);
+    while (at && !found.has(at.sha)) {
+      const below = graphParent(at);
+      if (below === at.sha) found.set(at.sha, at);
+      else {
+        passed.push(at.sha);
+        at = below === undefined ? undefined : commits.get(below);
+      }
+    }
+    const snapshot = at && found.get(at.sha);
+    for (const one of passed) found.set(one, snapshot);
+    return snapshot;
+  };
+}
+
+/** The commit itself when it is a snapshot. */
+function graphParent({
+  sha,
+  message,
+  parents = [],
+}: KnowledgeCommit): string | undefined {
+  if (isKnowledgeMerge(message)) return parents[isLocalWinner(message) ? 0 : 1];
+  return isDecisionsCommit(message) ? parents[0] : sha;
+}
+
 interface ParsedSnapshot {
   sourceSha: string | undefined;
   nodes: ReturnType<typeof parseNodesJsonl>;
@@ -562,10 +601,8 @@ export class HydrationService implements IHydrationService {
   }
 
   /**
-   * The newest commit with decisions for the source commit of the snapshot, or the snapshot. Such
-   * a commit keeps the metadata of the snapshot it was made on, and a merge has that of one side,
-   * so the same file means the same snapshot. The order of the log says nothing: after clones have
-   * met, it mixes the commits of both.
+   * The newest commit with decisions for the source commit of the snapshot, or the snapshot. Only
+   * the parents tell whose decisions they are: the order of the log mixes clones that have met.
    */
   private async withSavedDecisions(
     cwd: string,
@@ -577,36 +614,20 @@ export class HydrationService implements IHydrationService {
       branchName,
       GitConstants.KNOWLEDGE_LOG_SCAN_LIMIT,
     );
-    const at = log.findIndex(({ sha }) => sha === knowledgeSha);
-    const above = log
-      .slice(0, Math.max(0, at))
-      .filter(
-        ({ message }) =>
-          isDecisionsCommit(message) || isKnowledgeMerge(message),
+    const snapshotOf = snapshotsBelow(log);
+    const wanted = log.find(({ sha }) => sha === knowledgeSha);
+    const source = wanted && parseSourceTrailer(wanted.message);
+    const newest = log.find(({ sha }) => {
+      const snapshot = snapshotOf(sha);
+      return (
+        snapshot !== undefined &&
+        (snapshot.sha === knowledgeSha ||
+          // One source commit can have several snapshots, for example one of each clone.
+          (source !== undefined &&
+            parseSourceTrailer(snapshot.message) === source))
       );
-    if (above.length === 0) return knowledgeSha;
-
-    const metadata = await this.git.getBlobIds(
-      cwd,
-      log.map(({ sha }) => sha),
-      `${GitConstants.GRAPH_DIR_NAME}/${GitConstants.METADATA_JSON_NAME}`,
-    );
-    // One source commit can have several snapshots, for example one of each clone.
-    const source = parseSourceTrailer(log[at]!.message);
-    const wanted = new Set(
-      log
-        .filter(
-          ({ sha, message }) =>
-            sha === knowledgeSha ||
-            (source && parseSourceTrailer(message) === source),
-        )
-        .map(({ sha }) => metadata.get(sha)),
-    );
-    wanted.delete(undefined);
-    return (
-      above.find(({ sha }) => wanted.has(metadata.get(sha)))?.sha ??
-      knowledgeSha
-    );
+    });
+    return newest?.sha ?? knowledgeSha;
   }
 
   /**

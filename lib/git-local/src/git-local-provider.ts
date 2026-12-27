@@ -122,9 +122,9 @@ const GIT_ARG = {
   NAME_ONLY: "--name-only",
   BLOB: "blob",
   MAX_COUNT_FLAG: "-n",
-  /** `%H` full sha, `%x01` field separator, `%B` raw body, `%x00` record separator — see
+  /** `%H` full sha, `%P` those of its parents, `%x01` field separator, `%B` raw body, `%x00` record separator — see
    *  `getCommitLog`'s comment on why these bytes were chosen. */
-  LOG_FORMAT_SHA_AND_BODY: "--format=%H%x01%B%x00",
+  LOG_FORMAT_SHA_AND_BODY: "--format=%H %P%x01%B%x00",
   GET_URL: "get-url",
   /** `--format=` with nothing after `=` — suppresses the commit line itself so `git log
    *  --name-only` output is purely the touched file paths. */
@@ -298,23 +298,12 @@ export class GitLocalProvider implements IGitProvider {
     file: string,
     args: readonly string[],
     options: ExecFileOptions = {},
-    input?: string,
   ): Promise<{ stdout: string; stderr: string }> {
-    const running = rawGitExecFileAsync(
-      file,
-      [...LITERAL_PATHS_ARGS, ...args],
-      {
-        ...options,
-        encoding: "utf8",
-        env: buildGitProcessEnvironment(this.hostEnvironment, options.env),
-      },
-    );
-    if (input !== undefined) {
-      // When Git ends early, its exit code says why; the closed pipe does not.
-      running.child.stdin?.on("error", () => {});
-      running.child.stdin?.end(input);
-    }
-    return running;
+    return rawGitExecFileAsync(file, [...LITERAL_PATHS_ARGS, ...args], {
+      ...options,
+      encoding: "utf8",
+      env: buildGitProcessEnvironment(this.hostEnvironment, options.env),
+    });
   }
 
   private async getGitCommonDir(cwd: string): Promise<string> {
@@ -654,26 +643,6 @@ export class GitLocalProvider implements IGitProvider {
     }
   }
 
-  public async getBlobIds(
-    cwd: string,
-    shas: readonly string[],
-    filePath: string,
-  ): Promise<Map<string, string>> {
-    const { stdout } = await this.execFileAsync(
-      GIT_BIN,
-      [GIT_SUBCOMMAND.CAT_FILE, "--batch-check=%(objectname)"],
-      { cwd, maxBuffer: MAX_FILE_AT_REF_BYTES },
-      shas.map((sha) => `${sha}:${filePath}\n`).join(""),
-    );
-    const ids = stdout.split("\n");
-    return new Map(
-      shas.flatMap((sha, i): [string, string][] => {
-        const id = ids[i] ?? "";
-        return /^[0-9a-f]{40,64}$/.test(id) ? [[sha, id]] : [];
-      }),
-    );
-  }
-
   public async listFilesAtRef(
     cwd: string,
     ref: string,
@@ -711,7 +680,7 @@ export class GitLocalProvider implements IGitProvider {
     cwd: string,
     ref: string,
     maxCount = 1000,
-  ): Promise<Array<{ sha: string; message: string }>> {
+  ): Promise<Array<{ sha: string; message: string; parents: string[] }>> {
     try {
       // See `GIT_LOG_RECORD_SEPARATOR`/`GIT_LOG_FIELD_SEPARATOR`'s doc comment on why the log is
       // parsed on these separators rather than split on `\n`.
@@ -732,10 +701,11 @@ export class GitLocalProvider implements IGitProvider {
         .filter(Boolean)
         .map((record) => {
           const sepIndex = record.indexOf(GIT_LOG_FIELD_SEPARATOR);
-          return {
-            sha: record.slice(0, sepIndex),
-            message: record.slice(sepIndex + 1),
-          };
+          const [sha = "", ...parents] = record
+            .slice(0, sepIndex)
+            .trim()
+            .split(" ");
+          return { sha, message: record.slice(sepIndex + 1), parents };
         });
     } catch {
       // Ref doesn't exist / no commits yet.

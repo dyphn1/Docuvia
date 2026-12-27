@@ -14,6 +14,13 @@ export function isKnowledgeMerge(message: string): boolean {
   return message.startsWith(MERGE_COMMIT_PREFIX);
 }
 
+const LOCAL_WINS = "(local wins)";
+
+/** Which side of a merge gave its graph: the first parent when true, else the second. */
+export function isLocalWinner(message: string): boolean {
+  return message.includes(LOCAL_WINS);
+}
+
 export const GitMessages = {
   DETECTED_CHANGES: "Detected changes",
   WORKING_TREE_HEAD: "working tree (HEAD)",
@@ -103,7 +110,7 @@ export const GitMessages = {
   MERGE_WINNER_LOCAL: "local",
   MERGE_WINNER_REMOTE: "remote",
   mergeCommitMessage: (winnerIsLocal: boolean) =>
-    `${MERGE_COMMIT_PREFIX} (${winnerIsLocal ? "local" : "remote"} wins)`,
+    `${MERGE_COMMIT_PREFIX} ${winnerIsLocal ? LOCAL_WINS : "(remote wins)"}`,
   snapshotCommitMessage: (sourceSha: string) =>
     `Snapshot [${sourceSha.slice(0, 7)}]\n\n${GitConstants.SOURCE_COMMIT_TRAILER_KEY}: ${sourceSha}`,
 

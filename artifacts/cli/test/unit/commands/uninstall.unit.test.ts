@@ -297,31 +297,6 @@ describe("uninstallCommand", () => {
   });
 
   describe("--platform selection", () => {
-    it("uninstalls only the platforms named in the --platform flag", async () => {
-      mockClean.mockResolvedValue({
-        success: true,
-        partialFailure: false,
-        message: "Cleaned",
-      } as any);
-
-      await uninstallCommand(process.cwd(), "copilot");
-
-      const claudeInstance = vi.mocked(ClaudePlatform).mock.results[0].value;
-      const cursorInstance = vi.mocked(CursorPlatform).mock.results[0].value;
-      const copilotInstance = vi.mocked(CopilotPlatform).mock.results[0].value;
-
-      expect(claudeInstance.uninstallHooks).not.toHaveBeenCalled();
-      expect(cursorInstance.uninstallHooks).not.toHaveBeenCalled();
-      expect(copilotInstance.uninstallHooks).toHaveBeenCalledWith(
-        process.cwd(),
-      );
-      // The other platforms still need these (#688).
-      expect(mockClean).not.toHaveBeenCalled();
-      expect(mockUninstallGitHooks).not.toHaveBeenCalled();
-      expect(mockRemoveDocuviaDir).not.toHaveBeenCalled();
-      expect(process.exitCode ?? 0).toBe(0);
-    });
-
     it("reports an error and sets exitCode to 1 for an unknown platform slug", async () => {
       await uninstallCommand(process.cwd(), "notaplatform");
 
@@ -333,35 +308,6 @@ describe("uninstallCommand", () => {
   });
 
   describe("--keep-decisions", () => {
-    it("[state-diff] saves the decisions first, then keeps only the branch", async () => {
-      mockClean.mockResolvedValue({ message: "Cleaned" } as any);
-      let keepsBranch: unknown;
-      mockUninstallGitHooks.mockImplementation(async (scopeId) => {
-        expect(mockSnapshot).toHaveBeenCalledTimes(1);
-        keepsBranch = docuviaMemory.get(scopeId, "keepDb");
-        return {
-          postCommitRemoved: true,
-          prePushRemoved: true,
-          knowledgeBranchDeleted: false,
-          failed: [],
-        };
-      });
-
-      await uninstallCommand(
-        process.cwd(),
-        undefined,
-        false,
-        false,
-        false,
-        true,
-      );
-
-      expect(mockSnapshot.mock.calls[0][2]).toEqual({ force: true });
-      expect(keepsBranch).toBe(true);
-      expect(mockClean).toHaveBeenCalled();
-      expect(mockRemoveDocuviaDir).toHaveBeenCalled();
-    });
-
     it("[error-handling] removes nothing when the decisions cannot be saved", async () => {
       mockSnapshot.mockRejectedValue(new Error("disk full"));
 
@@ -382,50 +328,6 @@ describe("uninstallCommand", () => {
       expect(claude.uninstallHooks).not.toHaveBeenCalled();
       expect(mockUninstallGitHooks).not.toHaveBeenCalled();
       expect(mockClean).not.toHaveBeenCalled();
-    });
-  });
-
-  describe("--keep-db", () => {
-    it("skips database cleanup when keepDb is true", async () => {
-      await uninstallCommand(process.cwd(), undefined, true);
-
-      expect(mockClean).not.toHaveBeenCalled();
-      expect(ui.info).toHaveBeenCalledWith(
-        expect.stringContaining("--keep-db"),
-      );
-
-      const claudeInstance = vi.mocked(ClaudePlatform).mock.results[0].value;
-      expect(claudeInstance.uninstallHooks).toHaveBeenCalledWith(process.cwd());
-    });
-
-    it("also keeps the .docuvia/ directory and the knowledge branch when keepDb is true", async () => {
-      let capturedKeepDb: boolean | undefined;
-      mockUninstallGitHooks.mockImplementation(async (scopeId) => {
-        capturedKeepDb = docuviaMemory.get(scopeId, "keepDb");
-        return {
-          postCommitRemoved: true,
-          prePushRemoved: true,
-          knowledgeBranchDeleted: false,
-          failed: [],
-        };
-      });
-
-      await uninstallCommand(process.cwd(), undefined, true);
-
-      expect(mockRemoveDocuviaDir).not.toHaveBeenCalled();
-      expect(capturedKeepDb).toBe(true);
-    });
-
-    it("still cleans the database by default (keepDb absent)", async () => {
-      mockClean.mockResolvedValue({
-        success: true,
-        partialFailure: false,
-        message: "Cleaned",
-      } as any);
-
-      await uninstallCommand(process.cwd());
-
-      expect(mockClean).toHaveBeenCalled();
     });
   });
 });

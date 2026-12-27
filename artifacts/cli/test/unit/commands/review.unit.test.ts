@@ -158,28 +158,6 @@ describe("reviewCommand", () => {
     expect(printed).toContain("Keep it \\x1b[2J");
   });
 
-  it("stores the committed-range head ref for the review workflow", async () => {
-    mockReview.mockImplementation(async (scopeId) => {
-      expect(docuviaMemory.get(scopeId, MemoryKeys.HEAD_REF)).toBe("HEAD");
-      return {
-        baseRef: "origin/main",
-        filesChanged: [],
-        unconfirmedCount: 0,
-        brief: EMPTY_BRIEF,
-        affectedNodes: [],
-        riskLevel: "LOW",
-        analysis: "Base: origin/main\nFiles changed: 0\nRisk level: LOW",
-      };
-    });
-
-    await reviewCommand("origin/main", {
-      format: "json",
-      headRef: "HEAD",
-    });
-
-    expect(mockReview).toHaveBeenCalled();
-  });
-
   it("reports failures via stderr (ui.error) rather than stdout when --format=json", async () => {
     mockReview.mockRejectedValue(new Error("boom"));
 

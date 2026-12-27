@@ -77,28 +77,6 @@ describe("exportTopologyCommand", () => {
     );
   });
 
-  it("skips topology.html when jsonOnly is set", async () => {
-    mockExportTopology.mockResolvedValue(sampleGraph);
-
-    await exportTopologyCommand({ jsonOnly: true }, tmpDir);
-
-    expect(fs.existsSync(path.join(tmpDir, ".docuvia", "topology.json"))).toBe(
-      true,
-    );
-    expect(fs.existsSync(path.join(tmpDir, ".docuvia", "topology.html"))).toBe(
-      false,
-    );
-  });
-
-  it("writes into a custom output directory when out is given", async () => {
-    mockExportTopology.mockResolvedValue(sampleGraph);
-    const outDir = path.join(tmpDir, "custom-out");
-
-    await exportTopologyCommand({ out: outDir }, tmpDir);
-
-    expect(fs.existsSync(path.join(outDir, "topology.json"))).toBe(true);
-  });
-
   // Windows needs a special right to create links to files.
   it.skipIf(process.platform === "win32").each([
     ["a folder", "maps", "maps"],

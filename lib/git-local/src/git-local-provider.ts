@@ -976,29 +976,32 @@ export class GitLocalProvider implements IGitProvider {
   public async getFilesChangedByCommit(
     cwd: string,
     sha: string,
+    options: { firstAndMerges?: boolean } = {},
   ): Promise<string[]> {
     // See `getChangedFilesSince()`'s comment above on `--end-of-options` vs a bare `--`.
-    const changed = async (...revisions: string[]) => {
+    const changed = async (...args: string[]) => {
       const { stdout } = await this.execFileAsync(
         GIT_BIN,
         [
           GIT_SUBCOMMAND.DIFF_TREE,
-          GIT_ARG.ROOT,
           GIT_ARG.NO_COMMIT_ID,
           GIT_ARG.NAME_ONLY,
           GIT_ARG.RECURSIVE,
-          GIT_ARG.END_OF_OPTIONS,
-          ...revisions,
+          ...args,
         ],
         { cwd },
       );
       return stdout.split("\n").filter(Boolean);
     };
     try {
-      const files = await changed(sha);
-      if (files.length > 0) return files;
-      // Git lists nothing for a merge: compare it with the branch it was made on.
-      return await changed(`${sha}^1`, sha).catch(() => []);
+      const files = await changed(GIT_ARG.END_OF_OPTIONS, sha);
+      if (files.length > 0 || !options.firstAndMerges) return files;
+      const parents = await this.countParents(cwd, sha);
+      if (parents === 0) {
+        return await changed(GIT_ARG.ROOT, GIT_ARG.END_OF_OPTIONS, sha);
+      }
+      if (parents === 1) return [];
+      return await changed(GIT_ARG.END_OF_OPTIONS, `${sha}^1`, sha);
     } catch (err) {
       throw DocuviaError.wrap(
         ErrorCodes.GIT_COMMAND_FAILED,
@@ -1006,6 +1009,18 @@ export class GitLocalProvider implements IGitProvider {
         err,
       );
     }
+  }
+
+  /** From the commit itself: at the edge of a shallow clone Git pretends that it has no parent. */
+  private async countParents(cwd: string, sha: string): Promise<number> {
+    const { stdout } = await this.execFileAsync(
+      GIT_BIN,
+      [GIT_SUBCOMMAND.CAT_FILE, "commit", sha],
+      { cwd },
+    );
+    const [header = ""] = stdout.split("\n\n", 1);
+    return header.split("\n").filter((line) => line.startsWith("parent "))
+      .length;
   }
 
   public async getHeadSha(cwd: string): Promise<string | undefined> {

@@ -561,6 +561,25 @@ export class HydrationService implements IHydrationService {
     return newest;
   }
 
+  /** A merge has the graph of one side, which can describe a newer source commit. */
+  private async isOfSameSource(
+    cwd: string,
+    ...commits: [string, string]
+  ): Promise<boolean> {
+    const file = path.posix.join(
+      GitConstants.GRAPH_DIR_NAME,
+      GitConstants.METADATA_JSON_NAME,
+    );
+    const [one, other] = await Promise.all(
+      commits.map(
+        async (sha) =>
+          parseSnapshotMetadata(await this.git.readFileAtRef(cwd, sha, file))
+            ?.lastIngestedSourceSha,
+      ),
+    );
+    return one !== undefined && one === other;
+  }
+
   /** The commit with the decisions that were saved on top of the snapshot, or the snapshot. */
   private async withSavedDecisions(
     cwd: string,
@@ -573,9 +592,18 @@ export class HydrationService implements IHydrationService {
       GitConstants.KNOWLEDGE_LOG_SCAN_LIMIT,
     );
     let at = log.findIndex(({ sha }) => sha === knowledgeSha);
-    const addsNoGraph = ({ message }: { message: string }) =>
-      isDecisionsCommit(message) || isKnowledgeMerge(message);
-    while (at > 0 && addsNoGraph(log[at - 1]!)) at--;
+    while (at > 0) {
+      const { sha, message } = log[at - 1]!;
+      if (
+        !isDecisionsCommit(message) &&
+        !(
+          isKnowledgeMerge(message) &&
+          (await this.isOfSameSource(cwd, sha, knowledgeSha))
+        )
+      )
+        break;
+      at--;
+    }
     return log[at]?.sha ?? knowledgeSha;
   }
 

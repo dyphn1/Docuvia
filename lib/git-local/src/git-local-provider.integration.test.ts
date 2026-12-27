@@ -779,7 +779,8 @@ describe("GitLocalProvider (integration, real git shell-outs)", () => {
       await git(tmpDir, ["add", "-A"]);
       await git(tmpDir, ["commit", "-qm", name]);
     };
-    const changed = () => provider.getFilesChangedByCommit(tmpDir, "HEAD");
+    const changed = (firstAndMerges = true) =>
+      provider.getFilesChangedByCommit(tmpDir, "HEAD", { firstAndMerges });
     await commit("first.ts");
     expect(await changed()).toEqual(["first.ts"]);
     await git(tmpDir, ["branch", "side"]);
@@ -790,8 +791,24 @@ describe("GitLocalProvider (integration, real git shell-outs)", () => {
     await git(tmpDir, ["checkout", "-q", "-"]);
     await git(tmpDir, ["merge", "-q", "--no-edit", "side"]);
     expect(await changed()).toEqual(["side.ts"]);
+    expect(await changed(false)).toEqual([]);
     await git(tmpDir, ["commit", "-q", "--allow-empty", "-m", "empty"]);
     expect(await changed()).toEqual([]);
+
+    // At the edge of a shallow clone every commit looks like the first one.
+    const shallow = path.join(tmpDir, "shallow");
+    await git(tmpDir, [
+      "clone",
+      "-q",
+      "--depth=1",
+      `file://${tmpDir}`,
+      shallow,
+    ]);
+    expect(
+      await provider.getFilesChangedByCommit(shallow, "HEAD", {
+        firstAndMerges: true,
+      }),
+    ).toEqual([]);
   });
 
   it("getFilesChangedByCommit treats a flag-like sha as a literal ref (errors) instead of parsing it as a git option", async () => {

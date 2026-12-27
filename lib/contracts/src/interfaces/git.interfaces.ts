@@ -122,7 +122,13 @@ export interface IGitProvider {
     toRef: string,
     filePath: string,
   ): Promise<DiffLineRange[]>;
-  getFilesChangedByCommit(cwd: string, sha: string): Promise<string[]>;
+  getFilesChangedByCommit(
+    cwd: string,
+    sha: string,
+    /** `firstAndMerges`: also list what the first commit adds, and what a merge changes on the
+     *  branch it was made on. Git lists nothing for these. */
+    options?: { firstAndMerges?: boolean },
+  ): Promise<string[]>;
   /** Full 40-char sha of the current source commit (`git rev-parse HEAD`), or `undefined` on an unborn/headless HEAD (e.g. a freshly `git init`-ed repo with no commits yet). */
   getHeadSha(cwd: string): Promise<string | undefined>;
   /** Full 40-char sha of `branchName`'s current tip, or `undefined` if the branch doesn't exist yet. Used to parent the next `packDirectoryToBranch` commit on it (STOR-001 point 2). */

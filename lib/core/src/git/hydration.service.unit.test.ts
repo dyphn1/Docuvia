@@ -1173,6 +1173,39 @@ describe("HydrationService.hydrate()", () => {
     );
   });
 
+  // An older source commit can be analyzed last, so its snapshot lies next to the merge.
+  it.each([
+    ["the same", "old", "top"],
+    ["another", "new", "snapshot"],
+  ])(
+    "[boundary] decisions above a merge that has the graph of %s source commit",
+    async (_name, mergedSource, read) => {
+      const git = makeMockGitProvider({
+        getCommitLog: vi.fn().mockResolvedValue([
+          { sha: "top", message: "Decisions [+1]" },
+          { sha: "merge", message: "Merge knowledge branch (local wins)" },
+          { sha: "snapshot", message: "Snapshot\n\nDocuvia-Source: old" },
+        ]),
+        getCommitAncestry: vi.fn().mockResolvedValue(["old"]),
+        readFileAtRef: vi.fn(async (_cwd, sha, file) =>
+          file.endsWith("metadata.json")
+            ? JSON.stringify({
+                files: [],
+                lastIngestedSourceSha: sha === "merge" ? mergedSource : "old",
+              })
+            : undefined,
+        ),
+      });
+      const store = makeMockGraphStore();
+      await new HydrationService(git).hydrate("/workspace", store, undefined, {
+        force: true,
+      });
+      expect(vi.mocked(git.listFilesAtRef).mock.calls.map((c) => c[1])).toEqual(
+        [read],
+      );
+    },
+  );
+
   it("treats a missing graph/*.jsonl (nothing analyzed yet) as an empty graph rather than throwing", async () => {
     const git = makeMockGitProvider({
       getBranchTipSha: vi.fn().mockResolvedValue("know-1"),

@@ -105,6 +105,39 @@ describe("no decision is lost between clones and worktrees", () => {
     SUBPROCESS_TEST_TIMEOUT_MS * 2,
   );
 
+  it(
+    "[boundary] an older version does not get the decisions of a newer one through a merge",
+    async () => {
+      const [a, b] = clones as [TestSandbox, TestSandbox];
+      const old = await git(a, "rev-parse", "HEAD");
+      await writeFile(join(b.dir, "more.go"), "package m\nfunc More() {}\n");
+      await git(b, "add", "-A");
+      await git(b, "commit", "-q", "--no-verify", "-m", "newer");
+      await run(b, "analyze");
+      await run(b, "snapshot");
+      await decide(b, "Newer");
+      await git(b, "push", "-q", "--no-verify", "origin", "HEAD:main", BRANCH);
+      // The older version is analyzed last, so its snapshot lies right below the merge.
+      await rm(join(a.dir, ".docuvia"), { recursive: true });
+      await git(a, "branch", "-q", "-D", BRANCH);
+      await run(a, "init", "--platform=");
+      await decide(a, "Old");
+      await git(a, "fetch", "-q", "origin", "main");
+      const main = await git(a, "rev-parse", "FETCH_HEAD");
+      await run(a, "sync-knowledge");
+      expect(await saved(a)).toEqual(["Newer", "Old"]);
+      const third = async (commit: string) => {
+        await git(a, "checkout", "-q", commit);
+        await rm(join(a.dir, ".docuvia"), { recursive: true });
+        await run(a, "hydrate");
+        return (await run(a, "query", "main.go")).stdout;
+      };
+      expect(await third(old)).not.toContain("Because of Newer");
+      expect(await third(main)).toContain("Because of Newer");
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS * 2,
+  );
+
   // TDD-SOURCE: issue #757
   it(
     "[error-handling][state-diff] a shared graph without its links is refused, and the local one stays",

@@ -129,7 +129,7 @@ function buildPromptL2Lines(result: LocalQueryResult): string[] {
 
 /** Says how many entries `--limit` left out. */
 function startTag(tag: string, omitted = 0): string {
-  return omitted > 0 ? tag.replace(">", ` omitted="${omitted}">`) : tag;
+  return omitted > 0 ? `${tag.slice(0, -1)} omitted="${omitted}">` : tag;
 }
 
 function buildPromptIncomingLines(

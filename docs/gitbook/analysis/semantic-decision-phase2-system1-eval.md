@@ -1,5 +1,7 @@
 # Semantic decision Phase 2: System-1 offline evaluation
 
+> **Record of past work.** The scripts and code of this evaluation were removed in #602, because the shipped program never used them. The last commit that has them is `9a9c288aa`.
+
 Phase 2 evaluates the label-free P1 state records offline. It does not add a scorer to the product, change request routing, start a daemon, or write to the Docuvia graph. The scorer contract, calibration, policy, metrics, and testable external-process adapter live in `lib/core/src/semantic/system1/eval/`; corpus file access and orchestration live in `scripts/semantic-corpus/system1-eval.mts`.
 
 The evaluator uses protocol `system1-eval-protocol/v2`. Temporal and test scores below are regression checks under v2, not fresh evidence: those held-out values were observed by earlier protocol runs.

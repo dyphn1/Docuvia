@@ -3,7 +3,7 @@ import {
   CALL_RESOLUTION_CANDIDATE_GENERATOR_VERSION,
   CALL_RESOLUTION_HYPOTHESIS_SCHEMA_VERSION,
 } from "@workspace/contracts";
-import { clopperPearsonLowerBound } from "./system1/eval/system1-eval-calibration.js";
+import { clopperPearsonLowerBound } from "./clopper-pearson.js";
 import {
   HASH_PATTERN,
   NormalizedServiceOptions,

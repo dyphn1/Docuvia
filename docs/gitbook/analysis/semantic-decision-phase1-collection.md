@@ -1,5 +1,7 @@
 # Semantic decision Phase 1: real collection, oracle and baseline
 
+> **Record of past work.** The scripts and code of this evaluation were removed in #602, because the shipped program never used them. The last commit that has them is `9a9c288aa`.
+
 Source: [#506](https://github.com/dyphn1/Docuvia/issues/506), under the
 [#468 umbrella](https://github.com/dyphn1/Docuvia/issues/468). Builds on the
 [Phase 1 corpus audit](semantic-decision-phase1-corpus.md) (P1-01–03) and the

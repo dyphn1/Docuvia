@@ -1,5 +1,7 @@
 # GRPH-008 P2-A — TRAIN Candidate and Proposal-Filter Stage Audit
 
+> **Record of past work.** The scripts and code of this evaluation were removed in #602, because the shipped program never used them. The last commit that has them is `9a9c288aa`.
+
 **Status:** Analysis-only TRAIN audit for candidate generator v4. It changes no generator, ranking, threshold, calibration, production resolution, or Tier B behavior. This follows [#559 comment 5969397300](https://github.com/dyphn1/Docuvia/issues/559#issuecomment-5969397300): improve candidate recall/set quality first; unsupported and hard cases continue to LSP.
 
 ## Scope and stage meanings

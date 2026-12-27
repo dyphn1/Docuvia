@@ -1,5 +1,7 @@
 # System-1 deterministic query routing and request classification feasibility
 
+> **Record of past work.** The scripts and code of this evaluation were removed in #602, because the shipped program never used them. The last commit that has them is `9a9c288aa`.
+
 ## Why this analysis
 
 Every #553 model that tried to guess the target directly failed leave-one-family-out (LOFO) certification. That covers CUA-S1, Laya, the B-4 routing head and the B-5 commit-is-exact router. A router could find 99%-exact subsets in-sample, but the errors were family-specific and certified 0 rows under LOFO. The direction agreed on 2026-10-01 follows #468: the model is a typed decision layer that chooses **which read-only deterministic query to run**, or sends the request to LSP, and the answer comes from the query rather than from the model. This analysis first measures how much the deterministic queries solve on their own (step 1). It then checks whether "which query resolves this request" is a classification that transfers across repository families (step 2).

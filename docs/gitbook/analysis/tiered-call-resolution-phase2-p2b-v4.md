@@ -1,5 +1,7 @@
 # GRPH-008 P2-B v4 — System One train/calibration evidence
 
+> **Record of past work.** The scripts and code of this evaluation were removed in #602, because the shipped program never used them. The last commit that has them is `9a9c288aa`.
+
 **Status:** The v4 train/calibration ranking, calibration-quality measurements, and TRAIN-only family-transfer diagnostic are analysis evidence; the P2-B quality gate remains **partial**. The current score-0 threshold is bound to the v4 source candidate artifact and calibration labels. Five-fold duplicate-group OOF estimates show a weak member-call reliability lane, per-shape calibration did not improve site- and group-weighted metrics consistently, and family transfer has a weak Graft member lane. No production calibration record was added, no result became `proven`, and Tier B execution/skip behavior did not change. No v4 test/temporal labels or System One heldout mode were run; prior v3 heldout results remain exposed historical evidence and do not qualify as v4 results.
 
 This follows [#559 comment 5969397300](https://github.com/dyphn1/Docuvia/issues/559#issuecomment-5969397300): cheap candidates come first, System One ranks only within that set, and hard or low-evidence calls abstain for LSP. `candidateSetComplete=false` does not block evaluation-only `likely` selections; it continues to block `proven` and does not grant authority to skip Tier B.

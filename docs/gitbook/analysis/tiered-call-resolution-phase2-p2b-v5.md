@@ -1,5 +1,7 @@
 # GRPH-008 P2-B v5 — Tier A candidate-list recall funnel
 
+> **Record of past work.** The scripts and code of this evaluation were removed in #602, because the shipped program never used them. The last commit that has them is `9a9c288aa`.
+
 **Status:** The source-grounded candidate generator fixes and license guard are implemented and measured. The primary Tier A metric is whether its generated candidate list contains the unique oracle target across **all confirmed, uniquely resolved sites**, including unsupported and non-ranked call shapes. System One top-1 and its bounded proposals are secondary funnel stages. Multi-candidate and unsupported cases still require LSP/checker confirmation; receiver type inference, generics, and dynamic dispatch remain outside Tier A.
 
 Ranking policy remains `ordered-evidence-v1`. The candidate generator version is `declared-member-hypothesis-v7`. Only calibration labels selected the frozen System One threshold; TRAIN is descriptive/LOFO, and TEST is regression-only. The evaluation license policy fails closed for excluded repositories and excluded caller or target paths. Enterprise-path filtering removed 131 caller-path samples during source replay and 3 target-path samples during TEST evaluation (134 observed Onyx Enterprise-path samples total). No excluded repository rows entered a split.

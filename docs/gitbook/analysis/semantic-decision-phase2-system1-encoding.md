@@ -1,5 +1,7 @@
 # Semantic decision Phase 2: System-1 dataset encoding (P1)
 
+> **Record of past work.** The scripts and code of this evaluation were removed in #602, because the shipped program never used them. The last commit that has them is `9a9c288aa`.
+
 This page specifies the deterministic, offline encoding produced by
 `pnpm run eval:semantic:system1-export`. It converts semantic corpus v1 into bounded option
 selection requests for later experiments. It implements no model, scorer, calibration, metric,

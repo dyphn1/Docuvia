@@ -10,7 +10,7 @@ import {
   type CallResolutionCalibrationRecord,
   type CallResolutionConfiguredPathAliases,
 } from "@workspace/contracts";
-import { clopperPearsonLowerBound } from "./system1/eval/system1-eval-calibration.js";
+import { clopperPearsonLowerBound } from "./clopper-pearson.js";
 import { AstWorkerPool } from "../ast/ast-worker-pool.js";
 import type { AstParseResponse } from "../ast/ast-worker.js";
 import { registerCoreProviders } from "../register.js";

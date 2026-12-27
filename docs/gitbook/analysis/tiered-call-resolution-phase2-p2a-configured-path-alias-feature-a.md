@@ -1,5 +1,7 @@
 # P2-A Feature A: configured named-import path aliases
 
+> **Record of past work.** The scripts and code of this evaluation were removed in #602, because the shipped program never used them. The last commit that has them is `9a9c288aa`.
+
 ## Result and scope
 
 Feature A adds the 13 audited CALIBRATION named-import targets. Raw and ordered-proposal recall rise from **2,750/2,766 (99.4215%) to 2,763/2,766 (99.8915%)**, a gain of **13 occurrences / 0.4700 percentage points**. Each affected site changes from zero candidates to one candidate containing its unique gold target. TRAIN candidate memberships and coverage are unchanged. No existing raw candidate, proposal, or covered gold occurrence is removed in either split. Existing candidate order is preserved.

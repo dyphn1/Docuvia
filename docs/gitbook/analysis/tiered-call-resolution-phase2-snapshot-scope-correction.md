@@ -1,5 +1,7 @@
 # GRPH-008 P2-A/P2-B — Snapshot-scoped evaluation correction
 
+> **Record of past work.** The scripts and code of this evaluation were removed in #602, because the shipped program never used them. The last commit that has them is `9a9c288aa`.
+
 **Status:** Evaluation-only correction. Source prediction behavior is unchanged. The initial correction run covered train/calibration; a separate fixed v2/v3 candidate-only regression evaluated test and temporal once on 2026-10-04 under the corrected scope join. Those labels are exposed regression data, not unseen confirmation or certification. No rule, threshold, or production behavior was selected or changed from them.
 
 This correction follows [#559 comment 5969397300](https://github.com/dyphn1/Docuvia/issues/559#issuecomment-5969397300): cheap facts and candidate recall precede ranking, while difficult or uncertain calls remain on Tier B. It does not change the candidate generator, ranker, `likely`/`proven` boundary, completeness gate, production resolver, or Tier B scheduling.

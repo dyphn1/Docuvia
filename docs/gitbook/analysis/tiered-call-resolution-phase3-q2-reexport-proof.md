@@ -1,5 +1,7 @@
 # GRPH-008 Phase 3: Q2 re-export proof
 
+> **Record of past work.** The scripts and code of this evaluation were removed in #602, because the shipped program never used them. The last commit that has them is `9a9c288aa`.
+
 Q2 adds the strict `q2:reexport-trace:v1` proof for explicit named imports whose in-repository target module re-exports the imported symbol. The candidate generator remains `declared-member-hypothesis-v6`. ScopeResolver is unchanged: a proof supplies only the target, and graph call edges keep ScopeResolver's caller attribution.
 
 The trace follows `(file, symbol)` pairs through named aliases, local re-exports of one imported binding, and export-star chains. It fingerprints the caller, every visited source file, and `tsconfig.json` when a configured alias is used. Cycles, depth greater than 16, dead ends, ambiguous stars or paths, unsupported/default/namespace/type-only branches, incomplete chain facts, candidate truncation, and final same-name collisions abstain. No barrel fallback, Tier B skip, or calibration promotion is used.

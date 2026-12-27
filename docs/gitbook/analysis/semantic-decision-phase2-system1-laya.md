@@ -1,5 +1,7 @@
 # Semantic decision Phase 4: Laya capability baseline
 
+> **Record of past work.** The scripts and code of this evaluation were removed in #602, because the shipped program never used them. The last commit that has them is `9a9c288aa`.
+
 P4 evaluates the locally available Laya/mmBERT-base encoder as an offline capability baseline through the unchanged P2 external-scorer protocol. It does not add inference to Docuvia behavior, change routing, start a daemon, or write model edges to the knowledge graph. Adapter and training code live in `scripts/semantic-corpus/system1-models/laya/`; weights and request-level diagnostics remain under the gitignored `evaluate/results/semantic-corpus/v1/` tree.
 
 Temporal and test values below are regression checks under the existing P2 protocol. They are sealed from fitting, calibration, and threshold selection, but were seen in earlier work and do not constitute fresh evidence. Candidate-generation misses remain Tier A failures and receive no model credit.

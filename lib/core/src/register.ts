@@ -1,4 +1,3 @@
-import { SemanticCorpusService } from "./semantic/semantic-corpus-service.js";
 import {
   docuviaFactory,
   TOKENS,
@@ -31,7 +30,6 @@ import { JavaLspEdgeProvider } from "./lsp/java-lsp-edge-provider.js";
 import { CsharpLspEdgeProvider } from "./lsp/csharp-lsp-edge-provider.js";
 import { PhpLspEdgeProvider } from "./lsp/php-lsp-edge-provider.js";
 import { RubyLspEdgeProvider } from "./lsp/ruby-lsp-edge-provider.js";
-import { SemanticDecisionValidator } from "./semantic/semantic-decision-validator.js";
 import { CallResolutionHypothesisService } from "./semantic/call-resolution-hypothesis.service.js";
 import { acquireProcessLock } from "./process/process-lock.js";
 
@@ -116,16 +114,6 @@ export function registerCoreProviders(
   );
 
   factory.register(TOKENS.ProcessLock, () => acquireProcessLock);
-
-  factory.register(
-    TOKENS.SemanticCorpusService,
-    () => new SemanticCorpusService(),
-  );
-
-  factory.register(
-    TOKENS.SemanticDecisionValidator,
-    () => new SemanticDecisionValidator(),
-  );
 
   factory.register(
     TOKENS.QueryService,

@@ -1,5 +1,7 @@
 # GRPH-008 Phase 2 — Calibration and Corpus Results
 
+> **Record of past work.** The scripts and code of this evaluation were removed in #602, because the shipped program never used them. The last commit that has them is `9a9c288aa`.
+
 **Disposition:** measurement/report gate complete; promotion gate failed closed. No rule signature is calibrated, and no call may skip Tier B.
 
 ## Fixed-corpus result

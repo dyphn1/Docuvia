@@ -1,5 +1,7 @@
 # GRPH-008 P2-A — Direct Import Alias Candidates
 
+> **Record of past work.** The scripts and code of this evaluation were removed in #602, because the shipped program never used them. The last commit that has them is `9a9c288aa`.
+
 **Status:** Bounded candidate enrichment is implemented and measured as candidate generator v4. The rule adds direct named relative-import aliases only when parser facts bind the caller’s callee to that import and a single hash-matched target file exports exactly one supported callable declaration. Candidate generation remains source-only. This slice does not change ranking, thresholds, confidence, strict proof, `candidateSetComplete`, or Tier B execution/skip behavior.
 
 This follows [#559 comment 5969397300](https://github.com/dyphn1/Docuvia/issues/559#issuecomment-5969397300): candidate recall comes before ranking; hard or unsupported cases continue to LSP. It is not a module resolver or a second TypeScript checker.

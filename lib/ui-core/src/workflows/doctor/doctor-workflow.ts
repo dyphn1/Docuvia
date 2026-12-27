@@ -84,6 +84,8 @@ export interface DoctorOptions {
    *  (the bridge probe needs a model in its minimal completions body). Absent when Tier C is
    *  unconfigured; the `llm_reachability` check reports PASS ("not configured") either way. */
   llmModel?: string;
+  /** `DOCUVIA_TIER_B_COMMIT_CAP`, read by the Presentation layer. */
+  tierBCommitCap?: number;
 }
 
 /** Enough to start with, and still readable in a table cell. */
@@ -138,6 +140,7 @@ export class DoctorWorkflow {
       llmBaseUrl,
       llmApiKey,
       llmModel,
+      tierBCommitCap,
     } = options;
     const diagnostics: Record<string, DiagnosticResult> = {};
 
@@ -193,7 +196,7 @@ export class DoctorWorkflow {
     // moved to a store-persisted counter, no git call) -- gated behind skipDb alone now, not a new
     // dedicated flag. Always PASS (decision 1d) -- never affects allPassed.
     await this.runOrSkip(skipDb, () =>
-      this.runTierBCommitCapDiagnostic(diagnostics),
+      this.runTierBCommitCapDiagnostic(diagnostics, tierBCommitCap),
     );
     // Folded in from doctor.ts's plain fs.stat logic (workflows/doctor-execution-flow.md's
     // Presentation-layer asymmetry cleanup) -- always PASS, same as above; a platform never
@@ -237,7 +240,7 @@ export class DoctorWorkflow {
       // Issue #134: the permanently-stuck Tier C queue (non-empty + a last drain that processed
       // nothing) -- db-only, gated on skipDb.
       await this.runOrSkip(skipDb, () =>
-        this.runTierCQueueDiagnostic(diagnostics),
+        this.runTierCQueueDiagnostic(diagnostics, Boolean(llmBaseUrl)),
       ),
       // Issue #135: L2 semantic coverage -- db-only, gated on skipDb. FAILs only when Tier C is
       // configured (`llmBaseUrl`): an AST-only graph with no LLM enrichment is structural-only by
@@ -400,11 +403,48 @@ export class DoctorWorkflow {
         hasFlushMarker,
       );
 
+      result = await this.requireExecutable(
+        git,
+        GitConstants.POST_COMMIT_HOOK_NAME,
+        hasCurrent,
+        fix,
+        result,
+      );
       diagnostics[DOCTOR_DIAGNOSTIC_KEYS.GIT_HOOK] = result;
       return result.status === DiagnosticStatus.PASS;
     } catch {
       return true;
     }
+  }
+
+  /** Git ignores a hook that is not executable. Windows has no such permission. */
+  private async requireExecutable(
+    git: IGitProvider,
+    hookName: string,
+    isInstalled: boolean,
+    fix: boolean,
+    result: DiagnosticResult,
+  ): Promise<DiagnosticResult> {
+    const mayRun = isInstalled && result.status === DiagnosticStatus.PASS;
+    if (!mayRun || process.platform === "win32") return result;
+    const file = path.join(
+      await git.resolveHooksDir(this.workspaceRoot),
+      hookName,
+    );
+    const mode = await fs.stat(file).then(
+      (stats) => stats.mode,
+      () => undefined,
+    );
+    if (mode === undefined || (mode & 0o111) !== 0) return result;
+    if (fix) {
+      await git.makeHookExecutable(this.workspaceRoot, hookName);
+      return result;
+    }
+    return {
+      status: DiagnosticStatus.FAIL,
+      message: DOCTOR_MESSAGES.HOOK_NOT_EXECUTABLE(file),
+      suggestion: DOCTOR_MESSAGES.HOOK_NOT_EXECUTABLE_SUGGESTION,
+    };
   }
 
   /** Issue #133: dispatches `doctor --fix`'s post-commit repairs. The duplicate-block case keeps
@@ -597,6 +637,13 @@ export class DoctorWorkflow {
         hasFailureHint,
       );
 
+      result = await this.requireExecutable(
+        git,
+        GitConstants.PRE_PUSH_HOOK_NAME,
+        hasCurrent,
+        fix,
+        result,
+      );
       diagnostics[DOCTOR_DIAGNOSTIC_KEYS.PRE_PUSH_HOOK] = result;
       return result.status === DiagnosticStatus.PASS;
     } catch {
@@ -905,6 +952,7 @@ export class DoctorWorkflow {
    */
   private async runTierBCommitCapDiagnostic(
     diagnostics: Record<string, DiagnosticResult>,
+    commitCap: number | undefined,
   ): Promise<void> {
     if (!docuviaFactory.has(TOKENS.GraphStoreOpener)) {
       return;
@@ -918,7 +966,7 @@ export class DoctorWorkflow {
         readonly: true,
       });
 
-      const exceeded = isTierBCommitCapExceeded(store);
+      const exceeded = isTierBCommitCapExceeded(store, commitCap);
 
       diagnostics[DOCTOR_DIAGNOSTIC_KEYS.TIER_B_COMMIT_CAP] = {
         status: DiagnosticStatus.PASS,
@@ -1030,7 +1078,12 @@ export class DoctorWorkflow {
         ? {
             status: DiagnosticStatus.FAIL,
             message: DOCTOR_MESSAGES.GRAPH_EMPTY,
-            suggestion: DOCTOR_MESSAGES.GRAPH_EMPTY_SUGGESTION,
+            // `init` reached its end and found nothing, so running it again does not help.
+            suggestion: store.meta.get(
+              GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA,
+            )
+              ? DOCTOR_MESSAGES.GRAPH_EMPTY_NO_SOURCE_SUGGESTION
+              : DOCTOR_MESSAGES.GRAPH_EMPTY_SUGGESTION,
           }
         : {
             status: DiagnosticStatus.PASS,
@@ -1149,6 +1202,16 @@ export class DoctorWorkflow {
     return false;
   }
 
+  /** Without a model the queue cannot be drained, which is no defect. */
+  private async isTierCUnused(
+    isLlmConfigured: boolean,
+    wasDrained: boolean,
+    store: IGraphStore,
+  ): Promise<boolean> {
+    if (!isLlmConfigured) return true;
+    return !wasDrained && (await this.hasNeverEnriched(store));
+  }
+
   /**
    * Issue #134: the permanently-stuck Tier C queue that `llm_reachability`'s liveness ping
    *  structurally can't see -- `checkAvailability()`'s GET on the bare baseUrl can PASS while the
@@ -1160,6 +1223,7 @@ export class DoctorWorkflow {
    */
   private async runTierCQueueDiagnostic(
     diagnostics: Record<string, DiagnosticResult>,
+    isLlmConfigured: boolean,
   ): Promise<boolean> {
     if (!docuviaFactory.has(TOKENS.GraphStoreOpener)) return true;
 
@@ -1181,7 +1245,9 @@ export class DoctorWorkflow {
       }
 
       const lastDrain = await this.readLastTierCDrainOutcome();
-      if (!lastDrain && (await this.hasNeverEnriched(store))) {
+      if (
+        await this.isTierCUnused(isLlmConfigured, Boolean(lastDrain), store)
+      ) {
         diagnostics[DOCTOR_DIAGNOSTIC_KEYS.TIER_C_QUEUE] = {
           status: DiagnosticStatus.PASS,
           message: DOCTOR_MESSAGES.TIER_C_QUEUE_NOT_ENABLED(queued),

@@ -101,10 +101,16 @@ export const DOCTOR_MESSAGES = {
   /** Issue #57: `local.db` exists but nothing was ever ingested -- the exact precondition under
    *  which `--agent-authored --stage` / `--flush-staged-l3` silently retry forever with no anchor
    *  to attach decisions to (the only visible trace being a JSONL log line). */
+  HOOK_NOT_EXECUTABLE: (file: string) =>
+    `Git ignores the hook, because it is not executable: ${file}`,
+  HOOK_NOT_EXECUTABLE_SUGGESTION: "Run `docuvia doctor --fix`",
+
   GRAPH_EMPTY:
     "The knowledge graph is empty (nothing ingested yet) -- staged decisions have no L2 anchor to attach to.",
   GRAPH_EMPTY_SUGGESTION:
     "run `docuvia init` first — decisions need a graph to attach to",
+  GRAPH_EMPTY_NO_SOURCE_SUGGESTION:
+    "Docuvia found no source file in a supported language in the last commit. Commit your code, or check .gitignore and the languages in the README",
   GRAPH_EMPTY_OK: (l2Nodes: number) =>
     `Knowledge graph populated (${l2Nodes} L2 node(s)).`,
 

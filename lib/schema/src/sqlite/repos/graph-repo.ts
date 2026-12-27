@@ -10,6 +10,7 @@ import {
   type NodeLinkRow,
   L2NodeTypes,
   LinkTypes,
+  splitNodeKey,
 } from "@workspace/contracts";
 import { SchemaTables, SchemaColumns } from "../constants.js";
 import { reattachDecisions } from "./l3-nodes-repo.js";
@@ -430,6 +431,18 @@ export class GraphNodesRepo implements IGraphNodesRepo {
         err,
       );
     }
+  }
+
+  findSymbolsNamed(name: string): Array<{ id: number; filePath: string }> {
+    const rows = this.db
+      .prepare(
+        `SELECT id, ${SchemaColumns.NODE_KEY} AS nodeKey FROM ${SchemaTables.L2_NODES} WHERE name = ?`,
+      )
+      .all(name) as Array<{ id: number; nodeKey: string | null }>;
+    return rows.flatMap(({ id, nodeKey }) => {
+      const { file, symbol } = splitNodeKey(nodeKey ?? "");
+      return symbol ? [{ id, filePath: file }] : [];
+    });
   }
 
   hasSymbolNamed(name: string): boolean {

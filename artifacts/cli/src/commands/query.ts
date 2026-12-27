@@ -90,6 +90,7 @@ function printHumanEdgeList(
   edges: GraphEdgeRef[],
   header: string,
   unprocessedWarning?: string,
+  omitted = 0,
 ): void {
   if (edges.length === 0) {
     if (!unprocessedWarning) return;
@@ -124,6 +125,7 @@ function printHumanEdgeList(
     }
   }
   ui.log(FORMAT_MARKERS.EMPTY);
+  if (omitted > 0) ui.info(UI_MESSAGES.QUERY_OMITTED(omitted));
 }
 
 function formatCallResolution(
@@ -198,11 +200,13 @@ function printHumanResults(result: LocalQueryResult): void {
     incoming,
     UI_MESSAGES.QUERY_INCOMING_HEADER,
     incomingWarning,
+    result.context?.omitted?.incoming,
   );
   printHumanEdgeList(
     outgoing,
     UI_MESSAGES.QUERY_OUTGOING_HEADER,
     outgoingWarning,
+    result.context?.omitted?.outgoing,
   );
 
   ui.log(FORMAT_MARKERS.EMPTY);

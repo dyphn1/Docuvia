@@ -158,6 +158,9 @@ async function removeDocuviaDirStep(
       keepStagedDecisions: keep.decisions,
     });
     if (result.removed) ui.success(UI_MESSAGES.UNINSTALL_DOCUVIA_DIR_REMOVED);
+    if (result.foreign?.length) {
+      ui.info(UI_MESSAGES.UNINSTALL_DOCUVIA_DIR_KEPT(result.foreign));
+    }
     return null;
   } catch (error: unknown) {
     const message =

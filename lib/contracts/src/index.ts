@@ -548,3 +548,4 @@ export type {
   SemanticSplitDropReason,
   SemanticTierACandidateSet,
 } from "./interfaces/semantic-corpus-collection.interfaces.js";
+export { isSameLanguage } from "./utils/same-language.js";

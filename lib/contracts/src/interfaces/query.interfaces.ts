@@ -30,6 +30,8 @@ export interface GraphContext {
    *  own doc comment below. Attached by `QueryService.getContext()` only when it would actually
    *  change how a caller should read an empty `incoming`/`outgoing` list. */
   tierBCoverage?: TierBCoverageHint;
+  /** How many of each a requested limit left out. */
+  omitted?: { incoming: number; outgoing: number };
 }
 
 /**

@@ -37,10 +37,12 @@ describe("buildInitResult", () => {
       filesFailed: 0,
       failures: [],
       filesSkippedOversized: 2,
+      skippedOversized: ["src/big.ts", "src/huge.ts"],
     });
 
     expect(result.partialFailure).toBe(false);
-    expect(result.message).toContain("2");
+    expect(result.message).toContain("2 file(s)");
+    expect(result.message).toContain("src/big.ts, src/huge.ts");
     expect(result.message).not.toBe("Project initialized successfully");
   });
 

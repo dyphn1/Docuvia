@@ -2,6 +2,7 @@ import process from "process";
 import crypto from "node:crypto";
 import { ui } from "../ui/wizard.js";
 import { UI_MESSAGES } from "../constants/ui-messages.js";
+import { envNumber } from "../utils/env-number.js";
 import { BOX_CHARS } from "../constants/box-drawing.js";
 import {
   DiagnosticStatus,
@@ -46,11 +47,13 @@ function resolveDoctorLlmConfig(): {
   llmBaseUrl: string | undefined;
   llmApiKey: string | undefined;
   llmModel: string | undefined;
+  tierBCommitCap: number | undefined;
 } {
   return {
     llmBaseUrl: process.env.AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL,
     llmApiKey: process.env.AI_DOCUVIA_INTEGRATIONS_OPENAI_API_KEY,
     llmModel: process.env.AI_DOCUVIA_MODEL || process.env.AI_DOCUVIA_FAST_MODEL,
+    tierBCommitCap: envNumber("DOCUVIA_TIER_B_COMMIT_CAP", 0),
   };
 }
 

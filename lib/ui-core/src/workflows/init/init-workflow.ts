@@ -267,7 +267,7 @@ export class InitWorkflow {
         const filesSkippedOversized = discoveryResult.skippedOversized.length;
 
         if (filesFailed > 0 || filesSkippedOversized > 0) {
-          logger.warn(INIT_MESSAGES.PARSE_FAILURES_OR_SKIPPED, {
+          logger.debug(INIT_MESSAGES.PARSE_FAILURES_OR_SKIPPED, {
             filesRequested,
             filesParsed,
             filesFailed,
@@ -283,6 +283,9 @@ export class InitWorkflow {
           filesSkippedOversized,
           missingSubmodules: await listMissingSubmodules(workspaceRoot),
           uncommittedCount: discoveryResult.uncommittedCount,
+          skippedOversized: discoveryResult.skippedOversized.map(
+            ({ file }) => file,
+          ),
         });
 
         await writeInitSummary(workspaceRoot, {

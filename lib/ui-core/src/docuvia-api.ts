@@ -311,6 +311,10 @@ export const docuviaApi = {
 
     return new AnalyzeWorkflow(workspaceRoot, logger, {
       force: docuviaMemory.get<boolean>(scopeId, MemoryKeys.FORCE),
+      tierBCommitCap: docuviaMemory.get<number>(
+        scopeId,
+        MemoryKeys.TIER_B_COMMIT_CAP,
+      ),
     }).execute();
   },
 
@@ -515,7 +519,7 @@ export const docuviaApi = {
     scopeId: string,
     logger: ILogger,
     options: { keepStagedDecisions?: boolean } = {},
-  ): Promise<{ removed: boolean }> {
+  ): Promise<{ removed: boolean; foreign?: string[] }> {
     const workspaceRoot = requireMemory<string>(
       scopeId,
       MemoryKeys.WORKSPACE_ROOT,

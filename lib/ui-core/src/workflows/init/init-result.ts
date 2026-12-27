@@ -27,6 +27,8 @@ export function buildInitResult(input: {
   filesSkippedOversized: number;
   missingSubmodules?: readonly string[];
   uncommittedCount?: number;
+  /** The files behind `filesSkippedOversized`. */
+  skippedOversized?: readonly string[];
 }): InitResult {
   const {
     filesRequested,
@@ -36,13 +38,14 @@ export function buildInitResult(input: {
     filesSkippedOversized,
     missingSubmodules = [],
     uncommittedCount = 0,
+    skippedOversized = [],
   } = input;
 
   const message =
     filesFailed > 0
       ? INIT_MESSAGES.PARTIAL_SUCCESS(filesFailed, filesRequested)
       : filesSkippedOversized > 0
-        ? INIT_MESSAGES.SUCCESS_WITH_SKIPPED_OVERSIZED(filesSkippedOversized)
+        ? INIT_MESSAGES.SUCCESS_WITH_SKIPPED_OVERSIZED(skippedOversized)
         : INIT_MESSAGES.SUCCESS;
 
   return {

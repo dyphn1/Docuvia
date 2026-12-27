@@ -127,12 +127,18 @@ function buildPromptL2Lines(result: LocalQueryResult): string[] {
   return lines;
 }
 
+/** Says how many entries `--limit` left out. */
+function startTag(tag: string, omitted = 0): string {
+  return omitted > 0 ? `${tag.slice(0, -1)} omitted="${omitted}">` : tag;
+}
+
 function buildPromptIncomingLines(
   incoming: GraphEdgeRef[],
   coverage?: TierBCoverageHint,
+  omitted?: number,
 ): string[] {
   if (incoming.length > 0) {
-    const lines: string[] = [XML_TAGS.INCOMING_START];
+    const lines: string[] = [startTag(XML_TAGS.INCOMING_START, omitted)];
     for (const i of incoming) {
       lines.push(
         `${XML_TAGS.CALLER_PREFIX}${i.name}${XML_TAGS.CALLER_MID}${i.linkType}${i.callResolutions ? '"> ' : XML_TAGS.CALLER_SUFFIX}`.trimEnd(),
@@ -164,9 +170,10 @@ function buildPromptIncomingLines(
 function buildPromptOutgoingLines(
   outgoing: GraphEdgeRef[],
   coverage?: TierBCoverageHint,
+  omitted?: number,
 ): string[] {
   if (outgoing.length > 0) {
-    const lines: string[] = [XML_TAGS.OUTGOING_START];
+    const lines: string[] = [startTag(XML_TAGS.OUTGOING_START, omitted)];
     for (const o of outgoing) {
       lines.push(
         `${XML_TAGS.CALLEE_PREFIX}${o.name}${XML_TAGS.CALLEE_MID}${o.linkType}${o.callResolutions ? '"> ' : XML_TAGS.CALLEE_SUFFIX}`.trimEnd(),
@@ -190,13 +197,17 @@ function buildPromptOutgoingLines(
 }
 
 function buildPromptContextLines(result: LocalQueryResult): string[] {
-  const incoming = result.context?.incoming ?? [];
-  const outgoing = result.context?.outgoing ?? [];
-  const coverage = result.context?.tierBCoverage;
+  if (!result.context) return [];
+  const {
+    incoming,
+    outgoing,
+    omitted,
+    tierBCoverage: coverage,
+  } = result.context;
   if (incoming.length === 0 && outgoing.length === 0 && !coverage) return [];
   return [
-    ...buildPromptIncomingLines(incoming, coverage),
-    ...buildPromptOutgoingLines(outgoing, coverage),
+    ...buildPromptIncomingLines(incoming, coverage, omitted?.incoming),
+    ...buildPromptOutgoingLines(outgoing, coverage, omitted?.outgoing),
   ];
 }
 

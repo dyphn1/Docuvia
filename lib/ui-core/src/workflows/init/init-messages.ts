@@ -15,11 +15,11 @@ export const INIT_MESSAGES = {
     "Failed to pack the knowledge graph onto the knowledge branch (non-fatal -- the local graph is intact; run `docuvia snapshot` manually or push to retry)",
   SUCCESS: "Project initialized successfully",
   ALREADY_INITIALIZED:
-    "Project already initialized — skipped re-ingestion; run `docuvia analyze` to pick up new changes, or delete .docuvia/ to force a full re-init",
+    "Project already initialized — skipped re-ingestion; run `docuvia analyze` to pick up new changes, or `docuvia analyze --force` to build it again. Decisions are kept",
   PARTIAL_SUCCESS: (failed: number, requested: number) =>
     `Project initialized — ${failed} of ${requested} files failed to parse (see .docuvia/logs/init.log)`,
-  SUCCESS_WITH_SKIPPED_OVERSIZED: (skipped: number) =>
-    `Project initialized successfully — ${skipped} oversized file(s) skipped (see .docuvia/logs/init.log)`,
+  SUCCESS_WITH_SKIPPED_OVERSIZED: (skipped: readonly string[]) =>
+    `Project initialized successfully. ${skipped.length} file(s) over 500 KB left out: ${skipped.slice(0, 3).join(", ")}${skipped.length > 3 ? ", … (all in .docuvia/logs/init.log)" : ""}`,
   /** #635: the graph is the one of HEAD. */
   UNCOMMITTED: (count: number) =>
     `\n${count} source file${count === 1 ? " has" : "s have"} uncommitted changes. The graph has the last commit; a commit updates it.`,

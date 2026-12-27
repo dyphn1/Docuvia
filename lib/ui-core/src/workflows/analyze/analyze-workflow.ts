@@ -264,12 +264,19 @@ export class AnalyzeWorkflow {
     // branches below, before any of them run.
     await this.maybeLogTierBCommitCapNudge(store);
 
-    // 1. Sha fast-path — first check, regardless of graph state. Deliberately HEAD-sha-based
+    // An empty graph can carry the current sha: it was shared before anything was analyzed.
+    const project = store.projects.getFirst();
+    const isEmpty = !project || store.graph.count().l2Nodes === 0;
+
+    // 1. Sha fast-path. Deliberately HEAD-sha-based
     // (§6a), not filesystem-watch-based, so it cannot see uncommitted edits by design (PLAT-007's
     // "Rejected alternatives"). The 2026-07-24 C# benchmark found the resulting silence was a UX
     // gap for a human running `analyze` interactively -- `listDirtyFiles` below only picks
     // the message/log line, it never changes the noop outcome itself.
-    if (isAlreadyIngestedHead(headSha, lastIngestedSha, this.options)) {
+    if (
+      !isEmpty &&
+      isAlreadyIngestedHead(headSha, lastIngestedSha, this.options)
+    ) {
       const dirtyWorktree = (await listDirtyFiles(workspaceRoot)).length > 0;
       logger.info(
         dirtyWorktree
@@ -291,9 +298,7 @@ export class AnalyzeWorkflow {
     // 2. Empty-graph check -> hydrate-then-delta (roadmap item #11) when the knowledge branch
     // already has a hydratable snapshot paired with a stamped source sha, else the original full
     // re-parse of HEAD.
-    const project = store.projects.getFirst();
-    const { l2Nodes } = store.graph.count();
-    if (!project || l2Nodes === 0) {
+    if (isEmpty) {
       return await this.dispatchEmptyGraph(store, git, knowledgeGit, headSha);
     }
 
@@ -467,7 +472,10 @@ export class AnalyzeWorkflow {
   private async maybeLogTierBCommitCapNudge(store: IGraphStore): Promise<void> {
     const { workspaceRoot, logger } = this;
     try {
-      const exceeded = isTierBCommitCapExceeded(store);
+      const exceeded = isTierBCommitCapExceeded(
+        store,
+        this.options?.tierBCommitCap,
+      );
       if (!exceeded) return;
 
       logger.info(ANALYZE_MESSAGES.TIER_B_CAP_NUDGE);

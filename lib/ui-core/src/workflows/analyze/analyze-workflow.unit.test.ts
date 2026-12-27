@@ -133,6 +133,14 @@ function makeMockGitProvider(
 /** Empty-graph default: no project row, so decision-extraction tests that don't care about
  *  persistence get a deterministic persisted:0/deduped:0 result plus a warn log, without each
  *  test having to register its own store. */
+/** A graph that something was analyzed into. */
+function withContent(overrides: Partial<IGraphStore>): IGraphStore {
+  const store = makeMockStore(overrides);
+  vi.mocked(store.projects.getFirst).mockReturnValue({ id: 1 } as never);
+  vi.mocked(store.graph.count).mockReturnValue({ l2Nodes: 1 } as never);
+  return store;
+}
+
 function makeMockStore(overrides: Partial<IGraphStore> = {}): IGraphStore {
   return {
     projects: {
@@ -281,7 +289,7 @@ describe("AnalyzeWorkflow.execute() — auto mode (no targetPath)", () => {
   });
 
   it("fast-path noop: HEAD equal to the last-ingested-source-sha meta key exits immediately without dispatching full or delta ingestion", async () => {
-    const store = makeMockStore({
+    const store = withContent({
       meta: {
         get: vi
           .fn()
@@ -443,7 +451,7 @@ describe("AnalyzeWorkflow.execute() — auto mode (no targetPath)", () => {
   });
 
   it("fast-path noop with a dirty working tree: reports dirtyWorktree=true and logs the UX-gap message/line, without changing the noop outcome (2026-07-24 C# benchmark follow-up)", async () => {
-    const store = makeMockStore({
+    const store = withContent({
       meta: {
         get: vi
           .fn()
@@ -496,7 +504,7 @@ describe("AnalyzeWorkflow.execute() — auto mode (no targetPath)", () => {
   });
 
   it("§10c commit-time nudge: logs a one-line nudge (once) when the Tier B commit-cap is exceeded, without affecting the dispatch result", async () => {
-    const store = makeMockStore({
+    const store = withContent({
       meta: {
         get: vi.fn().mockImplementation((key: string) => {
           if (key === GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA)

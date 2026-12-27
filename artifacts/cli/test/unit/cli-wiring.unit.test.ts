@@ -104,6 +104,8 @@ beforeEach(() => {
   }
   vi.spyOn(process.stderr, "write").mockReturnValue(true);
   vi.stubEnv("CI", "");
+  // `init` and `analyze --force` would start a second process, which has no spies.
+  vi.stubEnv("DOCUVIA_MEMORY_LIMITED", "1");
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -557,7 +559,6 @@ describe("init and uninstall", () => {
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(dir, "project-"));
     vi.mocked(process.cwd).mockReturnValue(root);
-    vi.stubEnv("DOCUVIA_MEMORY_LIMITED", "1");
     vi.spyOn(InitWorkflow.prototype, "execute").mockImplementation(async () => {
       calls.push({ name: "InitWorkflow", made: {}, args: [] });
       return { message: "ok" } as never;

@@ -12,6 +12,7 @@ import type {
   CallResolutionHypothesisWorkspaceIndex,
   CallResolutionHypothesisWorkspaceInput,
 } from "@workspace/contracts";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import {
   AST_CALL_SITE_SHAPE_SCHEMA_VERSION,
@@ -23,6 +24,7 @@ import {
   CandidateWithoutRank,
   HASH_PATTERN,
   deepFreeze,
+  canonical,
   hash,
   validateWorkspaceInput,
 } from "./call-resolution-hypothesis-internal.js";
@@ -1364,46 +1366,68 @@ function workspaceBuilder(
   };
 }
 
-function candidateSourceFilesForFingerprint(
-  sourceFiles: CallResolutionHypothesisWorkspaceInput["sourceFiles"],
-): CallResolutionHypothesisWorkspaceInput["sourceFiles"] {
-  return sourceFiles.map((source) => {
-    const declaredTypeFacts = source.declaredTypeFacts
-      ? (({ q3ReceiverFacts: _q3ReceiverFacts, ...facts }) => facts)(
-          source.declaredTypeFacts,
-        )
-      : source.declaredTypeFacts;
-    const callSiteShapeFacts = source.callSiteShapeFacts
-      ? {
-          ...source.callSiteShapeFacts,
-          callSites: source.callSiteShapeFacts.callSites.map(
-            ({ receiverOptional: _receiverOptional, ...callSite }) => callSite,
-          ),
-        }
-      : source.callSiteShapeFacts;
-    return {
-      ...source,
-      declaredTypeFacts,
-      callSiteShapeFacts,
-    };
-  });
+type HypothesisSourceFile =
+  CallResolutionHypothesisWorkspaceInput["sourceFiles"][number];
+
+function candidateSourceFileForFingerprint(
+  source: HypothesisSourceFile,
+): HypothesisSourceFile {
+  const declaredTypeFacts = source.declaredTypeFacts
+    ? (({ q3ReceiverFacts: _q3ReceiverFacts, ...facts }) => facts)(
+        source.declaredTypeFacts,
+      )
+    : source.declaredTypeFacts;
+  const callSiteShapeFacts = source.callSiteShapeFacts
+    ? {
+        ...source.callSiteShapeFacts,
+        callSites: source.callSiteShapeFacts.callSites.map(
+          ({ receiverOptional: _receiverOptional, ...callSite }) => callSite,
+        ),
+      }
+    : source.callSiteShapeFacts;
+  return { ...source, declaredTypeFacts, callSiteShapeFacts };
 }
 
+/** The hash of `{ configuredPathAliases?, manifestFingerprint, sourceFiles }`, file by file: the
+ *  text of a whole project does not fit into one string of a large one. */
+function hashSources(
+  manifestFingerprint: string,
+  sourceFiles: readonly HypothesisSourceFile[],
+  configuredPathAliases: unknown,
+): string {
+  const digest = createHash("sha256");
+  digest.update("{");
+  if (configuredPathAliases !== undefined) {
+    digest.update(
+      `"configuredPathAliases":${canonical(configuredPathAliases)},`,
+    );
+  }
+  digest.update(
+    `"manifestFingerprint":${canonical(manifestFingerprint)},"sourceFiles":[`,
+  );
+  sourceFiles.forEach((source, i) => {
+    if (i > 0) digest.update(",");
+    digest.update(canonical(candidateSourceFileForFingerprint(source)));
+  });
+  return digest.update("]}").digest("hex");
+}
+
+/** Freezes `input` instead of copying it: a copy of every parsed file took as much memory again. */
 export function createIndexedWorkspace(
   input: CallResolutionHypothesisWorkspaceInput,
   configurationHash: string,
 ): IndexedWorkspace {
   validateWorkspaceInput(input);
-  const sourceFiles = deepFreeze(structuredClone(input.sourceFiles));
+  const sourceFiles = deepFreeze(input.sourceFiles);
   const configuredPathAliases =
     input.configuredPathAliases === undefined
       ? undefined
-      : deepFreeze(structuredClone(input.configuredPathAliases));
-  const boundSourceFingerprint = hash({
-    manifestFingerprint: input.sourceFingerprint,
-    sourceFiles: candidateSourceFilesForFingerprint(sourceFiles),
-    ...(configuredPathAliases === undefined ? {} : { configuredPathAliases }),
-  });
+      : deepFreeze(input.configuredPathAliases);
+  const boundSourceFingerprint = hashSources(
+    input.sourceFingerprint,
+    sourceFiles,
+    configuredPathAliases,
+  );
   const builder = workspaceBuilder(input);
   for (const source of sourceFiles) indexSourceFile(builder, source);
   const candidates = sortedCandidates(builder);

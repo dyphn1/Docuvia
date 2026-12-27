@@ -10,12 +10,6 @@ import {
   type SnapshotCallResolutionRow,
 } from "@workspace/contracts";
 
-function compareText(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
-
 function isTrustedResolution(row: SnapshotCallResolutionRow): boolean {
   if (row.isStale) return false;
   if (row.verificationStatus === CallSiteVerificationStatuses.CONTRADICTED) {
@@ -114,19 +108,27 @@ export function toCallResolutionSummary(
   return summary;
 }
 
-export function getCurrentCallResolutionRows(
+/** The rows behind one edge. The rows of a whole project take hundreds of MB in a large one. */
+function getRowsForEdge(
   store: IGraphStore,
+  callerNodeKey: string,
+  targetNodeKey: string,
 ): SnapshotCallResolutionRow[] {
   const project = store.projects.getFirst();
-  const getAllForProject = store.callSiteResolutions?.getAllForProject;
-  if (!project || typeof getAllForProject !== "function") return [];
+  if (!project) return [];
   const availability = store.meta.get(
     `${SNAPSHOT_CALL_RESOLUTIONS_AVAILABILITY_META_KEY_PREFIX}${project.id}`,
   );
   if (availability === SnapshotCallResolutionAvailabilityStates.UNAVAILABLE) {
     return [];
   }
-  return getAllForProject.call(store.callSiteResolutions, project.id);
+  return (
+    store.callSiteResolutions?.getForEdge?.(
+      project.id,
+      callerNodeKey,
+      targetNodeKey,
+    ) ?? []
+  );
 }
 
 /** Resolves certainty only from exact per-site rows. A graph `calls` edge without one was
@@ -136,16 +138,9 @@ export function getCallResolutionSummariesForEdge(
   callerNodeKey: string | undefined,
   targetNodeKey: string | undefined,
   explainResolution = false,
-  availableRows?: SnapshotCallResolutionRow[],
 ): CallResolutionSummary[] {
   if (!callerNodeKey || !targetNodeKey) return [unknownCallResolution()];
-  const rows = (availableRows ?? getCurrentCallResolutionRows(store))
-    .filter(
-      (row) =>
-        row.projectionCallerNodeKey === callerNodeKey &&
-        row.selectedTargetNodeKey === targetNodeKey,
-    )
-    .sort((left, right) => compareText(left.callSiteKey, right.callSiteKey));
+  const rows = getRowsForEdge(store, callerNodeKey, targetNodeKey);
   return rows.length > 0
     ? rows.map((row) => toCallResolutionSummary(row, explainResolution))
     : [unknownCallResolution()];

@@ -408,6 +408,15 @@ function reportCannotAsk(command: CliCommand): void {
   ui.warn(UI_MESSAGES.CLI_INTERACTIVE_UNAVAILABLE);
 }
 
+function readsWholeProject(command: CliCommand, parser: ArgParser): boolean {
+  return (
+    command === CLI_COMMANDS.INIT ||
+    (command === CLI_COMMANDS.ANALYZE &&
+      (parser.hasFlag(CLI_FLAGS.FORCE) ||
+        parser.hasFlag(CLI_FLAGS.FORCE_SHORT)))
+  );
+}
+
 async function runCommand(
   command: CliCommand | undefined,
   handler: ((ctx: CommandContext) => Promise<void>) | undefined,
@@ -427,10 +436,10 @@ async function runCommand(
     return;
   }
 
-  // Only `init` reads a whole project at once; for the others a second process costs more. A
+  // Only these read a whole project at once; for the others a second process costs more. A
   // second process would ask the questions of an interactive run again.
   if (
-    command === CLI_COMMANDS.INIT &&
+    readsWholeProject(command, parser) &&
     !wantsInteractive &&
     (await runWithMemoryLimits())
   ) {

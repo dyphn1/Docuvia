@@ -15,10 +15,7 @@ import {
   ValidityStatuses,
 } from "@workspace/contracts";
 import { resolveTierBCoverageHint } from "../graph/tier-b-coverage.js";
-import {
-  getCallResolutionSummariesForEdge,
-  getCurrentCallResolutionRows,
-} from "../semantic/call-resolution-output.js";
+import { getCallResolutionSummariesForEdge } from "../semantic/call-resolution-output.js";
 
 const QueryMessages = {
   INVALID_LIMIT_FALLBACK:
@@ -154,7 +151,6 @@ export class QueryService implements IQueryService {
     const node = store.graph.findNodeByName(target);
     if (!node) return null;
     const targetNodeKey = store.graph.getNodeKeyById?.(node.id);
-    const resolutionRows = getCurrentCallResolutionRows(store);
 
     const incoming = store.graph
       .getIncomingRelations(node.id)
@@ -169,7 +165,6 @@ export class QueryService implements IQueryService {
                 store.graph.getNodeKeyById?.(id),
                 targetNodeKey,
                 options?.explainResolution,
-                resolutionRows,
               ),
             }
           : {}),
@@ -187,7 +182,6 @@ export class QueryService implements IQueryService {
                 targetNodeKey,
                 store.graph.getNodeKeyById?.(id),
                 options?.explainResolution,
-                resolutionRows,
               ),
             }
           : {}),

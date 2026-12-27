@@ -5,7 +5,6 @@ import type {
 } from "@workspace/contracts";
 import {
   getCallResolutionSummariesForEdge,
-  getCurrentCallResolutionRows,
   toCallResolutionSummary,
   unknownCallResolution,
 } from "./call-resolution-output.js";
@@ -213,11 +212,22 @@ describe("call-resolution output summaries", () => {
     ).toStrictEqual([unknownCallResolution()]);
   });
 
-  it("[error-handling] returns no rows when the optional resolution repository is absent", () => {
-    const store = {
-      projects: { getFirst: () => ({ id: 42 }) },
-    } as unknown as IGraphStore;
+  it("[error-handling] reports an edge as unknown when the store has no resolutions", () => {
+    const edge = ["src/caller.ts#run", "src/target.ts#open"] as const;
+    const store = (state?: string) =>
+      ({
+        projects: { getFirst: () => ({ id: 42 }) },
+        meta: { get: () => state },
+        callSiteResolutions: state && { getForEdge: () => [makeResolution()] },
+      }) as unknown as IGraphStore;
 
-    expect(getCurrentCallResolutionRows(store)).toStrictEqual([]);
+    for (const each of [store(), store("unavailable")]) {
+      expect(getCallResolutionSummariesForEdge(each, ...edge)).toStrictEqual([
+        unknownCallResolution(),
+      ]);
+    }
+    expect(
+      getCallResolutionSummariesForEdge(store("available"), ...edge),
+    ).toStrictEqual([toCallResolutionSummary(makeResolution(), false)]);
   });
 });

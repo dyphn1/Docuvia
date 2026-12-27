@@ -2707,7 +2707,7 @@ describe("call-resolution hypothesis service", () => {
     expect(changedResult.status).toBe("ambiguous");
   });
 
-  it("[state-diff] snapshots indexed facts and rejects a handle from another service", async () => {
+  it("[state-diff] freezes indexed facts and rejects a handle from another service", async () => {
     const targetFile = await parseFile(
       "src/target.ts",
       "export class Target { open(): void {} }",
@@ -2736,13 +2736,17 @@ describe("call-resolution hypothesis service", () => {
       callSite,
       workspaceIndex,
     });
-    (targetFile.declaredTypeFacts!.facts as unknown[]).push({
-      malformed: true,
-    });
-    files.push({
-      filePath: "src/injected.ts",
-      declaredTypeFacts: targetFile.declaredTypeFacts!,
-    });
+    expect(() =>
+      (targetFile.declaredTypeFacts!.facts as unknown[]).push({
+        malformed: true,
+      }),
+    ).toThrow(TypeError);
+    expect(() =>
+      files.push({
+        filePath: "src/injected.ts",
+        declaredTypeFacts: targetFile.declaredTypeFacts!,
+      }),
+    ).toThrow(TypeError);
     const after = service.hypothesize({
       callerFilePath: "src/caller.ts",
       callSite,

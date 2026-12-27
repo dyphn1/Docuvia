@@ -450,6 +450,48 @@ export class CallSiteResolutionsRepo implements ICallSiteResolutionsRepo {
     }
   }
 
+  getForEdge(
+    projectId: number,
+    callerNodeKey: string,
+    targetNodeKey: string,
+  ): SnapshotCallResolutionRow[] {
+    assertProjectId(projectId);
+    // A caller is in the file of its call sites, and its key starts with that file. The path can
+    // contain a `#` itself. Without the file, SQLite would read every row of the project.
+    const filePaths = callerNodeKey
+      .split("#")
+      .map((_, i, parts) => parts.slice(0, i + 1).join("#"));
+    try {
+      const sites = this.db
+        .prepare(
+          `SELECT r.call_site_key, r.file_path
+           FROM ${SchemaTables.CALL_SITE_RESOLUTIONS} r
+           CROSS JOIN ${SchemaTables.CALL_SITE_RESOLUTION_PROJECTION_CALLERS} p
+             ON p.project_id = r.project_id AND p.call_site_key = r.call_site_key
+           WHERE r.project_id = ? AND r.file_path IN (${filePaths.map(() => "?").join(", ")})
+             AND r.selected_target_node_key = ? AND p.caller_node_key = ?`,
+        )
+        .all(projectId, ...filePaths, targetNodeKey, callerNodeKey) as Array<{
+        call_site_key: string;
+        file_path: string;
+      }>;
+      const keys = new Set(sites.map((site) => site.call_site_key));
+      return [...new Set(sites.map((site) => site.file_path))]
+        .flatMap((filePath) => this.getForFile(projectId, filePath))
+        .filter(({ callSiteKey }) => keys.has(callSiteKey))
+        .map((resolution) => ({
+          ...resolution,
+          projectionCallerNodeKey: callerNodeKey,
+        }));
+    } catch (err) {
+      throw DocuviaError.wrap(
+        ErrorCodes.DB_QUERY_FAILED,
+        CALL_SITE_RESOLUTIONS_ERRORS.READ_PROJECT_FAILED(projectId),
+        err,
+      );
+    }
+  }
+
   getAllForProject(projectId: number): SnapshotCallResolutionRow[] {
     assertProjectId(projectId);
     try {

@@ -97,6 +97,11 @@ describe("CallSiteResolutionsRepo (SQLite persistence)", () => {
     expect(portableRows).toStrictEqual([
       { ...row, projectionCallerNodeKey: callerNodeKey },
     ]);
+    const forEdge = (caller: string, target: string) =>
+      store.callSiteResolutions.getForEdge(projectId, caller, target);
+    expect(forEdge(callerNodeKey, targetNodeKey)).toStrictEqual(portableRows);
+    expect(forEdge(callerNodeKey, "src/target.ts#other")).toEqual([]);
+    expect(forEdge("src/caller.ts#other", targetNodeKey)).toEqual([]);
     store.callSiteResolutions.replaceForProject(projectId, portableRows);
     expect(store.callSiteResolutions.getAllForProject(projectId)).toStrictEqual(
       portableRows,

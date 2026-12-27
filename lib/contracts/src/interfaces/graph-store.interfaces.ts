@@ -913,6 +913,12 @@ export interface ICallSiteResolutionsRepo {
   getForFile(projectId: number, filePath: string): CallSiteResolutionRecord[];
   /** Stable portable read for snapshot packing. Optional for alternate providers. */
   getAllForProject?(projectId: number): SnapshotCallResolutionRow[];
+  /** Only the call sites behind one `calls` edge, in portable-key order. */
+  getForEdge?(
+    projectId: number,
+    callerNodeKey: string,
+    targetNodeKey: string,
+  ): SnapshotCallResolutionRow[];
   /** Replaces portable current state without rebuilding graph edges during hydration. */
   replaceForProject?(
     projectId: number,

@@ -1,10 +1,11 @@
+import { formatCallResolution } from "../utils/format-call-resolution.js";
 import process from "process";
 import crypto from "node:crypto";
 import {
+  CallCertainties,
   docuviaMemory,
   RiskLevels,
   type BlastRadiusEntry,
-  type CallResolutionSummary,
   type RiskLevel,
   type TierBCoverageHint,
   MemoryKeys,
@@ -44,24 +45,6 @@ function printEntryWhy(entryName: string, why: BlastRadiusEntry["why"]): void {
   }
 }
 
-function formatImpactCallResolution(resolution: CallResolutionSummary): string {
-  const target = resolution.selectedTargetNodeKey
-    ? ` → ${resolution.selectedTargetNodeKey}`
-    : "";
-  const confidence =
-    resolution.confidence === undefined ? "" : ` (${resolution.confidence})`;
-  const evidenceLabel = resolution.evidenceLabel
-    ? `; evidence: ${resolution.evidenceLabel}`
-    : "";
-  const candidates =
-    resolution.alternatives.length > 0
-      ? `; alternatives: ${resolution.alternatives.join(", ")}`
-      : resolution.candidates.length > 0
-        ? `; candidates: ${resolution.candidates.join(", ")}`
-        : "";
-  return `${resolution.resolutionClass}/${resolution.verificationStatus}${target}${confidence}${evidenceLabel}${candidates}`;
-}
-
 /** Issue #217: the Source column appears only when at least one entry came from the
  *  ast_call_sites fallback -- a fully-static result keeps its two-column shape, and the mixed
  *  case lets the reader see exactly which dependents are lower-confidence. Split out of
@@ -85,11 +68,7 @@ function printBlastRadiusTable(blastRadius: BlastRadiusEntry[]): void {
       entry.name,
       entry.type,
       ...(blastRadius.some((row) => row.callResolutions)
-        ? [
-            (entry.callResolutions ?? [])
-              .map(formatImpactCallResolution)
-              .join("; "),
-          ]
+        ? [(entry.callResolutions ?? []).map(formatCallResolution).join("; ")]
         : []),
       ...(hasFallbackEntries
         ? [entry.edgeSource ?? UI_MESSAGES.IMPACT_EDGE_SOURCE_STATIC]
@@ -103,7 +82,7 @@ function printCallResolutionBreakdown(
 ): void {
   if (!breakdown) return;
   ui.log(
-    `Call edges — verified/proven: ${breakdown.verifiedProven}; heuristic/provisional: ${breakdown.heuristicProvisional}; unknown: ${breakdown.unknown}`,
+    `Calls — ${CallCertainties.VERIFIED}: ${breakdown.verified}; ${CallCertainties.FOUND}: ${breakdown.foundInCode}; ${CallCertainties.POSSIBLE}: ${breakdown.possible}`,
   );
 }
 

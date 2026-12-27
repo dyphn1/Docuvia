@@ -10,6 +10,7 @@ import { QueryService } from "./query.service.js";
 describe("Phase 5 QueryService quality evidence", () => {
   const unknownCallResolution = {
     callSiteKey: null,
+    certainty: "found in the code" as const,
     resolutionClass: "unknown",
     verificationStatus: "unknown",
     selectedTargetNodeKey: null,

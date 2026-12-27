@@ -14,9 +14,9 @@ export const REVIEW_MARKDOWN = {
   NO_IMPACT:
     "No dependents found for the changed files. That does not prove there are none.",
   MAP_LEGEND:
-    "Thick border: changed file. Solid arrow: confirmed dependent. Dotted arrow: only a possible one.",
+    "Thick border: changed file. Solid arrow: dependent found in the code. Dotted arrow: only a possible one.",
   MAP_LEGEND_FOLDERS:
-    "Files are grouped by folder. Thick border: contains changed files. Solid arrow: confirmed dependents. Dotted arrow: only possible ones. Effects inside one folder are not drawn; the full list is below.",
+    "Files are grouped by folder. Thick border: contains changed files. Solid arrow: dependents found in the code. Dotted arrow: only possible ones. Effects inside one folder are not drawn; the full list is below.",
   INSIDE_ONE_FOLDER:
     "Every dependent is in the same folder as the change; the full list is below.",
   ROOT: "(root)",

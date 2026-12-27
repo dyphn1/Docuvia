@@ -4,9 +4,19 @@ import type {
   CallSiteVerificationStatus,
 } from "./graph-store.interfaces.js";
 
+/** How sure a call is, in the words that every output uses (GRPH-008). */
+export const CallCertainties = {
+  FOUND: "found in the code",
+  VERIFIED: "verified by a language server",
+  POSSIBLE: "possible",
+} as const;
+export type CallCertainty =
+  (typeof CallCertainties)[keyof typeof CallCertainties];
+
 /** Bounded user-facing view of one exact call site. Full stored evidence is opt-in. */
 export interface CallResolutionSummary {
   callSiteKey: string | null;
+  certainty: CallCertainty;
   resolutionClass: CallSiteResolutionClass | "unknown";
   verificationStatus: CallSiteVerificationStatus | "unknown";
   selectedTargetNodeKey: string | null;
@@ -22,7 +32,7 @@ export interface CallResolutionSummary {
 }
 
 export interface CallResolutionImpactBreakdown {
-  verifiedProven: number;
-  heuristicProvisional: number;
-  unknown: number;
+  verified: number;
+  foundInCode: number;
+  possible: number;
 }

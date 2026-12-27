@@ -1,3 +1,4 @@
+import { formatCallResolution } from "../utils/format-call-resolution.js";
 import process from "process";
 import crypto from "node:crypto";
 import {
@@ -126,26 +127,6 @@ function printHumanEdgeList(
   }
   ui.log(FORMAT_MARKERS.EMPTY);
   if (omitted > 0) ui.info(UI_MESSAGES.QUERY_OMITTED(omitted));
-}
-
-function formatCallResolution(
-  resolution: NonNullable<GraphEdgeRef["callResolutions"]>[number],
-): string {
-  const target = resolution.selectedTargetNodeKey
-    ? ` → ${resolution.selectedTargetNodeKey}`
-    : "";
-  const confidence =
-    resolution.confidence === undefined ? "" : ` (${resolution.confidence})`;
-  const evidenceLabel = resolution.evidenceLabel
-    ? `; evidence: ${resolution.evidenceLabel}`
-    : "";
-  const candidates =
-    resolution.alternatives.length > 0
-      ? `; alternatives: ${resolution.alternatives.join(", ")}`
-      : resolution.candidates.length > 0
-        ? `; candidates: ${resolution.candidates.join(", ")}`
-        : "";
-  return `${resolution.resolutionClass}/${resolution.verificationStatus}${target}${confidence}${evidenceLabel}${candidates}`;
 }
 
 /** `printHumanResults`'s incoming-direction unprocessed-warning text, split out purely to keep

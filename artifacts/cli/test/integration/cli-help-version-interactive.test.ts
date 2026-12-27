@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { readFileSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import { resolve } from "path";
 import { TestSandbox } from "../support/sandbox.js";
 import { SUBPROCESS_TEST_TIMEOUT_MS } from "@workspace/contracts/testing/timeouts";
@@ -118,10 +118,23 @@ describe("docuvia --interactive / -i (IFCE-004 opt-in)", () => {
   it(
     "warns and still completes non-interactively when a command's -i has no usable TTY behind it (regression: must not hang)",
     async () => {
-      const result = await sandbox.runCli(["clean", "-i"], { reject: false });
+      const result = await sandbox.runCli(["init", "-i"], { reject: false });
 
       expect(result.stderr).toContain("--interactive was requested");
       expect(result.stderr).toContain("continuing non-interactively");
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it.each(["clean", "uninstall"])(
+    "[error-handling] %s -i deletes nothing when nobody can be asked",
+    async (command) => {
+      await sandbox.runCli(["init", "--platform="]);
+      const result = await sandbox.runCli([command, "-i"], { reject: false });
+
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toContain("Nothing was deleted");
+      expect(existsSync(resolve(sandbox.dir, ".docuvia/local.db"))).toBe(true);
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );

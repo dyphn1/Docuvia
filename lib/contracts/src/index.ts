@@ -339,7 +339,9 @@ export type {
   IQueryService,
   ITierBCoverageHintProvider,
 } from "./interfaces/query.interfaces.js";
+export { CallCertainties } from "./interfaces/call-resolution-output.interfaces.js";
 export type {
+  CallCertainty,
   CallResolutionSummary,
   CallResolutionImpactBreakdown,
 } from "./interfaces/call-resolution-output.interfaces.js";

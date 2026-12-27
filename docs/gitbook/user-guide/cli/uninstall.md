@@ -18,7 +18,7 @@ _(This command does not accept positional arguments.)_
 - `--keep-decisions`: Remove everything except the recorded decisions. They are saved to the hidden `docuvia-knowledge` branch first, and a later `docuvia init` brings them back. If they cannot be saved, nothing is removed. Decisions that still wait for a commit (`analyze --stage`) stay in `.docuvia/pending-l3-decisions.json`.
 - `--keep-db`: Reverse the agent integrations but leave `.docuvia/` (including `local.db`) and the hidden `docuvia-knowledge` git branch in place. By default `uninstall` drops all three — the local database (sharing logic with `docuvia clean`), the rest of the `.docuvia/` directory (logs, lockfiles, `export-topology` artifacts — `clean` deliberately leaves these behind, see [`docuvia clean`](clean.md)), and the orphan `docuvia-knowledge` branch itself.
 - `--skills`: Also remove the skill files that `docuvia init --skills` installed.
-- `--interactive`, `-i`: Choose the integrations from a list, on a terminal outside CI and without `--platform`. When all of them are chosen, you are asked what should stay: nothing, the decisions, or the whole graph. If you leave some out, only the chosen ones are removed.
+- `--interactive`, `-i`: Choose the integrations from a list, on a terminal outside CI and without `--platform`. When there is no such terminal, the command stops with exit code 1 and deletes nothing. When all of them are chosen, you are asked what should stay: nothing, the decisions, or the whole graph. If you leave some out, only the chosen ones are removed.
 
 ## Under the Hood
 

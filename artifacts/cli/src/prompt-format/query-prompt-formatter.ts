@@ -78,7 +78,10 @@ function buildCallResolutionLines(
 ): string[] {
   return (edge.callResolutions ?? [])
     .map((resolution) => {
-      let line = `${indentation}<call_resolution class="${resolution.resolutionClass}" verification="${resolution.verificationStatus}"`;
+      let line = `${indentation}<call_resolution certainty="${resolution.certainty}"`;
+      if (resolution.resolutionClass !== "unknown") {
+        line += ` class="${resolution.resolutionClass}" verification="${resolution.verificationStatus}"`;
+      }
       if (resolution.selectedTargetNodeKey) {
         line += ` target="${escapeXml(resolution.selectedTargetNodeKey)}"`;
       }

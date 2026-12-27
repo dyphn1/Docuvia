@@ -14,7 +14,7 @@ _(This command does not accept positional arguments.)_
 
 ### Flags
 
-- `--interactive`, `-i`: Launch the wizard to confirm deletion before wiping. Without this flag, the database is wiped immediately.
+- `--interactive`, `-i`: Launch the wizard to confirm deletion before wiping. Without this flag, the database is wiped immediately. When there is no terminal to ask in (an AI agent, CI), the command stops with exit code 1 and deletes nothing.
 
 ## Under the Hood
 

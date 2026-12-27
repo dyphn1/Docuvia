@@ -59,6 +59,7 @@ describe("docuvia_impact MCP tool", () => {
           callResolutions: [
             {
               callSiteKey: "call-site:v1:abc",
+              certainty: "verified by a language server" as const,
               resolutionClass: "proven",
               verificationStatus: "verified",
               selectedTargetNodeKey: "l2:authService",
@@ -72,9 +73,9 @@ describe("docuvia_impact MCP tool", () => {
       ],
       riskLevel: "HIGH",
       callResolutionBreakdown: {
-        verifiedProven: 1,
-        heuristicProvisional: 0,
-        unknown: 0,
+        verified: 1,
+        foundInCode: 0,
+        possible: 0,
       },
     });
 
@@ -98,19 +99,20 @@ describe("docuvia_impact MCP tool", () => {
         }[];
       }[];
       callResolutionBreakdown: {
-        verifiedProven: number;
-        heuristicProvisional: number;
-        unknown: number;
+        verified: number;
+        foundInCode: number;
+        possible: number;
       };
     };
     expect(output.callResolutionBreakdown).toStrictEqual({
-      verifiedProven: 1,
-      heuristicProvisional: 0,
-      unknown: 0,
+      verified: 1,
+      foundInCode: 0,
+      possible: 0,
     });
     expect(output.blastRadius[0]?.callResolutions).toStrictEqual([
       {
         callSiteKey: "call-site:v1:abc",
+        certainty: "verified by a language server" as const,
         resolutionClass: "proven",
         verificationStatus: "verified",
         selectedTargetNodeKey: "l2:authService",

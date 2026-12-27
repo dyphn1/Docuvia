@@ -1,8 +1,10 @@
 import {
+  CallCertainties,
   CallSiteResolutionClasses,
   CallSiteVerificationStatuses,
   SNAPSHOT_CALL_RESOLUTIONS_AVAILABILITY_META_KEY_PREFIX,
   SnapshotCallResolutionAvailabilityStates,
+  type CallCertainty,
   type CallResolutionSummary,
   type IGraphStore,
   type SnapshotCallResolutionRow,
@@ -53,6 +55,13 @@ function getEvidenceLabel(
     : "static-proof";
 }
 
+function getCertainty(
+  evidenceLabel: CallResolutionSummary["evidenceLabel"],
+): CallCertainty {
+  if (evidenceLabel === "tier-b-verified") return CallCertainties.VERIFIED;
+  return evidenceLabel ? CallCertainties.FOUND : CallCertainties.POSSIBLE;
+}
+
 function getAlternatives(row: SnapshotCallResolutionRow): string[] {
   if (row.isStale || row.resolutionClass !== CallSiteResolutionClasses.LIKELY) {
     return [];
@@ -85,6 +94,7 @@ export function toCallResolutionSummary(
   const evidenceLabel = getEvidenceLabel(row);
   const summary: CallResolutionSummary = {
     callSiteKey: row.callSiteKey,
+    certainty: getCertainty(evidenceLabel),
     resolutionClass: row.isStale ? "unknown" : row.resolutionClass,
     verificationStatus: row.isStale ? "unknown" : row.verificationStatus,
     selectedTargetNodeKey: row.isStale ? null : row.selectedTargetNodeKey,
@@ -115,7 +125,8 @@ export function getCurrentCallResolutionRows(
   return getAllForProject.call(store.callSiteResolutions, project.id);
 }
 
-/** Resolves certainty only from exact per-site rows. A graph `calls` edge without one is unknown. */
+/** Resolves certainty only from exact per-site rows. A graph `calls` edge without one was
+ *  found in the code, and nothing else checked it. */
 export function getCallResolutionSummariesForEdge(
   store: IGraphStore,
   callerNodeKey: string | undefined,
@@ -139,6 +150,7 @@ export function getCallResolutionSummariesForEdge(
 export function unknownCallResolution(): CallResolutionSummary {
   return {
     callSiteKey: null,
+    certainty: CallCertainties.FOUND,
     resolutionClass: "unknown",
     verificationStatus: "unknown",
     selectedTargetNodeKey: null,

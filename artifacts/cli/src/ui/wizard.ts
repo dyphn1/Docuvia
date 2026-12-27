@@ -1,16 +1,11 @@
-import { select, confirm, input, checkbox } from "@inquirer/prompts";
 import pc from "picocolors";
-import ora from "ora";
+import { createSpinner } from "./spinner.js";
+import { UI_ICONS } from "../constants/ui-icons.js";
 import { renderBanner, renderTable, type TableColumn } from "./table.js";
 import { SECTION_ICON } from "../constants/box-drawing.js";
 
-const SPINNER_COLOR = "cyan";
-const UI_ICONS = {
-  INFO: "ℹ",
-  SUCCESS: "✔",
-  WARN: "⚠",
-  ERROR: "✖",
-} as const;
+/** Loaded when a question is asked: most commands ask none. */
+const prompts = () => import("@inquirer/prompts");
 
 /** picocolors' default export forces color on unconditionally on win32 and honors ambient
  *  `FORCE_COLOR`, regardless of whether stdout is actually a terminal -- both wrong for this
@@ -22,12 +17,7 @@ const color = pc.createColors(
 );
 
 export const ui = {
-  spinner: (text: string) => {
-    return ora({
-      text,
-      color: SPINNER_COLOR,
-    });
-  },
+  spinner: createSpinner,
 
   info: (msg: string) => console.log(color.cyan(`${UI_ICONS.INFO} ${msg}`)),
   success: (msg: string) =>
@@ -58,6 +48,7 @@ export const ui = {
   },
 
   askConfirm: async (message: string, defaultAnswer = true) => {
+    const { confirm } = await prompts();
     return await confirm({ message, default: defaultAnswer });
   },
 
@@ -65,6 +56,7 @@ export const ui = {
     message: string,
     choices: { name: string; value: string; description?: string }[],
   ) => {
+    const { select } = await prompts();
     return await select({
       message,
       choices,
@@ -75,6 +67,7 @@ export const ui = {
     message: string,
     choices: { name: string; value: string; checked?: boolean }[],
   ) => {
+    const { checkbox } = await prompts();
     return await checkbox({
       message,
       choices,
@@ -82,6 +75,7 @@ export const ui = {
   },
 
   askInput: async (message: string, defaultAnswer?: string) => {
+    const { input } = await prompts();
     return await input({ message, default: defaultAnswer });
   },
 };

@@ -253,10 +253,12 @@ export function runFastImport(
     timeout.unref();
     const stderrChunks: Buffer[] = [];
     let stdinWriteError: Error | undefined;
+    let abortError: Error | undefined;
+    // The "close" handler reports it: until Git has ended, it holds files that the caller may want
+    // to use or, on Windows, to delete.
     const abort = (err: unknown) => {
+      abortError = err instanceof Error ? err : new Error(String(err));
       child.kill(FAST_IMPORT_KILL_SIGNAL);
-      clearTimeout(timeout);
-      reject(err instanceof Error ? err : new Error(String(err)));
     };
     child.stderr.on(CHILD_PROCESS_EVENT.DATA, (chunk: Buffer) =>
       stderrChunks.push(chunk),
@@ -264,6 +266,7 @@ export function runFastImport(
     (child as any).on(CHILD_PROCESS_EVENT.ERROR, reject);
     (child as any).on(CHILD_PROCESS_EVENT.CLOSE, (code: number) => {
       clearTimeout(timeout);
+      if (abortError) return reject(abortError);
       if (code === 0) return resolve();
       const stderr = Buffer.concat(stderrChunks).toString(UTF8_ENCODING).trim();
       reject(

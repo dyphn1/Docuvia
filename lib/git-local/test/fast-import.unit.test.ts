@@ -393,6 +393,9 @@ describe("streamDirectory", () => {
       runFastImport(repoDir, removing(), { ...process.env }),
     ).rejects.toThrow(/ENOENT/);
     expect(git("branch", "--list", "packed")).toBe("");
+    // Git has ended, so nothing holds the repository: Windows refuses to delete it otherwise.
+    fs.rmSync(repoDir, { recursive: true });
+    expect(fs.existsSync(repoDir)).toBe(false);
   });
 
   it("[state-diff] gives the same commit as the stream that is built at once", async () => {

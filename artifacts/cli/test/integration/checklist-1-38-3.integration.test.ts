@@ -133,4 +133,29 @@ describe("what a check of the feature list found in 1.38.3", () => {
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );
+
+  it(
+    "[stress] 200 callers are limited, and 200 classes of another language are not linked",
+    async () => {
+      const numbers = Array.from({ length: 200 }, (_, at) => at);
+      await writeFile(
+        at("many.rs"),
+        `pub fn target() {}\n${numbers.map((n) => `pub fn c${n}() { target(); }`).join("\n")}\n`,
+      );
+      await writeFile(
+        at("Many.java"),
+        `${numbers.map((n) => `class C${n} extends A { }`).join("\n")}\n`,
+      );
+      await sandbox.runGit(["add", "-A"]);
+      await sandbox.runGit(["commit", "-q", "--no-verify", "-m", "many"]);
+      await run("init", "--platform=");
+      const query = ["query", "target", "--format=prompt", "--limit=5"];
+      expect((await run(...query)).stdout).toContain(
+        '<incoming omitted="195">',
+      );
+      const { stdout } = await run("impact", "A.cs", "--format=json");
+      expect(stdout).not.toContain("Many.java");
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
 });

@@ -38,29 +38,14 @@ import type {
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
-/** Default `maxOpenFiles` cap (see `EdgeResolutionProviderConfig.maxOpenFiles`). Before this cap
- *  existed, `openFileCache` closed a file only once its own turn in the batch queue finished, so
- *  a file opened transitively as some other file's caller stayed open until then -- for a huge
- *  batch (vscode's 12,339-file Tier B queue) that meant the number of simultaneously-open
- *  documents in the LSP server was bounded only by the whole batch size, the suspected cause of
- *  the documented throughput collapse against vscode. Raised 50 → 200 alongside the issue #11
- *  pipelining fix: the original cap predates `maxTsServerMemory`'s 8GB heap bound (which now
- *  contains tsserver's memory regardless of open-document count), and a larger cache keeps files
- *  opened transitively as callers alive across more of the queue, cutting reopen/re-parse churn
- *  for the same re-tune-if-it's-off caveat as before. */
+/** Files kept open in one server at a time. Without a limit a batch of 12,339 files (vscode)
+ *  kept every file open that was ever a caller. 200, because reopening costs more than keeping. */
 const DEFAULT_MAX_OPEN_FILES = 200;
 
-/** Default `EdgeResolutionProviderConfig.processMemoryEstimateMb` -- a conservative estimate of one
- *  shard process's steady-state memory (the LSP server binary + its language server child, e.g.
- *  typescript-language-server forking tsserver). Used to bound effective shard count against the
- *  batch's memory budget (see `maxProcessMemoryMb`). Untuned; a round number chosen so that a
- *  default budget (below) still allows several shards even on a modest machine. */
+/** MB that one server process is assumed to need, to limit how many run at once. Not measured. */
 const DEFAULT_PROCESS_MEMORY_ESTIMATE_MB = 512;
-/** Default `EdgeResolutionProviderConfig.maxProcessMemoryMb` (in MiB): the portion of the current
- *  machine's memory a whole batch's shards may occupy at once, when the caller sets no explicit
- *  budget. Defaults to 25% of total system memory (rounded up to at least one shard's worth) so a
- *  single batch can never consume the whole machine regardless of `maxProcesses`, even before
- *  TypeScript's own `--max-old-space-size` heap cap is hit. */
+/** The share of the machine's memory that all server processes of a batch may use together, when
+ *  nobody set a budget. */
 const DEFAULT_PROCESS_MEMORY_BUDGET_RATIO = 0.25;
 
 const CALL_SITE_KINDS: ReadonlySet<number> = new Set([
@@ -70,11 +55,8 @@ const CALL_SITE_KINDS: ReadonlySet<number> = new Set([
   LspSymbolKinds.CLASS,
 ]);
 
-/** Default containment boundary for the GRPH-006 ancestor walk: `Class` (5) alone. Every language
- *  that resolves containment via a lexically-enclosing class/struct reports it as kind `Class` —
- *  rust-analyzer instead groups impl-block methods under an `Object` (19) parent named `impl
- *  <Type>`, which its provider opts into explicitly via `LspLanguageConfig.containmentSymbolKinds`
- *  (never inferred here — see that field's doc comment). */
+/** Most servers report what encloses a method as a `Class`. rust-analyzer uses `Object`, which
+ *  its provider adds itself. */
 const DEFAULT_CONTAINMENT_SYMBOL_KINDS: ReadonlySet<number> = new Set([
   LspSymbolKinds.CLASS,
 ]);
@@ -90,10 +72,8 @@ function toNodeKey(relativePath: string): string {
   return relativePath.split("\\").join("/");
 }
 
-/** Distinguishes "the whole-batch deadline ran out mid-file" (`raceAgainstDeadline`) from an
- *  ordinary per-file processing error inside `runOneSlot`'s catch block -- both currently land
- *  in the same `filesFailed` channel, but only the former should also flip the batch-level
- *  `deadlineExceeded`/`unavailableReason` flag. */
+/** The time of the whole batch ran out while a file was processed. Unlike another error of that
+ *  file, this also marks the batch as incomplete. */
 class DeadlineExceededError extends Error {}
 
 function isSymbolInformation(
@@ -200,12 +180,8 @@ function containsPosition(range: LspRange, position: LspPosition): boolean {
   return afterStart && beforeEnd;
 }
 
-/** A symbol found by `findDeepestContainingSymbol`/`flattenCallSiteSymbols`, alongside the name of
- *  the nearest enclosing `CLASS`-kind ancestor symbol (GRPH-006) -- `undefined` when the symbol
- *  sits at file scope (or its nearest ancestor isn't class-kind). This is Tier B's own containment
- *  read, structurally independent of Tier A's `ast-worker.ts` containerName (both are gated behind
- *  `LspLanguageConfig.supportsQualifiedContainment` before ever reaching a `node_key` -- see
- *  `resolveNodeKeyForFile`). */
+/** A symbol and the class around it, if any (GRPH-006). Read from the server, not from the
+ *  parser of Tier A. */
 interface EnclosedSymbol {
   symbol: LspDocumentSymbol;
   containerName?: string;
@@ -278,16 +254,12 @@ type UsedNodeKeysByFile = Map<
   { used: Set<string>; resolved: Map<string, string> }
 >;
 
-/** Batch-scoped shared mutable state (Tier B K-way concurrency plan). Every field here is
- *  written from multiple files' processing turns and must only ever be mutated inside a
- *  synchronous critical section (no `await` between reading and writing) -- see the plan's
- *  Finding E. Constructed once per `processAllFiles` call, discarded at the end of the batch. */
+/** Shared by the files that are processed at the same time. Read and write it without an `await`
+ *  in between. */
 interface SharedBatchState {
   openFileCache: Map<string, OpenFileHandle>;
-  /** In-flight `openAndGetSymbols` calls, keyed by relativePath -- request-coalescing so two
-   *  concurrent turns wanting the same not-yet-cached file await the same open instead of each
-   *  issuing their own `DID_OPEN`/`documentSymbol` (a stampede; also an LSP protocol violation
-   *  -- see Phase 3). Empty outside of Phase 3+. */
+  /** Files being opened, by path. A second request for one waits for the first: opening a file
+   *  twice violates the protocol. */
   inFlightOpens: Map<string, Promise<OpenFileHandle>>;
   /** relativePaths currently "owned" by an in-flight worker turn as that turn's own file (see
    *  D7) -- eviction in `openAndGetSymbols` must never pick a pinned path. Empty outside of
@@ -297,10 +269,8 @@ interface SharedBatchState {
   callSiteResults: CallSiteLspResolutionResult[];
 }
 
-/** One file's outcome from `runOneSlot`, written into `processAllFiles`'s index-ordered `slots`
- *  array (D2) instead of being pushed onto shared accumulators directly -- keeps every worker's
- *  writes confined to its own slot, so the post-loop flatten pass is the only place that mutates
- *  the batch-level `edges`/`filesProcessed`/`filesFailed` arrays. */
+/** What came out of one file. Each worker writes to its own slot, so the order of the results
+ *  does not depend on timing. */
 type RunOneSlotResult =
   | { ok: true; edges: ResolvedCallEdge[] }
   | {
@@ -310,27 +280,15 @@ type RunOneSlotResult =
       notApplicable?: boolean;
     };
 
-/**
- * Minimal preflight outcome shape `BaseLspEdgeProvider` actually needs (`ready`/`reason`) --
- * each language's own preflight function (`typescript-lsp-preflight.ts` for TS,
- * `python-lsp-preflight.ts` for Python, ...) is free to return a richer, language-specific result
- * object (e.g. TS's `TypeScriptLspPreflightResult` with its own `nodeModulesPresent`/
- * `tsconfigResolvable` fields) as long as it's a structural superset of this -- keeps
- * `LspLanguageConfig.checkPreflight`'s signature language-agnostic instead of tied to TS's own
- * marker-file vocabulary.
- */
+/** What the base class needs of a language's preflight; the result of a language may contain
+ *  more. */
 export interface LspPreflightOutcome {
   ready: boolean;
   /** Set when `ready` is `false` -- the first failing check, human-readable. */
   reason?: string;
 }
 
-/**
- * Per-language config a BaseLspEdgeProvider needs (multi-language-lsp-support plan, Finding B):
- * everything TypescriptLspEdgeProvider's batch/reference-resolution logic used to hardcode as
- * TS-specific (its binary resolution and pre-flight checks) plus the textDocument/didOpen
- * languageId map, extracted out so the same base class can drive any language's LSP server.
- */
+/** What differs between the language servers. */
 export interface LspLanguageConfig {
   /** The provider's name field (e.g. typescript-language-server, pyright). */
   name: string;
@@ -354,92 +312,38 @@ export interface LspLanguageConfig {
    *  healthy but the file is not part of its semantic project/program. Such files remain at Tier
    *  A precision and are terminally skipped rather than treated as operational failures. */
   isNotApplicableFileError?: (message: string) => boolean;
-  /** GRPH-006: whether this language's Tier A extraction resolves method-in-class containment
-   *  (mirrors `ast-worker.ts`'s actual per-language capability — see the plan's capability table.
-   *  Deliberately explicit, never inferred from the LSP server's own `documentSymbol` nesting,
-   *  which is semantic and may disagree with Tier A's tree-sitter-ancestry rule per language. */
+  /** Whether Tier A of this language knows the class of a method (GRPH-006). Said here and never
+   *  taken from the server, whose nesting can disagree with the parser. */
   supportsQualifiedContainment: boolean;
-  /** Per-language set of LSP `SymbolKind`s whose `documentSymbol` parent acts as a containment
-   *  boundary for its children (the GRPH-006 ancestor walk in `findDeepestContainingSymbol`/
-   *  `flattenCallSiteSymbols`). Defaults to `{Class (5)}` — every language that resolves
-   *  containment via a lexically-enclosing class/struct reports it as kind `Class`. Per-language
-   *  opt-in only: rust-analyzer groups impl-block methods under an `Object` (19) parent named
-   *  `impl <Type>` (kind reported as `Object`, not `Class`), so Rust opts that kind in explicitly.
-   *  Deliberately not a broadened default — the interface contract holds that containment is never
-   *  inferred from the server's own semantic nesting shape, and a wider default would silently
-   *  re-qualify keys for languages Tier A doesn't resolve that way. */
+  /** The `SymbolKind`s that enclose a method, `Class` by default. Rust adds `Object`:
+   *  rust-analyzer groups the methods of an `impl` that way. A wider default would change the
+   *  keys of other languages. */
   containmentSymbolKinds?: ReadonlySet<number>;
-  /** Per-language rewriting of an LSP `documentSymbol`'s `name` before it feeds node_key
-   *  construction (GRPH-006 Go follow-up). `supportsQualifiedContainment` gates whether the
-   *  symbol *tree*'s enclosing-class read folds into the key; some servers instead bake the
-   *  container into the symbol's *name* with no nesting to read (gopls returns a Go receiver
-   *  method as a flat top-level `(Receiver).Method` entry — no `children`, struct reported
-   *  as kind `Struct` (23), never `Class` (5)). This hook lets a language rewrite that name into
-   *  the exact shape `buildQualifiedBaseKey` produces for Tier A's
-   *  `(fn.name, fn.containerName) = (Method, Receiver)` — i.e. `Receiver.Method` — so Tier B keys
-   *  match the persisted keys (`file#Receiver.Method`) that `run-tier-b-batch`'s
-   *  `findNodeIdByNodeKey` matches against. The enclosing-container name read off a parent
-   *  symbol is itself a `documentSymbol` name (e.g. rust-analyzer's `impl HaystackBuilder`), so it
-   *  passes through this same hook before filling `buildQualifiedBaseKey`'s `containerName` slot
-   *  (see `qualifiedContainerName`) — Tier A's Rust container is the bare struct name, and the
-   *  `impl ` decoration must be stripped to match it. Default: identity. */
+  /** Turns the name that the server gives a symbol into the one of Tier A, so that the keys
+   *  match. gopls reports a method as `(Receiver).Method` without nesting, rust-analyzer its
+   *  container as `impl Type`. Default: the name as it is. */
   normalizeSymbolName?: (name: string) => string;
-  /** Sent verbatim as the `initialize` request's `initializationOptions` param (LSP spec: an
-   *  opaque, server-defined bag -- most servers ignore fields they don't recognize, so this is
-   *  safe to leave unset for any language with nothing to configure here). TS/JS uses this to set
-   *  `maxTsServerMemory` (roadmap item 28) -- `typescript-language-server` reads it directly off
-   *  `params.initializationOptions.maxTsServerMemory` and forwards it as tsserver's own
-   *  `--max-old-space-size` arg (confirmed by reading that package's own source,
-   *  `lib/cli.mjs`'s `TsServerProcessFactory.fork`/`createTsServerRequestExecutor`). */
+  /** Sent as `initializationOptions` of `initialize`. TypeScript sets `maxTsServerMemory` with
+   *  it, which becomes the heap limit of tsserver. */
   initializationOptions?: Record<string, unknown>;
-  /** FWD-004 (issue #11 plan A): per-language authoritative switch for Tier B's forward
-   *  resolution pass. "forward" only after that language's own calibration slice (fixture +
-   *  real-repo spot check) proves textDocument/definition resolves its known call chains
-   *  correctly -- this is the single flag Slice 4 flips per language; it is independent of
-   *  whether callsByFile happens to carry data for a file (Tier A's ast_call_sites persistence
-   *  is language-agnostic, so data existing is not by itself safe-to-use -- see Slice 3's plan,
-   *  Finding A). Every provider must set this explicitly (no default) so a newly-added language
-   *  can't silently inherit "forward" by omission. */
+  /** "forward" (from the call to its definition) only for a language where that was checked on
+   *  real code. No default, so that a new language cannot get it by accident. */
   definitionResolution: "forward" | "reverse";
-  /** Cold-start settle for this language's LSP server process, in milliseconds (0 = none): the
-   *  time to wait after the `initialize` handshake and before the first semantic request, so the
-   *  server's own async project/crate-graph load can finish. `textDocument/documentSymbol` is
-   *  syntactic and answers immediately, but `textDocument/references`/`textDocument/definition`
-   *  issued too early can return empty results even though the same request succeeds moments later.
-   *  This is a per-language default -- a batch can override it (including force-disable to 0) via
-   *  `EdgeResolutionProviderConfig.coldStartSettleMs`. A batch-scoped cost, paid once per spawned
-   *  server, never per file. */
+  /** How long to wait after `initialize`, in ms. rust-analyzer answers `references` with nothing
+   *  until it has loaded the project. Once per process;
+   *  `EdgeResolutionProviderConfig.coldStartSettleMs` overrides it. */
   coldStartSettleMs?: number;
-  /** Issue #32: the human-readable reason to surface as `unavailableReason` for npm/npx-fallback
-   *  languages (typescript-/python-/php-lsp, whose `resolveBinary` can return
-   *  `locallyResolved: false`) when the spawned `npx --no-install <pkg>` process exits before
-   *  completing its `initialize` handshake -- the exact shape a genuinely-unresolvable package
-   *  produces. Substitutes this string for the raw process error, which for npm ≥ 9 leaks `npm
-   *  error npx canceled due to missing packages...` onto the user's degraded reason; the raw
-   *  detail is kept in a debug log instead (see `runBatch`'s initialize catch). Deliberately NOT
-   *  set by standalone-binary languages (go/rust/cpp/java/...): their missing-binary shape lands
-   *  in the *spawn*-failure catch (spawn ENOENT) rather than here, where `locallyResolved: false`
-   *  + an initialize crash is more plausibly a corrupt install than an unresolvable binary, so
-   *  substituting the "not resolvable" wording would lie. */
+  /** Said instead of the raw npm error when `npx --no-install <package>` ends before it answers,
+   *  which means that the package is missing (#32). Not for servers that are plain programs:
+   *  there the start itself fails, and this reason would be wrong. */
   unavailableReasonForUnresolvableBinary?: string;
-  /** [PRJ-004 follow-up] Per-language steady-state estimate (MiB) of ONE shard server process's
-   *  footprint, used to bound the shard count against the batch's memory budget (see
-   *  `processMemoryEstimateMb`). The generic 512MiB default is dangerously low for servers that
-   *  load a whole workspace regardless of cwd (measured live: a cold rust-analyzer on the tauri
-   *  workspace reaches ~4.3GB RSS after loading), which over-derived `maxProcesses` and thrashed
-   *  a 16GB machine at the default 8 shards. When the provider's own config sets
-   *  `processMemoryEstimateMb`, that value wins; otherwise this per-language estimate. */
+  /** MB that one server of this language needs. A cold rust-analyzer took 4.3 GB on tauri, and
+   *  eight of them made a 16 GB machine swap. The configuration of the caller wins. */
   processMemoryEstimateMb?: number;
 }
 
-/**
- * Generic LSP batch/reference-resolution logic (multi-language-lsp-support plan, Finding B),
- * extracted verbatim from TypescriptLspEdgeProvider -- it only ever called standard LSP methods
- * (initialize, textDocument/didOpen, textDocument/documentSymbol, textDocument/references,
- * shutdown, exit) and standard SymbolKind numbers, so nothing here is TS-specific. Each language's
- * provider is a thin IEdgeResolutionProvider that supplies its own LspLanguageConfig to this base
- * class.
- */
+/** Finds the callers in a batch of files with a language server. It uses standard LSP only; a
+ *  provider adds the `LspLanguageConfig` of its language. */
 export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
   public readonly name: string;
   private config: EdgeResolutionProviderConfig = {};
@@ -470,12 +374,8 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
     this.config = config;
   }
 
-  /** Per-LSP-request timeout (`initialize`/`documentSymbol`/`references`/`shutdown`) — shares
-   *  `config.timeoutMs` with the whole-batch cap below rather than a second config field, since
-   *  the caller-facing knob is "how long am I willing to wait for this LSP server", not two
-   *  independently-tunable numbers. `0` means "never time out" (csharp-ls on a large
-   *  Roslyn/MSBuild solution can take longer than any fixed guess to answer even one request —
-   *  see csharp-cli-benchmark.md §4). */
+  /** Time for one request. The same setting as for the whole batch; `0` waits without limit,
+   *  because csharp-ls can take longer than any guess on a large solution. */
   private get requestTimeoutMs(): number {
     return this.config.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   }
@@ -491,10 +391,7 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
     return this.config.maxConcurrentFiles ?? 1;
   }
 
-  /** See `EdgeResolutionProviderConfig.maxProcesses` (Tier B multi-process sharding plan). `1`
-   *  reproduces today's single-spawn-per-batch behavior exactly; unset (default) now auto-derives
-   *  a core-and-memory-bounded shard count instead of hard `1` (PRJ-004) so a default run already
-   *  parallelizes without an explicit `--lsp-processes`. */
+  /** How many server processes to run. By default it depends on the cores and the memory. */
   private get maxProcesses(): number {
     if (this.config.maxProcesses !== undefined) return this.config.maxProcesses;
     const memoryBounded = Math.floor(
@@ -512,10 +409,8 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
     );
   }
 
-  /** The batch's total memory budget (MiB) for all shard processes at once. When the caller sets
-   *  an explicit `maxProcessMemoryMb`, it wins; otherwise the provider derives a bound from the
-   *  current machine's total memory (`DEFAULT_PROCESS_MEMORY_BUDGET_RATIO`) so an unscoped
-   *  `maxProcesses` can never consume the whole machine. */
+  /** MB for all server processes together: what the caller set, or a share of the memory of this
+   *  machine. */
   private maxProcessMemoryMb(): number {
     if (this.config.maxProcessMemoryMb !== undefined) {
       return this.config.maxProcessMemoryMb;
@@ -528,10 +423,8 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
     );
   }
 
-  /** Clamps the configured file-concurrency to something the batch can safely run: never more
-   *  than there are files to process, and never so high that K in-flight turns' own pinned files
-   *  (D7) alone could approach `maxOpenFiles` and starve the LRU cache for every target open (D4).
-   *  Logs once per batch when clamping actually changes the requested value. */
+  /** Files processed at once: not more than there are, and few enough that their open files
+   *  leave room in the cache. */
   private effectiveConcurrency(fileCount: number): number {
     const requested = this.maxConcurrentFiles;
     const clamped = Math.max(
@@ -544,14 +437,8 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
     return clamped;
   }
 
-  /** Clamps the configured process-shard count to what the batch can safely have at once: never
-   *  more than there are files to process, never more than the machine's cores (PRJ-004: a
-   *  per-core knob, and never zero (an empty `files` batch short-circuits before this is reached).
-   *  `maxProcesses` is a *per-core/client* knob, so it is not bound by `maxOpenFiles` the way
-   *  `effectiveConcurrency` is -- but memory scales with process count (each server holds its own
-   *  process program), so the count is additionally bounded by the batch's memory budget
-   *  (`maxProcessMemoryMb / processMemoryEstimateMb`) -- the fix for the multi-process-sharding
-   *  memory crash. Logs once per batch when clamping actually changes the requested value. */
+  /** Server processes: not more than files, cores, or what fits into the memory budget. Each one
+   *  loads the project for itself. */
   private effectiveProcesses(fileCount: number): number {
     const requested = this.maxProcesses;
     const memoryBounded = Math.floor(
@@ -607,13 +494,8 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
       return this.runBatch(client, request, timeoutMs);
     }
 
-    // Tier B multi-process sharding plan: split the batch across `processCount` independent LSP
-    // server processes (each its own `LspJsonRpcClient`). Unlike `maxConcurrentFiles` (which
-    // only overlaps IPC round-trips over ONE server's serial compute -- the K=4 ~12% ceiling),
-    // sharding gives each server its own process/program so per-request *compute* actually
-    // parallelizes across cores. `edge set parity` is preserved by construction: each file is in
-    // exactly one shard, and node_keys/file outcomes are per-file deterministic, so merging the
-    // shards' outcomes (files-augmented merge) reproduces a single-process batch exactly.
+    // Requests to one server wait for each other, so only more processes use more cores. Every
+    // file belongs to exactly one, so the result is the same as with a single process.
     const shards = this.buildProjectShards(request, processCount);
     const outcomes = await Promise.all(
       shards.map((shard) => {
@@ -630,16 +512,9 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
     );
   }
 
-  /** PRJ-001/002/003/006: splits a request into at most `processCount` project-aware shards --
-   *  replacing the round-robin partition (`i % processCount`) whose scattered slices forced every
-   *  shard server to load the whole workspace. Each file goes to its owning project's shard, that
-   *  shard's `workspaceRoot` is the project root (so the server loads only that project plus its
-   *  path deps), and projects are emitted dependency-first (leaves before dependents -- PRJ-003's
-   *  bottom-up order). When the bucket has more projects than `processCount`, the extra projects
-   *  (smallest first) coalesce into one shared "misc" shard at the workspace root (PRJ-006) so a
-   *  bunch of tiny projects don't each pay a full spawn + cold-start settle. A single-project
-   *  bucket always yields exactly one shard at that project's root, regardless of `processCount` --
-   *  a project's files are never split across servers. */
+  /** At most `processCount` groups of files. A project stays together and its folder is the root
+   *  of its server, which then loads only that project; one shared by all would load everything.
+   *  Projects that others depend on come first. */
   private buildProjectShards(
     request: EdgeResolutionRequest,
     processCount: number,
@@ -671,10 +546,8 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
       return groups.map((group) => shardFor(group.root, group.files));
     }
 
-    // More projects than shards: keep the largest (processCount - 1) projects as their own
-    // shards, coalesce the smallest remainder into a misc shard at the workspace root. Deterministic:
-    // the merge choice sorts by (files ascending, root ascending), and the output keeps
-    // dependency order for the kept projects (mergeShardOutcomes re-orders by input files anyway).
+    // More projects than processes: the largest get their own, the rest share one at the
+    // workspace root. The choice is the same on every run.
     const bySize = [...groups].sort(
       (a, b) => a.files.length - b.files.length || a.root.localeCompare(b.root),
     );
@@ -692,15 +565,9 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
     return shards;
   }
 
-  /** Merges per-shard `EdgeResolutionOutcome`s back into one batch-level outcome for the
-   *  multi-process sharding driver. Edge sets are unioned across shards; `filesProcessed` /
-   *  `filesFailed` are re-ordered to the original `request.files` order (each file is owned by
-   *  exactly one shard, so a shard-completion-order union would otherwise be non-deterministic
-   *  across runs -- byte-identical output to a single-process batch is the keystone invariant).
-   *  `unavailableReason` is dropped unless EVERY shard failed to run, in which case the shards
-   *  are guaranteed to have the same root cause and the first is kept. A shard that resolved the
-   *  whole batch fine never contributes `unavailableReason`, so a single shard that hit a
-   *  per-shard timeout degrades only that shard's files via `filesFailed`, not the whole batch. */
+  /** Joins the results of all processes, in the order of `request.files`. `unavailableReason`
+   *  stays only when none of them could run; otherwise the files of the one that failed are
+   *  reported as failed. */
   private mergeShardOutcomes(
     outcomes: EdgeResolutionOutcome[],
     files: string[],
@@ -755,11 +622,8 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
     return merged;
   }
 
-  /** Rolls per-shard `filesProcessed`/`filesFailed` back into the original `request.files` order
-   *  so sharding's completion order can't leak into the merged outcome (determinism / byte-parity
-   *  with single-process). A file is either processed, failed, or neither (an unreached file --
-   *  excluded from the merged outcome, matching `markUnreachedFilesFailed`'s caller-side restaging
-   *  semantics). */
+  /** The order of the request instead of the order of completion. Files that nobody reached are
+   *  left out, and the caller queues them again. */
   private reorderFiles(
     files: string[],
     filesProcessedSet: Set<string>,
@@ -787,11 +651,9 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
     timeoutMs: number,
   ): Promise<EdgeResolutionOutcome> {
     const { workspaceRoot, files, callsByFile } = request;
-    // PRJ-002: `serverRoot` is the directory the LSP server loads (its cwd/rootUri/workspace
-    // folder) -- a project root when the sharding driver scopes this shard to one project. Files
-    // are always read from `workspaceRoot` (they stay workspace-relative), so only the server's
-    // own context changes; the binary still resolves at the workspace root (node_modules are
-    // typically hoisted there), same as a whole-workspace batch.
+    // The folder that the server loads, which can be one project. Files are still read from
+    // `workspaceRoot`, and the program is looked for there, because node_modules is usually
+    // there.
     const serverRoot = request.serverRoot ?? workspaceRoot;
     const resolved = await this.languageConfig.resolveBinary(workspaceRoot, {
       binary: this.config.binaryOverride,
@@ -820,21 +682,11 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
     try {
       await this.initializeSession(client, serverRoot);
     } catch (err) {
-      // The process spawned (the try/catch above didn't fire) but exited/errored before
-      // completing the `initialize` handshake -- e.g. `npx --no-install <pkg>` starting
-      // successfully as a process, then exiting because the package isn't cached (confirmed via
-      // a real `pyright-langserver` spawn during the multi-language-lsp-support plan's Slice 1;
-      // pre-existing gap, not Python-specific -- any npx/npm-fallback language can hit this).
-      // Per `IEdgeResolutionProvider.resolveEdges()`'s own contract ("never throws for an
-      // ordinary unavailable ... outcome"), this must degrade honestly, not propagate.
+      // The process started but ended before `initialize`, for example `npx --no-install`
+      // without the package. `resolveEdges()` must not throw for that.
       const message = err instanceof Error ? err.message : String(err);
       await this.shutdownSession(client);
-      // Issue #32: with `locallyResolved === false` (npx/npm fallback), this exit is almost
-      // always the package genuinely not being resolvable -- and the raw error leaks npm's
-      // `npm error npx canceled due to missing packages...` onto the user's failed language. When
-      // the language opts in via `unavailableReasonForUnresolvableBinary`, surface its own
-      // friendly preflight wording (the same `*.binaryUnresolvable` message `checkPreflight`
-      // already returns) instead; keep the raw detail in a debug log for diagnosability.
+      // npm's own message would confuse the user (#32); it goes to the debug log.
       const unresolvableReason =
         this.languageConfig.unavailableReasonForUnresolvableBinary;
       if (!resolved.locallyResolved && unresolvableReason) {
@@ -854,28 +706,9 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
       };
     }
 
-    // `0` means "always wait" -- e.g. csharp-ls on a large Roslyn/MSBuild solution has no known
-    // upper bound on workspace-load time. A deadline of `Date.now() + 0` would immediately trip,
-    // the opposite of what's wanted, so skip deadline-tracking entirely rather than special-casing
-    // the value.
-    //
-    // Cold-start settle (GRPH-006/rust-analyzer): a freshly-initialized LSP server answers
-    // `textDocument/documentSymbol` immediately (syntactic) but can return empty
-    // `textDocument/references`/`textDocument/definition` until its own async project/crate-graph
-    // load finishes. Wait the configured period once per spawned server, before the first file's
-    // semantic requests, or the batch silently drops every cross-file edge (verified live on
-    // ripgrep: 0 refs in 0 ms cold → 2 refs after ~8s). `config.coldStartSettleMs` (including an
-    // explicit `0` to disable) wins over the language's per-server default.
-    //
-    // PRJ-007 (project-aware sharding): the fixed settle alone is not enough once
-    // `buildProjectShards` runs servers in parallel -- several cold servers all load the same big
-    // workspace at once, and the first files process before any server's crate graph is ready
-    // (measured on tauri: a sharded run's whole 323-file rust bucket returned 0 references,
-    // everything was empty post-settle). So after the fixed settle, poll until a probe
-    // `references` call returns non-empty, so a shard never processes against a not-yet-loaded
-    // graph. Only engages for languages that opted into cold-start awareness
-    // (`coldStartSettleMs > 0` -- currently rust; fast-loading servers like clangd skip the poll
-    // entirely). Capped so a genuinely broken server can't wedge the batch forever.
+    // `0` waits without limit, so there is no deadline at all. A server can answer with nothing
+    // until it has loaded the project: ripgrep had 0 references at once and 2 after 8 s. So
+    // wait first.
     await this.waitForColdStart(client, workspaceRoot, files);
 
     // PRJ-005: the deadline window opens *after* the settle, so warm-up never eats a shard's
@@ -907,10 +740,8 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
     }
   }
 
-  /** PRJ-007: settle the configured cold-start period, then -- only for languages that opted
-   *  into cold-start awareness (`coldStartSettleMs > 0`) -- poll until the server's crate/project
-   *  graph is loaded enough to resolve real references. Bundled so `runBatch`'s complexity stays
-   *  within budget; the poll itself is bounded and optional per language. */
+  /** Waits the configured time, then asks until the server knows real references. Only for
+   *  languages with `coldStartSettleMs`. */
   private async waitForColdStart(
     client: LspJsonRpcClient,
     workspaceRoot: string,
@@ -926,12 +757,8 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
     }
   }
 
-  /** PRJ-007: after the fixed settle, poll a probe `references` call until it returns a non-empty
-   *  result (the server's async crate/project graph is genuinely loaded) or the cap trips.
-   *  Defaults: poll every 5s, cap 120s -- a whole-batch timeout still governs overall progress
-   *  once processing starts, and a genuinely broken server fails the poll fast (request errors
-   *  propagate out of the probe, not hang the batch). Languages without a cold-start settle skip
-   *  this poll entirely. */
+  /** Several servers that load a large project at once need longer than the fixed time: on tauri
+   *  323 Rust files came back without a single reference. Asks every 5 s, for 120 s at most. */
   private async waitForServerReady(
     client: LspJsonRpcClient,
     workspaceRoot: string,
@@ -949,19 +776,9 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
     }
   }
 
-  /** [PRJ-007] Readiness check: scan up to `probeLimit` batch files; for each symbol-bearing
-   *  file, burst `references` for every call-site symbol and return true on the FIRST file where
-   *  ANY symbol has a reference. Scanning past the first symbol-bearing file matters: that file's
-   *  symbols may legitimately have no callers (e.g. a bench binary's `main`), while a later file
-   *  is rich in internal call edges -- a readiness probe that stops at the first file would burn
-   *  the whole wait cap on a ready server (measured live).
-   *
-   *  When NO symbol-bearing file turns up inside the window, the answer depends on shard size:
-   *  a cold server returns EMPTY `documentSymbol` for everything (measured on tauri's misc rust
-   *  shard -- 222 files, zero symbols, <1s "processing", zero edges), so a shard larger than the
-   *  window is reported NOT ready and we keep polling until its symbols appear. Only a genuinely
-   *  tiny shard (every file inspected, no symbols -- e.g. a couple of template files) reports
-   *  ready so it doesn't stall the batch on the fixed settle alone. */
+  /** Ready when any symbol of the first files has a reference. One file is not enough, because a
+   *  `main` has no callers. A cold server reports no symbols at all, so a large group without
+   *  symbols is not ready, and only a group that was looked at completely is. */
   private async probeServerReady(
     client: LspJsonRpcClient,
     workspaceRoot: string,
@@ -975,10 +792,8 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
       usedNodeKeysByFile: new Map(),
       callSiteResults: [],
     };
-    // This probe's `state` is throwaway -- discarded the moment this function returns. Every file
-    // it opens must get an explicit `didClose` before that happens, or the next poll (fresh
-    // `state`, same file paths) and the real batch's own `state` in `processAllFiles` both reopen
-    // the same URI without an intervening close -- an LSP protocol violation.
+    // Close every file that was opened here: the batch opens them again, and opening twice
+    // violates the protocol.
     try {
       let foundAny = false;
       for (let i = 0; i < Math.min(files.length, probeLimit); i++) {
@@ -1028,17 +843,9 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
       {
         processId: process.pid,
         rootUri,
-        // `hierarchicalDocumentSymbolSupport` MUST be declared true here, or a spec-compliant
-        // server (confirmed live against gopls v0.23.0 -- go-cli-benchmark.md §3.1) answers
-        // `textDocument/documentSymbol` with the flat, older `SymbolInformation[]` shape instead
-        // of `DocumentSymbol[]`. `normalizeDocumentSymbols` then aliases `selectionRange` to
-        // `location.range`, whose `start` is the *declaration's* start (e.g. a function's `func`
-        // keyword) rather than its identifier's -- `textDocument/references` at that position
-        // fails outright (gopls: "no identifier found") for every symbol whose declaration
-        // doesn't happen to start exactly on its name (structs/types often do by coincidence,
-        // which is why 3/98 files "worked" in the gin benchmark run while every function/method
-        // failed). Not Go-specific in principle -- every language here shares this same empty
-        // `capabilities: {}`, and only gopls's stricter spec adherence made the gap observable.
+        // Without `hierarchicalDocumentSymbolSupport` gopls answers with the old format, whose
+        // position is the start of the declaration and not the name; `references` then fails
+        // for every function.
         capabilities: {
           textDocument: {
             documentSymbol: {
@@ -1069,20 +876,9 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
     }
   }
 
-  /**
-   * Drains `files` one at a time, stopping cooperatively once `deadlineAt` passes -- rather than
-   * `Promise.race`-ing the *whole batch* against a single timer (the pre-fix design), which threw
-   * away every file already successfully processed the instant the timer won, even if 999/1000
-   * files had real edges resolved (2026-07 CLI benchmark finding, C# Tier B against a large
-   * Orleans solution). Files never reached before the deadline, and the one in flight when it
-   * trips (via `raceAgainstDeadline` below -- a per-file guard, since a single hung
-   * `processOneFile` would otherwise blow the whole remaining budget), are reported through the
-   * same `filesFailed` channel an ordinary per-file error already uses, so
-   * `finalizeBatch`/`applyResolvedEdges` (`run-tier-b-batch.ts`) can restage exactly the unreached
-   * files instead of the entire original batch. `unavailableReason` is still set when the deadline
-   * actually tripped -- distinct from an ordinary per-file failure -- so callers keep treating a
-   * timed-out run as degraded (exit code, doctor's log scan) even though some real work survived.
-   */
+  /** Takes the files one by one until the deadline. What is finished stays, and the rest, with
+   *  the file that was being processed, is reported as failed and queued again. A single timer
+   *  around everything once threw away 999 good files of 1,000. */
   private async processAllFiles(
     client: LspJsonRpcClient,
     workspaceRoot: string,
@@ -1091,10 +887,8 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
     deadlineAt: number | undefined,
     timeoutMs: number,
   ): Promise<EdgeResolutionOutcome> {
-    // Batch-scoped (not per-`processOneFile`-call): a symbol's file can be touched both as a
-    // callee (this loop) and as some other callee's caller file (`resolveReferenceEdge`), so
-    // disambiguation state for a given file must stay consistent across both paths, not reset
-    // per call -- see `resolveNodeKeyForFile`.
+    // One for the batch: a file can be both a target and a caller, and its keys have to be
+    // numbered the same way.
     const state: SharedBatchState = {
       openFileCache: new Map(),
       inFlightOpens: new Map(),
@@ -1108,12 +902,8 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
     let cursor = 0;
     let deadlineExceeded = false;
 
-    // Tier B K-way concurrency plan (D1): a bounded worker pool over a shared monotonic index
-    // cursor -- each worker's synchronous claim (`cursor++`, no `await` between the deadline
-    // check and the claim) is race-free per the plan's Finding E, requires no dependency, and
-    // preserves `files`' claim order even though completion order is unconstrained. At the
-    // default `maxConcurrentFiles: 1` (`effectiveConcurrency` below), exactly one worker ever
-    // runs, so claim order == completion order == today's strictly-serial order.
+    // Workers take the next file from a shared counter; no `await` between the check and the
+    // claim, so none is taken twice.
     const worker = async (): Promise<void> => {
       for (;;) {
         if (deadlineExceeded) return;

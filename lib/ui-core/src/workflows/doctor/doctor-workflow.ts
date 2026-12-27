@@ -54,35 +54,17 @@ export interface DoctorOptions {
    *  (`doctor.ts`-side) option; folded in here alongside the check itself so `DoctorOptions` isn't
    *  duplicated across layers. */
   skipHooks?: boolean;
-  /** Skips the LSP-binary-readiness check (§10e bullet 4 / §7a-1, T8) -- an escape hatch for
-   *  callers that care about `doctor`'s other diagnostics (e.g. SQLite concurrency tests) but
-   *  whose fixture project has no LSP environment set up on purpose, mirroring `skipGit`'s
-   *  existing precedent for sidestepping an orthogonal check. */
+  /** Skip the search for language servers. */
   skipLsp?: boolean;
-  /** Skips the Tier C LLM endpoint reachability probe (§10e bullet 3, T7) -- a real network call
-   *  with its own timeout, so it's an escape hatch for callers that care about `doctor`'s other
-   *  diagnostics (e.g. SQLite concurrency tests spawning several `doctor` processes at once) but
-   *  aren't testing LLM connectivity, mirroring `skipGit`/`skipLsp`'s existing precedent for
-   *  sidestepping an orthogonal, environment-dependent check. */
+  /** Skip the connection to the LLM, which takes a network call. */
   skipLlm?: boolean;
-  /** Opt-in repair of stale Docuvia git hooks (§10d, T6; issue #133): the legacy-hook
-   *  duplicate-block case (`repairDuplicatePostCommitHook`) and every stale-tier case
-   *  `installPostCommitHook`/`installPrePushHook` already upgrade in place -- legacy-only and
-   *  pre-flush-l3 post-commit hooks, plus pre-push hooks missing the sync-knowledge /
-   *  --fallback-ast env-gate / hooks-check steps. The only `doctor` flag that mutates workspace
-   *  files, and only for those specific diagnosed conditions. Never mutates anything when
-   *  absent/false. */
+  /** Repair the Git hooks: a doubled block, an older version, missing execute permission.
+   *  Nothing else changes a file. */
   fix?: boolean;
-  /** §10e bullet 3 (T7) -- the Tier C CLIProxyAPI endpoint's `baseUrl`/`apiKey`, read from
-   *  `process.env` by the Presentation layer (`doctor.ts`) and threaded through here. Absence is
-   *  a normal, non-error `doctor` state (Tier C inactive by choice) -- unlike `analyze
-   *  <targetPath>`'s hard requirement. */
+  /** URL and key of the LLM. Without them Tier C is not used, which is not an error. */
   llmBaseUrl?: string;
   llmApiKey?: string;
-  /** Issue #134: the Tier C model id, read from `process.env` by the Presentation layer the same
-   *  way `analyze.ts`'s `resolveAnalyzeLlmConfig` does -- required by `checkBridgeReachability`
-   *  (the bridge probe needs a model in its minimal completions body). Absent when Tier C is
-   *  unconfigured; the `llm_reachability` check reports PASS ("not configured") either way. */
+  /** The model; the connection cannot be tested without one. */
   llmModel?: string;
   /** `DOCUVIA_TIER_B_COMMIT_CAP`, read by the Presentation layer. */
   tierBCommitCap?: number;
@@ -174,10 +156,7 @@ export class DoctorWorkflow {
       await this.runOrSkip(skipDb, () =>
         this.runGraphEmptyDiagnostic(diagnostics),
       ),
-      // Issue #58: the post-commit hook's backgrounded delta ingestion may never fire (its
-      // fire-and-forget process can die with the hook's shell, silently leaving the graph
-      // behind HEAD) -- needs both the db (lastIngestedSourceSha) and git (HEAD), so gated on
-      // either being skipped.
+      // Needs the graph and Git: it compares the two (#58).
       await this.runOrSkip(skipDb || skipGit, () =>
         this.runPostCommitIngestionDiagnostic(diagnostics),
       ),
@@ -277,16 +256,9 @@ export class DoctorWorkflow {
     ];
   }
 
-  /**
-   * Issue #221 P3: the graph-integrity canary. Samples a few known-present `l2_nodes` names and
-   * asserts the two read paths every query/impact depends on actually see them:
-   * 1. exact-name lookup (`findNodeByName`) resolves each sampled name;
-   * 2. FTS search for a token derived from a sampled name returns rows (the `l2_nodes_fts` sync
-   *    triggers are suspended during bulk loads -- a desynced index silently zeroes out keyword
-   *    queries while counts look healthy, roadmap item 25's failure class).
-   * An empty sample degrades to silently skipped (covered by `graph_empty`'s own FAIL). Never
-   * throws past this method.
-   */
+  /** Looks up names that are in the graph, by name and by search (#221). The search index is not
+   *  updated during a bulk load; when it falls behind, searches come back empty while all counts
+   *  look right. */
   private async runCanarySelfTestDiagnostic(
     diagnostics: Record<string, DiagnosticResult>,
   ): Promise<boolean> {
@@ -359,14 +331,8 @@ export class DoctorWorkflow {
     }
   }
 
-  /**
-   * §10d/§7c (T5): detects the legacy-hook duplicate-block case and the "hook present but
-   * docuvia not resolvable" case; §10d (T6): when `fix` is true and the duplicate-block case is
-   * detected, performs the explicit, opt-in repair. Resolves `TOKENS.GitProvider` for the
-   * read-only inspection (no need for `TOKENS.KnowledgeGitService` for that half -- this is
-   * read-only, not a Docuvia-domain mutation). Never throws past this method -- a read failure
-   * degrades to a skipped check.
-   */
+  /** A doubled post-commit hook, an outdated one, or one that cannot find `docuvia`. Never
+   *  throws. */
   private async runGitHookDiagnostic(
     diagnostics: Record<string, DiagnosticResult>,
     fix: boolean,
@@ -447,12 +413,8 @@ export class DoctorWorkflow {
     };
   }
 
-  /** Issue #133: dispatches `doctor --fix`'s post-commit repairs. The duplicate-block case keeps
-   *  its dedicated marker-bounded extraction (`repairDuplicatePostCommitHook`); every other
-   *  diagnosed FAIL that `installPostCommitHook` can upgrade in place (legacy-only, or
-   *  current-shaped but predating the commit-l3-write flush step) is delegated to it. A
-   *  healthy/absent hook, or a resolvability-only FAIL (all markers present, npx missing), is
-   *  never touched. Split out so `runGitHookDiagnostic`'s own complexity budget stays flat. */
+  /** A doubled block is cut out; an older version is replaced. A healthy hook, or one that only
+   *  cannot find `docuvia`, stays as it is. */
   private async repairGitHookIfRequested(
     fix: boolean,
     result: DiagnosticResult,
@@ -470,10 +432,7 @@ export class DoctorWorkflow {
     return result;
   }
 
-  /** Issue #133: upgrades a stale-tier post-commit hook via `installPostCommitHook` (which
-   *  exact-content-matches the old tier and replaces it in place) and notes the repair, mirroring
-   *  `repairDuplicateGitHookIfRequested`'s never-silently-mutate / never-silently-claim-fixed
-   *  shape (§10d). */
+  /** The result stays a failure with a note, because it was one when it was checked. */
   private async repairStaleGitHookIfRequested(
     result: DiagnosticResult,
   ): Promise<DiagnosticResult> {
@@ -550,12 +509,7 @@ export class DoctorWorkflow {
     };
   }
 
-  /**
-   * `doctor --fix`'s repair call (T6) -- only reached when `fix` is true and the duplicate-block
-   * condition was just detected. Reports the outcome by appending a note to the existing FAIL
-   * result rather than silently claiming PASS for a condition that was true moments before
-   * checking (§10d: never silently mutate, and never silently claim fixed).
-   */
+  /** The result stays a failure with a note, because it was one when it was checked. */
   private async repairDuplicateGitHookIfRequested(
     result: DiagnosticResult,
   ): Promise<DiagnosticResult> {
@@ -575,19 +529,7 @@ export class DoctorWorkflow {
     };
   }
 
-  /**
-   * phase2-sync-knowledge-scheduling.md SKSCHED-005: flags a pre-push hook installed before the
-   * `sync-knowledge` step was composed into it (SKSCHED-001/003) -- distinct hook file, distinct
-   * diagnostic key from `runGitHookDiagnostic`'s post-commit checks. No duplicate-block case here
-   * (unlike post-commit's legacy upgrade): `installPrePushHook` upgrades a stale hook via an
-   * exact-content-match replace, not append, so `doctor --fix` dispatches to it directly (issue
-   * #133). A healthy-shaped hook still gets the same
-   * `probeDocuviaResolvable` live check `runGitHookDiagnostic`'s post-commit case already runs --
-   * found missing here via dogfooding this exact hook on Docuvia2 itself (2026-07-21): a pre-push
-   * hook can be perfectly up to date and still silently no-op every push if `docuvia` itself isn't
-   * `npx --no-install`-resolvable, and content-only marker checks can't see that. Never throws
-   * past this method.
-   */
+  /** The same for the pre-push hook, which has no doubled case. Never throws. */
   private async runPrePushHookDiagnostic(
     diagnostics: Record<string, DiagnosticResult>,
     fix: boolean,
@@ -651,10 +593,7 @@ export class DoctorWorkflow {
     }
   }
 
-  /** Issue #133: dispatches `doctor --fix`'s pre-push repair. A pre-push hook carrying the
-   *  current marker but missing any of the sync-knowledge / --fallback-ast env-gate / hooks-check
-   *  / failure-hint steps is stale and is upgraded in place via `installPrePushHook`. A healthy hook, an absent
-   *  hook, or a resolvability-only FAIL (all markers present) is never touched. */
+  /** Replaces an older version; everything else stays as it is. */
   private async repairPrePushHookIfRequested(
     fix: boolean,
     result: DiagnosticResult,
@@ -760,12 +699,7 @@ export class DoctorWorkflow {
     };
   }
 
-  /**
-   * §10e bullet 3 (T7): a real reachability pre-flight probe for the Tier C CLIProxyAPI endpoint,
-   * via `ILlmClient.checkBridgeReachability()` (issue #134). No base URL (or no model) supplied is
-   * a normal, non-error `doctor` state (decision 1c) -- `PASS`, "not configured." Configured-but-
-   * unreachable is the one real defect this check reports -- `FAIL`. Never throws past this method.
-   */
+  /** Not configured is fine; configured but not reachable is a failure. Never throws. */
   private async runLlmReachabilityDiagnostic(
     diagnostics: Record<string, DiagnosticResult>,
     llmBaseUrl: string | undefined,
@@ -806,20 +740,9 @@ export class DoctorWorkflow {
     }
   }
 
-  /**
-   * §10e bullet 4 / §7a-1 (T8): LSP binary presence, independent of whether a Tier B batch has
-   * ever run -- pure wiring, reusing Slice 3's shipped `IEdgeResolutionProvider.checkAvailability()`
-   * verbatim (the exact same token `checkTierBGate` resolves, `tier-b-gate.ts:23`). Reports FAIL
-   * when a queued language's provider is unavailable -- environment readiness for Tier B is a real
-   * defect, not merely informative (2026-07 C#/TS benchmark finding: a target project that was
-   * never built silently produced wasted, inaccurate `analyze --escalate-to-lsp` runs because
-   * nothing surfaced this as a failure beforehand). Never throws past this method.
-   *
-   * multi-language-lsp-support plan, Finding G: reuses `resolveQueuedLanguages` (the same scoping
-   * `checkTierBGate` applies) rather than iterating the full `TOKENS.EdgeResolutionProviders`
-   * registry, so a project that only uses one language never fails doctor over an unrelated
-   * language's LSP binary being absent.
-   */
+  /** Whether the language servers of the waiting files are there; other languages are not looked
+   *  for. A failure, because a batch without one wastes its time and finds nothing. Never
+   *  throws. */
   private async runLspBinaryDiagnostic(
     diagnostics: Record<string, DiagnosticResult>,
   ): Promise<boolean> {
@@ -855,14 +778,7 @@ export class DoctorWorkflow {
     }
   }
 
-  /**
-   * Claude/Cursor AI-agent hook presence -- folded in from `doctor.ts`'s plain `fs.stat` logic to
-   * close the asymmetry `doctor-execution-flow.md` flagged (every other diagnostic already goes
-   * through `DoctorWorkflow`). Always PASS regardless of presence/absence: a platform never
-   * selected at `init` is a legitimate state, not a defect -- matches `LLM_NOT_CONFIGURED`'s
-   * "not configured is PASS" precedent. `DiagnosticStatus` has no severity between PASS and FAIL,
-   * so this deliberately never reports FAIL; never affects `allPassed`. Never throws.
-   */
+  /** What documents name and the repository does not have (#598). Never affects the result. */
   private async runDocumentReferencesDiagnostic(
     diagnostics: Record<string, DiagnosticResult>,
   ): Promise<void> {
@@ -940,16 +856,8 @@ export class DoctorWorkflow {
     }
   }
 
-  /**
-   * §10c's doctor-half backup for the Tier B commit-cap nudge (T3 is Tier A's commit-time half):
-   * opens the local db read-only (mirrors `ImpactWorkflow`'s exact pattern) and, if it opens,
-   * reports the same `isTierBCommitCapExceeded` condition Tier A's nudge computes -- always
-   * `PASS` (decision 1c/1d), since neither "not yet exceeded" nor "exceeded" is itself a defect.
-   * A missing/unopenable db (never ran `init`) is *not* a failure of this specific check -- it's
-   * already covered by `db_found`'s own FAIL, so this silently skips rather than double-reporting
-   * the same root cause under two diagnostic keys. Never throws past this method. No git provider
-   * needed as of §9m item 1 -- the commit-cap's metric is now a store-persisted counter.
-   */
+  /** Never a failure, exceeded or not. Without a database it says nothing; `db_found` does.
+   *  Never throws. */
   private async runTierBCommitCapDiagnostic(
     diagnostics: Record<string, DiagnosticResult>,
     commitCap: number | undefined,
@@ -982,17 +890,8 @@ export class DoctorWorkflow {
     }
   }
 
-  /**
-   * dogfooding-findings-fixes.md Phase 2 (roadmap item 23): workspace-wide Tier B coverage
-   * (`store.files.getTierBCoverage()`) as a first-class diagnostic -- previously only surfaced as
-   * an incidental note buried inside individual `query`/`impact` responses. Unlike
-   * `runTierBCommitCapDiagnostic` above (a different question -- per-commit budget, always PASS),
-   * low coverage is a real, actionable gap here: an agent trusting an unprocessed file's empty
-   * edges as "no relationships" (rather than "unprocessed") is a correctness risk -- FAIL below
-   * `DEFAULT_TIER_B_COVERAGE_FAIL_THRESHOLD`, PASS otherwise. Opens the local db read-only, same
-   * pattern as `runTierBCommitCapDiagnostic`; a missing/unopenable db degrades to silently skipped
-   * (already covered by `db_found`'s own FAIL), never a doctor crash.
-   */
+  /** Few files checked is a failure: an empty answer for an unchecked file looks like "nothing
+   *  depends on it". Without a database it says nothing. */
   private async runTierBCoverageDiagnostic(
     diagnostics: Record<string, DiagnosticResult>,
   ): Promise<boolean> {
@@ -1048,15 +947,8 @@ export class DoctorWorkflow {
     }
   }
 
-  /**
-   * Issue #57: detects the never-ingested graph that `db_found` structurally can't -- the
-   * `local.db` *file* exists but the graph inside it is empty (no project row, or 0 L2 nodes).
-   * That is exactly the precondition under which `--agent-authored --stage` / `--flush-staged-l3`
-   * silently retry forever with nothing to attach decisions to (the only visible trace being a
-   * JSONL log line), so this FAILs with a "run `docuvia init`" suggestion. A missing/unopenable
-   * db degrades to silently skipped -- already covered by `db_found`'s own FAIL, mirroring
-   * `runTierBCoverageDiagnostic`'s pattern. Never throws past this method.
-   */
+  /** The database exists but has no code in it, so decisions cannot be attached to anything
+   *  (#57). */
   private async runGraphEmptyDiagnostic(
     diagnostics: Record<string, DiagnosticResult>,
   ): Promise<boolean> {
@@ -1099,18 +991,9 @@ export class DoctorWorkflow {
     }
   }
 
-  /**
-   * Issue #58: detects the dead post-commit-hook pipeline that `git_hook` structurally can't --
-   * a hook file can be perfectly installed and still never run (its backgrounded `&` process
-   * dies with the hook's shell, or `npx --no-install` fails before any JSONL is written), leaving
-   * `lastIngestedSourceSha` behind HEAD forever. PASS when the graph is fully up to date; PASS
-   * with a note when behind HEAD but an analyze run completed within
-   * `DEFAULT_POST_COMMIT_INGESTION_GRACE_MS` (likely still in flight); FAIL when behind HEAD with
-   * no recent activity -- issue #58's exact live repro. Also surfaces the Tier C queue size in
-   * every message so a permanently-empty queue is visible. A missing/unopenable db, an unborn
-   * HEAD, or a missing git provider degrades to silently skipped (already covered by
-   * `db_found`/`git_reachability`'s own FAIL), never a doctor crash.
-   */
+  /** An installed hook that never runs leaves the graph behind `HEAD` (#58). Fine when they
+   *  match, or when `analyze.log` has a recent entry; otherwise a failure. Says nothing without
+   *  a database or a commit. */
   private async runPostCommitIngestionDiagnostic(
     diagnostics: Record<string, DiagnosticResult>,
   ): Promise<boolean> {
@@ -1166,10 +1049,7 @@ export class DoctorWorkflow {
     }
   }
 
-  /** `true` when `.docuvia/logs/analyze.log`'s most recent JSONL entry's `ts` is within
-   *  `DEFAULT_POST_COMMIT_INGESTION_GRACE_MS` of now -- the "ingestion is (or just was) running"
-   *  signal distinguishing an in-flight post-commit run from a permanently-dead one. A missing
-   *  or unreadable log (no evidence the hook ever ran) is `false`. Malformed lines are ignored. */
+  /** Whether `analyze.log` has an entry of the last minutes. */
   private async hasRecentAnalyzeActivity(): Promise<boolean> {
     const logPath = path.join(
       this.workspaceRoot,
@@ -1212,15 +1092,8 @@ export class DoctorWorkflow {
     return !wasDrained && (await this.hasNeverEnriched(store));
   }
 
-  /**
-   * Issue #134: the permanently-stuck Tier C queue that `llm_reachability`'s liveness ping
-   *  structurally can't see -- `checkAvailability()`'s GET on the bare baseUrl can PASS while the
-   *  completions route `analyze`'s drain dials is dead, leaving a non-empty queue draining to
-   *  zero progress forever (issue #134's `processed: 0` evidence). FAILs when the queue is
-   *  non-empty AND the most recent `tierC.summary` in `analyze.log` shows zero processed (or no
-   *  summary ever exists -- never drained at all). A missing/unopenable db degrades to silently
-   *  skipped, never a doctor crash.
-   */
+  /** The URL can answer while the service behind it does not work (#134). A failure when entries
+   *  wait and the last run finished none, or there never was one. */
   private async runTierCQueueDiagnostic(
     diagnostics: Record<string, DiagnosticResult>,
     isLlmConfigured: boolean,
@@ -1287,17 +1160,8 @@ export class DoctorWorkflow {
     }
   }
 
-  /**
-   * Issue #134/#42: agent-authored decisions stranded in `.docuvia/pending-l3-decisions.json`.
-   *
-   * `--stage` defers a deterministic write until a later commit whose diff contains that exact
-   * file (`run-flush-staged-l3.ts`'s `changedFiles.has(entry.filePath)` gate), so a decision about
-   * a file nobody touches again waits forever. Nothing reported that before this check: a flush
-   * matching nothing logs `flushed: 0`, which is not an error and which no diagnostic read.
-   *
-   * FAILs on the oldest entry's age rather than on the count -- a fresh staged entry is in flight,
-   * an old one is stranded, and the distinction is the whole point.
-   */
+  /** Decisions that wait for a commit of a file that nobody changes any more (#134). Age
+   *  decides, not number: a new one is just waiting. */
   private async runStagedL3Diagnostic(
     diagnostics: Record<string, DiagnosticResult>,
   ): Promise<boolean> {
@@ -1367,10 +1231,8 @@ export class DoctorWorkflow {
     }
   }
 
-  /**
-   * Nobody has started the optional steps (language server, LLM) yet (#641). A run that failed on
-   * every file leaves nothing processed either, so the log decides whether there was one.
-   */
+  /** Nobody has used the optional steps yet (#641). A run that failed for every file leaves
+   *  nothing behind either, so the log decides. */
   private async lspNeverUsed(): Promise<boolean> {
     let store: IGraphStore | undefined;
     try {
@@ -1397,10 +1259,8 @@ export class DoctorWorkflow {
     );
   }
 
-  /** The last completed Tier C drain's outcome, parsed from `.docuvia/logs/analyze.log`: the most
-   *  recent `tierC.summary` entry's `processed` count plus the last `tierC.item_failed` reason
-   *  seen (so a bridge-unreachable queue reads as such). `undefined` when no summary has ever been
-   *  written (never drained) or the log is missing/unreadable. Malformed lines are ignored. */
+  /** How many entries the last run of Tier C finished, and why the last one failed. `undefined`
+   *  when there was none. */
   private async readLastTierCDrainOutcome(): Promise<
     { processed: number; reason?: string } | undefined
   > {
@@ -1429,15 +1289,8 @@ export class DoctorWorkflow {
     return { processed: lastSummary.processed, reason: lastFailureReason };
   }
 
-  /**
-   * Issue #135: L2 semantic coverage (% of `l2_nodes` rows carrying a non-empty `description`) --
-   *  the gap `graph_empty` (count-only) can't see: a graph can be fully ingested yet semantically
-   *  empty (0/6285 in issue #135's live state), so `query` returns exact matches with zero
-   *  content. FAILs below `DEFAULT_L2_SEMANTIC_COVERAGE_FAIL_THRESHOLD` only when Tier C is
-   *  configured (URL and model) -- an AST-only graph with no LLM enrichment configured is
-   *  structural-only by design, reported as a visible PASS, not a defect. A missing/unopenable db
-   *  degrades to silently skipped, never a doctor crash.
-   */
+  /** The graph is complete, but nothing is described (#135). A failure only when an LLM is
+   *  configured. */
   private async runL2SemanticCoverageDiagnostic(
     diagnostics: Record<string, DiagnosticResult>,
     isLlmConfigured: boolean,
@@ -1537,13 +1390,7 @@ export class DoctorWorkflow {
     }
   }
 
-  /**
-   * Issue #137: per-worktree knowledge-graph fragmentation -- this repo's dev flow is heavily
-   *  worktree-based, and every worktree gets its own `.docuvia/local.db` with no reconciliation
-   *  story. FAILs when a sibling worktree (a `git worktree list` entry whose path isn't this
-   *  workspace) carries its own `.docuvia/local.db`. A missing git provider, a non-repo, or any
-   *  git-command failure degrades to silently skipped, never a doctor crash.
-   */
+  /** Another worktree has a graph of its own, and the two never meet (#137). */
   private async runWorktreeDivergenceDiagnostic(
     diagnostics: Record<string, DiagnosticResult>,
   ): Promise<boolean> {
@@ -1586,15 +1433,8 @@ export class DoctorWorkflow {
     }
   }
 
-  /**
-   * Issue #139: docuvia-first workflow adoption -- always PASS (informational/soft, mirroring
-   *  `TIER_B_COMMIT_CAP`'s always-PASS precedent) but the message carries the numbers that make a
-   *  near-zero-adoption state visible: how many decisions are staged pending flush, how many
-   *  agent-authored L3 rows exist in the graph, and how many files changed since the last
-   *  ingestion carry no staged decision. Needs both the db (meta + L3 counts) and git
-   *  (recently-changed files), so it's gated on `skipDb || skipGit`. A missing/unopenable db or a
-   *  git-command failure degrades to silently skipped, never a doctor crash.
-   */
+  /** How many decisions agents recorded, and how many changed files have none (#139). Never a
+   *  failure. */
   private async runAgentAuthoredAdoptionDiagnostic(
     diagnostics: Record<string, DiagnosticResult>,
   ): Promise<boolean> {
@@ -1658,16 +1498,7 @@ export class DoctorWorkflow {
     }
   }
 
-  /**
-   * Issue #221: Tier A call-graph resolution health -- reads the per-file call-site resolution
-   * counters the ingestion workflows stamp under `META_KEY_CALL_RESOLUTION_STATS` and reports
-   * `resolved / (total - selfDiscarded)` as an informational diagnostic. Always PASS for now
-   * (mirroring `TIER_B_COMMIT_CAP`'s always-PASS precedent): the rate conflates method-call
-   * style with real resolution gaps until #192 fixes the constructor-call extraction blind
-   * spot, so failing the build on it would encode an untuned baseline as a defect. A missing/
-   * unopenable db or absent meta key (never analyzed) degrades to a visible PASS-with-no-data
-   * / silently skipped respectively, never a doctor crash.
-   */
+  /** How many calls were matched (#221). Never a failure, because the right share is not known. */
   private async runCallGraphResolutionDiagnostic(
     diagnostics: Record<string, DiagnosticResult>,
   ): Promise<boolean> {

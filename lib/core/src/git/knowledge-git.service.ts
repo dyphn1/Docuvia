@@ -21,59 +21,30 @@ import { toDecisionCard } from "./l3-card-renderer.js";
 import { withKnowledgeBranchLock } from "./knowledge-branch-lock.js";
 import { carryOverDecisions } from "./carry-over-decisions.js";
 
-/** Escapes regex metacharacters in a literal string before embedding it in a `RegExp` — used by
- *  `DOCUVIA_HOOK_BLOCK_PATTERN` below (defensive; `DOCUVIA_HOOK_HEADER_COMMENT` itself carries no
- *  metacharacters today, but this keeps the pattern correct if that ever changes). */
 function escapeRegExpLiteral(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/**
- * `doctor --fix`'s marker-bounded extraction pattern (phase1-decision-integration.md §10d,
- * decision 1f): matches an optional immediately-preceding `#!...` shebang line, then the shared
- * `# Docuvia Knowledge Graph Evolver Hook` header comment, through the next standalone `fi` line,
- * inclusive — a whole Docuvia-authored hook block (shebang included), regardless of minor
- * hand-edits elsewhere in the block that would break `installPostCommitHook`'s exact-content-match
- * technique. The leading shebang must be captured too: every Docuvia-authored block
- * (`POST_COMMIT_HOOK_CONTENT`/`LEGACY_POST_COMMIT_HOOK_CONTENT`) carries its own `#!/bin/bash`
- * line immediately above the header comment, so a hand-edited-legacy-block file with two
- * un-merged blocks has two of them — stripping only the header-through-`fi` span (and not the
- * shebang line above it) would leave both as orphaned comment lines, on top of the third shebang
- * line the freshly-appended canonical block itself contributes. Reused (global-flagged) across
- * `repairDuplicatePostCommitHook` calls; `String.prototype.replace` resets a global regex's
- * `lastIndex` to 0 on every call, so this is safe to share.
- */
+/** A block of any version, also one that somebody edited: from its first line, with the `#!`
+ *  before it, to the next line that is only `fi`. A file with two blocks has two `#!` lines, so
+ *  both have to go. */
 const DOCUVIA_HOOK_BLOCK_PATTERN = new RegExp(
   `(?:^#!.*\\n)?${escapeRegExpLiteral(GitConstants.DOCUVIA_HOOK_HEADER_COMMENT)}[\\s\\S]*?^fi$\\n?`,
   "gm",
 );
 
-/**
- * Docuvia's git-specific domain logic, built entirely on `IGitProvider`'s raw primitives — the
- * "generating knowledge branches" example named directly in
- * docs/gitbook/architecture/virtual-contracts-architecture.md's Domain Core section. If
- * `lib/git-local` is ever swapped for another git implementation, this class is untouched.
- */
+/** The knowledge branch and the hooks, on top of `IGitProvider`. */
 export class KnowledgeGitService implements IKnowledgeGitService {
   constructor(
     private readonly git: IGitProvider,
     private readonly logger: ILogger = createNoopLogger(),
-    /** Config-tunable override for `fetchRef`/`pushRef`'s network timeout (`DOCUVIA_PUSH_TIMEOUT_MS`,
-     *  threaded down from `docuvia-api.ts`'s `syncKnowledge()` via `docuviaMemory`).
-     *  `undefined` — the default — passes no bound at all, so a slow-but-healthy transfer runs to
-     *  completion instead of being killed by an arbitrary cutoff (see `GitLocalProvider`'s doc
-     *  comment on why the old hardcoded 30s bound was removed). */
+    /** In ms. `undefined` waits for as long as the transfer takes; a fixed limit used to stop
+     *  healthy ones. */
     private readonly gitNetworkTimeoutMs: number | undefined = undefined,
   ) {}
 
-  /**
-   * Ensures the hidden `docuvia-knowledge` branch exists. Its first commit is produced by the
-   * exact same mechanism as every later `snapshot` — an empty graph (nothing has been analyzed
-   * yet), stamped with the current source HEAD hash — rather than a separate, unstamped
-   * "initialize empty knowledge graph" commit disconnected from source history (STOR-001 point
-   * 5): the branch is never in a state that doesn't correspond to some source commit. A thrown
-   * error here is fatal to `init`.
-   */
+  /** Creates the branch if it is missing. Its first commit is a snapshot of an empty graph, so
+   *  every commit on it belongs to a source commit (STOR-001). `init` fails when this throws. */
   public async ensureKnowledgeBranch(
     cwd: string,
     branchName: string = GitConstants.KNOWLEDGE_ROOT,
@@ -113,11 +84,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     });
   }
 
-  /**
-   * `uninstall`'s teardown counterpart to `ensureKnowledgeBranch` — deletes the hidden orphan
-   * branch outright (not merged, so a plain `git branch -d` would always refuse). Never throws:
-   * a missing branch is `{ deleted: false }`, same non-fatal shape as the hook-removal methods.
-   */
+  /** Deletes the branch. Never throws. */
   public async deleteKnowledgeBranch(
     cwd: string,
     branchName: string = GitConstants.KNOWLEDGE_ROOT,
@@ -143,11 +110,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     return { deleted: true };
   }
 
-  /** True once the hook carries the Tier A, the `--flush-staged-l3`, and the issue-#58 `nohup`
-   *  markers -- i.e. is fully up to date, not just "installed at some prior version" (issue #42
-   *  §8.3's flush-step addition on top of Slice 2 dispatch 2b's `docuvia snapshot` -> `docuvia
-   *  analyze` flip, then issue #58's `nohup` + log-redirect backgrounding). Mirrors
-   *  `hasCurrentPrePushHook`'s shape. */
+  /** Whether the hook has everything the current version has. */
   private hasCurrentPostCommitHook(hook: string | undefined): boolean {
     return (
       !!hook?.includes(GitConstants.POST_COMMIT_HOOK_MARKER) &&
@@ -156,19 +119,8 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     );
   }
 
-  /**
-   * Which frozen legacy-content constant `installPostCommitHook`'s exact-content-match upgrade
-   * should replace, given `hasCurrentPostCommitHook` already returned `false` for this hook --
-   * `undefined` means "no Docuvia block at all yet" (fresh append, not an upgrade). Mirrors
-   * `resolvePrePushUpgradeSource`'s shape/oldest-tier-first ordering: a hook missing the Tier A
-   * marker entirely predates the `docuvia snapshot` -> `docuvia analyze` flip (Slice 2 dispatch
-   * 2b), matched against `LEGACY_POST_COMMIT_HOOK_CONTENT` regardless of the flush-l3 marker (it
-   * always lacks that too, by construction). Otherwise (Tier A marker present) it's one of three
-   * pre-current tiers: flush-l3 marker absent -> issue #42's own pre-upgrade tier
-   * (`PRE_FLUSH_L3_POST_COMMIT_HOOK_CONTENT`); flush-l3 present but nohup marker absent ->
-   * issue #58's pre-upgrade tier (`PRE_NOHUP_POST_COMMIT_HOOK_CONTENT`); both present -> the hook that
-   * ran both steps at once (`PARALLEL_POST_COMMIT_HOOK_CONTENT`).
-   */
+  /** The earlier version to replace, or `undefined` when there is none of Docuvia. Checked from
+   *  the oldest on, because an old hook lacks the newer markers too. */
   private resolvePostCommitUpgradeSource(
     hook: string | undefined,
   ): string | undefined {
@@ -186,17 +138,8 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     return undefined;
   }
 
-  /**
-   * Installs the post-commit hook that fires `docuvia analyze` after every commit (PLAT-007
-   * Tier A; flipped from `docuvia snapshot` in Slice 2 dispatch 2b —
-   * phase1-decision-integration.md §6c), followed by `docuvia analyze --flush-staged-l3` (issue
-   * #42 §8.3) — both backgrounded under `nohup` into `.docuvia/logs/post-commit-hook.log` since
-   * issue #58 so the process survives the hook's shell exit and startup failures stay visible. A
-   * hook file still carrying an older tier's content is upgraded in place: the old
-   * block's exact content is removed and the new block appended, preserving any non-Docuvia user
-   * content in the same file. Non-fatal by design: `.git/hooks` may not exist (e.g. a bare repo,
-   * or `.git` mounted read-only), and a broken hook shouldn't fail `init` itself.
-   */
+  /** Installs the hook or replaces an earlier version, and keeps what the user added. Never
+   *  throws: there may be no folder for hooks, and `init` should go on. */
   public async installPostCommitHook(
     cwd: string,
   ): Promise<{ installed: boolean }> {
@@ -213,9 +156,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
       return { installed: false };
     }
 
-    // Reuses the knowledge-branch lock (the existing cross-process mutex for git-state writes
-    // in this workspace, STOR-001) rather than a bespoke lockfile — the check above is a TOCTOU
-    // race between processes, so it's re-checked here inside the lock (PLAT-006).
+    // Checked again under the lock, because two processes can get here at once (PLAT-006).
     return withKnowledgeBranchLock(this.git, cwd, async () => {
       const recheckHook = await this.git.readHookFile(cwd, hookName);
       if (this.hasCurrentPostCommitHook(recheckHook)) {
@@ -223,9 +164,6 @@ export class KnowledgeGitService implements IKnowledgeGitService {
         return { installed: false };
       }
 
-      // Re-checked inside the lock for the same TOCTOU reason as the marker check above
-      // (PLAT-006). See `resolvePostCommitUpgradeSource`'s own doc comment for the upgrade-tier
-      // ordering.
       const upgradeFrom = this.resolvePostCommitUpgradeSource(recheckHook);
 
       try {
@@ -265,16 +203,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     });
   }
 
-  /**
-   * Installs the pre-push hook that fires the Tier B batch plus `sync-knowledge`
-   * (`docuvia analyze --escalate-to-lsp --fallback-ast && docuvia snapshot && docuvia
-   * sync-knowledge`, phase1-decision-integration.md §8h; phase2-sync-knowledge-scheduling.md
-   * SKSCHED-001). Mirrors `installPostCommitHook`'s marker + lock shape; two legacy-upgrade tiers
-   * exist -- a hook installed before `sync-knowledge` was composed in (SKSCHED-003), and one
-   * installed before `--fallback-ast` was added (D2's non-interactive hard-fail gate) -- both via
-   * the same exact-content-match technique `installPostCommitHook` already uses. Non-fatal by
-   * design, same reasoning as `installPostCommitHook`.
-   */
+  /** Like `installPostCommitHook`, for the hook that shares the graph on a push. */
   public async installPrePushHook(
     cwd: string,
   ): Promise<{ installed: boolean }> {
@@ -330,11 +259,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     });
   }
 
-  /** True once the hook carries the Tier B marker, the sync-knowledge marker, the
-   *  `--fallback-ast` env-gate marker, the `docuvia hooks check tier-b-c-prepush` gate marker,
-   *  and the issue #196 failure-hint marker -- i.e. is fully up to date, not just "installed at
-   *  some prior version" (SKSCHED-003; the 2026-07 C#/TS benchmark environment-detection
-   *  follow-up; issue #42 §7.5's hooks-check gate). */
+  /** Whether the hook has everything the current version has. */
   private hasCurrentPrePushHook(hook: string | undefined): boolean {
     return (
       !!hook?.includes(GitConstants.PRE_PUSH_HOOK_MARKER) &&
@@ -345,19 +270,8 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     );
   }
 
-  /**
-   * Which frozen legacy-content constant `installPrePushHook`'s exact-content-match upgrade
-   * should replace, given `hasCurrentPrePushHook` already returned `false` for this hook —
-   * `undefined` means "no Docuvia block at all yet" (fresh append, not an upgrade). Checked
-   * oldest-tier-first: a hook missing the sync-knowledge marker predates that step entirely, so
-   * it's matched against `LEGACY_PRE_PUSH_HOOK_CONTENT` regardless of whether it happens to also
-   * lack the env-gate/hooks-check markers (it always does, by construction); a hook missing the
-   * env-gate marker predates `--fallback-ast`, matched against `SYNC_KNOWLEDGE_PRE_PUSH_HOOK_CONTENT`
-   * regardless of the hooks-check marker (same reasoning); otherwise (env-gate present, hooks-check
-   * absent) it's issue #42's own pre-upgrade tier, matched against `ENV_GATE_PRE_PUSH_HOOK_CONTENT`;
-   *  otherwise (hooks-check present, failure hint absent) it's the pre-issue-#196 tier, matched
-   *  against `HOOKS_CHECK_PRE_PUSH_HOOK_CONTENT`.
-   */
+  /** The earlier version to replace, or `undefined` when there is none of Docuvia. Checked from
+   *  the oldest on, because an old hook lacks the newer markers too. */
   private resolvePrePushUpgradeSource(
     hook: string | undefined,
   ): string | undefined {
@@ -374,15 +288,8 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     return GitConstants.HOOKS_CHECK_PRE_PUSH_HOOK_CONTENT;
   }
 
-  /**
-   * `uninstall`'s symmetric counterpart to `installPostCommitHook`
-   * (phase1-decision-integration.md §10a) — strips both the current and (if also present) legacy
-   * Docuvia block content via the same exact-content-match technique the install path's legacy
-   * upgrade already uses (decision 1f: this is the established, accepted, best-effort technique;
-   * `doctor`'s detection/repair is the safety net for whatever a hand-edited block causes it to
-   * miss). Preserves any non-Docuvia content in the file byte-for-byte, and deletes a file that
-   * held nothing else. Non-fatal by design.
-   */
+  /** Removes every version of the hook and keeps what the user added; deletes a file that is
+   *  empty then. One that was edited stays and is reported. Never throws. */
   public async removePostCommitHook(cwd: string): Promise<HookRemoval> {
     const hookName = GitConstants.POST_COMMIT_HOOK_NAME;
 
@@ -450,13 +357,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     );
   }
 
-  /**
-   * `uninstall`'s symmetric counterpart to `installPrePushHook`
-   * (phase1-decision-integration.md §10a, decision 1a) — mirrors `removePostCommitHook`'s shape,
-   * including its content-variant strip now that `installPrePushHook` has legacy (pre
-   * sync-knowledge, and pre `--fallback-ast` env-gate) content variants of its own (SKSCHED-003;
-   * the 2026-07 C#/TS benchmark environment-detection follow-up). Non-fatal by design.
-   */
+  /** Like `removePostCommitHook`. */
   public async removePrePushHook(cwd: string): Promise<HookRemoval> {
     const hookName = GitConstants.PRE_PUSH_HOOK_NAME;
 
@@ -504,16 +405,8 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     });
   }
 
-  /**
-   * `doctor --fix`'s explicit, opt-in repair of the legacy-hook duplicate-block case
-   * (phase1-decision-integration.md §10d, decision 1f) — unlike `removePostCommitHook`'s
-   * exact-content-match technique, this uses a marker-bounded extraction
-   * (`DOCUVIA_HOOK_BLOCK_PATTERN`) anchored on the shared header comment through the matching
-   * standalone `fi` line, so it correctly strips every Docuvia-authored block even when one of
-   * them has been hand-edited (the exact scenario that created the duplicate in the first place).
-   * Re-checks (TOCTOU-safe) inside the lock that the duplicate condition still holds before
-   * writing anything — never silently mutates a healthy hook.
-   */
+  /** Removes all blocks, also edited ones, and installs the current one. Checks under the lock
+   *  that there still are two, so a healthy hook is never changed. */
   public async repairDuplicatePostCommitHook(
     cwd: string,
   ): Promise<{ repaired: boolean }> {
@@ -545,12 +438,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     });
   }
 
-  /**
-   * Packs a rendered snapshot directory (see `ISnapshotRenderer`) onto the hidden knowledge
-   * branch, wholesale replacing its tree (parented on the branch's current tip — see
-   * `IGitProvider.packDirectoryToBranch`) — the `snapshot` command's git-write step. Holds the
-   * knowledge-branch lock so this can't race a concurrent `syncKnowledgeBranch()`.
-   */
+  /** Replaces the content of the branch with this folder, under the lock. */
   public async packSnapshotToKnowledgeBranch(
     cwd: string,
     sourceDir: string,
@@ -572,13 +460,8 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     );
   }
 
-  /** Core of `packSnapshotToKnowledgeBranch`, without acquiring the lock itself — for callers
-   *  (`ensureKnowledgeBranch`) that already hold it, avoiding a same-process re-acquire deadlock
-   *  against the non-reentrant `acquireKnowledgeLock`.
-   *
-   *  The commit gets a `Snapshot [<7-char>]` subject for `git log --grep`, plus a full
-   *  `Docuvia-Source` trailer, because 7-char prefixes can collide (STOR-001 point 4). On an
-   *  unborn HEAD it is left unstamped rather than failing `snapshot`/`init`. */
+  /** For callers that hold the lock already. The commit names its source commit in the subject,
+   *  for `git log --grep`, and in full in a trailer, because seven characters can be ambiguous. */
   private async packSnapshotToKnowledgeBranchLocked(
     cwd: string,
     sourceDir: string,
@@ -705,11 +588,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     return (await this.git.getBranchTipSha(cwd, branchName)) ?? mergeSha;
   }
 
-  /**
-   * Cross-clone reconciliation (STOR-001 point 3). Holds the knowledge-branch lock so this can't
-   * race a concurrent `packSnapshotToKnowledgeBranch()` (e.g. the post-commit hook's background
-   * snapshot firing mid-reconciliation).
-   */
+  /** Brings this branch and the one of the remote together, under the lock. */
   public async syncKnowledgeBranch(
     cwd: string,
     branchName: string = GitConstants.KNOWLEDGE_ROOT,
@@ -751,13 +630,8 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     );
   }
 
-  /** Fetches the remote's copy of the knowledge branch, degrading gracefully (rather than
-   *  throwing) on a transient network/remote failure so the caller (snapshot/hydrate) can keep
-   *  working offline. The remote simply not having this branch yet (a brand-new project's first
-   *  sync) is a distinct, expected outcome, not a failure -- reported as `true` so `reconcile()`
-   *  proceeds to `getRefSha`, which naturally returns `undefined` for a remote-tracking ref that
-   *  was never created, letting `resolveMissingShaOutcome`'s existing "no remote sha yet -> push
-   *  local" branch run instead of this being misreported as offline. */
+  /** `false` when the remote cannot be reached, so that work goes on offline. A remote without
+   *  the branch is fine: this is the first one to share it. */
   private async tryFetchRemoteBranch(
     cwd: string,
     branchName: string,
@@ -787,9 +661,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     }
   }
 
-  /** Distinguishes git's stable "ref doesn't exist on that remote" message from any other fetch
-   *  failure (network timeout, auth failure, DNS, ...) -- see `tryFetchRemoteBranch`'s doc
-   *  comment for why this distinction matters. */
+  /** Whether the remote was reached but has no such branch. */
   private isRemoteRefMissingError(err: unknown): boolean {
     const message = err instanceof Error ? err.message : String(err);
     return message.includes(GitMessages.REMOTE_REF_NOT_FOUND_TEXT);
@@ -839,9 +711,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     );
   }
 
-  /** Handles the two "one side has no commit yet" cases (adopting the other side outright).
-   *  Returns the resolved sync result for those cases, or the narrowed (both-defined) shas so
-   *  the caller can proceed to fast-forward/divergence handling. */
+  /** One side has no commit yet: the other one is taken. Otherwise returns both commits. */
   private async resolveMissingShaOutcome(
     cwd: string,
     branchName: string,
@@ -874,9 +744,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     return { localSha, remoteSha };
   }
 
-  /** Handles the two non-diverged, both-shas-defined cases: local is an ancestor of remote (fast
-   *  forward local), or remote is an ancestor of local (push local). Returns `undefined` when
-   *  neither holds (genuine divergence), for the caller to handle. */
+  /** One side only has more commits than the other. `undefined` when both have their own. */
   private async resolveFastForwardOutcome(
     cwd: string,
     branchName: string,
@@ -980,13 +848,8 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     return snapshot && parseSourceTrailer(snapshot.message);
   }
 
-  /**
-   * Picks the winning side of a genuine divergence: the side whose stamped `Docuvia-Source`
-   * commit is a descendant of the other's (topological recency in the *source* repository — see
-   * STOR-001 point 3), falling back to committer timestamp when neither stamped source is an
-   * ancestor of the other (unrelated source lines, or one side's source commit isn't reachable in
-   * this clone's object database at all — e.g. a peer analyzed a commit not yet fetched here).
-   */
+  /** The side whose source commit comes later. If neither follows the other, or one is not known
+   *  here, the newer date decides. */
   private async resolveMergeWinner(
     cwd: string,
     shaA: string,
@@ -1013,15 +876,8 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     return tsA >= tsB ? shaA : shaB;
   }
 
-  /**
-   * The `Docuvia-Source` trailer sha stamped on `branchName`'s most recent commit that carries
-   * one — `analyze` auto mode's delta-baseline fallback for pre-Slice-2 workspaces where
-   * `docuvia_meta`'s `lastIngestedSourceSha` key hasn't been written yet
-   * (phase1-decision-integration.md §6a's fallback order). Unlike `HydrationService`'s
-   * `resolveHydrationCommit` (which maps every stamped source sha and intersects with source
-   * HEAD's ancestry to find the *matching* knowledge commit), this only wants the newest stamped
-   * value, full stop — no ancestry walk needed.
-   */
+  /** The newest source commit named on the branch, for a database from before it stored that
+   *  itself. */
   public async resolveNewestSourceTrailerSha(
     cwd: string,
     branchName: string = GitConstants.KNOWLEDGE_ROOT,

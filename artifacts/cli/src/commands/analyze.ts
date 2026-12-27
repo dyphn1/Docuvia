@@ -26,16 +26,8 @@ import { parseLspArgs } from "../utils/lsp-args.js";
 type AnalyzeResult = Awaited<ReturnType<typeof docuviaApi.analyze>>;
 type AnalyzeSpinner = ReturnType<typeof ui.spinner>;
 
-/**
- * `--agent-authored`'s payload shape (issue #42) — boundary validation (design-spirit.md #4
- * precedent, mirrors `init.ts`'s `InitInputSchema`). The node-type vocabulary comes from the
- * shared analyze contract so CLI validation cannot drift from persistence/workflow semantics.
- * Deliberate deviation from `parseDecisionsFromLlmContent`'s LLM-path leniency (which coerces an
- * invalid/missing `nodeType` to `context` rather than failing): an agent's own structured JSON
- * payload is a caller that can simply fix its input, so this hard-fails on an invalid
- * `nodeType`/out-of-range `confidence`/missing `title` instead of silently coercing it, which
- * would hide a real bug in whatever produced the payload.
- */
+/** What `--agent-authored` reads. A mistake is an error here and not corrected silently, as for
+ *  the LLM: an agent can fix its input. */
 const AgentAuthoredDecisionSchema = z.object({
   title: z.string().min(1),
   content: z.string(),
@@ -61,10 +53,8 @@ export interface AnalyzeCommandOptions {
   /** `--lsp-timeout=` -- takes precedence over `DOCUVIA_LSP_TIMEOUT_MS` (see
    *  `resolveTierBEnvConfig`). `0` means "never time out". */
   lspTimeoutMs?: number;
-  /** `--lsp-processes=` -- takes precedence over `DOCUVIA_LSP_MAX_PROCESSES`. Number of
-   *  independent LSP server processes to shard the Tier B batch across. Default: the provider
-   *  auto-derives a core-and-memory-bounded shard count (PRJ-004); pass an explicit `1` to force
-   *  a single server. */
+  /** How many language servers to run. Overrides `DOCUVIA_LSP_MAX_PROCESSES`; by default it
+   *  depends on the cores and the memory. */
   lspProcesses?: number;
   /** `--full` (typescript-cli-benchmark.md §5.3/§5.7 item 1) -- pre-populates `tierBQueue` with
    *  every currently-tracked file before the batch drains it. Ignored when `escalateToLsp` is not
@@ -106,16 +96,8 @@ function resolveAnalyzeLlmConfig(): AnalyzeLlmConfig | null {
   return { llmBaseUrl, llmApiKey, llmModel };
 }
 
-/**
- * Reads/parses/validates `--agent-authored`'s decisions payload -- stdin (default, mirrors
- * `publish.ts`'s `resolveCommitSha()`'s `process.stdin.isTTY` gate: "is there piped data sitting
- * on stdin," not a prompt-safety check) or `--decisions-file` when given. Returns `undefined`
- * when neither source has data (a human ran the bare command at a real TTY, or a piped/file
- * source was empty) -- the caller hard-fails on that case with a clear message, mirroring
- * `publish.ts`'s `resolveProjectId()` pattern rather than `resolveCommitSha()`'s silent-skip
- * pattern, since this payload is not optional the way a commit sha is. Throws `DocuviaError`
- * (`INVALID_INPUT`) on malformed JSON or a schema-violating shape.
- */
+/** Reads the decisions from a file or stdin. `undefined` when there is neither, which the caller
+ *  reports. Throws `INVALID_INPUT` for anything malformed. */
 async function resolveAgentAuthoredPayload(
   decisionsFile: string | undefined,
 ): Promise<AgentAuthoredPayload | undefined> {
@@ -178,13 +160,7 @@ function resolveTierCEnvConfig(): TierCEnvConfig {
   };
 }
 
-/** §8b "config-overridable" LSP binary/args/timeout, plus §8f's commit-cap override -- read once
- *  from `process.env` here (Presentation layer only, per
- *  docs/gitbook/architecture/application-lifecycle-and-state.md) and injected via
- *  `docuviaMemory`. `cliLspTimeoutMs` (from `--lsp-timeout=`) takes precedence over
- *  `DOCUVIA_LSP_TIMEOUT_MS` when both are given -- an explicit flag on this invocation should win
- *  over an ambient env var. Same precedence applies to `--lsp-processes=` /
- *  `DOCUVIA_LSP_MAX_PROCESSES`. */
+/** The settings of the language server from the environment. A flag wins over its variable. */
 function resolveTierBEnvConfig(
   cliLspTimeoutMs?: number,
   cliLspProcesses?: number,
@@ -292,14 +268,9 @@ function printTierBBatchResult(
     spinner.succeed(
       UI_MESSAGES.ANALYZE_TIER_B_DEGRADED(result.degradedReason ?? ""),
     );
-    // Runtime degradation (gate passed, then the LSP crashed/timed out mid-batch) must be as
-    // visible to the exit code as a gate-time failure is (process.exitCode = 1 at
-    // ANALYZE_TIER_B_GATE_FAILED above) -- otherwise a direct, non-hook `analyze --escalate-to-lsp`
-    // whose LSP dies mid-run exits 0, indistinguishable from a real success at the shell level
-    // (2026-07 CLI benchmark finding, live-reproduced against nestjs/nest). `--fallback-ast` is
-    // excluded: it's the pre-push hook's own invocation, whose entire contract is "git push must
-    // never be blocked by an unready LSP environment" -- that flag skips the gate specifically so
-    // the batch can degrade honestly without failing the caller, so it must keep exiting 0 here too.
+    // The server ended during the batch. That is a failure like one that is not ready at the
+    // start, or it would look like a success. With `--fallback-ast` it is not: a push must not
+    // be blocked.
     if (!fallbackAst) process.exitCode = 1;
   } else {
     spinner.succeed(UI_MESSAGES.ANALYZE_TIER_B_SUCCESS);
@@ -340,10 +311,7 @@ function printTierCSummary(
   );
 }
 
-/** `analyze --flush-staged-l3`'s result (issue #42 §8.2) -- `skippedDisabled` (the
- *  `commit-l3-write` toggle is off) prints a distinct, still-successful message rather than a
- *  generic "0 flushed" summary, so a human/agent manually running this mode can tell "nothing
- *  staged" apart from "disabled, never even looked." */
+/** Says when the hook is turned off, which is not the same as having nothing to write. */
 function printFlushStagedL3Result(
   result: Extract<
     AnalyzeResult,
@@ -470,12 +438,7 @@ function setupAnalyzeMemory(
   }
 }
 
-/** Tier C's LLM config (§9, folded into the same `--escalate-to-lsp` run) plus its own env
- *  overrides (§9c/§9d/§9f) -- optional here, unlike `targetPath` mode's hard-fail-on-missing-env,
- *  since a missing/incomplete bridge config just means Tier C's drain skips honestly this run.
- *  Receives the already-resolved `llmConfig` (issue #109): the API key is deliberately **not**
- *  written to memory here -- only the non-secret `baseUrl`/`model` are -- the key travels
- *  straight to `docuviaApi.analyze()`'s own parameter instead. */
+/** The LLM is optional here. Its key is not stored in memory but handed over directly (#109). */
 function setTierCMemory(
   scopeId: string,
   llmConfig: AnalyzeLlmConfig | undefined,
@@ -586,20 +549,9 @@ function handleAnalyzeError(
   process.exitCode = 1;
 }
 
-/**
- * D2's pre-flight gate for `analyze --escalate-to-lsp` (phase1-decision-integration.md §8c) --
- * called for every invocation that didn't opt out via `--fallback-ast` (see `analyzeCommand`'s
- * `!options.fallbackAst` guard), interactive or not. An interactive terminal (`-i`) gets the
- * original prompt (continue with AST-only precision?). A non-interactive one -- a human running
- * the bare command, or a benchmark/CI script -- now fails outright instead of silently degrading:
- * a silent degrade wastes a full batch's wall-clock time and produces a result indistinguishable
- * from a healthy run unless the caller reads the JSONL log line-by-line (2026-07 C#/TS benchmark
- * finding). The pre-push hook is the one caller that must never fail here -- it passes
- * `--fallback-ast` (see `PRE_PUSH_HOOK_CONTENT` in git-constants.ts), which skips this function
- * entirely and goes straight to the workflow's own honest-degradation path, unchanged from
- * before. Returns `false` when the batch should not run (interactive decline, or a non-interactive
- * hard failure -- the caller sets `process.exitCode` only for the latter).
- */
+/** Checks that a language server is ready, unless `--fallback-ast` was given. With `-i` it asks
+ *  whether to go on; otherwise it fails, because a batch without a server takes its time and
+ *  looks like a good one. Returns whether to run. */
 async function confirmTierBGateOrAbort(
   cwd: string,
   isInteractive: boolean,
@@ -709,14 +661,7 @@ async function runAgentAuthoredAnalyze(
   }
 }
 
-/**
- * `docuvia analyze --flush-staged-l3`'s own run (issue #42 §8.2) -- no `targetPath` required.
- * Mirrors `runAgentAuthoredAnalyze`'s shape (bypasses `setupAnalyzeMemory()`, sets only what this
- * mode needs) and reuses `printAnalyzeResult`/`handleAnalyzeError` unchanged, since
- * `AnalyzeWorkflow.execute()`'s flush branch returns a real `AnalyzeResult` (the
- * `FLUSH_STAGED_L3` kind, §5.4-style "free win" the same way agent-authored mode reuses
- * `DECISION_EXTRACTION`).
- */
+/** Writes the decisions that waited for this commit. */
 async function runFlushStagedL3Analyze(cwd: string): Promise<void> {
   ui.header(UI_MESSAGES.ANALYZE_FLUSH_STAGED_L3_HEADER);
   const spinner = ui.spinner(UI_MESSAGES.ANALYZE_FLUSH_STAGED_L3_START).start();
@@ -740,13 +685,7 @@ async function runFlushStagedL3Analyze(cwd: string): Promise<void> {
   }
 }
 
-/**
- * `analyzeCommand()`'s `--agent-authored` dispatch, split out purely to keep that function's
- * cyclomatic complexity under the project's ESLint budget (mirrors `dispatchEmptyGraph`'s/
- * `buildTierBBatchDeps`'s precedent in `analyze-workflow.ts` for the same reason). Returns `true`
- * when this dispatch handled the run (caller must return immediately, never falling through to
- * the LLM-config branch below), `false` when `--agent-authored` was not requested at all.
- */
+/** Returns whether `--agent-authored` was given and handled. */
 async function dispatchAgentAuthored(
   targetPath: string | undefined,
   cwd: string,
@@ -766,17 +705,7 @@ async function dispatchAgentAuthored(
   return true;
 }
 
-/**
- * `analyzeCommand()`'s `--flush-staged-l3` dispatch (issue #42 §8.2) -- checked before every
- * other mode (`--agent-authored`, then the standard auto/LLM/Tier-B dispatch): this flag wins
- * outright and requires no `targetPath` (any positional given alongside it is ignored, mirroring
- * `--decisions-file`'s "ignored, not an error" precedent for a combination that doesn't make
- * sense). Checked ahead of `dispatchAgentAuthored` purely for symmetry -- the two flags are never
- * combined in practice (`--flush-staged-l3` is the post-commit hook's own invocation, never
- * paired with `--agent-authored`), so the relative order between them doesn't matter, but putting
- * the mode with no external I/O prerequisites (no stdin/file read) first keeps this function's
- * own reading order matching its most-specific-first rationale.
- */
+/** Before every other mode; a path is ignored. */
 async function dispatchFlushStagedL3(
   cwd: string,
   options: AnalyzeCommandOptions,
@@ -826,13 +755,7 @@ export async function analyzeCommand(
   await runStandardAnalyze(targetPath, cwd, options);
 }
 
-/**
- * The pre-existing auto/LLM-extraction/Tier-B-batch dispatch, unchanged in behavior -- split out
- * of `analyzeCommand` purely to keep the `--agent-authored` dispatch (`dispatchAgentAuthored`)
- * from pushing `analyzeCommand` itself over the project's ESLint cyclomatic-complexity budget
- * (mirrors `dispatchEmptyGraph`'s/`buildTierBBatchDeps`'s precedent in `analyze-workflow.ts` for
- * the same reason).
- */
+/** Every mode without `--agent-authored` and `--flush-staged-l3`. */
 async function runStandardAnalyze(
   targetPath: string | undefined,
   cwd: string,
@@ -850,10 +773,7 @@ async function runStandardAnalyze(
     }
     llmConfig = resolved;
   } else if (escalateToLsp) {
-    // Tier C's bridge config is optional -- a missing/incomplete one just means the drain skips
-    // honestly this run. Resolved here (not inside `setTierCMemory`) so the API key can be
-    // threaded straight into `docuviaApi.analyze()`'s parameter instead of `docuviaMemory`
-    // (issue #109).
+    // The LLM is optional here.
     llmConfig = resolveAnalyzeLlmConfig() ?? undefined;
     if (!options.fallbackAst) {
       const proceed = await confirmTierBGateOrAbort(

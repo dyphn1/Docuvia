@@ -325,15 +325,6 @@ const ROWS: Row[] = [
     { made: { options: has({ lspProviderConfig: { timeoutMs: 0 } }) } },
     { DOCUVIA_LSP_TIMEOUT_MS: "1" },
   ],
-  [
-    lsp,
-    "AnalyzeWorkflow",
-    { made: { options: { escalateToLsp: true } } },
-    {
-      DOCUVIA_TIER_C_DAILY_CALL_CAP: "ten",
-      DOCUVIA_TIER_C_LOAD_THRESHOLD: "high",
-    },
-  ],
   ...(
     [
       ["", {}],
@@ -416,7 +407,7 @@ const defined = (value: object) =>
   );
 
 describe("from the command line to the workflow", () => {
-  it.each(ROWS)("%s -> %s", async (argv, workflow, expected, env) => {
+  it.each(ROWS)("[happy] %s -> %s", async (argv, workflow, expected, env) => {
     await run(argv.split(" ").map(inDir), called(workflow), env);
 
     const call = calls.find(({ name }) => name === workflow)!;
@@ -480,6 +471,24 @@ it.each([
   );
   expect(fs.readdirSync(path.join(dir, folder)).sort()).toEqual(files);
 });
+
+it("[invalid-input] a limit that is not a number leaves the default", async () => {
+  await run(lsp.split(" "), called("AnalyzeWorkflow"), {
+    DOCUVIA_TIER_C_DAILY_CALL_CAP: "ten",
+    DOCUVIA_TIER_C_LOAD_THRESHOLD: "high",
+  });
+  expect(defined(calls[0].made.options as object)).toEqual({
+    escalateToLsp: true,
+  });
+});
+
+it.each(["status", "snapshot", "review", "impact x", "query x", "doctor"])(
+  "[error-handling] %s ends with exit code 1 when its workflow fails",
+  async (argv) => {
+    await run(argv.split(" "), () => expect(process.exitCode).toBe(1));
+    expect(calls).toHaveLength(1);
+  },
+);
 
 describe("the questions of --interactive", () => {
   beforeAll(() => {

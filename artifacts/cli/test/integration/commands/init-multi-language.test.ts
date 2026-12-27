@@ -36,7 +36,7 @@ describe("Command: docuvia init — every language and file extension", () => {
   afterEach(() => sandbox.teardown(), SUBPROCESS_TEST_TIMEOUT_MS);
 
   it(
-    "links the calls in a file of each extension, and leaves other files out",
+    "[happy] links the calls in a file of each extension, and leaves other files out",
     async () => {
       const extensions = SOURCES.flatMap(([each]) => each.split(" "));
       await sandbox.setup({

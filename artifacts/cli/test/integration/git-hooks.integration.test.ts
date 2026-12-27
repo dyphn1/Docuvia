@@ -51,7 +51,7 @@ describe("the installed Git hooks", () => {
   afterEach(() => sandbox.teardown(), SUBPROCESS_TEST_TIMEOUT_MS);
 
   it(
-    "a commit updates the graph and writes the decisions that waited for it",
+    "[happy][state-diff] a commit updates the graph and writes the decisions that waited for it",
     async () => {
       writeNpx("none");
       await git("commit", "-q", "--allow-empty", "-m", "next");
@@ -92,7 +92,7 @@ describe("the installed Git hooks", () => {
       true,
     ],
   ])(
-    "a push always arrives, when %s",
+    "[error-handling] a push always arrives, when %s",
     async (_when, failing, expected, warns) => {
       writeNpx(failing);
       const push = await git("push", "origin", "HEAD:main");

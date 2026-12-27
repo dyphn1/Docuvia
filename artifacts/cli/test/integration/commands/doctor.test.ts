@@ -26,7 +26,7 @@ describe("Command: docuvia doctor, on a real repository", () => {
   }
 
   it(
-    "passes every check after init, and names what was broken afterwards",
+    "[happy][error-handling] passes every check after init, and names what was broken afterwards",
     async () => {
       await sandbox.setup({
         initGit: true,
@@ -128,6 +128,17 @@ describe("Command: docuvia doctor, on a real repository", () => {
         "staged_l3_decisions",
         "worktree_divergence",
       ]);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[invalid-input] names a database file that is damaged",
+    async () => {
+      await sandbox.setup({ initGit: true, files: { "a.ts": "" } });
+      fs.mkdirSync(path.join(sandbox.dir, ".docuvia"));
+      fs.writeFileSync(path.join(sandbox.dir, ".docuvia/local.db"), "damaged");
+      expect((await check()).sqlite_integrity).toBe("FAIL");
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );

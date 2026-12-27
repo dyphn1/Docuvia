@@ -1,5 +1,7 @@
 # GRPH-008 Phase 3: Q3 receiver proofs
 
+> **Record of past work.** The scripts and code of this evaluation were removed in #602, because the shipped program never used them. The last commit that has them is `9a9c288aa`.
+
 This adds four independently versioned receiver proofs to the existing bounded `this.member()` slice:
 
 - `q3:super-call:v1`: `super.m()` resolves to one concrete, directly declared method on the unique base class.

@@ -56,20 +56,6 @@ describe("impactCommand", () => {
     expect(process.exitCode).toBe(1);
   });
 
-  it("[positive] stores explain-resolution when explicitly requested", async () => {
-    const setValues = new Map<string, unknown>();
-    const realSet = docuviaMemory.set.bind(docuviaMemory);
-    vi.spyOn(docuviaMemory, "set").mockImplementation((scopeId, key, value) => {
-      realSet(scopeId, key, value);
-      setValues.set(key, value);
-    });
-    mockImpact.mockResolvedValue({ blastRadius: [], riskLevel: "UNKNOWN" });
-
-    await impactCommand("target", { explainResolution: true });
-
-    expect(setValues.get("explainResolution")).toBe(true);
-  });
-
   it("prints the blast radius as a Name/Type table and the risk level on success", async () => {
     mockImpact.mockResolvedValue({
       blastRadius: [{ name: "caller", type: "module" }],

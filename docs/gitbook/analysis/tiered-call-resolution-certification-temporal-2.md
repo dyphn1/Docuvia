@@ -1,5 +1,7 @@
 # Tiered call resolution certification — temporal track 2
 
+> **Record of past work.** The scripts and code of this evaluation were removed in #602, because the shipped program never used them. The last commit that has them is `9a9c288aa`.
+
 ## Result
 
 After the pre-registration independence amendment, `q1:named-import:v1` has 477 independent persisted-proof duplicate groups. Oracle labeling produced 477 successes, zero valid contradictions, and a one-sided 95% Clopper–Pearson lower bound of 0.993739. This exceeds the 0.99 target.

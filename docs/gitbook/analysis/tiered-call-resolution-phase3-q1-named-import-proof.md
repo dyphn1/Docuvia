@@ -1,5 +1,7 @@
 # GRPH-008 Phase 3: Q1 named-import proof audit
 
+> **Record of past work.** The scripts and code of this evaluation were removed in #602, because the shipped program never used them. The last commit that has them is `9a9c288aa`.
+
 Run against branch `docs/559-grph-008-tiered-call-resolution`, source snapshot `eadea32705660a0f2eb0cc07607ea7f474175bd2` (885 source files). This audit covers the strict Q1 direct named-function-import slice only. It does not change `ScopeResolver`, promote a calibration result, or skip Tier B.
 
 ## Phase 3 gap audit

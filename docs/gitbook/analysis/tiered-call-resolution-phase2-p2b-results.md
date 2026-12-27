@@ -1,5 +1,7 @@
 # Tiered call resolution P2-B: System One ranking evaluation
 
+> **Record of past work.** The scripts and code of this evaluation were removed in #602, because the shipped program never used them. The last commit that has them is `9a9c288aa`.
+
 > **Historical v3 evaluation.** This page records the prior P2-B run on `declared-member-hypothesis-v3`, including already-exposed test/temporal outcomes. It is not current v4 calibration or validation. The fresh v4 train/calibration-only results are in [the P2-B v4 report](tiered-call-resolution-phase2-p2b-v4.md); no v4 test/temporal labels were opened.
 
 ## Snapshot-scoped evaluator follow-up

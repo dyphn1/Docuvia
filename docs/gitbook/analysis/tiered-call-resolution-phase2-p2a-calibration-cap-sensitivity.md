@@ -1,5 +1,7 @@
 # P2-A CALIBRATION candidate cap sensitivity
 
+> **Record of past work.** The scripts and code of this evaluation were removed in #602, because the shipped program never used them. The last commit that has them is `9a9c288aa`.
+
 ## Result and recommendation
 
 Keep the production cap at **25**. CALIBRATION candidate recall is **2,750/2,766 (99.4215%)** for raw generation and every proposal cap from 25 through 33. The 16 missing targets are already absent from raw generation; none is lost by the proposal filters or cap. Cap 33 adds 14 proposal-key memberships (+0.3501%) and six unique-mapped memberships (+0.1578%) across two sites, with no additional gold coverage. Both caps exceed #559’s useful ~90% direction; this in-split, two-family result supports investigating the 16 generation losses before enlarging sets. It does not measure candidate precision or certify a rule. Runtime cap, filters, ranking, thresholds, calibration records, proof, and Tier B behavior are unchanged.

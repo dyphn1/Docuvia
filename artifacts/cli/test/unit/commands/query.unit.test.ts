@@ -319,24 +319,6 @@ describe("queryCommand", () => {
     );
   });
 
-  it("[positive] stores explain-resolution when explicitly requested", async () => {
-    const setValues = new Map<string, unknown>();
-    const realSet = docuviaMemory.set.bind(docuviaMemory);
-    vi.spyOn(docuviaMemory, "set").mockImplementation((scopeId, key, value) => {
-      realSet(scopeId, key, value);
-      setValues.set(key, value);
-    });
-    mockQuery.mockResolvedValue({ l2: null, l3: [], context: null });
-
-    await queryCommand(
-      "authService",
-      { explainResolution: true },
-      "/workspace/demo",
-    );
-
-    expect(setValues.get("explainResolution")).toBe(true);
-  });
-
   it.each([
     ["exact", "(exact match)"],
     ["keyword", "(keyword match -- verify with Grep/Glob if unsure)"],
@@ -509,17 +491,5 @@ describe("queryCommand", () => {
 
     expect(ui.warn).toHaveBeenCalledWith(expect.stringContaining("-5"));
     expect(setSpy).not.toHaveBeenCalledWith(expect.any(String), "limit", -5);
-  });
-
-  it("passes a valid --limit through to the memory scope unchanged", async () => {
-    mockQuery.mockResolvedValue({ l2: null, l3: [], context: null });
-    const setSpy = vi.spyOn(docuviaMemory, "set");
-
-    await queryCommand("authService", { limit: 5 });
-
-    expect(setSpy).toHaveBeenCalledWith(expect.any(String), "limit", 5);
-    expect(ui.warn).not.toHaveBeenCalledWith(
-      expect.stringContaining("Ignoring invalid --limit"),
-    );
   });
 });

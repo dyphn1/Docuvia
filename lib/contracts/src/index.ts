@@ -64,7 +64,6 @@ export {
 } from "./interfaces/edge-resolution.interfaces.js";
 export type {
   ISemanticDecisionProvider,
-  ISemanticDecisionValidator,
   SemanticDecisionCallOptions,
   SemanticDecisionCapability,
   SemanticDecisionEvidenceIdentity,
@@ -527,28 +526,4 @@ export {
   isDocuviaGeneratedPath,
 } from "./constants/hooks.js";
 
-export type {
-  SemanticCorpusManifest,
-  SemanticCorpusMetrics,
-  SemanticCorpusReport,
-  ISemanticCorpusService,
-  SemanticCorpusSample,
-  SemanticCorpusLabelResult,
-  SemanticCorpusLabel,
-  SemanticCorpusReason,
-  SemanticCorpusSplit,
-} from "./interfaces/semantic-corpus.interfaces.js";
-export type {
-  SemanticCollectionCallSite,
-  SemanticCollectionExclusion,
-  SemanticCollectionGraphEdge,
-  SemanticCollectionGraphNode,
-  SemanticDeclarationRef,
-  SemanticOracleAnswer,
-  SemanticOracleOutcome,
-  SemanticOracleStatus,
-  SemanticSourceAuditResult,
-  SemanticSplitDropReason,
-  SemanticTierACandidateSet,
-} from "./interfaces/semantic-corpus-collection.interfaces.js";
 export { isSameLanguage } from "./utils/same-language.js";

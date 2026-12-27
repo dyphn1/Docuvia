@@ -1,5 +1,7 @@
 # P2-A CALIBRATION raw-loss pinned-source audit
 
+> **Record of past work.** The scripts and code of this evaluation were removed in #602, because the shipped program never used them. The last commit that has them is `9a9c288aa`.
+
 ## Findings
 
 All **16** CALIBRATION raw-generation losses are ordinary static import cases in pinned repomind source. **13** use renamed named imports through the explicit `@/* → ./src/*` configuration and point to direct named top-level function exports. **Three** call the default binding in a combined default-plus-named import; the worker omits that default import descriptor and the target’s direct default-function export descriptor, leaving the exact call fact’s binding `unbound`. No row requires whole-program type inference, dynamic import execution, a barrel/re-export traversal, or an inferred alias convention.

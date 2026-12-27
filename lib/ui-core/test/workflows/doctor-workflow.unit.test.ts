@@ -2674,6 +2674,10 @@ describe("DoctorWorkflow", () => {
       }));
     }
 
+    beforeEach(() => {
+      vi.mocked(fs.realpath).mockImplementation(async (p) => String(p));
+    });
+
     function registerGit(worktrees: { path: string; branch?: string }[]) {
       docuviaFactory.register(
         TOKENS.GitProvider,
@@ -2737,6 +2741,20 @@ describe("DoctorWorkflow", () => {
         DiagnosticStatus.PASS,
       );
       expect(result.allPassed).toBe(true);
+    });
+
+    it("does not take another name of this folder for a sibling (`c:` and `C:`, or `RUNNER~1`)", async () => {
+      registerPassingGitRunners();
+      registerGit([{ path: "/Test-long-name" }]);
+      vi.mocked(fs.realpath).mockResolvedValue("/Test-long-name");
+      vi.mocked(fs.stat).mockResolvedValue({} as never);
+
+      const wf = new DoctorWorkflow("/test~1", logger);
+      const result = await wf.execute({ skipDb: true, skipLogs: true });
+
+      expect(result.diagnostics["worktree_divergence"].status).toBe(
+        DiagnosticStatus.PASS,
+      );
     });
 
     it("reports FAIL listing the sibling paths when a sibling worktree carries its own local.db", async () => {

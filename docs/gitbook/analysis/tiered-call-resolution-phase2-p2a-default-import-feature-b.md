@@ -1,5 +1,7 @@
 # P2-A Feature B: combined default imports
 
+> **Record of past work.** The scripts and code of this evaluation were removed in #602, because the shipped program never used them. The last commit that has them is `9a9c288aa`.
+
 ## Result and scope
 
 Feature B adds the three audited CALIBRATION candidates for a combined default-plus-named import and its unique direct default-function export. CALIBRATION raw and ordered-proposal recall rise from **2,763/2,766 (99.8915%) to 2,766/2,766 (100%)**, a gain of **3 occurrences / 0.1085 percentage points**. TRAIN recall and candidate memberships are unchanged. Across all **31,578 source-only rows**, the feature adds three raw and three proposal memberships and removes none; all three additions are the audited CALIBRATION calls.

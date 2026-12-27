@@ -19,13 +19,7 @@
     "eval:impact": "vitest run artifacts/cli/test/integration/commands/impact-eval.phase6.integration.test.ts artifacts/cli/test/support/impact-eval-scorer.phase6.unit.test.ts --testTimeout=240000 --hookTimeout=240000",
     "eval:impact:honesty": "vitest run --mode phase4-honesty artifacts/cli/test/integration/commands/impact-honesty-report.phase4.integration.test.ts --testTimeout=600000 --hookTimeout=600000",
     "format": "prettier --write .",
-    "prepare": "husky",
-    "eval:semantic": "tsx scripts/semantic-corpus-audit.mts",
-    "eval:semantic:collect": "tsx scripts/semantic-corpus/collect.mts",
-    "eval:semantic:system1-export": "node --import tsx scripts/semantic-corpus/system1-export.mts",
-    "eval:semantic:system1-eval": "node --import tsx scripts/semantic-corpus/system1-eval.mts --final-evaluation",
-    "eval:semantic:replay": "tsx scripts/semantic-corpus/replay.mts",
-    "eval:semantic:baseline": "tsx scripts/semantic-corpus/baseline.mts"
+    "prepare": "husky"
   },
   "devDependencies": {
     "@semantic-release/changelog": "^7.0.0",

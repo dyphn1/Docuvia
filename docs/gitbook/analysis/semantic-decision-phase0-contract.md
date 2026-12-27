@@ -1,5 +1,7 @@
 # Semantic decision Phase 0: scope and acceptance contract
 
+> **Record of past work.** The scripts and code of this evaluation were removed in #602, because the shipped program never used them. The last commit that has them is `9a9c288aa`.
+
 Source: [#468 Phase 0](https://github.com/dyphn1/Docuvia/issues/468#issuecomment-5763294070).
 This is the reviewable specification for schema version 1, extending
 [PLAT-011](../adr/platform/PLAT-011-semantic-decision-feature-provider-boundary.md).

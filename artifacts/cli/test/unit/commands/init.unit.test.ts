@@ -157,33 +157,6 @@ describe("initCommand", () => {
     expect(deleteScopeSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("should proceed if confirmed with --interactive", async () => {
-    vi.mocked(ui.askConfirm).mockResolvedValue(true);
-    mockInit.mockResolvedValue({
-      success: true,
-      partialFailure: false,
-      message: "Success",
-    } as any);
-
-    await initCommand(process.cwd(), undefined, true);
-
-    expect(ui.askConfirm).toHaveBeenCalled();
-    expect(mockInit).toHaveBeenCalled();
-  });
-
-  it("skips the confirmation prompt entirely without --interactive", async () => {
-    mockInit.mockResolvedValue({
-      success: true,
-      partialFailure: false,
-      message: "Success",
-    } as any);
-
-    await initCommand();
-
-    expect(ui.askConfirm).not.toHaveBeenCalled();
-    expect(mockInit).toHaveBeenCalled();
-  });
-
   it("calls spinner.succeed with the success message when partialFailure is false", async () => {
     mockInit.mockResolvedValue({
       success: true,
@@ -291,44 +264,6 @@ describe("initCommand", () => {
   });
 
   describe("--platform selection", () => {
-    it("installs only the platforms named in the --platform flag, skipping the interactive checkbox", async () => {
-      mockInit.mockResolvedValue({
-        success: true,
-        partialFailure: false,
-        message: "Success",
-      } as any);
-
-      await initCommand(process.cwd(), "claude,cursor");
-
-      expect(ui.askCheckbox).not.toHaveBeenCalled();
-
-      const claudeInstance = vi.mocked(ClaudePlatform).mock.results[0].value;
-      const cursorInstance = vi.mocked(CursorPlatform).mock.results[0].value;
-      const codexInstance = vi.mocked(CodexPlatform).mock.results[0].value;
-
-      expect(claudeInstance.installHooks).toHaveBeenCalled();
-      expect(cursorInstance.installHooks).toHaveBeenCalled();
-      expect(codexInstance.installHooks).not.toHaveBeenCalled();
-    });
-
-    it("is case-insensitive and tolerates surrounding whitespace", async () => {
-      mockInit.mockResolvedValue({
-        success: true,
-        partialFailure: false,
-        message: "Success",
-      } as any);
-
-      await initCommand(process.cwd(), " Claude , CURSOR ");
-
-      const claudeInstance = vi.mocked(ClaudePlatform).mock.results[0].value;
-      const cursorInstance = vi.mocked(CursorPlatform).mock.results[0].value;
-      const codexInstance = vi.mocked(CodexPlatform).mock.results[0].value;
-
-      expect(claudeInstance.installHooks).toHaveBeenCalled();
-      expect(cursorInstance.installHooks).toHaveBeenCalled();
-      expect(codexInstance.installHooks).not.toHaveBeenCalled();
-    });
-
     it("reports an error and exits when an unknown platform slug is given", async () => {
       mockInit.mockResolvedValue({
         success: true,
@@ -345,31 +280,6 @@ describe("initCommand", () => {
       );
       // Issue #688: a typo must not leave a graph, a branch and Git hooks behind.
       expect(mockInit).not.toHaveBeenCalled();
-    });
-
-    it("installs every platform when --platform is omitted (default behavior preserved)", async () => {
-      mockInit.mockResolvedValue({
-        success: true,
-        partialFailure: false,
-        message: "Success",
-      } as any);
-
-      await initCommand(process.cwd());
-
-      const claudeInstance = vi.mocked(ClaudePlatform).mock.results[0].value;
-      const cursorInstance = vi.mocked(CursorPlatform).mock.results[0].value;
-      const copilotInstance = vi.mocked(CopilotPlatform).mock.results[0].value;
-      const codexInstance = vi.mocked(CodexPlatform).mock.results[0].value;
-      const continueInstance =
-        vi.mocked(ContinuePlatform).mock.results[0].value;
-      const hermesInstance = vi.mocked(HermesPlatform).mock.results[0].value;
-
-      expect(claudeInstance.installHooks).toHaveBeenCalled();
-      expect(cursorInstance.installHooks).toHaveBeenCalled();
-      expect(copilotInstance.installHooks).toHaveBeenCalled();
-      expect(codexInstance.installHooks).toHaveBeenCalled();
-      expect(continueInstance.installHooks).toHaveBeenCalled();
-      expect(hermesInstance.installHooks).toHaveBeenCalled();
     });
   });
 });

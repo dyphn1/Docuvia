@@ -81,6 +81,7 @@ The other checks:
 | `db_runner`, `git_runner`                          | the part of Docuvia that reads the database or calls Git is missing                 |
 | `db_found`                                         | there is no `.docuvia/local.db`                                                     |
 | `graph_empty`                                      | the database exists but has no code in it                                           |
+| `sqlite_wal_bloat`                                 | the write-ahead log of the database has grown too large                             |
 | `pre_push_hook`                                    | the pre-push hook is outdated, not executable, or cannot find `docuvia`             |
 | `tier_b_coverage`                                  | never; it says how many files a language server has checked                         |
 | `tier_c_queue`                                     | an LLM is configured, items wait, and the last run finished none of them            |

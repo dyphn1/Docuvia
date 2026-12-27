@@ -1,5 +1,7 @@
 # Tiered call resolution Q1 recertification
 
+> **Record of past work.** The scripts and code of this evaluation were removed in #602, because the shipped program never used them. The last commit that has them is `9a9c288aa`.
+
 ## Decision
 
 The corrected amendment-3 evaluation certifies `q1:named-import:v1` on both frozen tracks under implementation `8013b99b1410f1302c576178e557c4484735077a`. It found zero valid contradictions and one-sided 95% lower bounds of `0.997355` for VS Code and `0.993739` for Docuvia temporal. The current Q1 rule-configuration SHA-256 is `96d314c147163bed22286b1116941a43c2065ed6d644bff8f77b2e449e9de728`. A new pinned artifact is shipped and the runtime gate is active for qualifying, proven, source-current, unquarantined Q1 sites outside the deterministic canary. The earlier failed amendment-3 attempt remains recorded below as an event; its zero-proof result was caused by the #578 inventory regression and was not label-agreement evidence.

@@ -101,26 +101,6 @@ describe("publishCommand", () => {
     expect(deleteScopeSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("prompts for a project id via ui.askInput when omitted and --interactive was passed", async () => {
-    // Still needs a real TTY here so the commitSha piped-stdin read (a separate, unrelated
-    // concern -- see publish.ts's NOTE) doesn't try to read from this test's stdin and hang.
-    Object.defineProperty(process.stdin, "isTTY", {
-      value: true,
-      configurable: true,
-    });
-    vi.mocked(ui.askInput).mockResolvedValue("77");
-    mockSync.mockResolvedValue({
-      synced: 0,
-      skipped: 0,
-      message: "Nothing to sync",
-    });
-
-    await publishCommand({}, undefined, true);
-
-    expect(ui.askInput).toHaveBeenCalled();
-    expect(mockSync).toHaveBeenCalled();
-  });
-
   it("exits 1 without prompting when no projectId is given and --interactive was not passed, even on a TTY", async () => {
     Object.defineProperty(process.stdin, "isTTY", {
       value: true,

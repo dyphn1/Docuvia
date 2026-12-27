@@ -146,14 +146,6 @@ export interface SemanticDecisionPolicyResult extends SemanticDecisionRequestIde
   readonly verified: false;
 }
 
-/** Pure domain validation, resolved by token. No model imports, policy thresholds or graph writes. */
-export interface ISemanticDecisionValidator {
-  validateRequest(value: unknown): SemanticDecisionRequest;
-  validateOutcome(
-    request: SemanticDecisionRequest,
-    value: unknown,
-  ): SemanticDecisionOutcome;
-}
 export interface ISemanticDecisionProvider {
   readonly name: string;
   checkAvailability(): Promise<SemanticDecisionAvailability>;
@@ -161,7 +153,7 @@ export interface ISemanticDecisionProvider {
    * Only supplied options may be scored. UNKNOWN / VERIFY scores are evidence, not policy.
    * Implementations honor cancellation/deadline before and during work and reject with typed
    * DocuviaError; expected no-model/unsupported capability returns unavailable, never a guess.
-   * Consumers validate requests and responses with ISemanticDecisionValidator before use.
+   * Consumers validate requests and responses before use.
    */
   score(
     request: SemanticDecisionRequest,

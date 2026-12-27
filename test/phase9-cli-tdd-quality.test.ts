@@ -73,6 +73,7 @@ const capabilities: readonly CapabilityEvidence[] = [
     files: [
       "../artifacts/cli/test/integration/cli-workflow.integration.test.ts",
       "../artifacts/cli/test/integration/init-cli-mcp-symmetry.test.ts",
+      "../artifacts/cli/test/unit/cli-wiring.unit.test.ts",
       "../artifacts/cli/test/unit/commands/init.unit.test.ts",
     ],
     dimensions: {
@@ -87,9 +88,7 @@ const capabilities: readonly CapabilityEvidence[] = [
         ],
       },
       inputCompleteness: {
-        evidence: [
-          "installs only the platforms named in the --platform flag, skipping the interactive checkbox",
-        ],
+        evidence: ["init %s installs %s"],
       },
       outputCompleteness: {
         evidence: [
@@ -176,6 +175,7 @@ const capabilities: readonly CapabilityEvidence[] = [
     name: "Query / review / impact presentation boundary",
     files: [
       "../artifacts/cli/test/integration/cli-workflow.integration.test.ts",
+      "../artifacts/cli/test/unit/cli-wiring.unit.test.ts",
       "../artifacts/cli/test/unit/commands/query.unit.test.ts",
       "../artifacts/cli/test/unit/commands/review.unit.test.ts",
       "../artifacts/cli/test/unit/commands/impact.unit.test.ts",
@@ -192,9 +192,7 @@ const capabilities: readonly CapabilityEvidence[] = [
         ],
       },
       inputCompleteness: {
-        evidence: [
-          "passes a valid --limit through to the memory scope unchanged",
-        ],
+        evidence: ["query login --limit=3 --explain-resolution"],
       },
       outputCompleteness: {
         evidence: [

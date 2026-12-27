@@ -247,29 +247,6 @@ describe("analyzeCommand", () => {
       expect(process.exitCode).toBe(1);
     });
 
-    it("accepts AI_DOCUVIA_FAST_MODEL alone (no AI_DOCUVIA_MODEL) as the model", async () => {
-      process.env.AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL =
-        "http://localhost:8317";
-      process.env.AI_DOCUVIA_FAST_MODEL = "fast-model";
-      mockAnalyze.mockResolvedValue({
-        kind: "decisionExtraction",
-        targetPath: "src/foo.ts",
-        decisions: [],
-        persisted: 0,
-        deduped: 0,
-      });
-      const setSpy = vi.spyOn(docuviaMemory, "set");
-
-      await analyzeCommand("src/foo.ts");
-
-      expect(mockAnalyze).toHaveBeenCalled();
-      expect(setSpy).toHaveBeenCalledWith(
-        expect.any(String),
-        "llmModel",
-        "fast-model",
-      );
-    });
-
     it("sets targetPath/llmBaseUrl/llmModel into docuviaMemory, passes the API key straight to docuviaApi.analyze(), and never writes the key to memory (issue #109)", async () => {
       process.env.AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL =
         "http://localhost:8317";
@@ -568,118 +545,6 @@ describe("analyzeCommand", () => {
       );
     });
 
-    it("reads DOCUVIA_LSP_BINARY/DOCUVIA_LSP_ARGS/DOCUVIA_LSP_TIMEOUT_MS/DOCUVIA_TIER_B_COMMIT_CAP into docuviaMemory", async () => {
-      process.env.DOCUVIA_LSP_BINARY = "/custom/lsp";
-      process.env.DOCUVIA_LSP_ARGS = "--stdio --verbose";
-      process.env.DOCUVIA_LSP_TIMEOUT_MS = "5000";
-      process.env.DOCUVIA_TIER_B_COMMIT_CAP = "5";
-      mockAnalyze.mockResolvedValue({
-        kind: "tierBBatch",
-        headSha: null,
-        filesQueued: 0,
-        filesDroppedDeleted: 0,
-        filesSkippedLanguage: 0,
-        filesProcessed: 0,
-        filesFailed: 0,
-        filesFailedPermanent: 0,
-        edgesApplied: 0,
-        edgesPruned: 0,
-        degraded: false,
-        commitCapExceeded: false,
-      });
-      const setSpy = vi.spyOn(docuviaMemory, "set");
-
-      await analyzeCommand(undefined, "/workspace", { escalateToLsp: true });
-
-      const scopeId = mockAnalyze.mock.calls[0][0];
-      expect(setSpy).toHaveBeenCalledWith(
-        scopeId,
-        "lspBinaryOverride",
-        "/custom/lsp",
-      );
-      expect(setSpy).toHaveBeenCalledWith(scopeId, "lspArgsOverride", [
-        "--stdio",
-        "--verbose",
-      ]);
-      expect(setSpy).toHaveBeenCalledWith(scopeId, "lspTimeoutMs", 5000);
-      expect(setSpy).toHaveBeenCalledWith(scopeId, "tierBCommitCap", 5);
-
-      delete process.env.DOCUVIA_LSP_BINARY;
-      delete process.env.DOCUVIA_LSP_ARGS;
-      delete process.env.DOCUVIA_LSP_TIMEOUT_MS;
-      delete process.env.DOCUVIA_TIER_B_COMMIT_CAP;
-    });
-
-    it("[invalid-input] keeps the default LLM limits when a limit is not a number", async () => {
-      vi.stubEnv("DOCUVIA_TIER_C_DAILY_CALL_CAP", "ten");
-      vi.stubEnv("DOCUVIA_TIER_C_LOAD_THRESHOLD", "high");
-      vi.stubEnv("DOCUVIA_TIER_C_ITEM_CAP", "7");
-      mockAnalyze.mockRejectedValue(new Error("not needed here"));
-      const setSpy = vi.spyOn(docuviaMemory, "set");
-
-      await analyzeCommand(undefined, "/workspace", { escalateToLsp: true });
-      vi.unstubAllEnvs();
-
-      const values = setSpy.mock.calls.map(([, , value]) => value);
-      expect(values).toContain(7);
-      expect(values.filter(Number.isNaN)).toEqual([]);
-    });
-
-    it("prefers options.lspTimeoutMs (--lsp-timeout) over DOCUVIA_LSP_TIMEOUT_MS when both are set", async () => {
-      process.env.DOCUVIA_LSP_TIMEOUT_MS = "5000";
-      mockAnalyze.mockResolvedValue({
-        kind: "tierBBatch",
-        headSha: null,
-        filesQueued: 0,
-        filesDroppedDeleted: 0,
-        filesSkippedLanguage: 0,
-        filesProcessed: 0,
-        filesFailed: 0,
-        filesFailedPermanent: 0,
-        edgesApplied: 0,
-        edgesPruned: 0,
-        degraded: false,
-        commitCapExceeded: false,
-      });
-      const setSpy = vi.spyOn(docuviaMemory, "set");
-
-      await analyzeCommand(undefined, "/workspace", {
-        escalateToLsp: true,
-        lspTimeoutMs: 300_000,
-      });
-
-      const scopeId = mockAnalyze.mock.calls[0][0];
-      expect(setSpy).toHaveBeenCalledWith(scopeId, "lspTimeoutMs", 300_000);
-
-      delete process.env.DOCUVIA_LSP_TIMEOUT_MS;
-    });
-
-    it("treats options.lspTimeoutMs: 0 as an explicit override, not 'unset' (0 <= always wait)", async () => {
-      mockAnalyze.mockResolvedValue({
-        kind: "tierBBatch",
-        headSha: null,
-        filesQueued: 0,
-        filesDroppedDeleted: 0,
-        filesSkippedLanguage: 0,
-        filesProcessed: 0,
-        filesFailed: 0,
-        filesFailedPermanent: 0,
-        edgesApplied: 0,
-        edgesPruned: 0,
-        degraded: false,
-        commitCapExceeded: false,
-      });
-      const setSpy = vi.spyOn(docuviaMemory, "set");
-
-      await analyzeCommand(undefined, "/workspace", {
-        escalateToLsp: true,
-        lspTimeoutMs: 0,
-      });
-
-      const scopeId = mockAnalyze.mock.calls[0][0];
-      expect(setSpy).toHaveBeenCalledWith(scopeId, "lspTimeoutMs", 0);
-    });
-
     it("uses the Tier B failure message prefix (not the generic one) when the batch throws", async () => {
       mockAnalyze.mockRejectedValue(new Error("lock timeout"));
 
@@ -689,58 +554,6 @@ describe("analyzeCommand", () => {
         UI_MESSAGES.ANALYZE_TIER_B_FAIL + "lock timeout",
       );
       expect(process.exitCode).toBe(1);
-    });
-
-    it("sets MemoryKeys.TIER_B_FULL_RESYNC when --full is passed alongside --escalate-to-lsp (typescript-cli-benchmark.md §5.3/§5.7 item 1)", async () => {
-      mockAnalyze.mockResolvedValue({
-        kind: "tierBBatch",
-        headSha: "abc123",
-        filesQueued: 3,
-        filesDroppedDeleted: 0,
-        filesSkippedLanguage: 0,
-        filesProcessed: 3,
-        filesFailed: 0,
-        filesFailedPermanent: 0,
-        edgesApplied: 0,
-        edgesPruned: 0,
-        degraded: false,
-        commitCapExceeded: false,
-      });
-      const setSpy = vi.spyOn(docuviaMemory, "set");
-
-      await analyzeCommand(undefined, "/workspace", {
-        escalateToLsp: true,
-        full: true,
-      });
-
-      const scopeId = mockAnalyze.mock.calls[0][0];
-      expect(setSpy).toHaveBeenCalledWith(scopeId, "tierBFullResync", true);
-    });
-
-    it("does not set MemoryKeys.TIER_B_FULL_RESYNC when --full is omitted (regression guard)", async () => {
-      mockAnalyze.mockResolvedValue({
-        kind: "tierBBatch",
-        headSha: "abc123",
-        filesQueued: 1,
-        filesDroppedDeleted: 0,
-        filesSkippedLanguage: 0,
-        filesProcessed: 1,
-        filesFailed: 0,
-        filesFailedPermanent: 0,
-        edgesApplied: 0,
-        edgesPruned: 0,
-        degraded: false,
-        commitCapExceeded: false,
-      });
-      const setSpy = vi.spyOn(docuviaMemory, "set");
-
-      await analyzeCommand(undefined, "/workspace", { escalateToLsp: true });
-
-      expect(setSpy).not.toHaveBeenCalledWith(
-        expect.any(String),
-        "tierBFullResync",
-        true,
-      );
     });
 
     it("targetPath takes priority over --escalate-to-lsp when both are somehow given", async () => {

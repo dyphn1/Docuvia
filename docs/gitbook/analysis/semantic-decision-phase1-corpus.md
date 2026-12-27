@@ -1,5 +1,7 @@
 # Semantic decision Phase 1: corpus and baseline
 
+> **Record of past work.** The scripts and code of this evaluation were removed in #602, because the shipped program never used them. The last commit that has them is `9a9c288aa`.
+
 Source: [#468 Phase 1](https://github.com/dyphn1/Docuvia/issues/468#issuecomment-5763312024).
 Depends on the [Phase 0 contract](semantic-decision-phase0-contract.md) and
 [PLAT-011](../adr/platform/PLAT-011-semantic-decision-feature-provider-boundary.md).

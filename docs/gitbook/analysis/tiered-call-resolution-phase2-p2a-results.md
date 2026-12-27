@@ -1,5 +1,7 @@
 # GRPH-008 P2-A — Candidate Recall and Set Quality
 
+> **Record of past work.** The scripts and code of this evaluation were removed in #602, because the shipped program never used them. The last commit that has them is `9a9c288aa`.
+
 **Status:** The bounded candidate-recall slice is measured. It adds named top-level program arrows as ambiguous candidates. It does not change ranking, thresholds, confidence, completeness proof, or Tier B selection.
 
 Scope follows [#559 comment 5969397300](https://github.com/dyphn1/Docuvia/issues/559#issuecomment-5969397300): cheap facts first, then candidate recall/set quality, with hard cases remaining on Tier B. P2-A evaluates the candidate set even when `candidateSetComplete` is false. Every one of the 31,578 attempt-3 predictions remains incomplete; P2-A does not promote a call or authorize skipping Tier B.

@@ -2,6 +2,13 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.38.4](https://github.com/dyphn1/Docuvia/compare/v1.38.3...v1.38.4) (2026-12-27)
+
+### Bug Fixes
+
+- **cli:** leave interactive deletion as IFCE-004 records it ([0f1810d](https://github.com/dyphn1/Docuvia/commit/0f1810dc40b345687155e6f54feebac705a5d0a8))
+- **cli:** repair what a check of the feature list found ([f1afd3f](https://github.com/dyphn1/Docuvia/commit/f1afd3f6f75eb5e40c3224d26c68b42fd5afcf17)), closes [#729](https://github.com/dyphn1/Docuvia/issues/729)
+
 ## [1.38.3](https://github.com/dyphn1/Docuvia/compare/v1.38.2...v1.38.3) (2026-12-26)
 
 ### Bug Fixes

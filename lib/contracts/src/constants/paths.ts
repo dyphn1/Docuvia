@@ -15,7 +15,6 @@ export const DOCUVIA_LOGS_DIR_NAME = "logs";
 export const INIT_LOG_FILE_NAME = "init.log";
 export const CLEAN_LOG_FILE_NAME = "clean.log";
 export const STATUS_LOG_FILE_NAME = "status.log";
-export const SYNC_LOG_FILE_NAME = "sync.log";
 export const ANALYZE_LOG_FILE_NAME = "analyze.log";
 export const REVIEW_LOG_FILE_NAME = "review.log";
 export const IMPACT_LOG_FILE_NAME = "impact.log";
@@ -41,9 +40,6 @@ export const INIT_COMMAND_LOCK_FILE_NAME = "init.lock";
  *  (phase1-decision-integration.md §9f, PLAT-006 pattern) — held for the whole dispatch window
  *  of `analyze --escalate-to-lsp`'s Tier C queue drain. */
 export const TIER_C_LOCK_FILE_NAME = "tierC.lock";
-
-/** Filename (relative to `DOCUVIA_DIR_NAME/DOCUVIA_LOGS_DIR_NAME`) of the `sync` content-hash dedup cache. */
-export const SYNC_STATE_FILE_NAME = "sync-state.json";
 
 /** Filename (relative to `DOCUVIA_DIR_NAME`) of the `docuvia hooks list/enable/disable`
  *  persistence file (issue #42, roadmap items 32-34 §7.1) -- a flat JSON `HooksConfig` map, read

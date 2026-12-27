@@ -7,9 +7,6 @@ import {
   type MemoryKey,
   type EdgeResolutionProviderConfig,
   type EdgeResolutionAvailability,
-  type CallResolutionQuarantineClearEvidenceInput,
-  type CallResolutionQuarantineListResult,
-  type CallSiteRuleQuarantineClearResult,
 } from "@workspace/contracts";
 import { DOCUVIA_API_MESSAGES } from "./constants/docuvia-api-messages.js";
 import { InitWorkflow } from "./workflows/init/init-workflow.js";
@@ -18,8 +15,6 @@ import { CleanWorkflow } from "./workflows/clean/clean-workflow.js";
 import type { CleanResult } from "./workflows/clean/clean-result.js";
 import { StatusWorkflow } from "./workflows/status/status-workflow.js";
 import type { StatusResult } from "./workflows/status/status-result.js";
-import { SyncWorkflow } from "./workflows/sync/sync-workflow.js";
-import type { SyncResult } from "./workflows/sync/sync-result.js";
 import { AnalyzeWorkflow } from "./workflows/analyze/analyze-workflow.js";
 import type {
   AnalyzeResult,
@@ -63,7 +58,6 @@ import {
   type DocumentConflict,
 } from "./workflows/doctor/document-conflicts.js";
 import { resolveExistingPathWithinWorkspace } from "./utils/is-path-within-workspace.js";
-import { CallResolutionQuarantineWorkflow } from "./workflows/analyze/call-resolution-quarantine-workflow.js";
 
 function requireMemory<T>(scopeId: string, key: MemoryKey): T {
   const value = docuviaMemory.get<T>(scopeId, key);
@@ -144,59 +138,6 @@ export const docuviaApi = {
         scopeId,
         MemoryKeys.IGNORE_UNCOMMITTED,
       ),
-    });
-  },
-
-  async listCallResolutionQuarantines(
-    scopeId: string,
-    logger: ILogger,
-  ): Promise<CallResolutionQuarantineListResult> {
-    const workspaceRoot = requireMemory<string>(
-      scopeId,
-      MemoryKeys.WORKSPACE_ROOT,
-    );
-    return new CallResolutionQuarantineWorkflow().list(workspaceRoot, logger);
-  },
-
-  async clearCallResolutionQuarantine(
-    scopeId: string,
-    logger: ILogger,
-    ruleSignature: string,
-    evidence: CallResolutionQuarantineClearEvidenceInput,
-  ): Promise<CallSiteRuleQuarantineClearResult> {
-    const workspaceRoot = requireMemory<string>(
-      scopeId,
-      MemoryKeys.WORKSPACE_ROOT,
-    );
-    return new CallResolutionQuarantineWorkflow().clear(
-      workspaceRoot,
-      logger,
-      ruleSignature,
-      evidence,
-    );
-  },
-
-  /**
-   * `pat` is passed explicitly rather than via `docuviaMemory` (issue #253): the token is a
-   * secret, so it never enters the shared UUID-scoped config store (where it would sit exposed to
-   * memory dumps / accidental logging for the whole run). The Presentation layer reads it from the
-   * environment and hands it straight across this call boundary.
-   */
-  async sync(
-    scopeId: string,
-    logger: ILogger,
-    pat: string,
-  ): Promise<SyncResult> {
-    const workspaceRoot = requireMemory<string>(
-      scopeId,
-      MemoryKeys.WORKSPACE_ROOT,
-    );
-    const apiUrl = requireMemory<string>(scopeId, MemoryKeys.API_URL);
-    const projectId = requireMemory<string>(scopeId, MemoryKeys.PROJECT_ID);
-    const commitSha = docuviaMemory.get<string>(scopeId, MemoryKeys.COMMIT_SHA);
-    return new SyncWorkflow(workspaceRoot, logger, apiUrl, pat).execute({
-      projectId,
-      commitSha,
     });
   },
 

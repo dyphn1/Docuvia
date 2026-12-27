@@ -579,24 +579,6 @@ export type CallSiteRuleQuarantineClearResult =
   | { status: "cleared"; audit: CallSiteRuleQuarantineClearAudit }
   | { status: "already-cleared"; audit: CallSiteRuleQuarantineClearAudit };
 
-export type CallResolutionQuarantineClearEvidenceInput =
-  | {
-      kind: "operator";
-      operator: string;
-      reason: string;
-    }
-  | {
-      kind: "certification";
-      artifact: string;
-      trustedInputsJson: string;
-    };
-
-export interface CallResolutionQuarantineListResult {
-  currentRuleConfigurationSha256: string;
-  active: CallSiteRuleQuarantine[];
-  clearAudits: CallSiteRuleQuarantineClearAudit[];
-}
-
 export interface CallSiteVerificationApplyResult {
   updatedCallSiteKeys: string[];
   affectedFilePaths: string[];

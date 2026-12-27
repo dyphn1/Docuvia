@@ -195,8 +195,6 @@ export type {
   CallSiteRuleQuarantineClearRequest,
   CallSiteRuleQuarantineClearAudit,
   CallSiteRuleQuarantineClearResult,
-  CallResolutionQuarantineClearEvidenceInput,
-  CallResolutionQuarantineListResult,
   CallSiteVerificationApplyResult,
   ICallSiteResolutionsRepo,
   L3DecisionSource,
@@ -232,16 +230,6 @@ export type {
   IGraphPersister,
   CallResolutionStats,
 } from "./interfaces/graph-persister.interfaces.js";
-export type {
-  RemoteL2NodeSummary,
-  CreateL3EventPayload,
-  SyncPushEvent,
-  SyncPushEventType,
-  SyncPushResult,
-  RemoteSyncClientConfig,
-  IRemoteSyncClient,
-} from "./interfaces/remote-sync.interfaces.js";
-export { SyncPushEventTypes } from "./interfaces/remote-sync.interfaces.js";
 export type {
   LlmClientConfig,
   ChatMessageRole,
@@ -369,7 +357,6 @@ export {
   INIT_LOG_FILE_NAME,
   CLEAN_LOG_FILE_NAME,
   STATUS_LOG_FILE_NAME,
-  SYNC_LOG_FILE_NAME,
   ANALYZE_LOG_FILE_NAME,
   REVIEW_LOG_FILE_NAME,
   IMPACT_LOG_FILE_NAME,
@@ -379,7 +366,6 @@ export {
   HYDRATE_LOG_FILE_NAME,
   SYNC_KNOWLEDGE_LOG_FILE_NAME,
   LOCAL_DB_FILE_NAME,
-  SYNC_STATE_FILE_NAME,
   INIT_COMMAND_LOCK_FILE_NAME,
   TIER_C_LOCK_FILE_NAME,
   HOOKS_CONFIG_FILE_NAME,

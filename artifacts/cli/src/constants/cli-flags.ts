@@ -1,5 +1,4 @@
 export const CLI_FLAGS = {
-  COMMIT_SHA: "--commitSha=",
   HEAD: "--head=",
   INTENT: "--intent=",
   ESCALATE_TO_LSP: "--escalate-to-lsp",
@@ -96,10 +95,6 @@ export const CLI_FLAGS = {
    *  per-item poison-pill eviction still apply. */
   TIER_C_ALL: "--tier-c-all",
   SKILLS: "--skills",
-  OPERATOR: "--operator=",
-  REASON: "--reason=",
-  ARTIFACT: "--artifact=",
-  TRUSTED_INPUTS: "--trusted-inputs=",
 } as const;
 
 /** Values accepted by `--format=` (shared by `query`/`impact`/`review`, roadmap item 31) —

@@ -1,7 +1,7 @@
 import { HookNames } from "@workspace/contracts";
 
 /**
- * `INIT_*`/general-CLI/filesystem-helper messages, plus `CLEAN_*`/`STATUS_*`/`PUBLISH_*`/`ANALYZE_*`
+ * `INIT_*`/general-CLI/filesystem-helper messages, plus `CLEAN_*`/`STATUS_*`/`ANALYZE_*`
  * for the commands rebuilt so far — old Docuvia's ~100+ message file also carried `QUERY_*`/
  * `IMPACT_*`/`REVIEW_*`/`SNAPSHOT_*`/`EXPORT_*` for commands that don't exist in this milestone.
  * Port the rest in alongside each command as it's rebuilt.
@@ -12,6 +12,13 @@ export const UI_MESSAGES = {
   CLI_PROMPT_ACTION: "What would you like to do?",
   CLI_UNKNOWN_COMMAND: (command: string | undefined) =>
     `Unknown command: ${command ?? ""}\nRun \`docuvia --help\` to see all commands.`,
+  /** A script that still calls one of these has to fail, and to say what to do instead. */
+  CLI_REMOVED_COMMANDS: {
+    publish:
+      "`docuvia publish` was removed: there never was a server for it. To share decisions with your team, use `docuvia sync-knowledge`; it uses the Git remote.",
+    "call-resolution":
+      "`docuvia call-resolution` was removed. Rules are still blocked by themselves when a language server proves them wrong. To start without blocked rules, run `docuvia clean` and then `docuvia init`.",
+  } as Readonly<Record<string, string>>,
   CLI_OLD_NODE: (oldest: number, current: string) =>
     `Docuvia needs Node.js ${oldest} or newer; this is ${current}. Errors that follow may come from that.`,
   CLI_FATAL_ERROR: "Fatal error: ",
@@ -121,19 +128,6 @@ export const UI_MESSAGES = {
     included
       ? `Includes ${count} file(s) with uncommitted changes.`
       : `${count} file(s) have uncommitted changes. New dependents in them are not listed.`,
-
-  // Publish Command (IFCE-005: renamed from `sync`)
-  PUBLISH_HEADER: "Publish to Docuvia",
-  PUBLISH_MISSING_PROJECT_ID:
-    "Project ID is required when not running interactively.",
-  PUBLISH_NO_PROJECT_ID_PROVIDED: "No project ID provided.",
-  PUBLISH_PROMPT_PROJECT_ID: "Enter the project ID to publish to: ",
-  PUBLISH_PROJECT_ID_REQUIRED: "Project ID is required.",
-  PUBLISH_MISSING_ENV: "DOCUVIA_API_URL and/or MCP_PAT are not set.",
-  PUBLISH_SKIP: "Skipping publish.",
-  PUBLISH_START: "Starting publish for project ",
-  PUBLISH_SUCCESS: "Publish complete.",
-  PUBLISH_FAIL: "Publish failed: ",
 
   // Analyze Command
   ANALYZE_HEADER: "Analyze Project",
@@ -574,35 +568,4 @@ export const UI_MESSAGES = {
     `Unknown hook '${hookName ?? ""}' -- valid names: ${validNames.join(", ")}`,
   HOOKS_UNKNOWN_SUBCOMMAND: (subcommand: string | undefined) =>
     `Unknown 'docuvia hooks' subcommand '${subcommand ?? ""}' -- expected list, enable or disable. Run \`docuvia hooks --help\`.`,
-  CALL_RESOLUTION_QUARANTINE_HEADER: "Call-resolution Rule Quarantines",
-  CALL_RESOLUTION_QUARANTINE_AUDIT_HEADER: "Quarantine Clear Audit",
-  CALL_RESOLUTION_QUARANTINE_CLEAR_PREVIEW: "Quarantine Clear Preview",
-  CALL_RESOLUTION_QUARANTINE_NONE: "No active call-resolution quarantines.",
-  CALL_RESOLUTION_QUARANTINE_ALREADY_CLEARED:
-    "No active quarantine exists; the latest clear audit is unchanged.",
-  CALL_RESOLUTION_QUARANTINE_CLEAR_SUCCESS: (signature: string) =>
-    `Cleared call-resolution quarantine for ${signature}.`,
-  CALL_RESOLUTION_QUARANTINE_LIST_FAIL:
-    "Failed to list call-resolution quarantines: ",
-  CALL_RESOLUTION_QUARANTINE_CLEAR_FAIL:
-    "Failed to clear call-resolution quarantine: ",
-  CALL_RESOLUTION_QUARANTINE_INVALID_SUBCOMMAND: (
-    subcommand: string | undefined,
-  ) =>
-    `Unknown 'docuvia call-resolution quarantine' subcommand '${subcommand ?? ""}' -- expected list or clear`,
-  CALL_RESOLUTION_QUARANTINE_USAGE:
-    "Usage: docuvia call-resolution quarantine list | clear <ruleSignature> (--artifact <path> --trusted-inputs <path> | --operator <identity> --reason <text>)",
-  CALL_RESOLUTION_QUARANTINE_EVIDENCE_REQUIRED:
-    "Clear requires either --artifact with --trusted-inputs, or both --operator and --reason.",
-  CALL_RESOLUTION_QUARANTINE_EVIDENCE_EXCLUSIVE:
-    "Give either --operator with --reason, or --artifact with --trusted-inputs.",
-  CALL_RESOLUTION_QUARANTINE_COL_SIGNATURE: "Rule signature",
-  CALL_RESOLUTION_QUARANTINE_COL_CREATED: "Quarantined at",
-  CALL_RESOLUTION_QUARANTINE_COL_REASON: "Reason",
-  CALL_RESOLUTION_QUARANTINE_COL_PREVIOUS_HASH: "Previous config SHA-256",
-  CALL_RESOLUTION_QUARANTINE_COL_NEW_HASH: "New config SHA-256",
-  CALL_RESOLUTION_QUARANTINE_COL_METHOD: "Clear method",
-  CALL_RESOLUTION_QUARANTINE_COL_EVIDENCE: "Evidence SHA-256",
-  CALL_RESOLUTION_QUARANTINE_COL_OPERATOR: "Operator",
-  CALL_RESOLUTION_QUARANTINE_COL_CLEARED: "Cleared at",
 };

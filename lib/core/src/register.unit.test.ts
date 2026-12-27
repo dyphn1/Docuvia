@@ -55,7 +55,6 @@ describe("Phase 8 core registration / lifetime wiring", () => {
 
     expect(factory.has(TOKENS.GitProvider)).toBe(false);
     expect(factory.has(TOKENS.GraphStoreOpener)).toBe(false);
-    expect(factory.has(TOKENS.RemoteSyncClient)).toBe(false);
     expect(factory.has(TOKENS.LlmClient)).toBe(false);
   });
 

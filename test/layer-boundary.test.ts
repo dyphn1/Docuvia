@@ -31,7 +31,6 @@ const FORBIDDEN_PACKAGES = [
   "@workspace/schema",
   "@workspace/git-local",
   "@workspace/llm-api",
-  "@workspace/remote-api",
 ];
 
 const ALLOWED_PACKAGES = ["@workspace/contracts", "@workspace/ui-core"];
@@ -165,7 +164,6 @@ describe("layer-boundary eslint config", () => {
       "lib/schema/src/sqlite/graph-store.ts",
       "lib/git-local/src/git-local-provider.ts",
       "lib/llm-api/src/fetch-llm-client.ts",
-      "lib/remote-api/src/fetch-remote-sync-client.ts",
     ];
     for (const filePath of techProviders) {
       const violations = await layerViolations(
@@ -211,7 +209,6 @@ describe("layer-boundary eslint config", () => {
       "lib/schema/src/sqlite/graph-store.ts",
       "lib/git-local/src/git-local-provider.ts",
       "lib/llm-api/src/fetch-llm-client.ts",
-      "lib/remote-api/src/fetch-remote-sync-client.ts",
       "lib/ast-core/src/parser-core.ts",
       "lib/plugins-ast/src/index.ts",
     ];
@@ -239,7 +236,6 @@ describe("layer-boundary eslint config", () => {
         "lib/schema/**/*.ts",
         "lib/git-local/**/*.ts",
         "lib/llm-api/**/*.ts",
-        "lib/remote-api/**/*.ts",
       ]);
       const violations = results.flatMap((r) =>
         r.messages

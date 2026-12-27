@@ -12,7 +12,6 @@
     { "path": "../../lib/core" },
     { "path": "../../lib/git-local" },
     { "path": "../../lib/llm-api" },
-    { "path": "../../lib/remote-api" },
     { "path": "../../lib/schema" },
     { "path": "../../lib/ui-core" }
   ]

@@ -7,9 +7,6 @@ import { ErrorCodes } from "../errors/error-codes.js";
  */
 export const MemoryKeys = {
   WORKSPACE_ROOT: "workspaceRoot",
-  API_URL: "apiUrl",
-  PROJECT_ID: "projectId",
-  COMMIT_SHA: "commitSha",
   TARGET_PATH: "targetPath",
   LLM_BASE_URL: "llmBaseUrl",
   LLM_MODEL: "llmModel",

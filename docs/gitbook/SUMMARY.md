@@ -34,12 +34,10 @@
   - [review](user-guide/cli/review.md)
   - [status](user-guide/cli/status.md)
   - [export-topology](user-guide/cli/export-topology.md)
-  - [publish](user-guide/cli/publish.md)
   - [mcp](user-guide/cli/mcp.md)
   - [uninstall](user-guide/cli/uninstall.md)
   - [doctor](user-guide/cli/doctor.md)
   - [hooks](user-guide/cli/hooks.md)
-  - [call-resolution](user-guide/cli/call-resolution.md)
 
 ## 📋 Architecture Decision Records
 
@@ -64,7 +62,6 @@
 - [init — Execution Flow vs. Architecture Decisions](workflows/init-execution-flow.md)
 - [clean — Execution Flow vs. Architecture Decisions](workflows/clean-execution-flow.md)
 - [status — Execution Flow vs. Architecture Decisions](workflows/status-execution-flow.md)
-- [publish — Execution Flow vs. Architecture Decisions](workflows/publish-execution-flow.md)
 - [analyze — Execution Flow vs. Architecture Decisions](workflows/analyze-execution-flow.md)
 - [review — Execution Flow vs. Architecture Decisions](workflows/review-execution-flow.md)
 - [impact — Execution Flow vs. Architecture Decisions](workflows/impact-execution-flow.md)

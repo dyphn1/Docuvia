@@ -20,25 +20,25 @@ describe("DocuviaMemory", () => {
 
   it("get() returns undefined for a key that was never set", () => {
     memory.createScope("scope-1");
-    expect(memory.get("scope-1", MemoryKeys.COMMIT_SHA)).toBe(undefined);
+    expect(memory.get("scope-1", MemoryKeys.BASE_REF)).toBe(undefined);
   });
 
   it("createScope() is idempotent — calling it twice does not wipe existing values", () => {
     memory.createScope("scope-1");
-    memory.set("scope-1", MemoryKeys.API_URL, "value");
+    memory.set("scope-1", MemoryKeys.TARGET_PATH, "value");
     memory.createScope("scope-1");
 
-    expect(memory.get("scope-1", MemoryKeys.API_URL)).toBe("value");
+    expect(memory.get("scope-1", MemoryKeys.TARGET_PATH)).toBe("value");
   });
 
   it("scopes are isolated from each other", () => {
     memory.createScope("scope-a");
     memory.createScope("scope-b");
-    memory.set("scope-a", MemoryKeys.API_URL, "a-value");
-    memory.set("scope-b", MemoryKeys.API_URL, "b-value");
+    memory.set("scope-a", MemoryKeys.TARGET_PATH, "a-value");
+    memory.set("scope-b", MemoryKeys.TARGET_PATH, "b-value");
 
-    expect(memory.get("scope-a", MemoryKeys.API_URL)).toBe("a-value");
-    expect(memory.get("scope-b", MemoryKeys.API_URL)).toBe("b-value");
+    expect(memory.get("scope-a", MemoryKeys.TARGET_PATH)).toBe("a-value");
+    expect(memory.get("scope-b", MemoryKeys.TARGET_PATH)).toBe("b-value");
   });
 
   it("round-trips the boolean analyze flags with their concrete values (issue #231)", () => {
@@ -54,7 +54,7 @@ describe("DocuviaMemory", () => {
 
   it("set() throws MEMORY_SCOPE_NOT_FOUND when the scope was never created", () => {
     expect(() =>
-      memory.set("never-created", MemoryKeys.API_URL, "value"),
+      memory.set("never-created", MemoryKeys.TARGET_PATH, "value"),
     ).toThrowError(
       expect.objectContaining({ code: ErrorCodes.MEMORY_SCOPE_NOT_FOUND }),
     );
@@ -62,23 +62,23 @@ describe("DocuviaMemory", () => {
 
   it("deleteScope() removes all values for that scope (garbage collection)", () => {
     memory.createScope("scope-1");
-    memory.set("scope-1", MemoryKeys.API_URL, "value");
+    memory.set("scope-1", MemoryKeys.TARGET_PATH, "value");
 
     memory.deleteScope("scope-1");
 
     expect(memory.hasScope("scope-1")).toBe(false);
-    expect(memory.get("scope-1", MemoryKeys.API_URL)).toBe(undefined);
+    expect(memory.get("scope-1", MemoryKeys.TARGET_PATH)).toBe(undefined);
   });
 
   it("recreating a deleted scope does not leak values from the previous lifecycle", () => {
     memory.createScope("scope-1");
-    memory.set("scope-1", MemoryKeys.API_URL, "old-value");
+    memory.set("scope-1", MemoryKeys.TARGET_PATH, "old-value");
     memory.deleteScope("scope-1");
 
     memory.createScope("scope-1");
 
     expect(memory.hasScope("scope-1")).toBe(true);
-    expect(memory.get("scope-1", MemoryKeys.API_URL)).toBe(undefined);
+    expect(memory.get("scope-1", MemoryKeys.TARGET_PATH)).toBe(undefined);
   });
 
   it("hasScope() reflects scope lifecycle", () => {
@@ -96,14 +96,14 @@ describe("DocuviaMemory", () => {
       candidate.createScope("scope-b");
       candidate.set("scope-a", MemoryKeys.WORKSPACE_ROOT, "/repo");
       candidate.set("scope-a", MemoryKeys.FORCE, true);
-      candidate.set("scope-b", MemoryKeys.API_URL, "https://example.test");
+      candidate.set("scope-b", MemoryKeys.TARGET_PATH, "https://example.test");
 
       return {
         hasA: candidate.hasScope("scope-a"),
         hasB: candidate.hasScope("scope-b"),
         workspace: candidate.get("scope-a", MemoryKeys.WORKSPACE_ROOT),
         force: candidate.get("scope-a", MemoryKeys.FORCE),
-        apiUrl: candidate.get("scope-b", MemoryKeys.API_URL),
+        apiUrl: candidate.get("scope-b", MemoryKeys.TARGET_PATH),
         isolatedLookup: candidate.get("scope-b", MemoryKeys.WORKSPACE_ROOT),
       };
     };

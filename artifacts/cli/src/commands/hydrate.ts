@@ -50,9 +50,7 @@ export async function hydrateCommand(
         ? error.message
         : String(error);
     spinner.fail(UI_MESSAGES.HYDRATE_FAIL + message);
-    // process.exitCode (not process.exit()) — process.exit() terminates before the `finally`
-    // below runs, silently skipping the memory-scope cleanup. See publish.ts's comment for the
-    // matching reason this pattern is required everywhere in this file's family of commands.
+    // Not process.exit(): that ends before the `finally` below has cleaned up.
     process.exitCode = 1;
   } finally {
     docuviaMemory.deleteScope(scopeId);

@@ -13,7 +13,6 @@ import type {
   IGraphStore,
 } from "../interfaces/graph-store.interfaces.js";
 import type { ITempFileManager } from "../interfaces/temp-file-manager.interfaces.js";
-import type { IRemoteSyncClient } from "../interfaces/remote-sync.interfaces.js";
 import type { ILlmClient } from "../interfaces/llm-client.interfaces.js";
 import type { IQueryService } from "../interfaces/query.interfaces.js";
 import type { ITierBCoverageHintProvider } from "../interfaces/query.interfaces.js";
@@ -94,10 +93,6 @@ export const TOKENS = {
     ),
   ProcessLock: createToken<AcquireProcessLock>("ProcessLock"),
   /** A builder function, not a shared instance — mirrors `TempFileManager`'s token shape since
-   *  construction needs per-run config (`apiUrl`/`pat`) sourced from `docuviaMemory`, not
-   *  swappable tech. */
-  RemoteSyncClient: createToken<() => IRemoteSyncClient>("RemoteSyncClient"),
-  /** A builder function, not a shared instance — mirrors `RemoteSyncClient`'s token shape since
    *  construction needs per-run config (`baseUrl`/`apiKey`) sourced from `docuviaMemory`, not
    *  swappable tech. */
   LlmClient: createToken<() => ILlmClient>("LlmClient"),

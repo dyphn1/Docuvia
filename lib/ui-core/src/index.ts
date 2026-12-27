@@ -3,7 +3,6 @@ export { probeDocuviaResolvable } from "./workflows/doctor/git-hook-resolvabilit
 export type { InitResult } from "./workflows/init/init-result.js";
 export type { CleanResult } from "./workflows/clean/clean-result.js";
 export type { StatusResult } from "./workflows/status/status-result.js";
-export type { SyncResult } from "./workflows/sync/sync-result.js";
 export {
   AnalyzeResultKind,
   DecisionNodeType,

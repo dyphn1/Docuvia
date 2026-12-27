@@ -76,13 +76,6 @@ This document adopts a **Top-Down** perspective. By starting from the CLI comman
 
 ## 4. External Integration
 
-### `docuvia publish`
-
-- **What it does**: Initiates an HTTP request via the `FetchRemoteSyncClient`, enforcing a 30-second timeout and strictly wrapping failures in `DocuviaError`.
-- **Corresponding ADRs**:
-  - [PLAT-003] Remote Sync Technology Provider (Establishes the template for outbound connections)
-  - [IFCE-005] Rename `sync` to `publish` (CLI verb only — the orchestration method, workflow class, and log file stay named `sync`)
-
 ### `docuvia mcp`
 
 - **What it does**: Starts the Stdio server, directly exposing the core functionalities (which share the exact same `@workspace/core` logic as the CLI) to Cursor/Claude.

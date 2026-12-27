@@ -8,7 +8,6 @@
     { "path": "./lib/git-local" },
     { "path": "./lib/llm-api" },
     { "path": "./lib/plugins-ast" },
-    { "path": "./lib/remote-api" },
     { "path": "./lib/schema" },
     { "path": "./lib/core" },
     { "path": "./lib/ui-core" },

@@ -14,7 +14,6 @@ import {
 } from "vitest";
 import { ui } from "../../src/ui/wizard.js";
 import { AnalyzeWorkflow } from "../../../../lib/ui-core/src/workflows/analyze/analyze-workflow.js";
-import { CallResolutionQuarantineWorkflow } from "../../../../lib/ui-core/src/workflows/analyze/call-resolution-quarantine-workflow.js";
 import { CleanWorkflow } from "../../../../lib/ui-core/src/workflows/clean/clean-workflow.js";
 import { DoctorWorkflow } from "../../../../lib/ui-core/src/workflows/doctor/doctor-workflow.js";
 import { ExportTopologyWorkflow } from "../../../../lib/ui-core/src/workflows/export-topology/export-topology-workflow.js";
@@ -27,7 +26,6 @@ import { StatusWorkflow } from "../../../../lib/ui-core/src/workflows/status/sta
 import { SyncKnowledgeWorkflow } from "../../../../lib/ui-core/src/workflows/sync-knowledge/sync-knowledge-workflow.js";
 import { UninstallHooksWorkflow } from "../../../../lib/ui-core/src/workflows/uninstall/uninstall-hooks-workflow.js";
 import { InitWorkflow } from "../../../../lib/ui-core/src/workflows/init/init-workflow.js";
-import { SyncWorkflow } from "../../../../lib/ui-core/src/workflows/sync/sync-workflow.js";
 
 /**
  * Every flag and environment variable, from the command line to the workflow that uses it. Nothing
@@ -45,7 +43,6 @@ const WORKFLOWS = {
   SnapshotWorkflow,
   StatusWorkflow,
   SyncKnowledgeWorkflow,
-  SyncWorkflow,
   UninstallHooksWorkflow,
 };
 
@@ -78,21 +75,6 @@ beforeEach(() => {
   for (const [name, workflow] of Object.entries(WORKFLOWS)) {
     vi.spyOn(workflow.prototype, "execute").mockImplementation(record(name));
   }
-  vi.spyOn(
-    CallResolutionQuarantineWorkflow.prototype,
-    "clear",
-  ).mockImplementation(record("clear"));
-  vi.spyOn(
-    CallResolutionQuarantineWorkflow.prototype,
-    "list",
-  ).mockImplementation(async (...args) => {
-    calls.push({ name: "list", made: {}, args });
-    return {
-      active: [],
-      clearAudits: [],
-      currentRuleConfigurationSha256: "hash",
-    } as never;
-  });
   vi.spyOn(process, "cwd").mockReturnValue(dir);
   // The first call ends the command, like the real one; the entry point then reports it and exits.
   vi.spyOn(process, "exit")
@@ -175,15 +157,6 @@ const ROWS: Row[] = [
     "SyncKnowledgeWorkflow",
     { made: { gitNetworkTimeoutMs: 9 } },
     { DOCUVIA_PUSH_TIMEOUT_MS: "9" },
-  ],
-  [
-    "publish 42 --commitSha=abc",
-    "SyncWorkflow",
-    {
-      made: { apiUrl: "http://api", pat: "secret" },
-      args: [{ projectId: "42", commitSha: "abc" }],
-    },
-    { DOCUVIA_API_URL: "http://api", MCP_PAT: "secret" },
   ],
   [
     "impact login",
@@ -372,35 +345,6 @@ const ROWS: Row[] = [
     },
     { ...LLM, DOCUVIA_TIER_B_COMMIT_CAP: "3" },
   ],
-  ["call-resolution quarantine list", "list", {}],
-  [
-    "call-resolution quarantine clear rule --operator=me --reason=safe",
-    "clear",
-    {
-      args: [
-        "{dir}",
-        expect.anything(),
-        "rule",
-        { kind: "operator", operator: "me", reason: "safe" },
-      ],
-    },
-  ],
-  [
-    "call-resolution quarantine clear rule --artifact={dir}/artifact.json --trusted-inputs={dir}/trusted.json",
-    "clear",
-    {
-      args: [
-        "{dir}",
-        expect.anything(),
-        "rule",
-        {
-          kind: "certification",
-          artifact: "the artifact",
-          trustedInputsJson: "the inputs",
-        },
-      ],
-    },
-  ],
 ];
 
 const inDir = (value: string) => value.replaceAll("{dir}", dir);
@@ -506,15 +450,6 @@ describe("the questions of --interactive", () => {
     answer({ askInput: "login" });
     await run(["query", "-i"], called("QueryWorkflow"));
     expect(calls[0].args[0]).toBe("login");
-  });
-
-  it("publish asks for the project", async () => {
-    answer({ askInput: "42" });
-    await run(["publish", "--commitSha=abc", "-i"], called("SyncWorkflow"), {
-      DOCUVIA_API_URL: "http://api",
-      MCP_PAT: "secret",
-    });
-    expect(calls[0].args).toEqual([{ projectId: "42", commitSha: "abc" }]);
   });
 
   it("the menu runs the chosen command", async () => {
@@ -676,4 +611,13 @@ describe("init and uninstall", () => {
     );
     expect(fs.readdirSync(skills)).toEqual([]);
   });
+});
+
+it.each([
+  ["publish 42", "sync-knowledge"],
+  ["call-resolution quarantine list", "docuvia clean"],
+])("%s fails and says what to use instead", async (argv, instead) => {
+  await run(argv.split(" "), () => expect(said()).toContain(instead));
+  expect(said()).toContain("was removed");
+  expect(process.exit).toHaveBeenCalledWith(1);
 });

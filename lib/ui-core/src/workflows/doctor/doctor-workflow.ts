@@ -122,6 +122,15 @@ function isMissing(error: unknown): boolean {
   return (error as NodeJS.ErrnoException)?.code === "ENOENT";
 }
 
+/** One folder can have several names: `c:` and `C:`, a short Windows name, a symbolic link. */
+async function realFolder(folder: string): Promise<string> {
+  try {
+    return await fs.realpath(folder);
+  } catch {
+    return path.resolve(folder);
+  }
+}
+
 export class DoctorWorkflow {
   constructor(
     private readonly workspaceRoot: string,
@@ -1552,11 +1561,11 @@ export class DoctorWorkflow {
     try {
       const git = docuviaFactory.resolve(TOKENS.GitProvider);
       const worktrees = await git.listWorktrees(this.workspaceRoot);
-      const thisRoot = path.resolve(this.workspaceRoot);
+      const thisRoot = await realFolder(this.workspaceRoot);
 
       const divergent: string[] = [];
       for (const worktree of worktrees) {
-        if (path.resolve(worktree.path) === thisRoot) continue;
+        if ((await realFolder(worktree.path)) === thisRoot) continue;
         const dbPath = path.join(
           worktree.path,
           DOCUVIA_DIR_NAME,

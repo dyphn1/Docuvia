@@ -2,11 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import {
-  buildFastImportData,
-  collectDirectoryFiles,
-  runFastImport,
-} from "./fast-import.js";
+import { runFastImport, streamDirectory } from "./fast-import.js";
 import {
   buildGitProcessEnvironment,
   GitLocalProvider,
@@ -739,9 +735,9 @@ describe("GitLocalProvider (integration, real git shell-outs)", () => {
           `# file ${i}\n` + "content\n".repeat(500),
         );
       }
-      const fastImportData = buildFastImportData(
+      const fastImportData = streamDirectory(
         KNOWLEDGE_BRANCH,
-        await collectDirectoryFiles(sourceDir),
+        sourceDir,
         Math.floor(Date.now() / 1000),
         "Snapshot [timeout]",
       );

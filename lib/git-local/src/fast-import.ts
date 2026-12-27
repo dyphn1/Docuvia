@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import fs from "fs/promises";
 import path from "path";
-import os from "os";
-import pLimit from "p-limit";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { DocuviaError, ErrorCodes, UTF8_ENCODING } from "@workspace/contracts";
 import { DOCUVIA_GIT_IDENTITY } from "./constants/git-identity.js";
 import { GIT_BRANCH_REF_PREFIX } from "./constants/git-refs.js";
@@ -36,6 +36,8 @@ const FAST_IMPORT_COMMAND = {
   FROM: "from",
   DELETE_ALL: "deleteall",
   MODIFY: "M",
+  FEATURE_DONE: "feature done",
+  DONE: "done",
 } as const;
 
 /** Git tree-entry file mode for a plain (non-executable, non-symlink) regular file. */
@@ -88,17 +90,15 @@ const FAST_IMPORT_TIMEOUT_ERROR_MESSAGE = (timeoutMs: number): string =>
  * Docuvia-specific semantics (see `GitLocalProvider.packDirectoryToBranch()`, the only caller).
  */
 
-// Bounded concurrency for the per-file reads below, mirroring old Docuvia's
-// `LocalOrphanBranchWriter.collectFiles()`: an earlier, fully-unbounded walk (every `fs.readFile`
-// across the whole tree in flight at once) crashed with `EMFILE: too many open files` on a
-// ~18k-file tree. Directory recursion (`fs.readdir`) is left unbounded; only the leaf file reads
-// go through `limit()`.
-const COLLECT_FILES_READ_CONCURRENCY = os.cpus().length * 4;
+/** Files read ahead while Git takes in the ones before. All of them at once were most of the memory
+ *  of `init` on a large project, and opening too many files at once fails with `EMFILE`. */
+const READ_AHEAD = 64;
 
-export async function collectDirectoryFiles(
+/** Every file below `sourceDir`, as a path relative to it. */
+export async function listDirectoryFiles(
   sourceDir: string,
   allowedRoot?: string,
-): Promise<Map<string, string>> {
+): Promise<string[]> {
   const resolvedSource = path.resolve(sourceDir);
   const root = allowedRoot ? path.resolve(allowedRoot) : resolvedSource;
   if (!resolvedSource.startsWith(root + path.sep) && resolvedSource !== root) {
@@ -108,29 +108,59 @@ export async function collectDirectoryFiles(
     );
   }
 
-  const files = new Map<string, string>();
-  const limit = pLimit(COLLECT_FILES_READ_CONCURRENCY);
-
-  const walk = async (dir: string): Promise<void> => {
+  const walk = async (dir: string): Promise<string[]> => {
     const entries = await fs.readdir(dir, { withFileTypes: true });
-    await Promise.all(
+    const found = await Promise.all(
       entries.map(async (entry) => {
         const fullPath = path.join(dir, entry.name);
-        if (entry.isDirectory()) {
-          await walk(fullPath);
-        } else if (entry.isFile()) {
-          const relPath = path.relative(sourceDir, fullPath);
-          const content = await limit(() =>
-            fs.readFile(fullPath, UTF8_ENCODING),
-          );
-          files.set(relPath, content);
-        }
+        if (entry.isDirectory()) return walk(fullPath);
+        return entry.isFile() ? [path.relative(sourceDir, fullPath)] : [];
       }),
     );
+    return found.flat();
   };
+  return walk(sourceDir);
+}
 
-  await walk(sourceDir);
-  return files;
+/**
+ * The same stream as `buildFastImportData` for the files of a directory, read while Git takes it.
+ * It ends with `done`, without which Git refuses it, so that a file that cannot be read never
+ * leaves a commit with only some of the files.
+ */
+export async function* streamDirectory(
+  branch: string,
+  sourceDir: string,
+  nowUnix: number,
+  commitMessage: string,
+  parentCommitSha?: string,
+  allowedRoot?: string,
+): AsyncGenerator<string | Buffer> {
+  const files = await listDirectoryFiles(sourceDir, allowedRoot);
+  yield `${FAST_IMPORT_COMMAND.FEATURE_DONE}\n`;
+  yield buildFastImportData(
+    branch,
+    new Map(),
+    nowUnix,
+    commitMessage,
+    parentCommitSha,
+  );
+  for (let at = 0; at < files.length; at += READ_AHEAD) {
+    const batch = files.slice(at, at + READ_AHEAD);
+    const contents = await Promise.all(
+      batch.map((file) => fs.readFile(path.join(sourceDir, file))),
+    );
+    for (const [index, content] of contents.entries()) {
+      yield `${modifyLine(batch[index]!)}\n${FAST_IMPORT_COMMAND.DATA} ${content.length}\n`;
+      yield content;
+      yield "\n";
+    }
+  }
+  yield `${FAST_IMPORT_COMMAND.DONE}\n`;
+}
+
+function modifyLine(filePath: string): string {
+  const posixPath = filePath.split(path.sep).join(path.posix.sep);
+  return `${FAST_IMPORT_COMMAND.MODIFY} ${GIT_FILE_MODE_REGULAR} ${FAST_IMPORT_DATA_MODE_INLINE} ${posixPath}`;
 }
 
 export function buildFastImportData(
@@ -163,10 +193,7 @@ export function buildFastImportData(
 
   for (const [filePath, content] of files) {
     const contentBytes = Buffer.from(content, UTF8_ENCODING);
-    const posixPath = filePath.split(path.sep).join(path.posix.sep);
-    lines.push(
-      `${FAST_IMPORT_COMMAND.MODIFY} ${GIT_FILE_MODE_REGULAR} ${FAST_IMPORT_DATA_MODE_INLINE} ${posixPath}`,
-    );
+    lines.push(modifyLine(filePath));
     lines.push(`${FAST_IMPORT_COMMAND.DATA} ${contentBytes.length}`);
     lines.push(content);
   }
@@ -194,7 +221,7 @@ export function buildFastImportData(
  */
 export function runFastImport(
   cwd: string,
-  fastImportData: string,
+  fastImportData: string | AsyncIterable<string | Buffer>,
   env: NodeJS.ProcessEnv,
   timeoutMs: number = FAST_IMPORT_TIMEOUT_MS,
 ): Promise<void> {
@@ -226,6 +253,11 @@ export function runFastImport(
     timeout.unref();
     const stderrChunks: Buffer[] = [];
     let stdinWriteError: Error | undefined;
+    const abort = (err: unknown) => {
+      child.kill(FAST_IMPORT_KILL_SIGNAL);
+      clearTimeout(timeout);
+      reject(err instanceof Error ? err : new Error(String(err)));
+    };
     child.stderr.on(CHILD_PROCESS_EVENT.DATA, (chunk: Buffer) =>
       stderrChunks.push(chunk),
     );
@@ -251,13 +283,26 @@ export function runFastImport(
     // (ERR_STREAM_DESTROYED). The `.on('error')` listener above only catches asynchronous
     // error events — a synchronous throw here would leave the Promise forever pending and the
     // child as a zombie until the timeout fires. Wrap in try/catch to reject immediately.
+    if (typeof fastImportData !== "string") {
+      let readError: unknown;
+      const watched = async function* () {
+        try {
+          yield* fastImportData;
+        } catch (err) {
+          readError = err;
+          throw err;
+        }
+      };
+      pipeline(Readable.from(watched()), child.stdin).catch(() => {
+        // Otherwise Git ended the stream, and the "close" handler says why.
+        if (readError) abort(readError);
+      });
+      return;
+    }
     try {
       child.stdin.end(fastImportData, UTF8_ENCODING);
     } catch (err) {
-      child.kill(FAST_IMPORT_KILL_SIGNAL);
-      clearTimeout(timeout);
-      reject(err instanceof Error ? err : new Error(String(err)));
-      return;
+      abort(err);
     }
   });
 }

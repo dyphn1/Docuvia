@@ -1177,6 +1177,7 @@ describe("HydrationService.hydrate()", () => {
     ["a merge with the graph of the same source", "top:old merge:old", "top"],
     ["a merge with the graph of another source", "top:new merge:new", "K"],
     ["decisions of the other clone in between", "own:old other:new", "own"],
+    ["its own below those of the other", "other:new own:old", "own"],
     ["decisions of the other clone only", "other:new", "K"],
     ["nothing", "", "K"],
   ])(

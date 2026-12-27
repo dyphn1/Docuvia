@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        projects: ["hugo", "rust-analyzer"]
+        projects: ["ripgrep,hugo", "rust-analyzer"]
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -26,9 +26,4 @@ jobs:
           cache: "pnpm"
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
-      - name: Pack
-        shell: bash
-        run: cd artifacts/cli && npm pack --ignore-scripts --pack-destination ../.. && cd ../.. && mv docuvia-*.tgz candidate.tgz
-      - run: node scripts/version-baseline/memory.mjs ${{ matrix.projects }} 5 1.39.2 1.39.9
-        env:
-          ONLY: init
+      - run: node scripts/version-baseline/memory.mjs ${{ matrix.projects }}

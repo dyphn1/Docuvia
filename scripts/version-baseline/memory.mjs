@@ -1,18 +1,27 @@
 // Memory of every command, all of its processes together, for two or more versions in turns.
 //
-//   node scripts/version-baseline/memory.mjs <projects> <rounds> <version or .tgz>...
-//   ONLY=init node …        measures that command only
-//   node memory.mjs D:\work\project 1 1.39.2 1.39.9
+//   node scripts/version-baseline/memory.mjs <projects> [rounds] [version...]
+//   node scripts/version-baseline/memory.mjs rust-analyzer,hugo
+//   node scripts/version-baseline/memory.mjs D:\work\project 1 1.39.2 .
 //
-// A project is a name below or a folder with a repository. It works on copies in the temporary
-// folder and changes nothing in the original. This file needs nothing else of the repository.
-// On Windows it counts committed private memory, which is what runs out there.
+// A project is a name below or a folder with a repository; it works on copies in the temporary
+// folder and changes nothing in the original. A version is one on npm, a .tgz, or the folder of a
+// built Docuvia repository; without one it is this repository. ONLY=init measures init alone.
+// On Windows it counts committed private memory, which is what runs out there, and compares with
+// windows-memory.json.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const [names, rounds, ...versions] = process.argv.slice(2);
+const here = path.dirname(fileURLToPath(import.meta.url));
+const [names, rounds = 2, ...given] = process.argv.slice(2);
+if (!names) throw new Error("name a project, for example hugo");
+const versions = given.length ? given : [path.resolve(here, "../..")];
+const isPath = (version) => fs.existsSync(version);
+const nameOf = (version) =>
+  isPath(version) ? path.basename(path.resolve(version)) : version;
 const PROJECTS = {
   requests: ["psf/requests", "v2.32.3", "src/requests/sessions.py", "#", "get"],
   ripgrep: [
@@ -90,7 +99,9 @@ function install(version, i) {
       "-g",
       "--no-audit",
       "--no-fund",
-      /\.tgz$/.test(version) ? path.resolve(version) : `docuvia@${version}`,
+      isPath(version)
+        ? path.resolve(version, version.endsWith(".tgz") ? "" : "artifacts/cli")
+        : `docuvia@${version}`,
     ],
     { env, shell: windows, stdio: "inherit" },
   );
@@ -100,7 +111,7 @@ function install(version, i) {
   env[key] = bin + path.delimiter + env[key];
   delete env.CI;
   const cli = path.join(root, "node_modules/docuvia/dist/cli.js");
-  return { name: /\.tgz$/.test(version) ? "candidate" : version, env, cli };
+  return { name: nameOf(version), env, cli };
 }
 
 const results = {};
@@ -229,7 +240,7 @@ const cell = (rows = []) =>
   rows.length
     ? `${median(rows.map((r) => r.all))} / ${median(rows.map((r) => r.one))} / ${median(rows.map((r) => r.seconds)).toFixed(1)}`
     : "";
-const columns = versions.map((v) => (/\.tgz$/.test(v) ? "candidate" : v));
+const columns = versions.map(nameOf);
 const table = [
   `${process.platform}, Node ${process.version}, ${Math.round(os.totalmem() / 2 ** 30)} GB. MB of all processes / MB of the largest / seconds`,
   "",
@@ -243,3 +254,24 @@ const table = [
 console.log(table);
 if (process.env.GITHUB_STEP_SUMMARY)
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${table}\n`);
+
+if (windows) {
+  // Runs differ: the same rule as in compare.mjs.
+  const known = JSON.parse(
+    fs.readFileSync(path.join(here, "windows-memory.json"), "utf8"),
+  );
+  const last = columns.at(-1);
+  let worse = 0;
+  for (const [key, by] of Object.entries(results)) {
+    const [project, action] = key.split(" | ");
+    const usual = known.projects[project]?.[action];
+    if (!usual || !by[last]) continue;
+    const limit = Math.round(usual + Math.max(30, usual * 0.2));
+    const now = median(by[last].map((run) => run.all));
+    if (now > limit) worse++;
+    console.log(
+      `${now > limit ? "WORSE" : "ok   "} ${key}: ${now} MB, ${known.version} needed ${usual}, limit ${limit}`,
+    );
+  }
+  process.exitCode = worse ? 1 : 0;
+}

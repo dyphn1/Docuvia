@@ -1001,7 +1001,10 @@ export class GitLocalProvider implements IGitProvider {
         return await changed(GIT_ARG.ROOT, GIT_ARG.END_OF_OPTIONS, sha);
       }
       if (parents === 1) return [];
-      return await changed(GIT_ARG.END_OF_OPTIONS, `${sha}^1`, sha);
+      // At the edge of a shallow clone the branch it was made on is not here.
+      return await changed(GIT_ARG.END_OF_OPTIONS, `${sha}^1`, sha).catch(
+        () => [],
+      );
     } catch (err) {
       throw DocuviaError.wrap(
         ErrorCodes.GIT_COMMAND_FAILED,

@@ -10,6 +10,11 @@ import {
   CopilotPlatform,
 } from "../../../src/platforms/index.js";
 import { removeBlock } from "../../../src/utils/fs-utils.js";
+import { uninstallSkills } from "../../../src/skills/install-skills.js";
+
+vi.mock("../../../src/skills/install-skills.js", () => ({
+  uninstallSkills: vi.fn(() => []),
+}));
 
 vi.mock("../../../src/utils/fs-utils.js", () => ({
   removeBlock: vi.fn().mockResolvedValue(false),
@@ -215,6 +220,20 @@ describe("uninstallCommand", () => {
     expect(mockClean).toHaveBeenCalled();
     expect(ui.warn).toHaveBeenCalledWith(
       expect.stringContaining("git hooks removal"),
+    );
+    expect(process.exitCode).toBe(1);
+  });
+
+  it("[error-handling] fails when the skill files cannot be removed", async () => {
+    mockClean.mockResolvedValue({ deleted: true, message: "ok" } as never);
+    vi.mocked(uninstallSkills).mockImplementationOnce(() => {
+      throw new Error("EACCES");
+    });
+
+    await uninstallCommand("/workspace", undefined, false, false, true);
+
+    expect(ui.warn).toHaveBeenCalledWith(
+      expect.stringContaining("skill files removal"),
     );
     expect(process.exitCode).toBe(1);
   });

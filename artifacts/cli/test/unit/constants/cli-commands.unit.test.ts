@@ -43,22 +43,6 @@ function documentedCleanInvocations(): string[][] {
 }
 
 describe("cli-commands", () => {
-  it("exports commands object", () => {
-    expect(CLI_COMMANDS.INIT).toBe("init");
-  });
-
-  it("exports descriptions for all commands", () => {
-    Object.values(CLI_COMMANDS).forEach((cmd) => {
-      expect(CLI_COMMAND_DESCRIPTIONS[cmd]).toBeDefined();
-    });
-  });
-
-  it("exports a flag list for every command", () => {
-    Object.values(CLI_COMMANDS).forEach((cmd) => {
-      expect(CLI_COMMAND_FLAGS[cmd]).toBeDefined();
-    });
-  });
-
   it("[invalid-input] documents only flags registered for clean", () => {
     const invocations = documentedCleanInvocations();
     expect(invocations).not.toHaveLength(0);

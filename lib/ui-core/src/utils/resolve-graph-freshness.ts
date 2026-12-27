@@ -1,7 +1,9 @@
 import {
   docuviaFactory,
   GitConstants,
+  isDiscoverableSourceFile,
   TOKENS,
+  type IGitProvider,
   type IGraphStore,
 } from "@workspace/contracts";
 import type { GraphFreshness } from "../workflows/status/status-result.js";
@@ -19,6 +21,18 @@ export interface ResolvedGraphFreshness {
   graphSourceSha?: string;
   /** Source `HEAD`; present whenever `state` is `fresh` or `stale`. */
   headSha?: string;
+}
+
+/** An empty graph can carry the sha of `HEAD`: it was shared before anything was analyzed. It is
+ *  complete only when there is no source file. */
+export async function isGraphComplete(
+  workspaceRoot: string,
+  store: IGraphStore,
+  git: IGitProvider,
+): Promise<boolean> {
+  if (store.projects.getFirst() && store.graph.count().l2Nodes > 0) return true;
+  const files = await git.listTrackedFilesWithBlobHash(workspaceRoot);
+  return ![...files.keys()].some(isDiscoverableSourceFile);
 }
 
 const UNKNOWN: ResolvedGraphFreshness = { state: GraphFreshnessStates.UNKNOWN };
@@ -45,7 +59,8 @@ export async function resolveGraphFreshness(
     if (!graphSourceSha) return UNKNOWN;
     return {
       state:
-        graphSourceSha === headSha
+        graphSourceSha === headSha &&
+        (await isGraphComplete(workspaceRoot, store, git))
           ? GraphFreshnessStates.FRESH
           : GraphFreshnessStates.STALE,
       graphSourceSha,

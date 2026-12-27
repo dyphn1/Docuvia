@@ -134,7 +134,7 @@ const COMMAND_HELP: Record<CliCommand, CommandHelp> = {
       {
         flag: CLI_FLAGS.LIMIT,
         value: "<number>",
-        text: "Show at most this many callers and callees",
+        text: "Show at most this many results, callers and callees; 1 or more",
       },
       EXPLAIN,
       ASK,
@@ -153,7 +153,7 @@ const COMMAND_HELP: Record<CliCommand, CommandHelp> = {
     flags: [
       {
         flag: CLI_FLAGS.FIX,
-        text: "Repair Git hooks of an older version; nothing else is changed",
+        text: "Repair Git hooks that are outdated, doubled or not executable; nothing else is changed",
       },
       {
         flag: CLI_FLAGS.CONFLICTS,
@@ -276,7 +276,11 @@ const COMMAND_HELP: Record<CliCommand, CommandHelp> = {
     summary: "Write the graph to topology.json and topology.html",
     usage: ["[flags]"],
     flags: [
-      { flag: CLI_FLAGS.OUT, value: "<folder>", text: "Where to write them" },
+      {
+        flag: CLI_FLAGS.OUT,
+        value: "<folder>",
+        text: "Where to write them, inside this repository (default .docuvia)",
+      },
       { flag: CLI_FLAGS.JSON_ONLY, text: "Write topology.json only" },
       {
         flag: CLI_FLAGS.COLLAPSE,

@@ -2279,6 +2279,7 @@ describe("DoctorWorkflow", () => {
         skipLogs: true,
         skipLlm: true,
         llmBaseUrl: "http://localhost",
+        llmModel: "test-model",
       });
 
       expect(result.diagnostics["tier_c_queue"].status).toBe(
@@ -2288,6 +2289,42 @@ describe("DoctorWorkflow", () => {
         "no drain has ever completed",
       );
       expect(result.allPassed).toBe(false);
+    });
+
+    it("[boundary] reports PASS for a stuck queue when there is a URL but no model, like llm_reachability", async () => {
+      registerPassingDbRunners();
+      registerStore([
+        {
+          kind: TierCCandidateKinds.COMMIT_MESSAGE,
+          target: "sha1",
+          commitSha: "sha1",
+          message: "feat: add x",
+        },
+      ]);
+      vi.mocked(fs.readFile).mockResolvedValue(
+        JSON.stringify({
+          event: "analyze.tierC.summary",
+          ts: new Date().toISOString(),
+          processed: 0,
+          persisted: 0,
+        }) + "\n",
+      );
+
+      const run = (llmModel?: string) =>
+        new DoctorWorkflow("/test", logger).execute({
+          skipGit: true,
+          skipLogs: true,
+          skipLlm: true,
+          llmBaseUrl: "http://localhost",
+          llmModel,
+        });
+
+      const { diagnostics } = await run();
+      expect(diagnostics["tier_c_queue"].status).toBe(DiagnosticStatus.PASS);
+      const withModel = await run("test-model");
+      expect(withModel.diagnostics["tier_c_queue"].status).toBe(
+        DiagnosticStatus.FAIL,
+      );
     });
 
     it("[boundary] says 'Not enabled' when items wait but nothing has ever run (#641)", async () => {
@@ -2348,6 +2385,7 @@ describe("DoctorWorkflow", () => {
         skipLogs: true,
         skipLlm: true,
         llmBaseUrl: "http://localhost",
+        llmModel: "test-model",
       });
 
       expect(result.diagnostics["tier_c_queue"].status).toBe(
@@ -2384,6 +2422,7 @@ describe("DoctorWorkflow", () => {
         skipLogs: true,
         skipLlm: true,
         llmBaseUrl: "http://localhost",
+        llmModel: "test-model",
       });
 
       expect(result.diagnostics["tier_c_queue"].status).toBe(
@@ -2499,6 +2538,7 @@ describe("DoctorWorkflow", () => {
         skipGit: true,
         skipLogs: true,
         llmBaseUrl: "http://127.0.0.1:8317",
+        llmModel: "test-model",
       });
 
       expect(result.diagnostics["l2_semantic_coverage"].status).toBe(
@@ -2545,6 +2585,7 @@ describe("DoctorWorkflow", () => {
           skipLogs: true,
           skipLlm: true,
           llmBaseUrl: "http://127.0.0.1:8317",
+          llmModel: "test-model",
         });
 
         for (const key of ["l2_semantic_coverage", "tier_b_coverage"]) {
@@ -2570,6 +2611,7 @@ describe("DoctorWorkflow", () => {
         skipLogs: true,
         skipLlm: true,
         llmBaseUrl: "http://127.0.0.1:8317",
+        llmModel: "test-model",
       });
 
       expect(result.diagnostics["l2_semantic_coverage"]).toMatchObject({

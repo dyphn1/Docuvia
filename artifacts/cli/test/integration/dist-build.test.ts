@@ -90,6 +90,26 @@ describe("dist/cli.js (compiled build, run via plain `node` — not tsx)", () =>
   });
 
   it(
+    "[invalid-input] warns on a Node version that is too old, on stderr only",
+    async () => {
+      const pretend = encodeURIComponent(
+        'Object.defineProperty(process.versions, "node", { value: "20.20.2" })',
+      );
+      const old = await sandbox.runDistCli(["--version"], {
+        env: { NODE_OPTIONS: `--import=data:text/javascript,${pretend}` },
+      });
+      const current = await sandbox.runDistCli(["--version"]);
+
+      expect(old.stderr).toContain(
+        "needs Node.js 22 or newer; this is 20.20.2",
+      );
+      expect(old.stdout).toBe(current.stdout);
+      expect(current.stderr).not.toContain("needs Node.js");
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
     "[happy][state-diff] loads the packaged Q1 certification in the bundled CLI and records its trusted status",
     async () => {
       const init = await sandbox.runDistCli(["init"]);

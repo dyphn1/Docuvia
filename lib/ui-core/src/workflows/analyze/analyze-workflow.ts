@@ -15,7 +15,6 @@ import {
   CALLS_PROJECTION_CALLER_POLICY_META_KEY_PREFIX,
   CallsProjectionCallerPolicies,
   resolveActiveCallsProjectionCallerPolicy,
-  isDiscoverableSourceFile,
 } from "@workspace/contracts";
 import { GitConstants, parseSourceTrailer } from "@workspace/contracts";
 import {
@@ -33,6 +32,7 @@ import {
   type AnalyzeResult,
   type ExtractedDecision,
 } from "./analyze-result.js";
+import { isGraphComplete } from "../../utils/resolve-graph-freshness.js";
 import { listDirtyFiles } from "../../utils/resolve-dirty-worktree.js";
 import { resolveDbPath } from "../../utils/resolve-db-path.js";
 import { seedProjectRow } from "../init/seed-project-row.js";
@@ -265,7 +265,6 @@ export class AnalyzeWorkflow {
     // branches below, before any of them run.
     await this.maybeLogTierBCommitCapNudge(store);
 
-    // An empty graph can carry the current sha: it was shared before anything was analyzed.
     const project = store.projects.getFirst();
     const isEmpty = !project || store.graph.count().l2Nodes === 0;
 
@@ -276,7 +275,7 @@ export class AnalyzeWorkflow {
     // the message/log line, it never changes the noop outcome itself.
     if (
       isAlreadyIngestedHead(headSha, lastIngestedSha, this.options) &&
-      (await this.isComplete(isEmpty, git))
+      (await isGraphComplete(workspaceRoot, store, git))
     ) {
       const dirtyWorktree = (await listDirtyFiles(workspaceRoot)).length > 0;
       logger.info(
@@ -460,16 +459,6 @@ export class AnalyzeWorkflow {
       policy: resolveActiveCallsProjectionCallerPolicy(process.env),
     });
     return await runFullIngestion({ workspaceRoot, logger, store, git });
-  }
-
-  /** An empty graph is complete only when there is no source file. */
-  private async isComplete(
-    isEmpty: boolean,
-    git: IGitProvider,
-  ): Promise<boolean> {
-    if (!isEmpty) return true;
-    const files = await git.listTrackedFilesWithBlobHash(this.workspaceRoot);
-    return ![...files.keys()].some(isDiscoverableSourceFile);
   }
 
   /**

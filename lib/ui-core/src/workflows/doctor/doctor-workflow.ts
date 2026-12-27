@@ -184,12 +184,10 @@ export class DoctorWorkflow {
       // Issues #134/#135/#137/#139: the graph-health cohort -- pulled into a separate method so
       // their `skipX || skipY` gates don't push `execute()`'s own cyclomatic complexity over the
       // ESLint budget (same reason `runOrSkip` exists).
-      ...(await this.runGraphHealthDiagnostics(
-        diagnostics,
-        skipDb,
-        skipGit,
+      ...(await this.runGraphHealthDiagnostics(diagnostics, skipDb, skipGit, [
         llmBaseUrl,
-      )),
+        llmModel,
+      ])),
     ];
 
     // §10c's doctor-half backup (T4) only needs the db as of §9m item 1 (the commit-cap's metric
@@ -234,19 +232,21 @@ export class DoctorWorkflow {
     diagnostics: Record<string, DiagnosticResult>,
     skipDb: boolean,
     skipGit: boolean,
-    llmBaseUrl: string | undefined,
+    llmSettings: readonly (string | undefined)[],
   ): Promise<boolean[]> {
+    // `analyze` needs the URL and the model, so one alone enables nothing.
+    const isLlmConfigured = llmSettings.every(Boolean);
     return [
       // Issue #134: the permanently-stuck Tier C queue (non-empty + a last drain that processed
       // nothing) -- db-only, gated on skipDb.
       await this.runOrSkip(skipDb, () =>
-        this.runTierCQueueDiagnostic(diagnostics, Boolean(llmBaseUrl)),
+        this.runTierCQueueDiagnostic(diagnostics, isLlmConfigured),
       ),
       // Issue #135: L2 semantic coverage -- db-only, gated on skipDb. FAILs only when Tier C is
-      // configured (`llmBaseUrl`): an AST-only graph with no LLM enrichment is structural-only by
+      // configured (URL and model): an AST-only graph with no LLM enrichment is structural-only by
       // design, and doctor must not permanently red a setup that can't write descriptions.
       await this.runOrSkip(skipDb, () =>
-        this.runL2SemanticCoverageDiagnostic(diagnostics, llmBaseUrl),
+        this.runL2SemanticCoverageDiagnostic(diagnostics, isLlmConfigured),
       ),
       // Issue #134/#42: agent-authored decisions stranded in the staging file. Reads one JSON
       // file -- no db, no git, no LLM -- so it is gated on nothing and still reports when the
@@ -1434,13 +1434,13 @@ export class DoctorWorkflow {
    *  the gap `graph_empty` (count-only) can't see: a graph can be fully ingested yet semantically
    *  empty (0/6285 in issue #135's live state), so `query` returns exact matches with zero
    *  content. FAILs below `DEFAULT_L2_SEMANTIC_COVERAGE_FAIL_THRESHOLD` only when Tier C is
-   *  configured (`llmBaseUrl`) -- an AST-only graph with no LLM enrichment configured is
+   *  configured (URL and model) -- an AST-only graph with no LLM enrichment configured is
    *  structural-only by design, reported as a visible PASS, not a defect. A missing/unopenable db
    *  degrades to silently skipped, never a doctor crash.
    */
   private async runL2SemanticCoverageDiagnostic(
     diagnostics: Record<string, DiagnosticResult>,
-    llmBaseUrl: string | undefined,
+    isLlmConfigured: boolean,
   ): Promise<boolean> {
     if (!docuviaFactory.has(TOKENS.GraphStoreOpener)) return true;
 
@@ -1453,7 +1453,7 @@ export class DoctorWorkflow {
       });
 
       const { totalNodes, describedNodes } = store.graph.getSemanticCoverage();
-      if (llmBaseUrl && (await this.hasNeverEnriched(store))) {
+      if (isLlmConfigured && (await this.hasNeverEnriched(store))) {
         diagnostics[DOCTOR_DIAGNOSTIC_KEYS.L2_SEMANTIC_COVERAGE] = {
           status: DiagnosticStatus.PASS,
           message: DOCTOR_MESSAGES.L2_SEMANTIC_COVERAGE_NOT_ENABLED(
@@ -1466,14 +1466,11 @@ export class DoctorWorkflow {
       const coverage = totalNodes > 0 ? describedNodes / totalNodes : 1;
       const belowThreshold =
         coverage < GitConstants.DEFAULT_L2_SEMANTIC_COVERAGE_FAIL_THRESHOLD;
-      // A structural-only graph (Tier C not configured -- empty-string env counts as not
-      // configured, same falsy test as the message branch above) is a legitimate state, not a
+      // A structural-only graph (Tier C not configured) is a legitimate state, not a
       // defect -- FAIL only when the LLM enrichment pass is configured yet descriptions never
       // materialized.
-      const tierCConfigured = Boolean(llmBaseUrl);
-
       diagnostics[DOCTOR_DIAGNOSTIC_KEYS.L2_SEMANTIC_COVERAGE] = belowThreshold
-        ? tierCConfigured
+        ? isLlmConfigured
           ? {
               status: DiagnosticStatus.FAIL,
               message: DOCTOR_MESSAGES.L2_SEMANTIC_COVERAGE_LOW(
@@ -1497,7 +1494,7 @@ export class DoctorWorkflow {
               totalNodes,
             ),
           };
-      return !(belowThreshold && tierCConfigured);
+      return !(belowThreshold && isLlmConfigured);
     } catch {
       // db not found/unopenable (already covered by db_found's own FAIL) -- silently skipped,
       // never a doctor crash.

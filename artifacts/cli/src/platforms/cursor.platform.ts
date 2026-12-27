@@ -8,6 +8,8 @@ import {
   CURSOR_PLUGIN_HOOKS_DIR,
   DOCUVIA_HOOK_JS,
   HOOKS_JSON,
+  HOOK_MATCHER,
+  OLD_HOOK_MATCHER,
   DOCUVIA_HOOK_CJS_FILENAME,
   HOOKS_CONFIG_FILENAME,
   CURSOR_MCP_CONFIG_PATH,
@@ -23,6 +25,16 @@ import { writeHookScript, writeOrAppend } from "../utils/fs-utils.js";
 
 const HOOK_JS_EXTENSION = ".js";
 const HOOK_CJS_EXTENSION = ".cjs";
+
+const STOCK_HOOKS_JSON = HOOKS_JSON.replace(
+  /\${HOOKS_DIR}/g,
+  CURSOR_PLUGIN_HOOKS_DIR,
+).replace(HOOK_JS_EXTENSION, HOOK_CJS_EXTENSION);
+/** What versions before #647 wrote. */
+const OLD_STOCK_HOOKS_JSON = STOCK_HOOKS_JSON.replace(
+  HOOK_MATCHER,
+  OLD_HOOK_MATCHER,
+);
 
 export class CursorPlatform extends BasePlatform {
   readonly name = PLATFORM_NAME_CURSOR;
@@ -40,13 +52,16 @@ export class CursorPlatform extends BasePlatform {
       DOCUVIA_HOOK_JS,
     );
 
-    let cursorHooksConfig = HOOKS_JSON.replace(
-      /\${HOOKS_DIR}/g,
-      CURSOR_PLUGIN_HOOKS_DIR,
-    ).replace(HOOK_JS_EXTENSION, HOOK_CJS_EXTENSION);
+    const hooksJsonPath = path.join(cursorHooksPath, HOOKS_CONFIG_FILENAME);
+    const existing = await fs
+      .readFile(hooksJsonPath, UTF8_ENCODING)
+      .catch(() => "");
+    if (existing.trim() === OLD_STOCK_HOOKS_JSON) {
+      await fs.writeFile(hooksJsonPath, STOCK_HOOKS_JSON);
+    }
     await writeOrAppend(
-      path.join(cursorHooksPath, HOOKS_CONFIG_FILENAME),
-      cursorHooksConfig,
+      hooksJsonPath,
+      STOCK_HOOKS_JSON,
       DOCUVIA_HOOK_CJS_FILENAME,
     );
   }
@@ -100,12 +115,7 @@ export class CursorPlatform extends BasePlatform {
     let removedHookJson = false;
     try {
       const content = await fs.readFile(hooksJsonPath, UTF8_ENCODING);
-      if (
-        content.trim() ===
-        HOOKS_JSON.replace(/\$\{HOOKS_DIR\}/g, CURSOR_PLUGIN_HOOKS_DIR)
-          .replace(HOOK_JS_EXTENSION, HOOK_CJS_EXTENSION)
-          .trim()
-      ) {
+      if ([STOCK_HOOKS_JSON, OLD_STOCK_HOOKS_JSON].includes(content.trim())) {
         await fs.unlink(hooksJsonPath);
         removedHookJson = true;
       }

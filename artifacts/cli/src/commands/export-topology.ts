@@ -1,3 +1,4 @@
+import { lstatSync, realpathSync } from "node:fs";
 import fs from "fs/promises";
 import path from "path";
 import process from "process";
@@ -55,6 +56,26 @@ export function resolveOutDir(
   return outDir;
 }
 
+/**
+ * A link inside the repository can lead out of it, and writing follows links. Called before
+ * anything is written; the part of the path that does not exist yet cannot be a link.
+ */
+function assertNoLinkOutside(target: string, workspaceRoot: string): void {
+  let existing = target;
+  while (!lstatSync(existing, { throwIfNoEntry: false })) {
+    existing = path.dirname(existing);
+  }
+  const root = realpathSync(workspaceRoot);
+  // Throws for a link to something that does not exist, which writing would create.
+  const real = realpathSync(existing);
+  if (real !== root && !real.startsWith(root + path.sep)) {
+    throw new DocuviaError(
+      ErrorCodes.FS_PATH_TRAVERSAL,
+      `"${target}" leads through a link to "${real}", outside the workspace root "${root}"`,
+    );
+  }
+}
+
 /** Prints the export's stats/paths as separate lines instead of one run-on sentence -- mirrors
  *  hydrate/snapshot's spinner-succeeds-with-a-short-message-then-details-below convention. */
 function printExportDetails(graph: TopologyGraph, htmlPath?: string): void {
@@ -95,6 +116,11 @@ export async function exportTopologyCommand(
   try {
     // Validate --out before doing any work so an escaping path fails fast (issue #179 review).
     outDir = resolveOutDir(options.out, path.resolve(cwd));
+    if (options.out) {
+      for (const name of [TOPOLOGY_JSON_FILENAME, TOPOLOGY_HTML_FILENAME]) {
+        assertNoLinkOutside(path.join(outDir, name), path.resolve(cwd));
+      }
+    }
     graph = await docuviaApi.exportTopology(scopeId, logger);
 
     // Issue #71: async fs APIs — the sync variants block the event loop on every export.

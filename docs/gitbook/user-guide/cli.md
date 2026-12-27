@@ -28,6 +28,27 @@ The CLI is built with a script-first philosophy. Commands execute non-interactiv
 
 > **Interactive Prompts (`--interactive`)**: A command stops with an error when a required argument is missing. With `--interactive`, on a terminal outside CI, `query` and `publish` ask for it, `init` and `clean` ask for confirmation, and `uninstall` lets you choose the integrations.
 >
+> **Errors**: `docuvia` alone prints the list of commands. An unknown command, an unknown flag, or a flag without the value it needs stops with exit code 1 before anything runs, and says how to see the usage.
+>
 > **Strict Repo-Scoped Boundaries**: Commands will never modify machine-global state (e.g., OS configurations). All actions and artifacts are strictly confined to your current workspace.
 >
 > **Structured logs**: Every one-shot command writes a JSONL run log to `.docuvia/logs/<command>.log` — one line per event (`.start`, `.summary`, `.error`) — useful for auditing headless AI agent runs.
+
+## Environment variables
+
+A number that cannot be used is ignored.
+
+| Variable                                                                                                                         | Default                         | Effect                                                                                                                                                |
+| -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LOG_LEVEL`                                                                                                                      | `warn`                          | Detail of the JSON log on `stderr`: `silent`, `fatal`, `error`, `warn`, `info`, `debug` or `trace`.                                                   |
+| `DOCUVIA_PRETTY_LOGS`                                                                                                            | off                             | `1` makes that log readable. Needs the package `pino-pretty`.                                                                                         |
+| `DOCUVIA_WORKSPACE_ROOT`                                                                                                         | current folder                  | The project of the [MCP server](cli/mcp.md).                                                                                                          |
+| `DOCUVIA_LSP_BINARY`, `DOCUVIA_LSP_ARGS`, `DOCUVIA_LSP_TIMEOUT_MS`, `DOCUVIA_LSP_MAX_PROCESSES`                                  | see [`analyze`](cli/analyze.md) | The language server.                                                                                                                                  |
+| `DOCUVIA_TIER_B_COMMIT_CAP`                                                                                                      | 512000                          | After this many bytes of changed source, `analyze` reminds you to run the language server step. It does not limit that step.                          |
+| `AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL`, `AI_DOCUVIA_INTEGRATIONS_OPENAI_API_KEY`, `AI_DOCUVIA_MODEL`, `AI_DOCUVIA_FAST_MODEL` | none                            | The LLM. It is used only when the URL and a model are set.                                                                                            |
+| `DOCUVIA_TIER_C_DAILY_CALL_CAP`                                                                                                  | 50                              | LLM calls per day for the queue that `analyze --escalate-to-lsp` works off.                                                                           |
+| `DOCUVIA_TIER_C_DAILY_TOKEN_CAP`                                                                                                 | 100000                          | Estimated tokens per day for it.                                                                                                                      |
+| `DOCUVIA_TIER_C_WALL_CLOCK_MS`                                                                                                   | 12000                           | Milliseconds per run.                                                                                                                                 |
+| `DOCUVIA_TIER_C_ITEM_CAP`                                                                                                        | 20                              | Items per run.                                                                                                                                        |
+| `DOCUVIA_TIER_C_LOAD_THRESHOLD`                                                                                                  | 0.8                             | The queue waits while the load per processor core is higher.                                                                                          |
+| `DOCUVIA_CALLS_CALLER_POLICY`                                                                                                    | `scope-resolver-v1`             | For evaluation only: how a call is assigned to its caller. The others are `exact-enclosing-v1` and `exact-enclosing-v2`. A change rebuilds the graph. |

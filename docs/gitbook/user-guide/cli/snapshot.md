@@ -14,6 +14,8 @@ _(This command does not accept any options, arguments, or flags.)_
 
 ## Under the Hood
 
+Nothing is written when the graph is empty, or when the branch already holds the graph of the current commit.
+
 When you run `docuvia snapshot`:
 
 1. **Serialization**: The current state of `local.db` is read and serialized into `JSONL` (JSON Lines) and granular Markdown files.
@@ -26,7 +28,7 @@ _(Note: the `post-commit` hook runs `docuvia analyze`, not this command. The `pr
 
 ## Examples
 
-Manually force a snapshot export:
+Save the graph now:
 
 ```bash
 docuvia snapshot

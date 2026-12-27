@@ -17,7 +17,7 @@ docuvia impact <target>
 ### Flags
 
 - `--format=<human|json>`: Specify the output format. `human` (default) renders the blast-radius table and risk level; `json` emits the structured `ImpactResult` verbatim (`blastRadius`, `riskLevel`, optional `epistemic`/`riskNote`/`dynamicEvidence`/`dynamicEvidenceUnavailable`/`tierBCoverage`/`coverageNote`) as pure JSON on stdout with the banner/spinner suppressed. When the target doesn't resolve, `--format=json` prints the JSON literal `null` (exit `0`), so a consumer can distinguish "not found" from "found but zero dependents". An unknown value fails fast with a list of the available formats.
-- `--explain-resolution`: Include complete per-call-site resolver, verification, dependency, and candidate evidence on call edges. By default, call edges expose a bounded certainty summary; MCP impact accepts the equivalent `explainResolution: true` detail parameter.
+- `--explain-resolution`: With `--format=json`, include complete per-call-site resolver, verification, dependency, and candidate evidence on call edges; the default output shows a summary of it. By default, call edges expose a bounded certainty summary; MCP impact accepts the equivalent `explainResolution: true` detail parameter.
 - `--ignore-uncommitted`: Compare the graph with `HEAD` only and leave uncommitted changes out of the answer. MCP impact and status accept `ignoreUncommitted: true`.
 
 ## Empty results are UNKNOWN, not zero (issue #192)

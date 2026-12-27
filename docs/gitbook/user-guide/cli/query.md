@@ -19,8 +19,8 @@ docuvia query [search_query] [flags]
 ### Flags
 
 - `--format=<human|prompt|json>`: Specify the output format. `human` formats the output into a terminal-friendly list, `prompt` packages the results into a strict `<docuvia_context>` XML block optimized for safe prompt injection, and `json` emits the structured `LocalQueryResult` verbatim (pure JSON on stdout, no banner/spinner — for scripted/agent use). An unknown value fails fast with a list of the available formats.
-- `--limit=<number>`: Limit the number of search results returned.
-- `--explain-resolution`: Include the complete per-call-site resolver, verification, dependency, and candidate evidence for call edges. By default, call edges show a bounded certainty summary: likely results include confidence and up to two alternatives, while ambiguous results include at most three ordered candidates.
+- `--limit=<number>`: Show at most this many results (default 10), and at most this many callers and this many callees; `1` or more. The number of callers and callees left out is shown. Without the flag, all callers and callees are shown.
+- `--explain-resolution`: With `--format=json` or `--format=prompt`, include the complete per-call-site resolver, verification, dependency, and candidate evidence for call edges; the default output shows a summary of it. By default, call edges show a bounded certainty summary: likely results include confidence and up to two alternatives, while ambiguous results include at most three ordered candidates.
 - `--interactive`, `-i`: Opt-in to interactive prompts (e.g. to prompt for the missing `<search_query>`).
 
 ## Under the Hood

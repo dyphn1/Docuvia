@@ -99,6 +99,43 @@ describe("exportTopologyCommand", () => {
     expect(fs.existsSync(path.join(outDir, "topology.json"))).toBe(true);
   });
 
+  // Windows needs a special right to create links to files.
+  it.skipIf(process.platform === "win32").each([
+    ["a folder", "maps", "maps"],
+    ["a file", "maps/topology.json", "maps"],
+    ["a file that does not exist", "maps/topology.html", "maps"],
+  ])(
+    "[error-handling] writes nothing through a link to %s outside",
+    async (kind, link, out) => {
+      const outside = fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-other-"));
+      try {
+        const file = path.join(outside, "file");
+        if (kind === "a file") fs.writeFileSync(file, "mine");
+        fs.mkdirSync(path.dirname(path.join(tmpDir, link)), {
+          recursive: true,
+        });
+        fs.symlinkSync(
+          kind === "a folder" ? outside : file,
+          path.join(tmpDir, link),
+        );
+        const before = fs.readdirSync(outside);
+        mockExportTopology.mockResolvedValue(sampleGraph);
+
+        await exportTopologyCommand({ out }, tmpDir);
+
+        expect(spinnerFail).toHaveBeenCalled();
+        expect(process.exitCode).toBe(1);
+        expect(fs.readdirSync(outside)).toEqual(before);
+        if (kind === "a file") {
+          expect(fs.readFileSync(file, "utf8")).toBe("mine");
+        }
+      } finally {
+        process.exitCode = undefined;
+        fs.rmSync(outside, { recursive: true, force: true });
+      }
+    },
+  );
+
   it("calls spinner.fail when docuviaApi.exportTopology() throws", async () => {
     mockExportTopology.mockRejectedValue(new Error("boom"));
 

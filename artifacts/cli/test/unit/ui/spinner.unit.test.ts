@@ -54,6 +54,23 @@ describe("spinner", () => {
     },
   );
 
+  it("[invalid-input] an empty text is printed as it is, and keeps the one before when none is given", async () => {
+    process.stderr.isTTY = false;
+    await prepareSpinner();
+    capture();
+    createSpinner("Working").start().succeed("");
+    createSpinner("Working").succeed(undefined);
+    expect(lines).toEqual(["- Working\n", "✔ \n", "✔ Working\n"]);
+  });
+
+  it("[error-handling] a failure after a success is still printed", async () => {
+    process.stderr.isTTY = false;
+    await prepareSpinner();
+    capture();
+    createSpinner("Working").succeed("Done").fail("Then broken");
+    expect(lines).toEqual(["✔ Done\n", "✖ Then broken\n"]);
+  });
+
   it("[state-diff] on a terminal the library draws it", async () => {
     process.stderr.isTTY = true;
     vi.stubEnv("CI", "");

@@ -2,6 +2,12 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.39.7](https://github.com/dyphn1/Docuvia/compare/v1.39.6...v1.39.7) (2026-12-27)
+
+### Bug Fixes
+
+- **cli:** keep files of the user on uninstall, and repair what the static analysis found ([40add2b](https://github.com/dyphn1/Docuvia/commit/40add2b61d4d4979e5de75793fdc3255641b9e27)), closes [#647](https://github.com/dyphn1/Docuvia/issues/647) [#640](https://github.com/dyphn1/Docuvia/issues/640)
+
 ## [1.39.6](https://github.com/dyphn1/Docuvia/compare/v1.39.5...v1.39.6) (2026-12-27)
 
 ### Bug Fixes

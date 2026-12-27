@@ -1,0 +1,32 @@
+name: Memory on Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "measure/**"
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        projects: ["ripgrep,hugo", "rust-analyzer"]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - name: Pack
+        shell: bash
+        run: cd artifacts/cli && npm pack --ignore-scripts --pack-destination ../.. && cd ../.. && mv docuvia-*.tgz candidate.tgz
+      - run: node scripts/version-baseline/memory.mjs ${{ matrix.projects }} 2 1.39.2 candidate.tgz

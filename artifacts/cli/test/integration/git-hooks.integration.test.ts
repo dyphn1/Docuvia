@@ -1,0 +1,109 @@
+import fs from "node:fs";
+import path from "node:path";
+import { execa } from "execa";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SUBPROCESS_TEST_TIMEOUT_MS } from "@workspace/contracts/testing/timeouts";
+import { TestSandbox } from "../support/sandbox.js";
+
+/** The hooks that `init` installs, started by a real commit and a real push. Only `npx` is a stand-in
+ *  that writes down what it was asked to run. */
+describe("the installed Git hooks", () => {
+  let sandbox: TestSandbox;
+  let bin: string;
+
+  /** @param failing the commands that end with an error */
+  const writeNpx = (failing: string) =>
+    fs.writeFileSync(
+      path.join(bin, "npx"),
+      `#!/bin/sh\necho "$*" >> "$DOCUVIA_TEST_CALLS"\ncase "$*" in\n  ${failing}) exit 1 ;;\nesac\n`,
+      { mode: 0o755 },
+    );
+  const calls = () =>
+    fs
+      .readFileSync(path.join(bin, "calls"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => line.replace("--no-install docuvia ", ""));
+  const git = (...args: string[]) => {
+    const PATH = Object.keys(process.env).find((k) => /^path$/i.test(k))!;
+    return execa("git", args, {
+      cwd: sandbox.dir,
+      env: {
+        [PATH]: `${bin}${path.delimiter}${process.env[PATH]}`,
+        DOCUVIA_TEST_CALLS: path.join(bin, "calls").replaceAll("\\", "/"),
+      },
+    });
+  };
+
+  beforeEach(async () => {
+    sandbox = new TestSandbox();
+    await sandbox.setup({
+      initGit: true,
+      files: { "a.ts": "export const a = 1;\n", ".git/test/calls": "" },
+    });
+    bin = path.join(sandbox.dir, ".git/test");
+    await sandbox.runGit(["add", "-A"]);
+    await sandbox.runGit(["commit", "-qm", "initial"]);
+    await sandbox.runGit(["init", "-q", "--bare", ".git/remote"]);
+    await sandbox.runGit(["remote", "add", "origin", ".git/remote"]);
+    await sandbox.runCli(["init", "--platform="]);
+  }, SUBPROCESS_TEST_TIMEOUT_MS);
+  afterEach(() => sandbox.teardown(), SUBPROCESS_TEST_TIMEOUT_MS);
+
+  it(
+    "a commit updates the graph and writes the decisions that waited for it",
+    async () => {
+      writeNpx("none");
+      await git("commit", "-q", "--allow-empty", "-m", "next");
+      // They run in the background, so that nobody waits for them.
+      await vi.waitFor(
+        () =>
+          expect(calls().sort()).toEqual([
+            "analyze",
+            "analyze --flush-staged-l3",
+          ]),
+        10_000,
+      );
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it.each([
+    ["sharing is off", "*hooks*", ["hooks check tier-b-c-prepush"], false],
+    [
+      "sharing is on",
+      "none",
+      [
+        "hooks check tier-b-c-prepush",
+        "analyze --escalate-to-lsp --fallback-ast",
+        "snapshot",
+        "sync-knowledge",
+      ],
+      false,
+    ],
+    [
+      "a step fails",
+      "*snapshot*",
+      [
+        "hooks check tier-b-c-prepush",
+        "analyze --escalate-to-lsp --fallback-ast",
+        "snapshot",
+      ],
+      true,
+    ],
+  ])(
+    "a push always arrives, when %s",
+    async (_when, failing, expected, warns) => {
+      writeNpx(failing);
+      const push = await git("push", "origin", "HEAD:main");
+
+      expect(calls()).toEqual(expected);
+      expect(`${push.stdout}${push.stderr}`.includes("docuvia doctor")).toBe(
+        warns,
+      );
+      const { stdout } = await git("ls-remote", "origin", "main");
+      expect(stdout).toContain((await git("rev-parse", "HEAD")).stdout);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+});

@@ -2,6 +2,12 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.39.2](https://github.com/dyphn1/Docuvia/compare/v1.39.1...v1.39.2) (2026-12-27)
+
+### Bug Fixes
+
+- **graph:** do not guess a base class that the code says is another one ([5caf68c](https://github.com/dyphn1/Docuvia/commit/5caf68c00fefe9bd5a6fcaeac7b2cbf160282aa5))
+
 ## [1.39.1](https://github.com/dyphn1/Docuvia/compare/v1.39.0...v1.39.1) (2026-12-27)
 
 ### Bug Fixes

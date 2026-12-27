@@ -558,6 +558,12 @@ describe("init and uninstall", () => {
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(dir, "project-"));
+    // Otherwise `init` starts a real `npx` to look for it, which can take over 10 s on Windows.
+    const bin = path.join(root, "node_modules/.bin");
+    fs.mkdirSync(bin, { recursive: true });
+    for (const name of ["docuvia", "docuvia.cmd"]) {
+      fs.writeFileSync(path.join(bin, name), "");
+    }
     vi.mocked(process.cwd).mockReturnValue(root);
     vi.spyOn(InitWorkflow.prototype, "execute").mockImplementation(async () => {
       calls.push({ name: "InitWorkflow", made: {}, args: [] });

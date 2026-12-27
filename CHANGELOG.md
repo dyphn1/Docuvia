@@ -2,6 +2,12 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+# [1.39.0](https://github.com/dyphn1/Docuvia/compare/v1.38.5...v1.39.0) (2026-12-27)
+
+### Features
+
+- **impact:** say how sure a call is in the same three words everywhere ([27a1963](https://github.com/dyphn1/Docuvia/commit/27a19633a438767d6890db24ce9d72e65448d9e6))
+
 ## [1.38.5](https://github.com/dyphn1/Docuvia/compare/v1.38.4...v1.38.5) (2026-12-27)
 
 ### Bug Fixes

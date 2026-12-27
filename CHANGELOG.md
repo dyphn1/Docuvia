@@ -2,6 +2,14 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.39.9](https://github.com/dyphn1/Docuvia/compare/v1.39.8...v1.39.9) (2026-12-27)
+
+### Performance Improvements
+
+- **git:** a commit needs the memory of one process instead of four ([cd32ec5](https://github.com/dyphn1/Docuvia/commit/cd32ec5fd0657fbcbd0770daa86697d2cfb783d1))
+- **graph:** read one edge instead of the project, and index parsed files without a copy ([080a37b](https://github.com/dyphn1/Docuvia/commit/080a37bd24017a797bf3540d71083518d7adece0))
+- snapshot and hydrate need about 40% less memory ([66d1db7](https://github.com/dyphn1/Docuvia/commit/66d1db7e0f95efeddbfbeac4acdb52709935b038))
+
 ## [1.39.8](https://github.com/dyphn1/Docuvia/compare/v1.39.7...v1.39.8) (2026-12-27)
 
 ### Bug Fixes

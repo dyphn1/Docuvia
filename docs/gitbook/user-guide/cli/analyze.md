@@ -1,6 +1,6 @@
 # `docuvia analyze`
 
-`analyze` is Docuvia's ingestion command — it keeps the local knowledge graph (`local.db`) up to date with your source code. It has four modes, dispatched in this order: `--flush-staged-l3` wins outright over everything else; otherwise a path argument given with `--agent-authored` switches to a pure data write (no LLM call); otherwise a plain path argument runs focused LLM decision extraction; otherwise `--escalate-to-lsp` runs the Tier B batch; with none of those, it runs auto mode — see [Tiered Background Knowledge Evolution](../../adr/platform/PLAT-007-tiered-background-knowledge-evolution.md) (PLAT-007) for the full Tier A/B/C contract:
+`analyze` is Docuvia's ingestion command — it keeps the local knowledge graph (`local.db`) up to date with your source code. It has five modes, dispatched in this order: `--flush-staged-l3` wins outright over everything else; otherwise a path argument given with `--agent-authored` switches to a pure data write (no LLM call); otherwise a plain path argument runs focused LLM decision extraction; otherwise `--escalate-to-lsp` runs the Tier B batch; with none of those, it runs auto mode — see [Tiered Background Knowledge Evolution](../../adr/platform/PLAT-007-tiered-background-knowledge-evolution.md) (PLAT-007) for the full Tier A/B/C contract:
 
 ## Usage
 
@@ -69,7 +69,7 @@ Passing a file or directory switches to a focused pass: Docuvia reads the target
 sends it to an LLM, and extracts concrete implementation decisions/rules/context as L3 nodes
 attached to the graph (deduplicated by content hash). This requires
 `AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL` and a model
-(`AI_DOCUVIA_MODEL`/`AI_DOCUVIA_FAST_MODEL`) to be set — missing env vars are a hard failure.
+(`AI_DOCUVIA_MODEL`/`AI_DOCUVIA_FAST_MODEL`) to be set — missing env vars are a hard failure. `AI_DOCUVIA_INTEGRATIONS_OPENAI_API_KEY` is sent as the key when it is set.
 
 ### Mode B variant — `--agent-authored`: write decisions you already have, no LLM call
 
@@ -145,7 +145,7 @@ To see whether the packaged certification is active, inspect `.docuvia/logs/anal
 **Binary resolution** (never bundled with docuvia): `<project>/node_modules/.bin` first, then
 `npx --no-install typescript-language-server`. Config-overridable via environment variables read
 by the CLI: `DOCUVIA_LSP_BINARY` (absolute path or bare command), `DOCUVIA_LSP_ARGS`
-(space-separated), `DOCUVIA_LSP_TIMEOUT_MS` (whole-batch timeout, generous by default), and
+(a JSON array such as `["--stdio"]`, or words separated by spaces, with quotes around a word that contains one), `DOCUVIA_LSP_TIMEOUT_MS` (whole-batch timeout, generous by default), and
 `DOCUVIA_TIER_B_COMMIT_CAP` (bytes of changed source, default 512000).
 
 ## Mode D — `--flush-staged-l3`: drain staged agent-authored decisions

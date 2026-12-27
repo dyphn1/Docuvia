@@ -610,6 +610,21 @@ describe("analyzeCommand", () => {
       delete process.env.DOCUVIA_TIER_B_COMMIT_CAP;
     });
 
+    it("[invalid-input] keeps the default LLM limits when a limit is not a number", async () => {
+      vi.stubEnv("DOCUVIA_TIER_C_DAILY_CALL_CAP", "ten");
+      vi.stubEnv("DOCUVIA_TIER_C_LOAD_THRESHOLD", "high");
+      vi.stubEnv("DOCUVIA_TIER_C_ITEM_CAP", "7");
+      mockAnalyze.mockRejectedValue(new Error("not needed here"));
+      const setSpy = vi.spyOn(docuviaMemory, "set");
+
+      await analyzeCommand(undefined, "/workspace", { escalateToLsp: true });
+      vi.unstubAllEnvs();
+
+      const values = setSpy.mock.calls.map(([, , value]) => value);
+      expect(values).toContain(7);
+      expect(values.filter(Number.isNaN)).toEqual([]);
+    });
+
     it("prefers options.lspTimeoutMs (--lsp-timeout) over DOCUVIA_LSP_TIMEOUT_MS when both are set", async () => {
       process.env.DOCUVIA_LSP_TIMEOUT_MS = "5000";
       mockAnalyze.mockResolvedValue({

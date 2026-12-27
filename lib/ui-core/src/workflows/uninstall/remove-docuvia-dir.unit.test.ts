@@ -29,6 +29,35 @@ describe("removeDocuviaDataDir()", () => {
     expect(fs.existsSync(docuviaDir)).toBe(false);
   });
 
+  it("[data-consistency] keeps files of the user, also between its own files", async () => {
+    const docuviaDir = path.join(tmpDir, ".docuvia");
+    const own = [
+      "local.db",
+      "init.lock",
+      "tierC.lock",
+      "logs/analyze.log",
+      "logs/sync-state.json",
+      "logs/document-references.txt",
+    ];
+    const users = ["notes.lock", "logs/mine.txt", "tmp/draft.md"];
+    fs.mkdirSync(path.join(docuviaDir, "logs"), { recursive: true });
+    fs.mkdirSync(path.join(docuviaDir, "tmp"));
+    for (const file of [...own, ...users]) {
+      fs.writeFileSync(path.join(docuviaDir, file), file);
+    }
+
+    const result = await removeDocuviaDataDir(tmpDir, createMockLogger());
+
+    expect(result.removed).toBe(false);
+    expect([...(result.foreign ?? [])].sort()).toEqual([...users].sort());
+    for (const file of users) {
+      expect(fs.readFileSync(path.join(docuviaDir, file), "utf8")).toBe(file);
+    }
+    for (const file of own) {
+      expect(fs.existsSync(path.join(docuviaDir, file))).toBe(false);
+    }
+  });
+
   it("reports removed:false when .docuvia/ doesn't exist", async () => {
     const result = await removeDocuviaDataDir(tmpDir, createMockLogger());
 

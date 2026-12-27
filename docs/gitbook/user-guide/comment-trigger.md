@@ -4,7 +4,7 @@ Docuvia supports **PR comment-triggered analysis** via GitHub Actions. When you 
 
 ## Prerequisites
 
-- The repository must have the `.github/workflows/comment-trigger.yml` workflow (shipped with Docuvia ≥ 1.4.0).
+- The repository must have the workflow `.github/workflows/comment-trigger.yml`. The npm package does not contain it: copy it from the [Docuvia repository](https://github.com/dyphn1/Docuvia/blob/main/.github/workflows/comment-trigger.yml) and adapt its build steps, which build Docuvia itself.
 - The commenter must have **write access** to the repository (OWNER, MEMBER, or COLLABORATOR association).
 - The pull request must come from a **branch in this repository**, not a fork — see [Security](#security).
 

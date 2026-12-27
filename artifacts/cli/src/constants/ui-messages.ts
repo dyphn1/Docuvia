@@ -12,6 +12,8 @@ export const UI_MESSAGES = {
   CLI_PROMPT_ACTION: "What would you like to do?",
   CLI_UNKNOWN_COMMAND: (command: string | undefined) =>
     `Unknown command: ${command ?? ""}\nRun \`docuvia --help\` to see all commands.`,
+  CLI_OLD_NODE: (oldest: number, current: string) =>
+    `Docuvia needs Node.js ${oldest} or newer; this is ${current}. Errors that follow may come from that.`,
   CLI_FATAL_ERROR: "Fatal error: ",
   ENV_NOT_A_NUMBER: (name: string, min: number, raw: string) =>
     `Ignoring ${name}="${raw}": it has to be a whole number of at least ${min}.`,
@@ -415,6 +417,7 @@ export const UI_MESSAGES = {
   UNINSTALL_DOCUVIA_DIR_FAIL_LOG:
     "uninstall's .docuvia/ directory removal failed",
   UNINSTALL_DOCUVIA_DIR_FAILURE_NAME: ".docuvia/ directory removal",
+  UNINSTALL_SKILLS_FAILURE_NAME: "skill files removal",
 
   // Doctor Command
   DOCTOR_HEADER: "Docuvia Doctor Diagnostics",

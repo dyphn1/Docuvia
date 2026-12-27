@@ -166,17 +166,15 @@ interface TierCEnvConfig {
  *  (Presentation layer only) and injected via `docuviaMemory` -- mirrors
  *  `resolveTierBEnvConfig`'s shape. */
 function resolveTierCEnvConfig(): TierCEnvConfig {
-  const dailyCallCapRaw = process.env.DOCUVIA_TIER_C_DAILY_CALL_CAP;
-  const dailyTokenCapRaw = process.env.DOCUVIA_TIER_C_DAILY_TOKEN_CAP;
-  const wallClockMsRaw = process.env.DOCUVIA_TIER_C_WALL_CLOCK_MS;
-  const itemCapRaw = process.env.DOCUVIA_TIER_C_ITEM_CAP;
-  const loadThresholdRaw = process.env.DOCUVIA_TIER_C_LOAD_THRESHOLD;
+  const loadThreshold = Number(
+    process.env.DOCUVIA_TIER_C_LOAD_THRESHOLD || undefined,
+  );
   return {
-    dailyCallCap: dailyCallCapRaw ? Number(dailyCallCapRaw) : undefined,
-    dailyTokenCap: dailyTokenCapRaw ? Number(dailyTokenCapRaw) : undefined,
-    wallClockMs: wallClockMsRaw ? Number(wallClockMsRaw) : undefined,
-    itemCap: itemCapRaw ? Number(itemCapRaw) : undefined,
-    loadThreshold: loadThresholdRaw ? Number(loadThresholdRaw) : undefined,
+    dailyCallCap: envNumber("DOCUVIA_TIER_C_DAILY_CALL_CAP", 0),
+    dailyTokenCap: envNumber("DOCUVIA_TIER_C_DAILY_TOKEN_CAP", 0),
+    wallClockMs: envNumber("DOCUVIA_TIER_C_WALL_CLOCK_MS", 0),
+    itemCap: envNumber("DOCUVIA_TIER_C_ITEM_CAP", 0),
+    loadThreshold: loadThreshold >= 0 ? loadThreshold : undefined,
   };
 }
 

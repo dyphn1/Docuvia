@@ -176,7 +176,7 @@ const KNOWLEDGE_GRAPH_CONTENT = [
   '- Use exact symbol names for best results (`match_type: "exact"`)',
   "- Concept phrases work but may return `keyword` matches -- cross-check those",
   "- File paths resolve to their containing module's structural data",
-  "- Use `--limit=N` to cap results when exploring broadly",
+  "- Use `--limit=N` to cap results, callers and callees when exploring broadly",
   "",
   "**Step 2 -- Interpret the result.**",
   "",

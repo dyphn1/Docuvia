@@ -275,6 +275,8 @@ describe("initCommand", () => {
       expect(vi.mocked(ui.info).mock.calls.at(-1)![0]).toContain(
         "docuvia review",
       );
+      const said = vi.mocked(ui.info).mock.calls.flat().join("\n");
+      expect(said).toMatch(/written: .*\.docuvia\/.*post-commit.*pre-push/);
       const warned = vi.mocked(ui.warn).mock.calls.flat().join("\n");
       expect(warned.includes("npm install -g docuvia")).toBe(!found);
     },

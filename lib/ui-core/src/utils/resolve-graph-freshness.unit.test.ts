@@ -17,8 +17,10 @@ import {
 const GRAPH_SHA = "a".repeat(40);
 const HEAD_SHA = "b".repeat(40);
 
-function storeWith(lastIngested: string | undefined): IGraphStore {
+function storeWith(lastIngested: string | undefined, l2Nodes = 1): IGraphStore {
   return {
+    projects: { getFirst: () => ({ id: 1 }) },
+    graph: { count: () => ({ l2Nodes, l3Nodes: 0 }) },
     meta: {
       get: vi.fn((key: string) =>
         key === GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA
@@ -30,10 +32,18 @@ function storeWith(lastIngested: string | undefined): IGraphStore {
   } as unknown as IGraphStore;
 }
 
-function registerHead(getHeadSha: () => Promise<string | undefined>) {
+function registerHead(
+  getHeadSha: () => Promise<string | undefined>,
+  trackedFiles: string[] = [],
+) {
   docuviaFactory.register(
     TOKENS.GitProvider,
-    () => ({ getHeadSha: vi.fn(getHeadSha) }) as any,
+    () =>
+      ({
+        getHeadSha: vi.fn(getHeadSha),
+        listTrackedFilesWithBlobHash: async () =>
+          new Map(trackedFiles.map((file) => [file, "blob"])),
+      }) as any,
   );
   docuviaFactory.lock();
 }
@@ -59,6 +69,19 @@ describe("resolveGraphFreshness() (#193, shared with impact since #508 D8)", () 
       headSha: HEAD_SHA,
     });
   });
+
+  it.each([
+    ["src/a.ts", GraphFreshnessStates.STALE],
+    ["README.md", GraphFreshnessStates.FRESH],
+  ])(
+    "[boundary] an empty graph of HEAD, in a repository with %s, is %s",
+    async (file, state) => {
+      registerHead(async () => GRAPH_SHA, [file]);
+      expect(
+        (await resolveGraphFreshness("/ws", storeWith(GRAPH_SHA, 0))).state,
+      ).toBe(state);
+    },
+  );
 
   it("[invalid-input] an empty HEAD sha or an empty last-ingested value is unknown, never fresh or stale", async () => {
     registerHead(async () => "");

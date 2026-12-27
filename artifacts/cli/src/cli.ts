@@ -48,6 +48,9 @@ import { getPackageVersion } from "./utils/package-version.js";
 
 dotenv.config({ quiet: true });
 
+/** The same as `engines.node` in package.json. */
+const OLDEST_NODE_MAJOR = 22;
+
 function getVersion(): string {
   return getPackageVersion();
 }
@@ -443,14 +446,31 @@ async function runCommand(
   });
 }
 
+/** Without what every object inherits, so that `docuvia toString` is an unknown command. */
+function ownValue<T>(
+  record: Record<string, T>,
+  key: string | undefined,
+): T | undefined {
+  return key !== undefined && Object.hasOwn(record, key)
+    ? record[key]
+    : undefined;
+}
+
+/** npm only warns while it installs. A warning, because much still works on an older version. */
+function warnAboutOldNode(): void {
+  if (Number.parseInt(process.versions.node, 10) >= OLDEST_NODE_MAJOR) return;
+  ui.warn(UI_MESSAGES.CLI_OLD_NODE(OLDEST_NODE_MAJOR, process.versions.node));
+}
+
 async function main() {
+  warnAboutOldNode();
   const firstArg = process.argv[2];
   if (handleGlobalFlags(firstArg)) return;
   keepParsersSmall();
 
   const rawArgs = process.argv.slice(3);
   const parser = new ArgParser(rawArgs, [
-    ...(CLI_COMMAND_FLAGS[firstArg as CliCommand] ?? []),
+    ...(ownValue(CLI_COMMAND_FLAGS, firstArg) ?? []),
     CLI_FLAGS.HELP,
   ]);
   const workspaceRoot = process.cwd();
@@ -465,7 +485,7 @@ async function main() {
     wantsInteractive,
     interactiveEligible,
   );
-  const handler = command ? COMMAND_HANDLERS[command] : undefined;
+  const handler = ownValue(COMMAND_HANDLERS, command);
 
   try {
     await prepareSpinner();

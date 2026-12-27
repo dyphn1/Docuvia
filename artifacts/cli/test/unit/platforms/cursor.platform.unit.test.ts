@@ -4,7 +4,17 @@ import * as fs from "fs/promises";
 import * as path from "path";
 import { ui } from "../../../src/ui/wizard.js";
 
-import { HOOKS_JSON } from "../../../src/constants/init-templates.js";
+import {
+  HOOK_MATCHER,
+  HOOKS_JSON,
+  OLD_HOOK_MATCHER,
+} from "../../../src/constants/init-templates.js";
+
+function stockHooksJson(matcher: string): string {
+  return HOOKS_JSON.replace(/\$\{HOOKS_DIR\}/g, "${CURSOR_PLUGIN_ROOT}/hooks")
+    .replace(".js", ".cjs")
+    .replace(HOOK_MATCHER, matcher);
+}
 
 vi.mock("fs/promises");
 vi.mock("../../../src/ui/wizard.js", () => ({
@@ -46,6 +56,21 @@ describe("CursorPlatform", () => {
         path.join("/workspace", ".cursor", "hooks", "docuvia-hook.cjs"),
         expect.any(String),
         { mode: 0o755 },
+      );
+    });
+
+    it("[state-diff] updates the hooks.json of a version before #647", async () => {
+      vi.mocked(fs.mkdir).mockResolvedValue(undefined);
+      vi.mocked(fs.writeFile).mockResolvedValue(undefined);
+      vi.mocked(fs.readFile).mockResolvedValue(
+        stockHooksJson(OLD_HOOK_MATCHER),
+      );
+
+      await platform.installHooks("/workspace");
+
+      expect(fs.writeFile).toHaveBeenCalledWith(
+        path.join("/workspace", ".cursor", "hooks", "hooks.json"),
+        stockHooksJson(HOOK_MATCHER),
       );
     });
 
@@ -115,17 +140,36 @@ describe("CursorPlatform", () => {
       );
     });
 
-    it("removes hooks.json and rmdir if content matches", async () => {
-      const hooksJsonContent = HOOKS_JSON.replace(
-        /\$\{HOOKS_DIR\}/g,
-        "${CURSOR_PLUGIN_ROOT}/hooks",
-      ).replace(".js", ".cjs");
+    it.each([
+      ["this version", HOOK_MATCHER],
+      ["a version before #647", OLD_HOOK_MATCHER],
+    ])(
+      "removes the hooks.json that %s wrote, and its folder",
+      async (_version, matcher) => {
+        vi.mocked(fs.readFile).mockResolvedValue(stockHooksJson(matcher));
+        vi.mocked(fs.unlink).mockResolvedValue(undefined);
+        vi.mocked(fs.rmdir).mockResolvedValue(undefined);
 
-      vi.mocked(fs.readFile).mockResolvedValue(hooksJsonContent);
+        await platform.uninstallHooks("/workspace");
+
+        const hooksDir = path.join("/workspace", ".cursor", "hooks");
+        expect(fs.unlink).toHaveBeenCalledWith(
+          path.join(hooksDir, "hooks.json"),
+        );
+        expect(fs.rmdir).toHaveBeenCalledWith(hooksDir);
+      },
+    );
+
+    it("keeps a hooks.json that the user changed", async () => {
+      vi.mocked(fs.readFile).mockResolvedValue(stockHooksJson("Bash"));
       vi.mocked(fs.unlink).mockResolvedValue(undefined);
-      vi.mocked(fs.rmdir).mockResolvedValue(undefined);
 
       await platform.uninstallHooks("/workspace");
+
+      expect(fs.unlink).not.toHaveBeenCalledWith(
+        path.join("/workspace", ".cursor", "hooks", "hooks.json"),
+      );
+      expect(fs.rmdir).not.toHaveBeenCalled();
     });
 
     it("handles rmdir failure gracefully", async () => {

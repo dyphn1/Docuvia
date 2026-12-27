@@ -79,14 +79,26 @@ describe("docuvia --help / -h / --version / -v", () => {
   );
 
   it(
+    "prints usage and exits 0 without any argument",
+    async () => {
+      const result = await sandbox.runCli([]);
+
+      expect(result.exitCode).toBe(0);
+      expect(result.stdout).toContain("Usage:");
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
     "still exits 1 with usage for a genuinely unknown command",
     async () => {
-      const result = await sandbox.runCli(["not-a-real-command"], {
-        reject: false,
-      });
+      // Every object has a member of the second and third name.
+      for (const command of ["not-a-real-command", "toString", "__proto__"]) {
+        const result = await sandbox.runCli([command], { reject: false });
 
-      expect(result.exitCode).toBe(1);
-      expect(result.stderr).toContain("Unknown command");
+        expect(result.exitCode).toBe(1);
+        expect(result.stderr).toContain("Unknown command");
+      }
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );

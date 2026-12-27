@@ -38,9 +38,8 @@ export async function runMcpServer() {
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args } = request.params;
 
-    const tool = allTools[name];
-    if (tool) {
-      return tool.handler(args);
+    if (Object.hasOwn(allTools, name)) {
+      return allTools[name].handler(args);
     }
 
     throw new Error(MCP_TOOL_NOT_FOUND_MESSAGE(name));

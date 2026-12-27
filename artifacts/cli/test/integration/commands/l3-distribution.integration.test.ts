@@ -204,16 +204,17 @@ describe("L3 distribution: two-diverged-branches merge (Tree-Adoption) survives 
     expect((await devA.runCli(["snapshot"], { reject: false })).exitCode).toBe(
       0,
     );
-    // Publish A's knowledge branch first -- the remote's only copy so far. Push HEAD (the
-    // source branch), not `docuvia-knowledge` directly: `init` above installed a real pre-push
-    // hook (PRE_PUSH_HOOK_CONTENT) that fires `analyze && snapshot && sync-knowledge` on *any*
-    // push from this sandbox, and that hook's own `sync-knowledge` step races to push
-    // `docuvia-knowledge` to the same remote as a side effect. Pushing `docuvia-knowledge`
-    // directly makes the outer push and the hook's inner push both try to create the same new
-    // ref, and one loses with "remote rejected ... (reference already exists)". Pushing HEAD
-    // still triggers the hook (which publishes `docuvia-knowledge` for us, exactly like a real
-    // `git push` of a feature branch would) without a second, conflicting push of that same ref.
-    await devA.runGit(["push", "origin", "HEAD"]);
+    // Publish A's knowledge branch first -- the remote's only copy so far. A `git push` does not
+    // do that by default (#640).
+    expect(
+      (await devA.runCli(["sync-knowledge"], { reject: false })).exitCode,
+    ).toBe(0);
+    const { stdout: published } = await devA.runGit([
+      "ls-remote",
+      "origin",
+      "docuvia-knowledge",
+    ]);
+    expect(published).not.toBe("");
 
     // Developer B: a *separate* workspace that never fetched A's knowledge branch before its
     // own `init` -- genuinely independent root commits on `docuvia-knowledge`, the real
@@ -237,32 +238,20 @@ describe("L3 distribution: two-diverged-branches merge (Tree-Adoption) survives 
       0,
     );
 
-    // B's docuvia-knowledge and A's (already on the remote) are genuinely diverged root
-    // commits -- sync-knowledge must fall through to a tree-adoption merge. This picks ONE
-    // side's tree wholesale (STOR-001 point 3) and pushes the merge commit back, so only the
-    // *winning* side's card is guaranteed to be in the merged tree/import at this point --
-    // asserted structurally below (whichever side won) rather than assuming a fixed winner.
+    // B's docuvia-knowledge and A's (already on the remote) are genuinely diverged root commits,
+    // so sync-knowledge has to merge them. The merge keeps the decisions of both (#749).
     const syncResultB = await devB.runCli(["sync-knowledge"], {
       reject: false,
     });
     expect(syncResultB.exitCode).toBe(0);
 
-    const cardPathsAfterMerge = (await listL3CardPaths(devB.dir)).sort();
-    expect(cardPathsAfterMerge).toHaveLength(1);
-    expect([
-      `knowledge/_l3/${decisionA.contentHash}.md`,
-      `knowledge/_l3/${decisionB.contentHash}.md`,
-    ]).toContainEqual(cardPathsAfterMerge[0]);
+    const bothCards = [decisionA.contentHash, decisionB.contentHash]
+      .map((hash) => `knowledge/_l3/${hash}.md`)
+      .sort();
+    expect((await listL3CardPaths(devB.dir)).sort()).toEqual(bothCards);
 
-    // L3DIST-005/006/007's self-healing dance for whichever side lost that merge: the merge
-    // commit's *other* parent is that side's own prior tip (STOR-001 point 3's tree-adoption
-    // merge always parents on both `localSha`/`remoteSha`), so that side's next
-    // `sync-knowledge` is a plain fast-forward (never another divergence) -- and its L3-import
-    // step (run as part of that same call, §3 wiring) absorbs the winner's card into its local
-    // `l3_nodes`, alongside its own card that was never lost from local.db to begin with. Its
-    // very next `snapshot` then re-renders that now-complete union back onto the branch,
-    // restoring the loser's card the merge dropped from the tree -- without either side ever
-    // needing to know who "won".
+    // A's next sync-knowledge is a fast-forward and imports B's card into its local.db; the
+    // snapshot after it must not drop either.
     const syncResultA = await devA.runCli(["sync-knowledge"], {
       reject: false,
     });
@@ -280,11 +269,6 @@ describe("L3 distribution: two-diverged-branches merge (Tree-Adoption) survives 
       0,
     );
 
-    const cardPathsAfterHeal = (await listL3CardPaths(devA.dir)).sort();
-    expect(cardPathsAfterHeal).toEqual(
-      [decisionA.contentHash, decisionB.contentHash]
-        .map((hash) => `knowledge/_l3/${hash}.md`)
-        .sort(),
-    );
+    expect((await listL3CardPaths(devA.dir)).sort()).toEqual(bothCards);
   }, 180000);
 });

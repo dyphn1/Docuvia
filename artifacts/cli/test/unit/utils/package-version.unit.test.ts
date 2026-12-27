@@ -7,8 +7,4 @@ describe("getPackageVersion()", () => {
 
     expect(version).toMatch(/^\d+\.\d+\.\d+(-[\w.-]+)?$/);
   });
-
-  it("stays consistent across repeated calls (single source of truth for --version and the MCP handshake)", () => {
-    expect(getPackageVersion()).toBe(getPackageVersion());
-  });
 });

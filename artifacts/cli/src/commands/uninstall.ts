@@ -211,7 +211,9 @@ async function cleanupUninstallDatabase(
   }
 }
 
-function handleSkillRemoval(workspaceRoot: string): void {
+/** Returns the name of the failure, if any. */
+function handleSkillRemoval(workspaceRoot: string, wanted: boolean): string[] {
+  if (!wanted) return [];
   try {
     const removed = uninstallSkills(workspaceRoot);
     if (removed.length > 0) {
@@ -219,10 +221,12 @@ function handleSkillRemoval(workspaceRoot: string): void {
     } else {
       ui.info("No Docuvia skill files found to remove.");
     }
+    return [];
   } catch (error) {
     ui.warn(
       `Skill removal failed: ${error instanceof Error ? error.message : String(error)}`,
     );
+    return [UI_MESSAGES.UNINSTALL_SKILLS_FAILURE_NAME];
   }
 }
 
@@ -391,9 +395,7 @@ export async function uninstallCommand(
       logger,
     );
 
-    if (removeSkillFiles) {
-      handleSkillRemoval(workspaceRoot);
-    }
+    failures.push(...handleSkillRemoval(workspaceRoot, removeSkillFiles));
 
     reportUninstallOutcome(failures);
   } catch (e: unknown) {

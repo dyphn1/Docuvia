@@ -17,7 +17,7 @@ _(This command does not accept any options, arguments, or flags.)_
 When you run `docuvia mcp`:
 
 1. **Stdio Server**: The CLI launches an ongoing process that listens to `stdin` and writes to `stdout` following the JSON-RPC MCP specification.
-2. **Tool Exposure**: It exposes `docuvia_query`, `docuvia_impact`, `docuvia_detect_changes` (the counterpart of `docuvia review`) and others directly to the connected LLM.
+2. **Tool Exposure**: It exposes `docuvia_init`, `docuvia_status`, `docuvia_query`, `docuvia_impact`, `docuvia_detect_changes` (the counterpart of `docuvia review`) and `docuvia_apply_decision` (records a decision for the next commit) to the connected LLM.
 3. **Service Layer**: The MCP server wraps the identical `@workspace/core` logic as the standard CLI commands, ensuring behavioral parity.
 
 _(Note: a tool call writes to the same JSONL logs in `.docuvia/logs/` as its command; `docuvia_apply_decision` only writes the staging file. The server itself logs to `stderr`.)_

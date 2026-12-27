@@ -190,7 +190,7 @@ describe("reviewCommand", () => {
     expect(process.exitCode).toBe(1);
   });
 
-  it("uses ui.error for a CRITICAL risk level and deletes the memory scope even on failure", async () => {
+  it("shows why it failed and deletes the memory scope even on failure", async () => {
     mockReview.mockRejectedValue(
       new Error('Local database not found. Please run "docuvia init".'),
     );

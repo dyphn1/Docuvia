@@ -182,6 +182,40 @@ describe("what a check of the feature list found in 1.38.3", () => {
   );
 
   it(
+    "[error-handling] neither a method nor the other half of a partial class is a base class",
+    async () => {
+      const files = {
+        "core/Base.cs": "namespace Core { public class Base { } }",
+        "sub/Helper.cs": "class Helper { public void Base() { } }",
+        "sub/Base.cs": "using Core;\nclass Base : Base { }",
+        "core/Part.cs": "namespace Core { public class Part { } }",
+        "sub/Part.One.cs": "partial class Part { void One() { } }",
+        "sub/Part.Two.cs": "using Core;\npartial class Part : Part { }",
+      };
+      await mkdir(at("core"));
+      await mkdir(at("sub"));
+      for (const [file, text] of Object.entries(files)) {
+        await writeFile(at(file), `${text}\n`);
+      }
+      await sandbox.runGit(["add", "-A"]);
+      await sandbox.runGit(["commit", "-q", "--no-verify", "-m", "bases"]);
+      await run("init", "--platform=");
+      const dependents = async (file: string) => {
+        const { stdout } = await run("impact", file, "--format=json");
+        const { blastRadius } = JSON.parse(stdout) as {
+          blastRadius?: Array<{ name: string }>;
+        };
+        return (blastRadius ?? []).map(({ name }) => name);
+      };
+      expect(await dependents("sub/Helper.cs")).toEqual([]);
+      expect(await dependents("sub/Part.One.cs")).toEqual([]);
+      expect(await dependents("core/Base.cs")).toEqual(["sub/Base.cs"]);
+      expect(await dependents("core/Part.cs")).toEqual(["sub/Part.Two.cs"]);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
     "[state-diff] a project without source files is up to date until some are added",
     async () => {
       await sandbox.runGit(["rm", "-q", ...Object.keys(FILES)]);

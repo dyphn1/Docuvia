@@ -17,8 +17,9 @@ export type CallCertainty =
 export interface CallResolutionSummary {
   callSiteKey: string | null;
   certainty: CallCertainty;
-  resolutionClass: CallSiteResolutionClass | "unknown";
-  verificationStatus: CallSiteVerificationStatus | "unknown";
+  /** Both only for a call site with a current resolution of its own. */
+  resolutionClass?: CallSiteResolutionClass;
+  verificationStatus?: CallSiteVerificationStatus;
   selectedTargetNodeKey: string | null;
   confidence?: number;
   evidenceLabel?: "tier-b-verified" | "static-proof";

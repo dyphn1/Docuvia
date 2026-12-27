@@ -95,8 +95,12 @@ export function toCallResolutionSummary(
   const summary: CallResolutionSummary = {
     callSiteKey: row.callSiteKey,
     certainty: getCertainty(evidenceLabel),
-    resolutionClass: row.isStale ? "unknown" : row.resolutionClass,
-    verificationStatus: row.isStale ? "unknown" : row.verificationStatus,
+    ...(row.isStale
+      ? {}
+      : {
+          resolutionClass: row.resolutionClass,
+          verificationStatus: row.verificationStatus,
+        }),
     selectedTargetNodeKey: row.isStale ? null : row.selectedTargetNodeKey,
     ...(confidence !== undefined ? { confidence } : {}),
     ...(evidenceLabel ? { evidenceLabel } : {}),
@@ -151,8 +155,6 @@ export function unknownCallResolution(): CallResolutionSummary {
   return {
     callSiteKey: null,
     certainty: CallCertainties.FOUND,
-    resolutionClass: "unknown",
-    verificationStatus: "unknown",
     selectedTargetNodeKey: null,
     isStale: false,
     alternatives: [],

@@ -79,7 +79,7 @@ function buildCallResolutionLines(
   return (edge.callResolutions ?? [])
     .map((resolution) => {
       let line = `${indentation}<call_resolution certainty="${resolution.certainty}"`;
-      if (resolution.resolutionClass !== "unknown") {
+      if (resolution.resolutionClass) {
         line += ` class="${resolution.resolutionClass}" verification="${resolution.verificationStatus}"`;
       }
       if (resolution.selectedTargetNodeKey) {

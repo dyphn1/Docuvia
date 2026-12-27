@@ -1379,18 +1379,18 @@ export class GraphPersisterService implements IGraphPersister {
     subtypeName: string | undefined,
   ): number | undefined {
     const source = store.graph.getNodeKeyById?.(sourceFileId);
-    const named = store.graph.findSymbolsNamed?.(name);
+    const named = store.graph.findTopLevelSymbolsNamed?.(name);
     if (!source || !named) return store.graph.findNodeByName(name)?.id;
+    const isInFolder = ({ filePath }: { filePath: string }) =>
+      path.posix.dirname(filePath) === path.posix.dirname(source);
+    // One with the name of the subtype in its folder can be the other half of a partial class.
     const candidates = named.filter(
-      ({ filePath }) =>
-        isSameLanguage(filePath, source) &&
-        (subtypeName !== name || filePath !== source),
+      (type) =>
+        isSameLanguage(type.filePath, source) &&
+        (subtypeName !== name || !isInFolder(type)),
     );
     if (candidates.length === 1) return candidates[0]!.id;
-    const inFolder = candidates.filter(
-      ({ filePath }) =>
-        path.posix.dirname(filePath) === path.posix.dirname(source),
-    );
+    const inFolder = candidates.filter(isInFolder);
     return inFolder.length === 1 ? inFolder[0]!.id : undefined;
   }
 

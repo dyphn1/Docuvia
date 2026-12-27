@@ -45,7 +45,7 @@ describe("keepSmallWhileRunning", () => {
   });
 
   it("[state-diff] without it, that space grows", () => {
-    expect(growth("")).toBeGreaterThan(0);
+    expect(growth("")).toBeGreaterThanOrEqual(8);
   });
 
   it("[boundary] calling it twice changes nothing", () => {

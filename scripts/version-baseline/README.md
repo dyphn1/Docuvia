@@ -17,6 +17,16 @@ It needs Node, Git and npm, and keeps projects and versions in `~/.cache/docuvia
 | Links lost or wrong          | The updated graph against a fresh `init` of the same commit                                    |
 | Links gone or new            | The candidate against the baseline, listed in `links-*.txt`; a person decides which is right   |
 
+## Memory on Windows
+
+```sh
+pnpm install && pnpm run build
+node scripts/version-baseline/memory.mjs rust-analyzer,hugo       # this repository against windows-memory.json
+node scripts/version-baseline/memory.mjs D:\work\project 1 1.39.2 .  # a project of your own, two versions
+```
+
+It adds up all processes that a command starts, prints `WORSE` for each one above its limit (20% or 30 MB more than recorded) and then ends with 1. The workflow "Memory on Windows" does the same on GitHub. A project of your own is copied first and has no recorded limit; compare the two columns.
+
 ## Replacing the baseline
 
 A new version becomes the baseline when it has been reviewed and improves more than it worsens (owner decision, 2026-12-26).

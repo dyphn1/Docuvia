@@ -1,0 +1,38 @@
+{
+  "version": "1.39.9",
+  "recorded": "2026-12-27",
+  "system": "GitHub windows-latest, Node 24.24.0, 16 GB",
+  "unit": "MB of all processes of a command together, committed private memory",
+  "projects": {
+    "ripgrep": {
+      "init": 332,
+      "impact": 76,
+      "query": 74,
+      "doctor": 203,
+      "commit with hook": 172,
+      "snapshot": 102,
+      "hydrate": 92,
+      "analyze --force": 330
+    },
+    "hugo": {
+      "init": 359,
+      "impact": 90,
+      "query": 80,
+      "doctor": 203,
+      "commit with hook": 171,
+      "snapshot": 179,
+      "hydrate": 145,
+      "analyze --force": 362
+    },
+    "rust-analyzer": {
+      "init": 402,
+      "impact": 87,
+      "query": 81,
+      "doctor": 202,
+      "commit with hook": 175,
+      "snapshot": 295,
+      "hydrate": 224,
+      "analyze --force": 407
+    }
+  }
+}

@@ -465,6 +465,9 @@ function setupAnalyzeMemory(
     }
     setTierBEnvMemory(scopeId, lspTimeoutMs, lspProcesses);
     setTierCMemory(scopeId, llmConfig);
+  } else {
+    // The reminder after a commit follows DOCUVIA_TIER_B_COMMIT_CAP too.
+    setTierBEnvMemory(scopeId);
   }
 }
 

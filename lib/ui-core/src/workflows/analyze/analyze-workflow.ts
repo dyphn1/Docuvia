@@ -15,6 +15,7 @@ import {
   CALLS_PROJECTION_CALLER_POLICY_META_KEY_PREFIX,
   CallsProjectionCallerPolicies,
   resolveActiveCallsProjectionCallerPolicy,
+  isDiscoverableSourceFile,
 } from "@workspace/contracts";
 import { GitConstants, parseSourceTrailer } from "@workspace/contracts";
 import {
@@ -274,8 +275,8 @@ export class AnalyzeWorkflow {
     // gap for a human running `analyze` interactively -- `listDirtyFiles` below only picks
     // the message/log line, it never changes the noop outcome itself.
     if (
-      !isEmpty &&
-      isAlreadyIngestedHead(headSha, lastIngestedSha, this.options)
+      isAlreadyIngestedHead(headSha, lastIngestedSha, this.options) &&
+      (await this.isComplete(isEmpty, git))
     ) {
       const dirtyWorktree = (await listDirtyFiles(workspaceRoot)).length > 0;
       logger.info(
@@ -459,6 +460,16 @@ export class AnalyzeWorkflow {
       policy: resolveActiveCallsProjectionCallerPolicy(process.env),
     });
     return await runFullIngestion({ workspaceRoot, logger, store, git });
+  }
+
+  /** An empty graph is complete only when there is no source file. */
+  private async isComplete(
+    isEmpty: boolean,
+    git: IGitProvider,
+  ): Promise<boolean> {
+    if (!isEmpty) return true;
+    const files = await git.listTrackedFilesWithBlobHash(this.workspaceRoot);
+    return ![...files.keys()].some(isDiscoverableSourceFile);
   }
 
   /**

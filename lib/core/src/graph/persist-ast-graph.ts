@@ -1310,16 +1310,24 @@ export class GraphPersisterService implements IGraphPersister {
     linkType: string,
     sourceNodeIdOverride?: number,
   ): "linked" | "self-discarded" | "no-target" {
-    const targetNodeId = resolved
-      ? this.resolveTargetNodeId(
+    const targetNodeId = useNameFallback
+      ? this.baseTypeId(
           store,
           fileIdMap,
           symbolIdMap,
-          resolved.targetFile,
-          resolved.targetSymbol,
+          resolved,
+          targetFunctionOrClass,
+          sourceFileId,
+          sourceSymbolName,
         )
-      : useNameFallback
-        ? this.baseTypeNamed(store, targetFunctionOrClass, sourceFileId)
+      : resolved
+        ? this.resolveTargetNodeId(
+            store,
+            fileIdMap,
+            symbolIdMap,
+            resolved.targetFile,
+            resolved.targetSymbol,
+          )
         : undefined;
     // Within one file, a link to the file itself says nothing.
     if (!targetNodeId || targetNodeId === sourceFileId) return "no-target";
@@ -1337,18 +1345,46 @@ export class GraphPersisterService implements IGraphPersister {
     return "linked";
   }
 
+  /** What a class extends or implements: found through imports, or by its name. */
+  private baseTypeId(
+    store: IGraphStore,
+    fileIdMap: Map<string, number>,
+    symbolIdMap: Map<string, Map<string, number>>,
+    resolved: { targetFile: string; targetSymbol: string } | null,
+    name: string,
+    sourceFileId: number,
+    subtypeName: string | undefined,
+  ): number | undefined {
+    // `class Base : Base` means the other one, which is imported.
+    const isItself =
+      name === subtypeName &&
+      fileIdMap.get(resolved?.targetFile ?? "") === sourceFileId;
+    return resolved && !isItself
+      ? this.resolveTargetNodeId(
+          store,
+          fileIdMap,
+          symbolIdMap,
+          resolved.targetFile,
+          resolved.targetSymbol,
+        )
+      : this.baseTypeNamed(store, name, sourceFileId, subtypeName);
+  }
+
   /** The only type of this name in the same language; with several, which one is meant is
    *  unknown, unless one is in the same folder. */
   private baseTypeNamed(
     store: IGraphStore,
     name: string,
     sourceFileId: number,
+    subtypeName: string | undefined,
   ): number | undefined {
     const source = store.graph.getNodeKeyById?.(sourceFileId);
     const named = store.graph.findSymbolsNamed?.(name);
     if (!source || !named) return store.graph.findNodeByName(name)?.id;
-    const candidates = named.filter(({ filePath }) =>
-      isSameLanguage(filePath, source),
+    const candidates = named.filter(
+      ({ filePath }) =>
+        isSameLanguage(filePath, source) &&
+        (subtypeName !== name || filePath !== source),
     );
     if (candidates.length === 1) return candidates[0]!.id;
     const inFolder = candidates.filter(

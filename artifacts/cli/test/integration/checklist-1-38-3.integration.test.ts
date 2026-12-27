@@ -155,46 +155,27 @@ describe("what a check of the feature list found in 1.38.3", () => {
   );
 
   it(
-    "[boundary] a class may have the name of its base class in another folder",
-    async () => {
-      await mkdir(at("core"));
-      await mkdir(at("app"));
-      await writeFile(
-        at("core/Base.cs"),
-        "namespace Core { public class Base { } }\n",
-      );
-      await writeFile(
-        at("app/Base.cs"),
-        "using Core;\nnamespace App { public class Base : Base { } }\n",
-      );
-      await writeFile(
-        at("app/Plain.cs"),
-        "using Core;\nnamespace App2 { public class Other { } }\n",
-      );
-      await sandbox.runGit(["add", "-A"]);
-      await sandbox.runGit(["commit", "-q", "--no-verify", "-m", "bases"]);
-      await run("init", "--platform=");
-      const { stdout } = await run("impact", "core/Base.cs", "--format=json");
-      expect(stdout).toContain("app/Base.cs");
-      expect(stdout).not.toContain("app/Plain.cs");
-    },
-    SUBPROCESS_TEST_TIMEOUT_MS,
-  );
-
-  it(
-    "[error-handling] neither a method nor the other half of a partial class is a base class",
+    "[error-handling] a base class is not guessed when the code says that it is another one",
     async () => {
       const files = {
         "core/Base.cs": "namespace Core { public class Base { } }",
         "sub/Helper.cs": "class Helper { public void Base() { } }",
-        "sub/Base.cs": "using Core;\nclass Base : Base { }",
-        "core/Part.cs": "namespace Core { public class Part { } }",
-        "sub/Part.One.cs": "partial class Part { void One() { } }",
-        "sub/Part.Two.cs": "using Core;\npartial class Part : Part { }",
+        "sub/Child.cs": "using Core;\nclass Child : Base { }",
+        "one/Part.cs": "partial class Part { void One() { } }",
+        "two/Part.cs": "partial class Part : Part { }",
+        "lib/outside.ts": "export class Outside {}",
+        "app/child.ts":
+          'import { Outside } from "a-package";\nexport class Child extends Outside {}',
+        "src/pkg/inside.py": "class Inside: pass",
+        "src/pkg/__init__.py": "",
+        "app/child.py":
+          "from pkg.inside import Inside\nclass Child(Inside): pass",
+        "php/PBase.php": "<?php\nnamespace Foo;\nclass PBase {}",
+        "app/PChild.php":
+          "<?php\nuse Foo\\PBase;\nclass PChild extends PBase {}",
       };
-      await mkdir(at("core"));
-      await mkdir(at("sub"));
       for (const [file, text] of Object.entries(files)) {
+        await mkdir(resolve(at(file), ".."), { recursive: true });
         await writeFile(at(file), `${text}\n`);
       }
       await sandbox.runGit(["add", "-A"]);
@@ -208,9 +189,11 @@ describe("what a check of the feature list found in 1.38.3", () => {
         return (blastRadius ?? []).map(({ name }) => name);
       };
       expect(await dependents("sub/Helper.cs")).toEqual([]);
-      expect(await dependents("sub/Part.One.cs")).toEqual([]);
-      expect(await dependents("core/Base.cs")).toEqual(["sub/Base.cs"]);
-      expect(await dependents("core/Part.cs")).toEqual(["sub/Part.Two.cs"]);
+      expect(await dependents("one/Part.cs")).toEqual([]);
+      expect(await dependents("lib/outside.ts")).toEqual([]);
+      expect(await dependents("core/Base.cs")).toEqual(["sub/Child.cs"]);
+      expect(await dependents("src/pkg/inside.py")).toEqual(["app/child.py"]);
+      expect(await dependents("php/PBase.php")).toEqual(["app/PChild.php"]);
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );

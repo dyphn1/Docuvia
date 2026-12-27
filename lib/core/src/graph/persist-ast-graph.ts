@@ -923,7 +923,12 @@ export class GraphPersisterService implements IGraphPersister {
         impl.sourceClass,
         impl.targetInterface,
         LinkTypes.IMPLEMENTS,
-        true,
+        mayGuessBaseType(
+          resolver,
+          result.file,
+          impl.targetInterface,
+          impl.sourceClass,
+        ),
       );
     }
     for (const ext of result.data.extends ?? []) {
@@ -938,7 +943,12 @@ export class GraphPersisterService implements IGraphPersister {
         ext.sourceClass,
         ext.targetClass,
         LinkTypes.EXTENDS,
-        true,
+        mayGuessBaseType(
+          resolver,
+          result.file,
+          ext.targetClass,
+          ext.sourceClass,
+        ),
       );
     }
     for (const spawn of result.data.workerSpawns ?? []) {
@@ -1318,7 +1328,6 @@ export class GraphPersisterService implements IGraphPersister {
           resolved,
           targetFunctionOrClass,
           sourceFileId,
-          sourceSymbolName,
         )
       : resolved
         ? this.resolveTargetNodeId(
@@ -1353,13 +1362,8 @@ export class GraphPersisterService implements IGraphPersister {
     resolved: { targetFile: string; targetSymbol: string } | null,
     name: string,
     sourceFileId: number,
-    subtypeName: string | undefined,
   ): number | undefined {
-    // `class Base : Base` means the other one, which is imported.
-    const isItself =
-      name === subtypeName &&
-      fileIdMap.get(resolved?.targetFile ?? "") === sourceFileId;
-    return resolved && !isItself
+    return resolved
       ? this.resolveTargetNodeId(
           store,
           fileIdMap,
@@ -1367,7 +1371,7 @@ export class GraphPersisterService implements IGraphPersister {
           resolved.targetFile,
           resolved.targetSymbol,
         )
-      : this.baseTypeNamed(store, name, sourceFileId, subtypeName);
+      : this.baseTypeNamed(store, name, sourceFileId);
   }
 
   /** The only type of this name in the same language; with several, which one is meant is
@@ -1376,21 +1380,18 @@ export class GraphPersisterService implements IGraphPersister {
     store: IGraphStore,
     name: string,
     sourceFileId: number,
-    subtypeName: string | undefined,
   ): number | undefined {
     const source = store.graph.getNodeKeyById?.(sourceFileId);
     const named = store.graph.findTopLevelSymbolsNamed?.(name);
     if (!source || !named) return store.graph.findNodeByName(name)?.id;
-    const isInFolder = ({ filePath }: { filePath: string }) =>
-      path.posix.dirname(filePath) === path.posix.dirname(source);
-    // One with the name of the subtype in its folder can be the other half of a partial class.
-    const candidates = named.filter(
-      (type) =>
-        isSameLanguage(type.filePath, source) &&
-        (subtypeName !== name || !isInFolder(type)),
+    const candidates = named.filter(({ filePath }) =>
+      isSameLanguage(filePath, source),
     );
     if (candidates.length === 1) return candidates[0]!.id;
-    const inFolder = candidates.filter(isInFolder);
+    const inFolder = candidates.filter(
+      ({ filePath }) =>
+        path.posix.dirname(filePath) === path.posix.dirname(source),
+    );
     return inFolder.length === 1 ? inFolder[0]!.id : undefined;
   }
 
@@ -1426,6 +1427,23 @@ export class GraphPersisterService implements IGraphPersister {
         : undefined;
     return symbolId ?? sourceFileId;
   }
+}
+
+/** Languages whose imports lead to a file, so that an import from outside is known as one. */
+const IMPORTS_NAME_A_FILE = /\.(?:[cm]?[jt]sx?|pyi?)$/;
+
+/** Whether a base type that no import led to may be looked for by its name. Not when it comes
+ *  from a package, or has the name of the class itself: then the one in this project is another. */
+function mayGuessBaseType(
+  resolver: ScopeResolver,
+  file: string,
+  name: string,
+  subtypeName: string,
+): boolean {
+  if (name === subtypeName) return false;
+  return (
+    !IMPORTS_NAME_A_FILE.test(file) || !resolver.isExternalBinding(file, name)
+  );
 }
 
 /** Of several functions with the recorded name, the innermost one around the call. */

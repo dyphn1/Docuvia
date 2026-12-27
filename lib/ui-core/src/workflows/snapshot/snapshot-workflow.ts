@@ -130,6 +130,19 @@ export class SnapshotWorkflow {
     const store = await this.openStoreForSnapshot(openStore);
 
     try {
+      if (store.graph.count().l2Nodes === 0) {
+        await appendSnapshotLogLine(workspaceRoot, {
+          event: "snapshot.skipped",
+          reason: "empty-graph",
+        });
+        return {
+          nodesWritten: 0,
+          edgesWritten: 0,
+          markdownFilesWritten: 0,
+          isEmptyGraph: true,
+        };
+      }
+
       const { shouldSkip, headSha } = await this.shouldSkipSnapshot(
         knowledgeGit,
         store,

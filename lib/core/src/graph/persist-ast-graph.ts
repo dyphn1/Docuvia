@@ -17,6 +17,7 @@ import {
   CallsProjectionCallerPolicies,
   DEFAULT_CALLS_PROJECTION_CALLER_POLICY,
   type CallsProjectionCallerPolicy,
+  isSameLanguage,
 } from "@workspace/contracts";
 import { ScopeResolver } from "./scope-resolver.js";
 import { isPythonFile } from "./language-import-paths.js";
@@ -1318,7 +1319,7 @@ export class GraphPersisterService implements IGraphPersister {
           resolved.targetSymbol,
         )
       : useNameFallback
-        ? store.graph.findNodeByName(targetFunctionOrClass)?.id
+        ? this.baseTypeNamed(store, targetFunctionOrClass, sourceFileId)
         : undefined;
     // Within one file, a link to the file itself says nothing.
     if (!targetNodeId || targetNodeId === sourceFileId) return "no-target";
@@ -1334,6 +1335,27 @@ export class GraphPersisterService implements IGraphPersister {
 
     store.graph.insertLink({ sourceNodeId, targetNodeId, linkType });
     return "linked";
+  }
+
+  /** The only type of this name in the same language; with several, which one is meant is
+   *  unknown, unless one is in the same folder. */
+  private baseTypeNamed(
+    store: IGraphStore,
+    name: string,
+    sourceFileId: number,
+  ): number | undefined {
+    const source = store.graph.getNodeKeyById?.(sourceFileId);
+    const named = store.graph.findSymbolsNamed?.(name);
+    if (!source || !named) return store.graph.findNodeByName(name)?.id;
+    const candidates = named.filter(({ filePath }) =>
+      isSameLanguage(filePath, source),
+    );
+    if (candidates.length === 1) return candidates[0]!.id;
+    const inFolder = candidates.filter(
+      ({ filePath }) =>
+        path.posix.dirname(filePath) === path.posix.dirname(source),
+    );
+    return inFolder.length === 1 ? inFolder[0]!.id : undefined;
   }
 
   /** Prefers the specific target function/class node; falls back to the file node when the

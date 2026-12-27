@@ -322,7 +322,7 @@ export class FileDiscoveryService implements IFileDiscovery {
     // changed between stat and read.
     const sizeBytes = Buffer.byteLength(read.code);
     if (sizeBytes > MAX_FILE_SIZE_BYTES) {
-      this.logger.warn(DISCOVERY_MESSAGES.SKIPPING_OVERSIZED_FILE, {
+      this.logger.debug(DISCOVERY_MESSAGES.SKIPPING_OVERSIZED_FILE, {
         file,
         sizeBytes,
       });
@@ -345,7 +345,7 @@ export class FileDiscoveryService implements IFileDiscovery {
       const { size } = await fs.stat(path.join(ctx.workspaceRoot, file));
       if (size <= MAX_FILE_SIZE_BYTES) return null;
 
-      this.logger.warn(DISCOVERY_MESSAGES.SKIPPING_OVERSIZED_FILE, {
+      this.logger.debug(DISCOVERY_MESSAGES.SKIPPING_OVERSIZED_FILE, {
         file,
         sizeBytes: size,
       });

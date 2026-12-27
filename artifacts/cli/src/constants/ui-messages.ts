@@ -23,6 +23,9 @@ export const UI_MESSAGES = {
   CLI_INTERACTIVE_UNAVAILABLE:
     "--interactive was requested, but this session has no usable TTY (or is running under CI) -- continuing non-interactively.",
 
+  CLI_CANNOT_ASK_BEFORE_DELETING: (command: string) =>
+    `--interactive was requested, but there is no terminal to ask in. Nothing was deleted. Run \`docuvia ${command}\` without -i to delete without questions.`,
+
   // Init Command
   INIT_HEADER: "Initialize Docuvia",
   INIT_CONFIRM: "Initialize Docuvia in this workspace?",
@@ -49,6 +52,8 @@ export const UI_MESSAGES = {
   INIT_HOOKS_CANNOT_RUN:
     "The Git hooks cannot find docuvia, so commits will not update the graph. Install it once with `npm install -g docuvia` (or as a dev dependency in a Node project). Until then, run `docuvia analyze` after a commit.",
   INIT_HOOKS_RUN: "A Git hook updates the graph after each commit.",
+  INIT_ALSO_WRITTEN:
+    "Also written: the folder .docuvia/ and the Git hooks post-commit and pre-push.",
   INIT_NEXT_STEPS: `Next:
   docuvia review <base branch>   what your change needs you to decide
   docuvia impact <file or name>  what depends on it, before you change it
@@ -214,7 +219,7 @@ export const UI_MESSAGES = {
   ANALYZE_TIER_B_GATE_PROMPT:
     "Continue with AST-only precision (skip the LSP-corrected cross-file edges this batch)?",
   ANALYZE_TIER_B_GATE_DECLINED:
-    "Aborted -- install typescript-language-server as a project devDependency (or pass --fallback-ast) and try again.",
+    "Aborted. Install what is missing above, or pass --fallback-ast, and try again.",
   /** Non-interactive equivalent of `ANALYZE_TIER_B_GATE_NOT_READY` -- a bare `analyze
    *  --escalate-to-lsp` (no `-i`, no `--fallback-ast`) with an unready environment now fails
    *  outright rather than silently degrading and reporting success (2026-07 C#/TS benchmark
@@ -403,6 +408,8 @@ export const UI_MESSAGES = {
 
   // Uninstall Command -- full .docuvia/ directory removal
   UNINSTALL_DOCUVIA_DIR_REMOVED: "Removed the .docuvia/ directory.",
+  UNINSTALL_DOCUVIA_DIR_KEPT: (entries: readonly string[]) =>
+    `Kept in .docuvia/, because Docuvia did not create it: ${entries.join(", ")}`,
   UNINSTALL_DOCUVIA_DIR_FAIL: "Failed to remove the .docuvia/ directory: ",
   UNINSTALL_DOCUVIA_DIR_FAIL_LOG:
     "uninstall's .docuvia/ directory removal failed",
@@ -499,6 +506,10 @@ export const UI_MESSAGES = {
   SNAPSHOT_START: "Packing knowledge graph snapshot...",
   SNAPSHOT_SUCCESS: "Snapshot packed onto the knowledge branch.",
   SNAPSHOT_FAIL: "Snapshot failed: ",
+  QUERY_OMITTED: (count: number) =>
+    `${count} more left out because of --limit.`,
+  SNAPSHOT_EMPTY_GRAPH:
+    "Nothing was saved: the graph is empty. Run `docuvia init` first.",
   SNAPSHOT_NODES_WRITTEN_LINE: (n: number) => `Nodes written: ${n}`,
   SNAPSHOT_EDGES_WRITTEN_LINE: (n: number) => `Edges written: ${n}`,
   SNAPSHOT_MARKDOWN_WRITTEN_LINE: (n: number) => `Markdown files written: ${n}`,

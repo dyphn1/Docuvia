@@ -198,6 +198,11 @@ const KNOWLEDGE_GRAPH_CONTENT = [
   "```",
   "npx --no-install docuvia impact <symbolOrFile>",
   "```",
+  "",
+  "**Before you hand over a finished change**, see what a person has to decide:",
+  "```",
+  "npx --no-install docuvia review <baseRef>",
+  "```",
 ].join("\n");
 
 const AGENT_AUTHORED_CONTENT = [
@@ -269,6 +274,11 @@ const AGENT_AUTHORED_CONTENT = [
   "",
   "Staged decisions are flushed into `l3_nodes` by the post-commit hook's",
   "`--flush-staged-l3` step, on the next commit whose diff contains the target file.",
+  "",
+  "**Before you hand over a finished change**, see what a person has to decide:",
+  "```",
+  "npx --no-install docuvia review <baseRef>",
+  "```",
 ].join("\n");
 
 export const DOCUVIA_SKILL_TEMPLATES: SkillTemplate[] = [

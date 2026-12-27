@@ -109,6 +109,7 @@ async function choosePlatforms(
 }
 
 async function printWhatIsNext(cwd: string): Promise<void> {
+  ui.info(UI_MESSAGES.INIT_ALSO_WRITTEN);
   if (await probeDocuviaResolvable(cwd)) ui.info(UI_MESSAGES.INIT_HOOKS_RUN);
   else ui.warn(UI_MESSAGES.INIT_HOOKS_CANNOT_RUN);
   ui.info(UI_MESSAGES.INIT_NEXT_STEPS);
@@ -182,7 +183,7 @@ function handleSkillInstallation(cwd: string): void {
     const result = installSkills(cwd);
     if (result.installed.length > 0) {
       ui.success(
-        `Installed ${result.installed.length} skill(s): ${result.installed.join(", ")}`,
+        `Installed ${result.installed.length} skill(s) in .claude/skills: ${result.installed.join(", ")}`,
       );
     }
     if (result.skipped.length > 0) {

@@ -1,5 +1,5 @@
-import path from "node:path";
 import {
+  isSameLanguage,
   LinkTypes,
   splitNodeKey,
   type IGraphStore,
@@ -181,17 +181,6 @@ function namesBehind(store: IGraphStore, nodeKey: string): string[] {
       ? [symbol, ...symbols.filter((each) => each.startsWith(`${symbol}.`))]
       : symbols
   ).map(lastName);
-}
-
-const SCRIPT = /\.[cm]?[jt]sx?$/;
-const C_FAMILY = /\.(c|h|cc|cpp|cxx|hh|hpp|hxx)$/;
-
-/** Calls are only resolved within a language. */
-function isSameLanguage(caller: string, file: string): boolean {
-  for (const family of [SCRIPT, C_FAMILY]) {
-    if (family.test(file)) return family.test(caller);
-  }
-  return path.posix.extname(caller) === path.posix.extname(file);
 }
 
 function lastName(symbol: string): string {

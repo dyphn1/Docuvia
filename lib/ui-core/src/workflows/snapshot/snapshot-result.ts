@@ -3,4 +3,6 @@ export interface SnapshotResult {
   nodesWritten: number;
   edgesWritten: number;
   markdownFilesWritten: number;
+  /** Nothing was analyzed yet. Sharing that would look like an up-to-date graph without content. */
+  isEmptyGraph?: boolean;
 }

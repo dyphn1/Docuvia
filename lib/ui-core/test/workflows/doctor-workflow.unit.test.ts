@@ -814,6 +814,7 @@ describe("DoctorWorkflow", () => {
     ) {
       return {
         projects: { getFirst: vi.fn().mockReturnValue(project) },
+        meta: { get: vi.fn() },
         graph: {
           count: vi.fn().mockReturnValue({ l2Nodes, l3Nodes: 0 }),
         },
@@ -2273,7 +2274,12 @@ describe("DoctorWorkflow", () => {
       vi.mocked(fs.readFile).mockRejectedValue(new Error("ENOENT"));
 
       const wf = new DoctorWorkflow("/test", logger);
-      const result = await wf.execute({ skipGit: true, skipLogs: true });
+      const result = await wf.execute({
+        skipGit: true,
+        skipLogs: true,
+        skipLlm: true,
+        llmBaseUrl: "http://localhost",
+      });
 
       expect(result.diagnostics["tier_c_queue"].status).toBe(
         DiagnosticStatus.FAIL,
@@ -2337,7 +2343,12 @@ describe("DoctorWorkflow", () => {
       );
 
       const wf = new DoctorWorkflow("/test", logger);
-      const result = await wf.execute({ skipGit: true, skipLogs: true });
+      const result = await wf.execute({
+        skipGit: true,
+        skipLogs: true,
+        skipLlm: true,
+        llmBaseUrl: "http://localhost",
+      });
 
       expect(result.diagnostics["tier_c_queue"].status).toBe(
         DiagnosticStatus.FAIL,
@@ -2368,7 +2379,12 @@ describe("DoctorWorkflow", () => {
       );
 
       const wf = new DoctorWorkflow("/test", logger);
-      const result = await wf.execute({ skipGit: true, skipLogs: true });
+      const result = await wf.execute({
+        skipGit: true,
+        skipLogs: true,
+        skipLlm: true,
+        llmBaseUrl: "http://localhost",
+      });
 
       expect(result.diagnostics["tier_c_queue"].status).toBe(
         DiagnosticStatus.PASS,

@@ -104,9 +104,29 @@ export class QueryWorkflow {
         found,
       });
 
-      return { result, found };
+      return { result: withLimit(result, limit), found };
     } finally {
       await store.close();
     }
   }
+}
+
+/** `--limit` is about callers and callees too; what it leaves out is counted. */
+function withLimit(result: QueryResult, limit: number | undefined) {
+  const { context } = result;
+  if (!context || limit === undefined || limit < 1) return result;
+  const { incoming, outgoing } = context;
+  if (incoming.length <= limit && outgoing.length <= limit) return result;
+  return {
+    ...result,
+    context: {
+      ...context,
+      incoming: incoming.slice(0, limit),
+      outgoing: outgoing.slice(0, limit),
+      omitted: {
+        incoming: Math.max(0, incoming.length - limit),
+        outgoing: Math.max(0, outgoing.length - limit),
+      },
+    },
+  };
 }

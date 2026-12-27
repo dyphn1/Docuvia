@@ -14,6 +14,10 @@ const REMOVE_DOCUVIA_DIR_MESSAGES = {
   NOT_FOUND: ".docuvia/ directory not present; nothing to remove",
 } as const;
 
+/** What Docuvia itself writes to its folder; anything else belongs to somebody else. */
+const OWN_ENTRIES =
+  /^(local\.db.*|logs|tmp|worktree.*|.*\.lock|\.gitignore|topology\.(json|html)|(sync-state|hooks-config|context-shown|pending-l3-decisions)\.json.*)$/;
+
 /**
  * `uninstall`'s wholesale-removal of the `.docuvia/` directory itself (unless `--keep-db`) —
  * `docuvia clean` deliberately only deletes `local.db` and leaves the directory shell behind
@@ -25,7 +29,7 @@ export async function removeDocuviaDataDir(
   workspaceRoot: string,
   logger: ILogger,
   { keepStagedDecisions = false }: { keepStagedDecisions?: boolean } = {},
-): Promise<{ removed: boolean }> {
+): Promise<{ removed: boolean; foreign?: string[] }> {
   const dirPath = path.join(workspaceRoot, DOCUVIA_DIR_NAME);
 
   // Guardrail (issue #266): same rationale as `CleanWorkflow` — never rm -rf
@@ -46,13 +50,18 @@ export async function removeDocuviaDataDir(
     return { removed: false };
   }
 
-  if (keepStagedDecisions && entries.includes(PENDING_L3_DECISIONS_FILE_NAME)) {
-    // The file is never read or written here, so nothing can go wrong with it.
-    for (const entry of entries) {
-      if (entry === PENDING_L3_DECISIONS_FILE_NAME) continue;
+  const kept = entries.filter(
+    (entry) =>
+      !OWN_ENTRIES.test(entry) ||
+      // Not read or written here, so nothing can go wrong with it.
+      (keepStagedDecisions && entry === PENDING_L3_DECISIONS_FILE_NAME),
+  );
+  if (kept.length > 0) {
+    for (const entry of entries.filter((each) => !kept.includes(each))) {
       await fs.rm(path.join(dirPath, entry), { recursive: true, force: true });
     }
-    return { removed: false };
+    const foreign = kept.filter((entry) => !OWN_ENTRIES.test(entry));
+    return { removed: false, foreign };
   }
 
   await fs.rm(dirPath, { recursive: true, force: true });

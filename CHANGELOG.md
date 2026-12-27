@@ -2,6 +2,13 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.39.5](https://github.com/dyphn1/Docuvia/compare/v1.39.4...v1.39.5) (2026-12-27)
+
+### Performance Improvements
+
+- **mcp:** stop the server from growing with every query ([63808dd](https://github.com/dyphn1/Docuvia/commit/63808dd9fb781aed34ca6b3d357ddaa887c6ce45))
+- **snapshot:** pack the snapshot without holding all of it in memory ([bd3c099](https://github.com/dyphn1/Docuvia/commit/bd3c09927a7056f91121abdc70c2f7eafbe2b6ef))
+
 ## [1.39.4](https://github.com/dyphn1/Docuvia/compare/v1.39.3...v1.39.4) (2026-12-27)
 
 ### Performance Improvements

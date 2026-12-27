@@ -137,9 +137,6 @@ importers:
       "@workspace/schema":
         specifier: workspace:^
         version: link:../../lib/schema
-      "@workspace/semantic-decision":
-        specifier: workspace:^
-        version: link:../../lib/semantic-decision
       "@workspace/ui-core":
         specifier: workspace:^
         version: link:../../lib/ui-core
@@ -321,19 +318,6 @@ importers:
       "@types/better-sqlite3":
         specifier: ^7.6.13
         version: 7.6.13
-      "@types/node":
-        specifier: "catalog:"
-        version: 25.9.5
-      vitest:
-        specifier: ^1.6.1
-        version: 1.6.1(@types/node@25.9.5)
-
-  lib/semantic-decision:
-    dependencies:
-      "@workspace/contracts":
-        specifier: workspace:^
-        version: link:../contracts
-    devDependencies:
       "@types/node":
         specifier: "catalog:"
         version: 25.9.5

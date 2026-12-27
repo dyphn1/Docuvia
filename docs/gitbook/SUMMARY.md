@@ -40,7 +40,6 @@
   - [doctor](user-guide/cli/doctor.md)
   - [hooks](user-guide/cli/hooks.md)
   - [call-resolution](user-guide/cli/call-resolution.md)
-- [Comment-Triggered Analysis](user-guide/comment-trigger.md)
 
 ## 📋 Architecture Decision Records
 

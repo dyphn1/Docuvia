@@ -39,7 +39,6 @@
     "@workspace/llm-api": "workspace:^",
     "@workspace/remote-api": "workspace:^",
     "@workspace/schema": "workspace:^",
-    "@workspace/semantic-decision": "workspace:^",
     "@workspace/ui-core": "workspace:^",
     "execa": "^9.6.1",
     "pino-pretty": "^13",

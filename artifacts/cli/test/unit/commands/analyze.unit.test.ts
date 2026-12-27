@@ -39,6 +39,7 @@ let lastSpinnerInstance:
 // Only closures (like the object returned by spinner) can safely reference outer consts.
 vi.mock("../../../src/ui/wizard.js", () => ({
   ui: {
+    askConfirm: vi.fn(),
     header: vi.fn(),
     info: vi.fn(),
     error: vi.fn(),
@@ -411,9 +412,25 @@ describe("analyzeCommand", () => {
       mockCheckTierBGate.mockResolvedValue({ available: true });
     });
 
-    // vitest's own process never runs with a TTY stdin, so every test below exercises the
-    // "background/non-interactive" path (§8c: never prompts) -- the interactive-prompt branch
-    // itself lives entirely behind a `process.stdin.isTTY` check this suite cannot flip.
+    it.each([true, false])(
+      "-i asks when no language server is ready, and runs only when told to: %s",
+      async (goOn) => {
+        mockCheckTierBGate.mockResolvedValue({
+          available: false,
+          reason: "node_modules not found",
+        });
+        vi.mocked(ui.askConfirm).mockResolvedValue(goOn);
+
+        await analyzeCommand(undefined, "/workspace", {
+          escalateToLsp: true,
+          isInteractive: true,
+        });
+
+        expect(ui.askConfirm).toHaveBeenCalledOnce();
+        expect(mockAnalyze).toHaveBeenCalledTimes(goOn ? 1 : 0);
+        expect(ui.error).not.toHaveBeenCalled();
+      },
+    );
 
     it("checks the Tier B gate and calls docuviaApi.analyze() without prompting when the environment is ready (non-interactive)", async () => {
       mockAnalyze.mockResolvedValue({

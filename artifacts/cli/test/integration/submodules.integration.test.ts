@@ -102,7 +102,10 @@ describe("a superproject with submodules (#626)", () => {
     async () => {
       const module = (version: string) =>
         `module example.com/core\n\ngo ${version}\n`;
+      const crate = (version: string) =>
+        `[package]\nname = "engine"\nversion = "0.1.0"\nedition = "2021"\nrust-version = "${version}"\n`;
       await write("app/libs/core/go.mod", module("1.22"));
+      await write("app/libs/core/engine/Cargo.toml", crate("1.70"));
       await commit("app/libs/core");
       await commit("app");
       await git("app", "tag", "before");
@@ -121,10 +124,12 @@ describe("a superproject with submodules (#626)", () => {
           ({ question, evidence }) => `${evidence[0].file}: ${question}`,
         );
       const expected = [
+        "libs/core/engine/Cargo.toml: Require Rust 1.80 or newer for engine, up from 1.70?",
         "libs/core/go.mod: Require Go 1.25 or newer for example.com/core, up from 1.22?",
       ];
 
       await write("app/libs/core/go.mod", module("1.25"));
+      await write("app/libs/core/engine/Cargo.toml", crate("1.80"));
       await commit("app/libs/core");
       expect(await decisions("before")).toEqual(expected);
 

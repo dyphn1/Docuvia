@@ -88,7 +88,6 @@ async function handleInit(ctx: CommandContext): Promise<void> {
 async function handleMcp(ctx: CommandContext): Promise<void> {
   ctx.parser.checkUnknownFlags(CLI_COMMAND_FLAGS[CLI_COMMANDS.MCP]);
   // Its library is a fifth of what a command needs, and only this one uses it.
-  keepSmallWhileRunning();
   const { runMcpServer } = await import("./mcp/server.js");
   await runMcpServer();
 }
@@ -495,6 +494,8 @@ async function main() {
     interactiveEligible,
   );
   const handler = ownValue(COMMAND_HANDLERS, command);
+  // Reading a whole project would take 5% longer, and has limits of its own.
+  if (!command || !readsWholeProject(command, parser)) keepSmallWhileRunning();
 
   try {
     await prepareSpinner();

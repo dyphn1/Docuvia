@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import v8 from "node:v8";
 import {
   afterAll,
   afterEach,
@@ -532,6 +533,22 @@ describe("the questions of --interactive", () => {
     expect(calls).toHaveLength(yes ? 1 : 0);
   });
 });
+
+it.each([
+  ["status", "StatusWorkflow", true],
+  ["snapshot", "SnapshotWorkflow", true],
+  ["analyze", "AnalyzeWorkflow", true],
+  ["analyze --force", "AnalyzeWorkflow", false],
+])(
+  "%s keeps the space for short-lived data small, unless it reads the whole project",
+  async (argv, workflow, small) => {
+    const flags = vi.spyOn(v8, "setFlagsFromString").mockReturnValue(undefined);
+    await run(argv.split(" "), called(workflow));
+    expect(
+      flags.mock.calls.flat().includes("--semi-space-growth-factor=1"),
+    ).toBe(small);
+  },
+);
 
 describe("init and uninstall", () => {
   const FILES = {

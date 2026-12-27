@@ -233,7 +233,10 @@ export class SnapshotRendererService implements ISnapshotRenderer {
     await this.writeCallSites(graphDir, callSites);
     await this.writeCallResolutions(graphDir, callResolutions);
 
-    await this.writeSnapshotMetadata(graphDir, metadata);
+    await this.writeSnapshotMetadata(graphDir, metadata, {
+      nodes: nodes.length,
+      edges: edges.length,
+    });
 
     const { markdownFilesWritten, errors } = await this.writeMarkdownFiles(
       knowledgeDir,
@@ -303,6 +306,7 @@ export class SnapshotRendererService implements ISnapshotRenderer {
   private async writeSnapshotMetadata(
     graphDir: string,
     metadata: SnapshotRenderInput["metadata"],
+    counts: { nodes: number; edges: number },
   ): Promise<void> {
     const snapshotMetadata = metadata ?? { files: [] };
     const metadataData = {
@@ -326,6 +330,7 @@ export class SnapshotRendererService implements ISnapshotRenderer {
         ? { lastIngestedSourceSha: snapshotMetadata.lastIngestedSourceSha }
         : {}),
       snapshotVersion: KNOWLEDGE_SNAPSHOT_FORMAT_VERSION,
+      counts,
       ...(snapshotMetadata.capabilities &&
       Object.keys(snapshotMetadata.capabilities).length > 0
         ? { capabilities: snapshotMetadata.capabilities }

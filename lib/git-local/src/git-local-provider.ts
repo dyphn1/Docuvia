@@ -137,6 +137,7 @@ const GIT_ARG = {
   NAME_STATUS: "--name-status",
   END_OF_OPTIONS: "--end-of-options",
   NO_COMMIT_ID: "--no-commit-id",
+  ROOT: "--root",
   RECURSIVE: "-r",
   VERIFY: "--verify",
   QUIET: "--quiet",
@@ -572,10 +573,7 @@ export class GitLocalProvider implements IGitProvider {
         [GIT_SUBCOMMAND.LS_FILES, GIT_ARG.OTHERS, GIT_ARG.EXCLUDE_STANDARD],
         { cwd, maxBuffer: 64 * 1024 * 1024 },
       );
-      return stdout
-        .split("\n")
-        .map((f) => f.trim())
-        .filter(Boolean);
+      return stdout.split("\n").filter(Boolean);
     } catch (err) {
       throw DocuviaError.wrap(
         ErrorCodes.GIT_COMMAND_FAILED,
@@ -592,10 +590,7 @@ export class GitLocalProvider implements IGitProvider {
         [GIT_SUBCOMMAND.DIFF, GIT_ARG.NAME_ONLY],
         { cwd },
       );
-      return stdout
-        .split("\n")
-        .map((f) => f.trim())
-        .filter(Boolean);
+      return stdout.split("\n").filter(Boolean);
     } catch (err) {
       throw DocuviaError.wrap(
         ErrorCodes.GIT_COMMAND_FAILED,
@@ -673,10 +668,7 @@ export class GitLocalProvider implements IGitProvider {
         ],
         { cwd },
       );
-      return stdout
-        .split("\n")
-        .map((f) => f.trim())
-        .filter(Boolean);
+      return stdout.split("\n").filter(Boolean);
     } catch {
       // Ref or dirPath doesn't exist — a normal, expected outcome (e.g. a knowledge branch with
       // no L3 cards packed yet), not a fatal error.
@@ -775,10 +767,7 @@ export class GitLocalProvider implements IGitProvider {
         ],
         { cwd },
       );
-      return stdout
-        .split("\n")
-        .map((f) => f.trim())
-        .filter(Boolean);
+      return stdout.split("\n").filter(Boolean);
     } catch {
       // No commits yet, or git unavailable; gracefully return no changed paths
       return [];
@@ -988,24 +977,28 @@ export class GitLocalProvider implements IGitProvider {
     cwd: string,
     sha: string,
   ): Promise<string[]> {
-    try {
-      // See `getChangedFilesSince()`'s comment above on `--end-of-options` vs a bare `--`.
+    // See `getChangedFilesSince()`'s comment above on `--end-of-options` vs a bare `--`.
+    const changed = async (...revisions: string[]) => {
       const { stdout } = await this.execFileAsync(
         GIT_BIN,
         [
           GIT_SUBCOMMAND.DIFF_TREE,
+          GIT_ARG.ROOT,
           GIT_ARG.NO_COMMIT_ID,
           GIT_ARG.NAME_ONLY,
           GIT_ARG.RECURSIVE,
           GIT_ARG.END_OF_OPTIONS,
-          sha,
+          ...revisions,
         ],
         { cwd },
       );
-      return stdout
-        .split("\n")
-        .map((f) => f.trim())
-        .filter(Boolean);
+      return stdout.split("\n").filter(Boolean);
+    };
+    try {
+      const files = await changed(sha);
+      if (files.length > 0) return files;
+      // Git lists nothing for a merge: compare it with the branch it was made on.
+      return await changed(`${sha}^1`, sha).catch(() => []);
     } catch (err) {
       throw DocuviaError.wrap(
         ErrorCodes.GIT_COMMAND_FAILED,

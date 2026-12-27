@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execa } from "execa";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GitConstants } from "@workspace/contracts";
 import { SUBPROCESS_TEST_TIMEOUT_MS } from "@workspace/contracts/testing/timeouts";
 import { TestSandbox } from "../support/sandbox.js";
 
@@ -129,6 +130,34 @@ describe("the installed Git hooks", () => {
       );
       const { stdout } = await git("ls-remote", "origin", "main");
       expect(stdout).toContain((await git("rev-parse", "HEAD")).stdout);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  // TDD-SOURCE: issue #756, tracked hooks become CRLF on Windows
+  it.each([
+    ["the hook of 1.39.2", GitConstants.PARALLEL_POST_COMMIT_HOOK_CONTENT],
+    ["the current hook", GitConstants.POST_COMMIT_HOOK_CONTENT],
+  ])(
+    "[state-diff][invalid-input] replaces and removes %s with CRLF line endings, and keeps the rest",
+    async (_name, block) => {
+      const hook = path.join(sandbox.dir, ".git/hooks/post-commit");
+      const push = path.join(sandbox.dir, ".git/hooks/pre-push");
+      const crlf = (text: string) => text.replaceAll("\n", "\r\n");
+      const own = "#!/bin/sh\r\necho mine\r\n";
+      fs.writeFileSync(hook, own + crlf(block));
+      fs.writeFileSync(push, crlf(GitConstants.PRE_PUSH_HOOK_CONTENT));
+      await sandbox.runCli(["init", "--platform="]);
+      expect(fs.readFileSync(hook, "utf8")).toBe(
+        own + GitConstants.POST_COMMIT_HOOK_CONTENT,
+      );
+      expect(fs.readFileSync(push, "utf8")).toBe(
+        GitConstants.PRE_PUSH_HOOK_CONTENT,
+      );
+      fs.writeFileSync(hook, own + crlf(block));
+      await sandbox.runCli(["uninstall", "--keep-db"]);
+      expect(fs.readFileSync(hook, "utf8")).toBe(own);
+      expect(fs.existsSync(push)).toBe(false);
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );

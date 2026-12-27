@@ -15,6 +15,8 @@ import {
   GitConstants,
   KNOWLEDGE_SNAPSHOT_FORMAT_VERSION,
   parseSourceTrailer,
+  DocuviaError,
+  ErrorCodes,
   SNAPSHOT_CALL_SITES_AVAILABILITY_META_KEY_PREFIX,
   SNAPSHOT_CALL_SITES_JSONL_FILE_NAME,
   SNAPSHOT_CALL_SITES_VERSION,
@@ -31,7 +33,11 @@ import {
   CallSiteResolutionClasses,
   CallSiteVerificationStatuses,
 } from "@workspace/contracts";
-import { GitMessages, isDecisionsCommit } from "./git-constants.js";
+import {
+  GitMessages,
+  isDecisionsCommit,
+  isKnowledgeMerge,
+} from "./git-constants.js";
 import { importL3CardsFromKnowledgeBranch } from "./l3-import.service.js";
 import { readDynamicDependencyEvidenceState } from "../impact/dynamic-dependency-evidence.js";
 
@@ -66,6 +72,7 @@ interface ParsedSnapshotMetadata {
   lastIngestedSourceSha?: string;
   snapshotVersion?: unknown;
   capabilities?: unknown;
+  counts?: unknown;
 }
 
 /** Line by line: splitting the text first keeps every line in memory a second time. */
@@ -405,7 +412,26 @@ function parseSnapshotMetadata(
         : undefined,
     snapshotVersion: parsed.snapshotVersion,
     capabilities: parsed.capabilities,
+    counts: parsed.counts,
   };
+}
+
+/** A file that is missing or could not be read looks like an empty one (#757). Snapshots from before
+ *  1.39.10 do not say how much they hold. */
+function assertComplete(
+  metadata: ParsedSnapshotMetadata | undefined,
+  found: { nodes: number; edges: number },
+): void {
+  const { counts } = metadata ?? {};
+  if (!isRecord(counts)) return;
+  for (const kind of ["nodes", "edges"] as const) {
+    if (typeof counts[kind] === "number" && counts[kind] !== found[kind]) {
+      throw new DocuviaError(
+        ErrorCodes.GIT_COMMAND_FAILED,
+        GitMessages.snapshotIncomplete(kind, counts[kind], found[kind]),
+      );
+    }
+  }
 }
 
 function getSnapshotDynamicEvidence(
@@ -547,7 +573,9 @@ export class HydrationService implements IHydrationService {
       GitConstants.KNOWLEDGE_LOG_SCAN_LIMIT,
     );
     let at = log.findIndex(({ sha }) => sha === knowledgeSha);
-    while (at > 0 && isDecisionsCommit(log[at - 1]!.message)) at--;
+    const addsNoGraph = ({ message }: { message: string }) =>
+      isDecisionsCommit(message) || isKnowledgeMerge(message);
+    while (at > 0 && addsNoGraph(log[at - 1]!)) at--;
     return log[at]?.sha ?? knowledgeSha;
   }
 
@@ -588,6 +616,7 @@ export class HydrationService implements IHydrationService {
     const metadata = parseSnapshotMetadata(
       await read(GitConstants.METADATA_JSON_NAME),
     );
+    assertComplete(metadata, { nodes: nodes.length, edges: edges.length });
     const callSites = parseCallSitesJsonl(
       await read(SNAPSHOT_CALL_SITES_JSONL_FILE_NAME),
     );

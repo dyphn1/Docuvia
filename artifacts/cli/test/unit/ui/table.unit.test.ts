@@ -40,11 +40,11 @@ describe("renderTable", () => {
     const columns = [{ header: "Check" }, { header: "Status" }];
     const rows = [
       ["db_found", "✓ PASS"],
-      ["git_network", "✗ FAIL"],
+      ["git_reachability", "✗ FAIL"],
     ];
     // Column widths independently derived from the same inputs (max of header/content length).
     const widths = [
-      Math.max("Check".length, "db_found".length, "git_network".length),
+      Math.max("Check".length, "db_found".length, "git_reachability".length),
       Math.max("Status".length, "✓ PASS".length, "✗ FAIL".length),
     ];
 

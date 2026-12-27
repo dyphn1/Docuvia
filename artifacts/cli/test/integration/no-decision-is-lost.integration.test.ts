@@ -85,6 +85,56 @@ describe("no decision is lost between clones and worktrees", () => {
     SUBPROCESS_TEST_TIMEOUT_MS * 2,
   );
 
+  // TDD-SOURCE: issue #759
+  it(
+    "[state-diff] a third clone that only hydrates gets the decisions of both",
+    async () => {
+      const [a, b] = clones as [TestSandbox, TestSandbox];
+      await decide(b, "Beta");
+      await decide(a, "Gamma");
+      await git(a, "push", "-q", "--no-verify", "origin", BRANCH);
+      await run(b, "sync-knowledge");
+      await git(a, "fetch", "-q", "origin", BRANCH);
+      await git(a, "update-ref", `refs/heads/${BRANCH}`, "FETCH_HEAD");
+      await rm(join(a.dir, ".docuvia"), { recursive: true });
+      await run(a, "hydrate");
+      const { stdout } = await run(a, "query", "main.go");
+      expect(stdout).toContain("Because of Beta");
+      expect(stdout).toContain("Because of Gamma");
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS * 2,
+  );
+
+  // TDD-SOURCE: issue #757
+  it(
+    "[error-handling][state-diff] a shared graph without its links is refused, and the local one stays",
+    async () => {
+      const [a] = clones as [TestSandbox];
+      const links = () => {
+        const db = a.getDb();
+        const row = db.prepare("SELECT count(*) AS n FROM node_links").get();
+        db.close();
+        return (row as { n: number }).n;
+      };
+      const before = links();
+      expect(before).toBeGreaterThanOrEqual(1);
+      const message = await git(a, "log", "-1", "--format=%B", BRANCH);
+      const worktree = join(shared, "branch");
+      await git(a, "worktree", "add", "-q", worktree, BRANCH);
+      await rm(join(worktree, "graph/edges.jsonl"));
+      await git(a, "-C", worktree, "add", "-A");
+      await git(
+        a,
+        ...["-C", worktree, "commit", "-q", "--no-verify", "-m", message],
+      );
+      const { exitCode, stderr, stdout } = await run(a, "hydrate", "--force");
+      expect(exitCode).toBe(1);
+      expect(stdout + stderr).toContain(`0 of ${before} edges`);
+      expect(links()).toBe(before);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
   it(
     "[error-handling][invalid-input] a decision that could not be saved is announced, and saved next time",
     async () => {

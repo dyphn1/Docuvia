@@ -425,6 +425,7 @@ describe("SnapshotRendererService.render()", () => {
       ],
       lastIngestedSourceSha: "source-head",
       snapshotVersion: 1,
+      counts: { nodes: 0, edges: 0 },
     });
   });
 
@@ -494,6 +495,7 @@ describe("SnapshotRendererService.render()", () => {
       project: { name: "demo", repoUrl: "file:///demo" },
       files: [],
       snapshotVersion: 1,
+      counts: { nodes: 0, edges: 0 },
       capabilities: metadata.capabilities,
     });
 

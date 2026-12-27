@@ -7,6 +7,13 @@ export function isDecisionsCommit(message: string): boolean {
   return message.startsWith(DECISIONS_COMMIT_PREFIX);
 }
 
+const MERGE_COMMIT_PREFIX = "Merge knowledge branch";
+
+/** Whether a commit of the knowledge branch joins two clones; it has the graph of one of them. */
+export function isKnowledgeMerge(message: string): boolean {
+  return message.startsWith(MERGE_COMMIT_PREFIX);
+}
+
 export const GitMessages = {
   DETECTED_CHANGES: "Detected changes",
   WORKING_TREE_HEAD: "working tree (HEAD)",
@@ -96,7 +103,7 @@ export const GitMessages = {
   MERGE_WINNER_LOCAL: "local",
   MERGE_WINNER_REMOTE: "remote",
   mergeCommitMessage: (winnerIsLocal: boolean) =>
-    `Merge knowledge branch (${winnerIsLocal ? "local" : "remote"} wins)`,
+    `${MERGE_COMMIT_PREFIX} (${winnerIsLocal ? "local" : "remote"} wins)`,
   snapshotCommitMessage: (sourceSha: string) =>
     `Snapshot [${sourceSha.slice(0, 7)}]\n\n${GitConstants.SOURCE_COMMIT_TRAILER_KEY}: ${sourceSha}`,
 
@@ -105,6 +112,8 @@ export const GitMessages = {
   decisionsCommitMessage: (count: number) =>
     `${DECISIONS_COMMIT_PREFIX}${count}]`,
 
+  snapshotIncomplete: (kind: string, expected: number, found: number) =>
+    `The shared graph is incomplete: ${found} of ${expected} ${kind}. The local graph was not changed.`,
   NOTHING_TO_HYDRATE:
     "Nothing to hydrate from yet — knowledge branch doesn't exist",
   HYDRATED_KNOWLEDGE_GRAPH: "Hydrated knowledge graph from git",

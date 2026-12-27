@@ -12,7 +12,7 @@ import { GIT_BIN } from "./constants/git-cli.js";
 const execAsync = promisify(exec);
 
 /** Key this runner reports its single check under in `checkHealth`'s result map. */
-const GIT_DIAGNOSTIC_KEY_NETWORK = "git_network" as const;
+const GIT_DIAGNOSTIC_KEY_NETWORK = "git_reachability" as const;
 
 const GIT_DIAGNOSTIC_MESSAGES = {
   REMOTE_REACHABLE: "Git remote is reachable",

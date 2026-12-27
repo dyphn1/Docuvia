@@ -771,6 +771,29 @@ describe("GitLocalProvider (integration, real git shell-outs)", () => {
     ).resolves.not.toThrow();
   });
 
+  it("[boundary] getFilesChangedByCommit lists the files of the first commit, of a merge, and names with spaces around them", async () => {
+    const write = (name: string) =>
+      fs.writeFileSync(path.join(tmpDir, name), `${name}\n`);
+    const commit = async (name: string) => {
+      write(name);
+      await git(tmpDir, ["add", "-A"]);
+      await git(tmpDir, ["commit", "-qm", name]);
+    };
+    const changed = () => provider.getFilesChangedByCommit(tmpDir, "HEAD");
+    await commit("first.ts");
+    expect(await changed()).toEqual(["first.ts"]);
+    await git(tmpDir, ["branch", "side"]);
+    await commit(" space.ts");
+    expect(await changed()).toEqual([" space.ts"]);
+    await git(tmpDir, ["checkout", "-q", "side"]);
+    await commit("side.ts");
+    await git(tmpDir, ["checkout", "-q", "-"]);
+    await git(tmpDir, ["merge", "-q", "--no-edit", "side"]);
+    expect(await changed()).toEqual(["side.ts"]);
+    await git(tmpDir, ["commit", "-q", "--allow-empty", "-m", "empty"]);
+    expect(await changed()).toEqual([]);
+  });
+
   it("getFilesChangedByCommit treats a flag-like sha as a literal ref (errors) instead of parsing it as a git option", async () => {
     fs.writeFileSync(path.join(tmpDir, "tracked.ts"), "export const a = 1;\n");
     await git(tmpDir, ["add", "tracked.ts"]);

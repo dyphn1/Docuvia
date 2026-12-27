@@ -317,6 +317,29 @@ export class L3NodesRepo implements IL3NodesRepo {
     }
   }
 
+  /** The same decision can be here without a node, and without a file that leads to one. */
+  private reattachCard(input: {
+    l2NodeId: number;
+    contentHash: string;
+    sourceFiles: string[];
+  }): { id: number } | undefined {
+    return this.db
+      .prepare(
+        `UPDATE ${SchemaTables.L3_NODES} SET ${SchemaColumns.L2_NODE_ID} = ?, source_files = ?
+         WHERE id = (
+           SELECT l3.id FROM ${SchemaTables.L3_NODES} l3
+           LEFT JOIN ${SchemaTables.L2_NODES} l2 ON l2.id = l3.${SchemaColumns.L2_NODE_ID}
+           WHERE l2.id IS NULL AND l3.${SchemaColumns.CONTENT_HASH} = ?
+           LIMIT 1
+         ) RETURNING id`,
+      )
+      .get(
+        input.l2NodeId,
+        JSON.stringify(input.sourceFiles),
+        input.contentHash,
+      ) as { id: number } | undefined;
+  }
+
   /** See `IL3NodesRepo.importCard`'s doc comment for the full dedup contract. */
   importCard(input: {
     l2NodeId: number;
@@ -345,6 +368,8 @@ export class L3NodesRepo implements IL3NodesRepo {
         if (existing) {
           return { id: existing.id, imported: false };
         }
+        const detached = this.reattachCard(input);
+        if (detached) return { id: detached.id, imported: false };
 
         const sourceCommitsJson = JSON.stringify(input.sourceCommits);
         const result = this.db

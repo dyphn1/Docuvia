@@ -7,13 +7,15 @@ import type {
   IKnowledgeGitService,
   ILogger,
   KnowledgeBranchSyncResult,
+  SavableDecision,
 } from "@workspace/contracts";
 import {
   createNoopLogger,
   KnowledgeBranchSyncStatuses,
 } from "@workspace/contracts";
 import { GitConstants, parseSourceTrailer } from "@workspace/contracts";
-import { GitMessages } from "./git-constants.js";
+import { GitMessages, isDecisionsCommit } from "./git-constants.js";
+import { toDecisionCard } from "./l3-card-renderer.js";
 import { withKnowledgeBranchLock } from "./knowledge-branch-lock.js";
 import { carryOverDecisions } from "./carry-over-decisions.js";
 
@@ -609,6 +611,42 @@ export class KnowledgeGitService implements IKnowledgeGitService {
   }
 
   /**
+   * The commit names no source commit: it is no snapshot, only decisions on top of one, so that it
+   * does not make the local graph look outdated.
+   */
+  public async saveDecisions(
+    cwd: string,
+    decisions: readonly SavableDecision[],
+    branchName: string = GitConstants.KNOWLEDGE_ROOT,
+  ): Promise<number> {
+    return withKnowledgeBranchLock(this.git, cwd, async () => {
+      const tip = await this.git.getBranchTipSha(cwd, branchName);
+      if (!tip || !this.git.addFilesToBranch) return 0;
+      const saved = new Set(
+        await this.git.listFilesAtRef(
+          cwd,
+          tip,
+          `${GitConstants.KNOWLEDGE_DIR_NAME}/${GitConstants.L3_DIR_NAME}`,
+        ),
+      );
+      const cards = new Map<string, string>();
+      for (const decision of decisions) {
+        const card = toDecisionCard(decision);
+        if (card && !saved.has(card.path)) cards.set(card.path, card.content);
+      }
+      if (cards.size === 0) return 0;
+      await this.git.addFilesToBranch(
+        cwd,
+        cards,
+        branchName,
+        GitMessages.decisionsCommitMessage(cards.size),
+        tip,
+      );
+      return cards.size;
+    });
+  }
+
+  /**
    * Cross-clone reconciliation (STOR-001 point 3). Holds the knowledge-branch lock so this can't
    * race a concurrent `packSnapshotToKnowledgeBranch()` (e.g. the post-commit hook's background
    * snapshot firing mid-reconciliation).
@@ -858,6 +896,24 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     }
   }
 
+  /** The source commit of the snapshot at `sha`, or of the one below decisions saved on top. */
+  private async sourceOfTip(
+    cwd: string,
+    sha: string,
+  ): Promise<string | undefined> {
+    const [tip] = await this.git.getCommitLog(cwd, sha, 1);
+    if (!tip || !isDecisionsCommit(tip.message)) {
+      return tip && parseSourceTrailer(tip.message);
+    }
+    const log = await this.git.getCommitLog(
+      cwd,
+      sha,
+      GitConstants.KNOWLEDGE_LOG_SCAN_LIMIT,
+    );
+    const snapshot = log.find(({ message }) => !isDecisionsCommit(message));
+    return snapshot && parseSourceTrailer(snapshot.message);
+  }
+
   /**
    * Picks the winning side of a genuine divergence: the side whose stamped `Docuvia-Source`
    * commit is a descendant of the other's (topological recency in the *source* repository — see
@@ -870,12 +926,10 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     shaA: string,
     shaB: string,
   ): Promise<string> {
-    const [logA, logB] = await Promise.all([
-      this.git.getCommitLog(cwd, shaA, 1),
-      this.git.getCommitLog(cwd, shaB, 1),
+    const [sourceA, sourceB] = await Promise.all([
+      this.sourceOfTip(cwd, shaA),
+      this.sourceOfTip(cwd, shaB),
     ]);
-    const sourceA = logA[0] ? parseSourceTrailer(logA[0].message) : undefined;
-    const sourceB = logB[0] ? parseSourceTrailer(logB[0].message) : undefined;
 
     if (sourceA && sourceB) {
       try {

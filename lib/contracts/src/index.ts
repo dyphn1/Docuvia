@@ -41,6 +41,7 @@ export type {
 export type {
   HookRemoval,
   IKnowledgeGitService,
+  SavableDecision,
   KnowledgeBranchSyncResult,
   KnowledgeBranchSyncStatus,
 } from "./interfaces/knowledge-git.interfaces.js";

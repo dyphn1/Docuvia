@@ -133,7 +133,7 @@ describe("a decision stays linked to its file (#620)", () => {
   );
 
   it(
-    "[invalid-input] a decision without a readable source file is left as it is",
+    "[invalid-input] a decision without a readable source file comes back from its saved copy, and is left as it is without one",
     async () => {
       await record("src/target.ts", "Broken", "Missing", "Unknown");
       sql((db) => {
@@ -144,8 +144,18 @@ describe("a decision stays linked to its file (#620)", () => {
         set.run(null, "Missing");
         set.run('["src/other.ts"]', "Unknown");
       });
+      await sandbox.runGit(["branch", "saved", "docuvia-knowledge"]);
+      await sandbox.runGit(["branch", "-D", "docuvia-knowledge"]);
       await sandbox.runCli(["analyze", "--force"]);
       expect(linked()).toEqual([]);
+      await sandbox.runGit(["branch", "-f", "docuvia-knowledge", "saved"]);
+      await sandbox.runCli(["analyze", "--force"]);
+      expect(linked()).toEqual(
+        ["Broken", "Missing", "Unknown"].map((title) => ({
+          file: "src/target.ts",
+          title,
+        })),
+      );
       const { total } = sql((db) =>
         db.prepare("SELECT COUNT(*) AS total FROM l3_nodes").get(),
       ) as { total: number };

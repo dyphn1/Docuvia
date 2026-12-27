@@ -31,7 +31,7 @@ import {
   CallSiteResolutionClasses,
   CallSiteVerificationStatuses,
 } from "@workspace/contracts";
-import { GitMessages } from "./git-constants.js";
+import { GitMessages, isDecisionsCommit } from "./git-constants.js";
 import { importL3CardsFromKnowledgeBranch } from "./l3-import.service.js";
 import { readDynamicDependencyEvidenceState } from "../impact/dynamic-dependency-evidence.js";
 
@@ -523,7 +523,8 @@ export class HydrationService implements IHydrationService {
         sourceToKnowledge.set(sourceSha, entry.sha);
       }
     }
-    if (sourceToKnowledge.size === 0) return tip;
+    const newest = newestSnapshotSha(log) ?? tip;
+    if (sourceToKnowledge.size === 0) return newest;
 
     const ancestry = await this.git.getCommitAncestry(
       cwd,
@@ -534,7 +535,23 @@ export class HydrationService implements IHydrationService {
       const match = sourceToKnowledge.get(sourceSha);
       if (match) return match;
     }
-    return tip;
+    return newest;
+  }
+
+  /** The commit with the decisions that were saved on top of the snapshot, or the snapshot. */
+  private async withSavedDecisions(
+    cwd: string,
+    branchName: string,
+    knowledgeSha: string,
+  ): Promise<string> {
+    const log = await this.git.getCommitLog(
+      cwd,
+      branchName,
+      GitConstants.KNOWLEDGE_LOG_SCAN_LIMIT,
+    );
+    let at = log.findIndex(({ sha }) => sha === knowledgeSha);
+    while (at > 0 && isDecisionsCommit(log[at - 1]!.message)) at--;
+    return log[at]?.sha ?? knowledgeSha;
   }
 
   /**
@@ -618,6 +635,11 @@ export class HydrationService implements IHydrationService {
     const callResolutions = parseCallResolutionsJsonl(callResolutionsJsonl);
 
     const snapshotSha = await this.sourceShaOf(cwd, knowledgeSha, metadata);
+    const decisionsSha = await this.withSavedDecisions(
+      cwd,
+      branchName,
+      knowledgeSha,
+    );
     const force = options?.force ?? false;
     const localSha = store.meta.get(
       GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA,
@@ -635,7 +657,13 @@ export class HydrationService implements IHydrationService {
         snapshotSha &&
         (await this.keepsLocalGraph(cwd, store, snapshotSha))
       ) {
-        await this.skipSnapshotGraph(cwd, store, knowledgeSha, snapshotSha);
+        await this.skipSnapshotGraph(
+          cwd,
+          store,
+          knowledgeSha,
+          snapshotSha,
+          decisionsSha,
+        );
         return refused("local-graph-newer");
       }
     }
@@ -662,7 +690,7 @@ export class HydrationService implements IHydrationService {
       await importL3CardsFromKnowledgeBranch(
         this.git,
         cwd,
-        knowledgeSha,
+        decisionsSha,
         store,
         this.logger,
       );
@@ -762,6 +790,7 @@ export class HydrationService implements IHydrationService {
     store: IGraphStore,
     knowledgeSha: string,
     snapshotSha: string,
+    decisionsSha: string,
   ): Promise<void> {
     const { cardsFound, imported } = await store.withWriteLock(async () => {
       store.meta.set(
@@ -771,7 +800,7 @@ export class HydrationService implements IHydrationService {
       return importL3CardsFromKnowledgeBranch(
         this.git,
         cwd,
-        knowledgeSha,
+        decisionsSha,
         store,
         this.logger,
       );
@@ -1027,6 +1056,13 @@ export class HydrationService implements IHydrationService {
       ),
     );
   }
+}
+
+/** Decisions saved on top of a snapshot leave its graph as it is. */
+function newestSnapshotSha(
+  log: ReadonlyArray<{ sha: string; message: string }>,
+): string | undefined {
+  return log.find(({ message }) => !isDecisionsCommit(message))?.sha;
 }
 
 function snapshotCallerPolicy(

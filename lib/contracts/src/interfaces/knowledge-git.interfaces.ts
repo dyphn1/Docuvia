@@ -1,3 +1,4 @@
+import type { L3NodeRow } from "./graph-store.interfaces.js";
 export const KnowledgeBranchSyncStatuses = {
   NO_REMOTE: "no-remote",
   UP_TO_DATE: "up-to-date",
@@ -34,6 +35,12 @@ export interface HookRemoval {
  * This is the "generating knowledge branches" example named directly in
  * docs/gitbook/architecture/virtual-contracts-architecture.md's Domain Core section.
  */
+export interface SavableDecision {
+  row: L3NodeRow;
+  /** The node that it belongs to; `undefined` when that is no longer in the graph. */
+  nodeKey: string | undefined;
+}
+
 export interface IKnowledgeGitService {
   ensureKnowledgeBranch(
     cwd: string,
@@ -94,6 +101,15 @@ export interface IKnowledgeGitService {
     /** Decisions that must not be taken over from the snapshot before. */
     obsoleteHashes?: readonly string[],
   ): Promise<void>;
+  /**
+   * Adds the decisions that the branch does not have yet, without rendering the graph again (#730).
+   * Returns how many. Does nothing without a knowledge branch. Optional for test doubles.
+   */
+  saveDecisions?(
+    cwd: string,
+    decisions: readonly SavableDecision[],
+    branchName?: string,
+  ): Promise<number>;
   /**
    * Cross-clone reconciliation (STOR-001 point 3): fetches `origin`'s copy of the knowledge
    * branch and reconciles it with the local one — a plain fast-forward in either direction when

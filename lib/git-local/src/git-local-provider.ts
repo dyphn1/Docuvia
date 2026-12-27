@@ -152,7 +152,6 @@ const GIT_ARG = {
   NO_COLOR: "--no-color",
   /** Bare `--` separating refs from a trailing pathspec. */
   PATHSPEC_SEPARATOR: "--",
-  GIT_DIR_FLAG: "--git-dir",
   GIT_COMMON_DIR_FLAG: "--git-common-dir",
   /** `git rev-parse --git-path <path>` resolves a path under the *effective* git directory for
    *  this repo, honoring `core.hooksPath` when queried with `hooks` — unlike hardcoding
@@ -205,6 +204,10 @@ const GIT_HOOKS_DIR_NAME = "hooks";
  *  real `git commit`/`git push` on this repo (which uses husky) because nothing here ever
  *  consulted `core.hooksPath` at all (2026-07-21). */
 const HUSKY_SHIM_DIR_NAME = "_";
+
+/** A larger file reads as one that does not exist, so this is about what one string can hold. The
+ *  largest file of a snapshot has 29 MB for 1,500 Go and Rust files. */
+const MAX_FILE_AT_REF_BYTES = 500 * 1024 * 1024;
 
 const KNOWLEDGE_LOCK_FILE_NAME = "docuvia-knowledge.lock";
 const KNOWLEDGE_LOCK_MAX_WAIT_MS = 10_000;
@@ -300,19 +303,6 @@ export class GitLocalProvider implements IGitProvider {
       encoding: "utf8",
       env: buildGitProcessEnvironment(this.hostEnvironment, options.env),
     });
-  }
-
-  private async getGitDir(cwd: string): Promise<string> {
-    try {
-      const { stdout } = await this.execFileAsync(
-        GIT_BIN,
-        [GIT_SUBCOMMAND.REV_PARSE, GIT_ARG.GIT_DIR_FLAG],
-        { cwd },
-      );
-      return path.resolve(cwd, stdout.trim());
-    } catch {
-      return path.join(cwd, GIT_DIR_NAME);
-    }
   }
 
   private async getGitCommonDir(cwd: string): Promise<string> {
@@ -647,7 +637,7 @@ export class GitLocalProvider implements IGitProvider {
         [GIT_SUBCOMMAND.SHOW, `${ref}:${posixPath}`],
         {
           cwd,
-          maxBuffer: 64 * 1024 * 1024,
+          maxBuffer: MAX_FILE_AT_REF_BYTES,
         },
       );
       return stdout;
@@ -1399,7 +1389,8 @@ export class GitLocalProvider implements IGitProvider {
   }
 
   public async acquireKnowledgeLock(cwd: string): Promise<void> {
-    const gitDir = await this.getGitDir(cwd);
+    // All worktrees write the same branch, so they need the same lock.
+    const gitDir = await this.getGitCommonDir(cwd);
     const lockPath = path.join(gitDir, KNOWLEDGE_LOCK_FILE_NAME);
     const deadline = Date.now() + KNOWLEDGE_LOCK_MAX_WAIT_MS;
 
@@ -1443,7 +1434,7 @@ export class GitLocalProvider implements IGitProvider {
   }
 
   public async releaseKnowledgeLock(cwd: string): Promise<void> {
-    const gitDir = await this.getGitDir(cwd);
+    const gitDir = await this.getGitCommonDir(cwd);
     const lockPath = path.join(gitDir, KNOWLEDGE_LOCK_FILE_NAME);
     await fs.rm(lockPath, { force: true });
   }

@@ -170,6 +170,8 @@ export const UI_MESSAGES = {
   ANALYZE_FOCUSED_SUCCESS: "Decision extraction complete.",
   ANALYZE_FOCUSED_FAIL: "Decision extraction failed: ",
   ANALYZE_FOCUSED_NONE: "No decision-worthy content found.",
+  ANALYZE_DECISIONS_ONLY_LOCAL:
+    "The decision is only in .docuvia/ on this machine: saving it to the knowledge branch failed. Run `docuvia snapshot` to save it, and do not delete .docuvia/ before.",
   ANALYZE_FOCUSED_PERSISTED: (persisted: number, deduped: number) =>
     `${persisted} persisted, ${deduped} deduplicated`,
   /** One decision line, e.g. "Use exitCode not exit() (rule, confidence: 0.85)" -- matches the

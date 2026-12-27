@@ -271,6 +271,7 @@ function printFocusedResult(
   ui.info(
     UI_MESSAGES.ANALYZE_FOCUSED_PERSISTED(result.persisted, result.deduped),
   );
+  if (result.isOnlyLocal) ui.warn(UI_MESSAGES.ANALYZE_DECISIONS_ONLY_LOCAL);
   if (result.stagedUntilIngested && result.notAttachedReason) {
     ui.warn(
       UI_MESSAGES.ANALYZE_AGENT_AUTHORED_STAGED_UNTIL_INGESTED(

@@ -123,15 +123,16 @@ export async function runAgentAuthoredWrite(deps: {
     );
   }
 
-  const { persisted, deduped, notAttachedReason } = await persistDecisions({
-    workspaceRoot,
-    logger,
-    resolvedTargetPath: resolvedPath,
-    files,
-    decisions,
-    source: L3DecisionSources.AGENT_AUTHORED,
-    extractionModel: null,
-  });
+  const { persisted, deduped, notAttachedReason, isOnlyLocal } =
+    await persistDecisions({
+      workspaceRoot,
+      logger,
+      resolvedTargetPath: resolvedPath,
+      files,
+      decisions,
+      source: L3DecisionSources.AGENT_AUTHORED,
+      extractionModel: null,
+    });
 
   const staged = await stageUnattachedDecisions(
     workspaceRoot,
@@ -155,6 +156,7 @@ export async function runAgentAuthoredWrite(deps: {
     persisted,
     deduped,
     ...staged,
+    ...(isOnlyLocal ? { isOnlyLocal } : {}),
   };
 }
 

@@ -11,6 +11,8 @@ import type {
 } from "@workspace/contracts";
 import {
   createNoopLogger,
+  DocuviaError,
+  ErrorCodes,
   KnowledgeBranchSyncStatuses,
 } from "@workspace/contracts";
 import { GitConstants, parseSourceTrailer } from "@workspace/contracts";
@@ -622,28 +624,79 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     return withKnowledgeBranchLock(this.git, cwd, async () => {
       const tip = await this.git.getBranchTipSha(cwd, branchName);
       if (!tip || !this.git.addFilesToBranch) return 0;
-      const saved = new Set(
-        await this.git.listFilesAtRef(
-          cwd,
-          tip,
-          `${GitConstants.KNOWLEDGE_DIR_NAME}/${GitConstants.L3_DIR_NAME}`,
-        ),
-      );
+      const saved = await this.cardsAt(cwd, tip);
       const cards = new Map<string, string>();
       for (const decision of decisions) {
         const card = toDecisionCard(decision);
         if (card && !saved.has(card.path)) cards.set(card.path, card.content);
       }
-      if (cards.size === 0) return 0;
-      await this.git.addFilesToBranch(
-        cwd,
-        cards,
-        branchName,
-        GitMessages.decisionsCommitMessage(cards.size),
-        tip,
-      );
-      return cards.size;
+      return this.addCards(cwd, branchName, tip, cards);
     });
+  }
+
+  private async cardsAt(cwd: string, sha: string): Promise<Set<string>> {
+    return new Set(
+      await this.git.listFilesAtRef(
+        cwd,
+        sha,
+        `${GitConstants.KNOWLEDGE_DIR_NAME}/${GitConstants.L3_DIR_NAME}`,
+      ),
+    );
+  }
+
+  private async addCards(
+    cwd: string,
+    branchName: string,
+    tip: string,
+    cards: ReadonlyMap<string, string>,
+  ): Promise<number> {
+    if (cards.size === 0 || !this.git.addFilesToBranch) return 0;
+    await this.git.addFilesToBranch(
+      cwd,
+      cards,
+      branchName,
+      GitMessages.decisionsCommitMessage(cards.size),
+      tip,
+    );
+    return cards.size;
+  }
+
+  /**
+   * The merge takes the graph of one side, but decisions exist nowhere else: those that only the
+   * other side has are added again. One that both sides once had was dropped by the winner on
+   * purpose, because it is obsolete.
+   */
+  private async keepDecisionsOfBoth(
+    cwd: string,
+    branchName: string,
+    mergeSha: string,
+    winnerSha: string,
+    loserSha: string,
+  ): Promise<string> {
+    const [kept, others] = await Promise.all([
+      this.cardsAt(cwd, winnerSha),
+      this.cardsAt(cwd, loserSha),
+    ]);
+    const missing = [...others].filter((card) => !kept.has(card));
+    if (missing.length === 0) return mergeSha;
+    const before = await this.git.getMergeBase(cwd, winnerSha, loserSha).then(
+      (base) => this.cardsAt(cwd, base),
+      () => new Set<string>(),
+    );
+    const cards = new Map<string, string>();
+    for (const card of missing) {
+      if (before.has(card)) continue;
+      const content = await this.git.readFileAtRef(cwd, loserSha, card);
+      if (content === undefined) {
+        throw new DocuviaError(
+          ErrorCodes.GIT_COMMAND_FAILED,
+          GitMessages.decisionNotReadable(card),
+        );
+      }
+      cards.set(card, content);
+    }
+    await this.addCards(cwd, branchName, mergeSha, cards);
+    return (await this.git.getBranchTipSha(cwd, branchName)) ?? mergeSha;
   }
 
   /**
@@ -865,6 +918,13 @@ export class KnowledgeGitService implements IKnowledgeGitService {
       mergeMessage,
     );
     await this.git.updateBranchRef(cwd, branchName, mergeSha);
+    const tipSha = await this.keepDecisionsOfBoth(
+      cwd,
+      branchName,
+      mergeSha,
+      winnerSha,
+      winnerSha === localSha ? remoteSha : localSha,
+    );
     await this.pushQuietly(cwd, remote, branchName);
 
     this.logger.info(GitMessages.MERGED_DIVERGED_BRANCH, {
@@ -877,7 +937,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     });
     return {
       status: KnowledgeBranchSyncStatuses.MERGED,
-      branchTipSha: mergeSha,
+      branchTipSha: tipSha,
     };
   }
 

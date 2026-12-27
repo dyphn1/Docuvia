@@ -165,6 +165,8 @@ export type AnalyzeResult =
       stagedUntilIngested?: number;
       /** Why those decisions could not attach; absent when nothing was staged. */
       notAttachedReason?: NotAttachedReason;
+      /** `--agent-authored` only: saving to the knowledge branch failed; the next snapshot does it. */
+      isOnlyLocal?: true;
     }
   | TierBBatchResult
   | {

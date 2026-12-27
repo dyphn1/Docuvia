@@ -71,6 +71,8 @@ export async function persistDecisions(deps: {
   noGraphToAttach: boolean;
   /** Which no-graph-to-attach case was hit (#557); `null` when the decisions were attached. */
   notAttachedReason: NotAttachedReason | null;
+  /** The decisions are in local.db, but could not be saved to the knowledge branch. */
+  isOnlyLocal?: true;
 }> {
   const {
     workspaceRoot,
@@ -139,9 +141,18 @@ export async function persistDecisions(deps: {
       deduped: counts.deduped,
     });
 
-    await saveOnKnowledgeBranch(workspaceRoot, store, logger);
+    const isOnlyLocal = !(await saveOnKnowledgeBranch(
+      workspaceRoot,
+      store,
+      logger,
+    ));
 
-    return { ...counts, noGraphToAttach: false, notAttachedReason: null };
+    return {
+      ...counts,
+      noGraphToAttach: false,
+      notAttachedReason: null,
+      ...(isOnlyLocal ? { isOnlyLocal: true as const } : {}),
+    };
   } finally {
     await store.close();
   }
@@ -153,7 +164,7 @@ async function saveOnKnowledgeBranch(
   workspaceRoot: string,
   store: IGraphStore,
   logger: ILogger,
-): Promise<void> {
+): Promise<boolean> {
   try {
     const knowledgeGit = docuviaFactory.resolve(TOKENS.KnowledgeGitService, {
       logger,
@@ -165,10 +176,12 @@ async function saveOnKnowledgeBranch(
         nodeKey: store.graph.getNodeKeyById?.(row.l2_node_id),
       })),
     );
+    return true;
   } catch (error) {
     logger.warn(ANALYZE_MESSAGES.DECISIONS_NOT_SAVED, {
       error: error instanceof Error ? error.message : String(error),
     });
+    return false;
   }
 }
 

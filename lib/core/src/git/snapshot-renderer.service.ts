@@ -104,6 +104,13 @@ async function writeJsonLines<T>(
   }
 }
 
+/** With these a snapshot would lack files at random, unlike with a name that no file can have. */
+const DISK_FAILURES = new Set(["ENOSPC", "EDQUOT", "EIO", "EROFS", "EMFILE"]);
+
+function isDiskFailure(err: unknown): boolean {
+  return DISK_FAILURES.has((err as NodeJS.ErrnoException)?.code ?? "");
+}
+
 /** macOS and Windows take `Name.md` and `name.md` for one file. */
 function sameFileKey(file: string): string {
   return process.platform === "linux" ? file : file.toLowerCase();
@@ -258,6 +265,7 @@ export class SnapshotRendererService implements ISnapshotRenderer {
       try {
         await work();
       } catch (err) {
+        if (isDiskFailure(err)) throw err;
         errors.push(
           GitMessages.failedToWriteMarkdown(
             node.id,

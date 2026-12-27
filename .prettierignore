@@ -8,7 +8,6 @@
 # Temporary Phase 5 format probe; removed after CI emits Prettier 3.9.5 output.
 lib/core/src/query/phase5-query-quality.integration.test.ts
 lib/schema/src/sqlite/phase5-fts-quality.integration.test.ts
-test/phase5-query-retrieval-tdd-quality.test.ts
 
 # Nested git worktrees used by local agents (also ignored by eslint).
 .claude/worktrees/

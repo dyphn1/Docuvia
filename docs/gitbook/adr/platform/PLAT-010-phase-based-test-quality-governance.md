@@ -1,14 +1,16 @@
 ---
 id: PLAT-010
 title: Phase-Based Test Quality Governance
-status: accepted
+status: superseded
 date: 2026-09-12
 domains: [platform]
 supersedes: []
-superseded_by: []
+superseded_by: [PLAT-012]
 ---
 
 # Phase-Based Test Quality Governance
+
+> Superseded by [PLAT-012](PLAT-012-a-test-locks-a-feature-when-it-fails.md): the scores checked the names of tests, not the product.
 
 ## Context
 

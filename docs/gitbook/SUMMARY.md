@@ -17,7 +17,7 @@
 - [Overview](guidelines/README.md)
 - [Design Spirit & Core Principles](guidelines/design-spirit.md)
 - [File Placement & Folder Rules](guidelines/file-placement-rules.md)
-- [Phase-Based Test Quality Hardening](guidelines/phase-based-test-quality-hardening.md)
+- [Test Quality](guidelines/phase-based-test-quality-hardening.md)
 
 ## 📖 User Guide
 
@@ -47,6 +47,7 @@
 - [ADR Index](adr/README.md)
   - [PLAT-010 — Phase-Based Test Quality Governance](adr/platform/PLAT-010-phase-based-test-quality-governance.md)
   - [PLAT-011 — Semantic Decision Feature Provider Boundary](adr/platform/PLAT-011-semantic-decision-feature-provider-boundary.md)
+  - [PLAT-012 — A Test Locks a Feature When It Fails With the Feature Broken](adr/platform/PLAT-012-a-test-locks-a-feature-when-it-fails.md)
   - [GRPH-008 — Tiered Call Resolution](adr/graph/GRPH-008-tiered-call-resolution.md)
   - [Semantic Decision Phase 0 Contract](analysis/semantic-decision-phase0-contract.md)
   - [Semantic decision Phase 1 corpus](analysis/semantic-decision-phase1-corpus.md)

@@ -2,6 +2,19 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.39.4](https://github.com/dyphn1/Docuvia/compare/v1.39.3...v1.39.4) (2026-12-27)
+
+### Performance Improvements
+
+- **cli:** load the MCP, prompt and spinner libraries only when needed ([66580a3](https://github.com/dyphn1/Docuvia/commit/66580a30086f747efe7e85225eeb64b2791ebf13))
+
+## [1.39.3](https://github.com/dyphn1/Docuvia/compare/v1.39.2...v1.39.3) (2026-12-27)
+
+### Bug Fixes
+
+- **analyze:** save decisions to the knowledge branch when they are written ([834d7a1](https://github.com/dyphn1/Docuvia/commit/834d7a10af8a4e69dbe44f457ad075a44ec67169)), closes [#730](https://github.com/dyphn1/Docuvia/issues/730)
+- **schema:** reattach a damaged decision instead of adding it twice ([5271d57](https://github.com/dyphn1/Docuvia/commit/5271d5727431780a7efb5837875b697ac914b669))
+
 ## [1.39.2](https://github.com/dyphn1/Docuvia/compare/v1.39.1...v1.39.2) (2026-12-27)
 
 ### Bug Fixes

@@ -20,6 +20,8 @@ export const UI_MESSAGES = {
     "--interactive requires a real terminal and is disabled under CI -- cannot launch the wizard menu.",
   MEMORY_LIMIT_REACHED:
     "init stopped, most likely because it needs more than 1 GB of memory. Starting over with Node's own limit.",
+  CLI_CANNOT_ASK_BEFORE_DELETING: (command: string) =>
+    `--interactive was requested, but there is no terminal to ask in. Nothing was deleted. To delete without questions, run \`docuvia ${command}\` without --interactive.`,
   CLI_INTERACTIVE_UNAVAILABLE:
     "--interactive was requested, but this session has no usable TTY (or is running under CI) -- continuing non-interactively.",
 

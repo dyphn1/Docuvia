@@ -186,6 +186,7 @@ describe("ImpactWorkflow.execute()", () => {
     );
     const resolution = {
       callSiteKey: "site-a",
+      certainty: "found in the code" as const,
       resolutionClass: "proven" as const,
       verificationStatus: "unverified" as const,
       selectedTargetNodeKey: targetNodeKey,
@@ -220,9 +221,9 @@ describe("ImpactWorkflow.execute()", () => {
       { name: "caller", type: "module", callResolutions: [resolution] },
     ]);
     expect(result?.callResolutionBreakdown).toStrictEqual({
-      verifiedProven: 1,
-      heuristicProvisional: 0,
-      unknown: 0,
+      verified: 0,
+      foundInCode: 1,
+      possible: 0,
     });
     expect(impactService.getCallResolutionForEdge).toHaveBeenCalledWith(
       store,
@@ -251,6 +252,7 @@ describe("ImpactWorkflow.execute()", () => {
     const resolutions = [
       {
         callSiteKey: "site-proven",
+        certainty: "found in the code" as const,
         resolutionClass: "proven" as const,
         verificationStatus: "unverified" as const,
         selectedTargetNodeKey: targetNodeKey,
@@ -261,6 +263,7 @@ describe("ImpactWorkflow.execute()", () => {
       },
       {
         callSiteKey: "site-likely",
+        certainty: "possible" as const,
         resolutionClass: "likely" as const,
         verificationStatus: "unverified" as const,
         selectedTargetNodeKey: targetNodeKey,
@@ -271,6 +274,7 @@ describe("ImpactWorkflow.execute()", () => {
       },
       {
         callSiteKey: "site-unknown",
+        certainty: "found in the code" as const,
         resolutionClass: "unknown" as const,
         verificationStatus: "unknown" as const,
         selectedTargetNodeKey: null,
@@ -302,9 +306,9 @@ describe("ImpactWorkflow.execute()", () => {
     ).execute("target");
 
     expect(result?.callResolutionBreakdown).toStrictEqual({
-      verifiedProven: 1,
-      heuristicProvisional: 1,
-      unknown: 1,
+      verified: 0,
+      foundInCode: 2,
+      possible: 1,
     });
   });
 

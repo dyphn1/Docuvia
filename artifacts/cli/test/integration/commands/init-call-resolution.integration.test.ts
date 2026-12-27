@@ -92,12 +92,18 @@ async function expectInitProofAndCallEdge(
   }
 }
 
+function countWithEvidence(
+  impact: Awaited<ReturnType<typeof docuviaApi.impact>>,
+): number {
+  return (impact?.blastRadius ?? [])
+    .flatMap((entry) => entry.callResolutions ?? [])
+    .filter((resolution) => resolution.evidenceLabel !== undefined).length;
+}
+
 function expectImpactShowsProvenCaller(
   impact: Awaited<ReturnType<typeof docuviaApi.impact>>,
 ): void {
-  expect(
-    impact?.callResolutionBreakdown?.verifiedProven,
-  ).toBeGreaterThanOrEqual(1);
+  expect(countWithEvidence(impact)).toBeGreaterThanOrEqual(1);
   const host = impact?.blastRadius.find(
     (entry) => entry.name === "evalMethodRenderHost",
   );
@@ -252,8 +258,6 @@ describe("CLI full-ingestion call-site proofs", () => {
     await expectStaleProjectedCallEdgeRemoved(sandbox.dir);
 
     const impactAfterDelta = await docuviaApi.impact(scopeId, logger);
-    expect(impactAfterDelta?.callResolutionBreakdown?.verifiedProven ?? 0).toBe(
-      0,
-    );
+    expect(countWithEvidence(impactAfterDelta)).toBe(0);
   }, 120_000);
 });

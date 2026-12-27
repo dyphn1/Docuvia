@@ -70,7 +70,7 @@ function renderDecision(
   ].join("\n");
 }
 
-/** Solid arrows are confirmed dependents, dotted ones are only possible. */
+/** Solid arrows are dependents found in the code, dotted ones are only possible. */
 function renderMap(affected: ReviewResult["affectedNodes"]): string {
   const { grouped, changed, names, edges, omitted } = impactMap(affected);
   if (names.length === 0) return TEXT.INSIDE_ONE_FOLDER;

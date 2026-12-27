@@ -157,6 +157,7 @@ describe("formatPromptOutput()", () => {
   it("[positive] renders bounded call certainty and gates resolver evidence on detail mode", () => {
     const summary = {
       callSiteKey: "site-a",
+      certainty: "possible" as const,
       resolutionClass: "likely" as const,
       verificationStatus: "unverified" as const,
       selectedTargetNodeKey: "src/target.ts#run",
@@ -177,7 +178,7 @@ describe("formatPromptOutput()", () => {
     };
     const bounded = formatPromptOutput(result);
     expect(bounded).toContain(
-      '<call_resolution class="likely" verification="unverified" target="src/target.ts#run" confidence="0.84" alternatives="src/other.ts#run,src/third.ts#run" />',
+      '<call_resolution certainty="possible" class="likely" verification="unverified" target="src/target.ts#run" confidence="0.84" alternatives="src/other.ts#run,src/third.ts#run" />',
     );
     expect(bounded).not.toContain("rule-v1");
 
@@ -217,6 +218,7 @@ describe("formatPromptOutput()", () => {
             callResolutions: [
               {
                 callSiteKey: "site-proof",
+                certainty: "found in the code" as const,
                 resolutionClass: "proven",
                 verificationStatus: "unverified",
                 selectedTargetNodeKey: "src/target.ts#run",
@@ -233,7 +235,7 @@ describe("formatPromptOutput()", () => {
     });
 
     expect(output).toContain(
-      '<call_resolution class="proven" verification="unverified" target="src/target.ts#run" evidence_label="static-proof" />',
+      '<call_resolution certainty="found in the code" class="proven" verification="unverified" target="src/target.ts#run" evidence_label="static-proof" />',
     );
   });
 

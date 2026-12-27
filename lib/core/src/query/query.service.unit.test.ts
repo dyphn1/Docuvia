@@ -210,6 +210,7 @@ describe("QueryService", () => {
             callResolutions: [
               {
                 callSiteKey: row.callSiteKey,
+                certainty: "possible" as const,
                 resolutionClass: "likely",
                 verificationStatus: "unverified",
                 selectedTargetNodeKey: targetNodeKey,
@@ -265,6 +266,7 @@ describe("QueryService", () => {
           callResolutions: [
             {
               callSiteKey: null,
+              certainty: "found in the code" as const,
               resolutionClass: "unknown",
               verificationStatus: "unknown",
               selectedTargetNodeKey: null,
@@ -398,6 +400,7 @@ describe("QueryService", () => {
             callResolutions: [
               {
                 callSiteKey: null,
+                certainty: "found in the code" as const,
                 resolutionClass: "unknown",
                 verificationStatus: "unknown",
                 selectedTargetNodeKey: null,

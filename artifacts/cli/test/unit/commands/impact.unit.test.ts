@@ -96,6 +96,7 @@ describe("impactCommand", () => {
           callResolutions: [
             {
               callSiteKey: "site-a",
+              certainty: "possible" as const,
               resolutionClass: "likely",
               verificationStatus: "unverified",
               selectedTargetNodeKey: "src/target.ts#run",
@@ -109,9 +110,9 @@ describe("impactCommand", () => {
       ],
       riskLevel: "MEDIUM",
       callResolutionBreakdown: {
-        verifiedProven: 1,
-        heuristicProvisional: 2,
-        unknown: 3,
+        verified: 1,
+        foundInCode: 3,
+        possible: 2,
       },
     });
 
@@ -121,11 +122,11 @@ describe("impactCommand", () => {
       [
         "caller",
         "module",
-        "likely/unverified → src/target.ts#run (0.84); alternatives: src/other.ts#run",
+        "possible → src/target.ts#run (0.84); alternatives: src/other.ts#run",
       ],
     ]);
     expect(ui.log).toHaveBeenCalledWith(
-      "Call edges — verified/proven: 1; heuristic/provisional: 2; unknown: 3",
+      "Calls — verified by a language server: 1; found in the code: 3; possible: 2",
     );
   });
 

@@ -392,6 +392,15 @@ function computeInteractivity(firstArg: string | undefined, parser: ArgParser) {
   return { wantsInteractive, interactiveEligible };
 }
 
+/** Somebody who asked for questions must not lose data because nobody could be asked. */
+function reportCannotAsk(command: CliCommand): void {
+  if (command === CLI_COMMANDS.CLEAN || command === CLI_COMMANDS.UNINSTALL) {
+    ui.error(UI_MESSAGES.CLI_CANNOT_ASK_BEFORE_DELETING(command));
+    process.exit(1);
+  }
+  ui.warn(UI_MESSAGES.CLI_INTERACTIVE_UNAVAILABLE);
+}
+
 async function runCommand(
   command: CliCommand | undefined,
   handler: ((ctx: CommandContext) => Promise<void>) | undefined,
@@ -421,9 +430,7 @@ async function runCommand(
     return;
   }
 
-  if (wantsInteractive && !interactiveEligible) {
-    ui.warn(UI_MESSAGES.CLI_INTERACTIVE_UNAVAILABLE);
-  }
+  if (wantsInteractive && !interactiveEligible) reportCannotAsk(command);
 
   await handler({
     parser,

@@ -83,6 +83,7 @@ describe("docuvia_query MCP tool", () => {
             callResolutions: [
               {
                 callSiteKey: "call-site:v1:abc",
+                certainty: "possible" as const,
                 resolutionClass: "likely",
                 verificationStatus: "unverified",
                 selectedTargetNodeKey: "l2:authService",
@@ -107,7 +108,7 @@ describe("docuvia_query MCP tool", () => {
     expect(
       response.content[0].text.match(/<call_resolution\b[^>]*\/>/)?.[0],
     ).toBe(
-      '<call_resolution class="likely" verification="unverified" target="l2:authService" confidence="0.91" alternatives="l2:alternateAuthService" />',
+      '<call_resolution certainty="possible" class="likely" verification="unverified" target="l2:authService" confidence="0.91" alternatives="l2:alternateAuthService" />',
     );
   });
 

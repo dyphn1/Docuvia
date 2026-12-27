@@ -15,6 +15,7 @@ import {
   type ILogger,
   type RiskLevel,
   type TierBCoverageHint,
+  CallCertainties,
 } from "@workspace/contracts";
 import { resolveTierBCoverageHint } from "@workspace/contracts";
 import { IMPACT_EVENTS, IMPACT_MESSAGES } from "./impact-messages.js";
@@ -625,6 +626,7 @@ function resolveCallResolutionBreakdownField(
 function unknownImpactCallResolution() {
   return {
     callSiteKey: null,
+    certainty: CallCertainties.FOUND,
     resolutionClass: "unknown" as const,
     verificationStatus: "unknown" as const,
     selectedTargetNodeKey: null,
@@ -634,10 +636,16 @@ function unknownImpactCallResolution() {
   };
 }
 
+const BREAKDOWN_KEYS = {
+  [CallCertainties.VERIFIED]: "verified",
+  [CallCertainties.FOUND]: "foundInCode",
+  [CallCertainties.POSSIBLE]: "possible",
+} as const;
+
 function resolveCallResolutionBreakdown(
   entries: BlastRadiusEntry[],
 ): ImpactResult["callResolutionBreakdown"] {
-  const breakdown = { verifiedProven: 0, heuristicProvisional: 0, unknown: 0 };
+  const breakdown = { verified: 0, foundInCode: 0, possible: 0 };
   let foundCallContribution = false;
   for (const entry of entries) {
     if (entry.edgeSource === BlastRadiusEdgeSources.DYNAMIC_CANDIDATE) {
@@ -646,19 +654,13 @@ function resolveCallResolutionBreakdown(
     if (entry.callResolutions && entry.callResolutions.length > 0) {
       foundCallContribution = true;
       for (const resolution of entry.callResolutions) {
-        if (resolution.evidenceLabel !== undefined) {
-          breakdown.verifiedProven++;
-        } else if (resolution.resolutionClass === "unknown") {
-          breakdown.unknown++;
-        } else {
-          breakdown.heuristicProvisional++;
-        }
+        breakdown[BREAKDOWN_KEYS[resolution.certainty]]++;
       }
       continue;
     }
     if (entry.edgeSource === BlastRadiusEdgeSources.LSP_FALLBACK) {
       foundCallContribution = true;
-      breakdown.heuristicProvisional++;
+      breakdown.possible++;
     }
   }
   return foundCallContribution ? breakdown : undefined;

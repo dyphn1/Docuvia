@@ -64,6 +64,7 @@ describe("call-resolution output summaries", () => {
   it("[happy] keeps likely output to the selected target, confidence, and two alternatives", () => {
     expect(toCallResolutionSummary(makeResolution(), false)).toStrictEqual({
       callSiteKey: "src/caller.ts#4:8:open",
+      certainty: "possible" as const,
       resolutionClass: "likely",
       verificationStatus: "unverified",
       selectedTargetNodeKey: "src/target.ts#open",
@@ -86,6 +87,7 @@ describe("call-resolution output summaries", () => {
       ),
     ).toStrictEqual({
       callSiteKey: "src/caller.ts#4:8:open",
+      certainty: "possible" as const,
       resolutionClass: "ambiguous",
       verificationStatus: "unverified",
       selectedTargetNodeKey: null,
@@ -107,6 +109,7 @@ describe("call-resolution output summaries", () => {
     const output = toCallResolutionSummary(row, true);
     expect(output).toStrictEqual({
       callSiteKey: "src/caller.ts#4:8:open",
+      certainty: "found in the code" as const,
       resolutionClass: "proven",
       verificationStatus: "unverified",
       selectedTargetNodeKey: "src/target.ts#open",
@@ -129,6 +132,7 @@ describe("call-resolution output summaries", () => {
       ),
     ).toStrictEqual({
       callSiteKey: "src/caller.ts#4:8:open",
+      certainty: "verified by a language server" as const,
       resolutionClass: "likely",
       verificationStatus: "verified",
       selectedTargetNodeKey: "src/target.ts#open",
@@ -153,6 +157,7 @@ describe("call-resolution output summaries", () => {
       ),
     ).toStrictEqual({
       callSiteKey: "src/caller.ts#4:8:open",
+      certainty: "verified by a language server" as const,
       resolutionClass: "ambiguous",
       verificationStatus: "verified",
       selectedTargetNodeKey: "src/target.ts#open",
@@ -179,6 +184,7 @@ describe("call-resolution output summaries", () => {
       ),
     ).toStrictEqual({
       callSiteKey: "src/caller.ts#4:8:open",
+      certainty: "possible" as const,
       resolutionClass: "unknown",
       verificationStatus: "unknown",
       selectedTargetNodeKey: null,
@@ -191,6 +197,7 @@ describe("call-resolution output summaries", () => {
   it("[negative] reports an edge without per-site certainty as unknown", () => {
     expect(unknownCallResolution()).toStrictEqual({
       callSiteKey: null,
+      certainty: "found in the code" as const,
       resolutionClass: "unknown",
       verificationStatus: "unknown",
       selectedTargetNodeKey: null,

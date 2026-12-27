@@ -7,9 +7,9 @@ export const REVIEW_HTML = {
   CHANGED: "Changed",
   AFFECTED: "Affected",
   LEGEND:
-    "An arrow leads to a file that depends on the change; a faint one marked “possible” is not confirmed.",
+    "An arrow leads to a file that was found in the code to depend on the change; a faint one marked “possible” is only a guess.",
   LEGEND_FOLDERS:
-    "Files are grouped by folder. An arrow leads to files that depend on the change; a faint one marked “possible” is not confirmed. Effects inside one folder are not drawn; the full list is below.",
+    "Files are grouped by folder. An arrow leads to files that were found in the code to depend on the change; a faint one marked “possible” is only a guess. Effects inside one folder are not drawn; the full list is below.",
   ONLY_POSSIBLE: " (only possible)",
   NO_DRAWING:
     "The map could not be drawn; the lists below hold the same facts.",

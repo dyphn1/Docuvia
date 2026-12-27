@@ -2,6 +2,13 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.39.6](https://github.com/dyphn1/Docuvia/compare/v1.39.5...v1.39.6) (2026-12-27)
+
+### Bug Fixes
+
+- **git:** report an aborted import only when Git has ended ([460d2e6](https://github.com/dyphn1/Docuvia/commit/460d2e6c34ae95d7b2b7911b04940e52f65f345d))
+- **sync:** keep every decision when clones meet or a disk fails ([6f8926a](https://github.com/dyphn1/Docuvia/commit/6f8926a664277cf56d37440379bb416e0d838c54))
+
 ## [1.39.5](https://github.com/dyphn1/Docuvia/compare/v1.39.4...v1.39.5) (2026-12-27)
 
 ### Performance Improvements

@@ -1,6 +1,6 @@
 # `docuvia analyze`
 
-`analyze` is Docuvia's ingestion command — it keeps the local knowledge graph (`local.db`) up to date with your source code. It has five modes, dispatched in this order: `--flush-staged-l3` wins outright over everything else; otherwise a path argument given with `--agent-authored` switches to a pure data write (no LLM call); otherwise a plain path argument runs focused LLM decision extraction; otherwise `--escalate-to-lsp` runs the Tier B batch; with none of those, it runs auto mode — see [Tiered Background Knowledge Evolution](../../adr/platform/PLAT-007-tiered-background-knowledge-evolution.md) (PLAT-007) for the full Tier A/B/C contract:
+`analyze` is Docuvia's ingestion command — it keeps the local knowledge graph (`local.db`) up to date with your source code. It has four modes, and the first that applies wins: `--flush-staged-l3`; a path with `--agent-authored`, which records decisions you already have; `--escalate-to-lsp`, which confirms calls with language servers; and auto mode. See [Tiered Background Knowledge Evolution](../../adr/platform/PLAT-007-tiered-background-knowledge-evolution.md) (PLAT-007).
 
 ## Usage
 
@@ -12,7 +12,7 @@ docuvia analyze [path] [flags]
 
 ### Arguments
 
-- `[path]`: A specific file or directory to run focused LLM decision extraction against — or, combined with `--agent-authored`, the target to write agent-supplied decisions against. Omit it to run auto mode — this is the mode the post-commit hook and most manual invocations use. Takes priority over `--escalate-to-lsp` if both are somehow given; `--flush-staged-l3` takes priority over `[path]` in turn (any path given alongside it is ignored).
+- `[path]`: The file or directory that the decisions of `--agent-authored` are about. A path without `--agent-authored` is an error. Omit it for the other modes.
 
 ### Flags
 
@@ -23,10 +23,9 @@ docuvia analyze [path] [flags]
 - `--lsp-processes=<number>`: How many language servers to run at once. Each one takes memory; by default the number depends on the cores and the memory. Takes precedence over `DOCUVIA_LSP_MAX_PROCESSES`.
 - `--force`, `-f`: Force re-running full AST ingestion even if HEAD matches the last-ingested source commit (bypassing the fast-path no-op check).
 - `--interactive`, `-i`: Opt-in to interactive prompts/confirmation dialogs. Without this flag, commands will fail-fast or degrade non-interactively.
-- `--agent-authored`: Requires `[path]`. Skips the LLM-config requirement and the LLM call entirely — persists a decisions payload you already have verbatim, with `source='agent-authored'` in `l3_nodes` instead of the default `source='analyze'`. See Mode B below for the payload shape and input sources.
+- `--agent-authored`: Requires `[path]`. Records a decisions payload you already have, word for word, with `source='agent-authored'` in `l3_nodes`. See Mode B below for the payload shape and input sources.
 - `--decisions-file=<path>`: Reads the `--agent-authored` payload from a file instead of stdin. Ignored when `--agent-authored` is not also given.
-- `--stage`: Only relevant with `--agent-authored`. Instead of writing straight to `l3_nodes`, appends the payload's decisions to a local staging file, `.docuvia/pending-l3-decisions.json`, for the post-commit hook to drain later (see Mode D below). Fast, local, no DB open, no LLM call. Ignored when `--agent-authored` is not also given.
-- `--tier-c-all`: Only relevant with `--escalate-to-lsp`. Drains every queued Tier C item in one run, removing the wall-clock and item-count caps. Budget exhaustion and per-item poison-pill eviction (3 consecutive failures → removal) still apply. Useful for catching up when the Tier C queue is large; without this flag, each `analyze` run processes at most 20 items within a 12-second window.
+- `--stage`: Only relevant with `--agent-authored`. Instead of writing straight to `l3_nodes`, appends the payload's decisions to a local staging file, `.docuvia/pending-l3-decisions.json`, for the post-commit hook to drain later (see Mode D below). Fast, local, no DB open. Ignored when `--agent-authored` is not also given.
 - `--flush-staged-l3`: A fourth, mutually-exclusive mode with no `[path]` — see Mode D below. This is what the post-commit hook itself runs; you normally don't invoke it by hand.
 
 > **Language scope:** LSP-precision cross-file edges cover TypeScript/JavaScript, Python, Go, Rust, C/C++, Java, C#, PHP and Ruby, each through its own language server, which has to be installed. Queued files in another language are skipped with a log line each batch.
@@ -63,22 +62,11 @@ the process survives the hook's shell exiting, and a `docuvia` that cannot be fo
 that happens before any JSONL can be written is visible in that file and via `docuvia doctor`'s
 `post_commit_ingestion` check, instead of being silently swallowed.
 
-## Mode B — Path given: focused LLM decision extraction
+## Mode B — `--agent-authored`: record decisions you already have
 
-Passing a file or directory switches to a focused pass: Docuvia reads the target's source,
-sends it to an LLM, and extracts concrete implementation decisions/rules/context as L3 nodes
-attached to the graph (deduplicated by content hash). This requires
-`AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL` and a model
-(`AI_DOCUVIA_MODEL`/`AI_DOCUVIA_FAST_MODEL`) to be set — missing env vars are a hard failure. `AI_DOCUVIA_INTEGRATIONS_OPENAI_API_KEY` is sent as the key when it is set.
-
-### Mode B variant — `--agent-authored`: write decisions you already have, no LLM call
-
-Add `--agent-authored` and Docuvia skips the LLM entirely: instead of reading and summarizing the
-target's source itself, it persists a decisions payload _you_ supply, verbatim, with
-`source='agent-authored'` in `l3_nodes` (the plain Mode B path above still stamps the default
-`source='analyze'`). This is the write surface an AI coding agent uses to record its own
-already-produced rationale — no LLM call, no missing-env-var failure, since none of that machinery
-is touched.
+Docuvia does not write decisions itself. An AI coding agent, or a person, records the ones it made:
+the payload is stored word for word, with `source='agent-authored'` in `l3_nodes`. Graphs from older
+versions can also contain decisions with `source='analyze'`; they stay.
 
 The payload is read from **stdin by default**, or from a file via `--decisions-file=<path>` (for
 shells where piping is awkward, e.g. Windows PowerShell):

@@ -183,7 +183,6 @@ describe("docuvia_status MCP tool", () => {
       l3Nodes: 7,
       tierBFilesProcessed: 9,
       tierBFilesTotal: 12,
-      tierCQueued: 0,
     });
 
     const response = await statusTool.handler({});
@@ -195,7 +194,6 @@ describe("docuvia_status MCP tool", () => {
       l3Nodes: 7,
       tierBFilesProcessed: 9,
       tierBFilesTotal: 12,
-      tierCQueued: 0,
       tierBCoveragePct: 75,
     });
   });
@@ -207,7 +205,6 @@ describe("docuvia_status MCP tool", () => {
       l3Nodes: 0,
       tierBFilesProcessed: 0,
       tierBFilesTotal: 0,
-      tierCQueued: 0,
     });
 
     const response = await statusTool.handler({});

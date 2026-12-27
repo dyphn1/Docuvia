@@ -12,6 +12,8 @@ export const UI_MESSAGES = {
   CLI_PROMPT_ACTION: "What would you like to do?",
   CLI_UNKNOWN_COMMAND: (command: string | undefined) =>
     `Unknown command: ${command ?? ""}\nRun \`docuvia --help\` to see all commands.`,
+  CLI_REMOVED_FLAG: (flag: string) =>
+    `${flag} has no effect any more: Docuvia no longer uses an LLM.`,
   /** A script that still calls one of these has to fail, and to say what to do instead. */
   CLI_REMOVED_COMMANDS: {
     publish:
@@ -109,9 +111,6 @@ export const UI_MESSAGES = {
   STATUS_METRIC_L2_NODES: "L2 Nodes",
   STATUS_METRIC_L3_DECISIONS: "L3 Decisions",
   STATUS_METRIC_TIER_B_COVERAGE: "Tier B Coverage",
-  // Issue #58: pending Tier C (LLM-inferred L3) candidates -- surfaced so a permanently-empty
-  // queue is visible rather than silent.
-  STATUS_METRIC_TIER_C_QUEUE: "Tier C Queue",
   // Issue #193: HEAD-vs-last-ingested freshness for agent/hook quick checks.
   STATUS_METRIC_GRAPH_FRESHNESS: "Graph Freshness",
   STATUS_FRESHNESS_FRESH: "✓ fresh",
@@ -132,7 +131,6 @@ export const UI_MESSAGES = {
   // Analyze Command
   ANALYZE_HEADER: "Analyze Project",
   ANALYZE_START: "Analyzing project...",
-  ANALYZE_SUCCESS: "Analysis complete.",
   ANALYZE_FAIL: "Analysis failed: ",
   ANALYZE_PROJECT_TYPE: "Project Type: ",
   ANALYZE_SUGGESTED_TAGS: "Suggested Tags: ",
@@ -159,8 +157,8 @@ export const UI_MESSAGES = {
    *  of reporting the same "up to date" as a clean tree. */
   ANALYZE_AUTO_NOOP_DIRTY_WORKTREE_SUCCESS:
     "Already up to date with HEAD -- uncommitted changes in the working tree were not analyzed (commit them, then re-run).",
-  ANALYZE_LLM_MISSING_ENV:
-    "AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL and a model (AI_DOCUVIA_MODEL or AI_DOCUVIA_FAST_MODEL) must be set to analyze a specific path.",
+  ANALYZE_PATH_NEEDS_DECISIONS: (targetPath: string) =>
+    `Docuvia no longer asks an LLM for decisions. To record one, run \`docuvia analyze ${targetPath} --agent-authored\` with the decision as JSON on standard input. To update the graph, run \`docuvia analyze\` without a file.`,
   ANALYZE_FOCUSED_HEADER: "Analyze Path",
   ANALYZE_FOCUSED_START: "Extracting decisions from ",
   ANALYZE_FOCUSED_SUCCESS: "Decision extraction complete.",
@@ -229,23 +227,6 @@ export const UI_MESSAGES = {
     `then run 'docuvia doctor' to confirm. Pass --fallback-ast to proceed with AST-only ` +
     `precision instead.`,
 
-  // Tier C's budgeted async LLM decision-extraction drain, folded into --escalate-to-lsp
-  // (phase1-decision-integration.md §9) -- no separate header/spinner; its summary is appended
-  // after Tier B's own.
-  ANALYZE_TIER_C_SUMMARY: (
-    processed: number,
-    persisted: number,
-    failed: number,
-  ) =>
-    `Tier C: ${processed} candidate(s) processed, ${persisted} decision(s) persisted` +
-    (failed > 0 ? `, ${failed} left queued for the next run.` : "."),
-  ANALYZE_TIER_C_SKIPPED: (reason: string) =>
-    `Tier C: drain skipped this run (${reason}).`,
-
-  // --agent-authored (issue #42, roadmap items 32-34): a pure data write of an AI coding agent's
-  // own already-produced decisions, no LLM call. Reuses ANALYZE_FOCUSED_* for the spinner
-  // header/start/success text and printFocusedResult() as-is -- the printed result shape is
-  // identical to the LLM path's (analyze-result.ts's DECISION_EXTRACTION kind).
   ANALYZE_AGENT_AUTHORED_MISSING_TARGET:
     "--agent-authored requires a target path, e.g. docuvia analyze <path> --agent-authored",
   ANALYZE_AGENT_AUTHORED_MISSING_PAYLOAD:
@@ -439,7 +420,6 @@ export const UI_MESSAGES = {
   DOCTOR_CATEGORY_LOGS: "Logs",
   DOCTOR_CATEGORY_TIER_B: "Tier B Batch",
   DOCTOR_CATEGORY_TIER_B_COVERAGE: "Tier B Coverage",
-  DOCTOR_CATEGORY_LLM: "LLM Integration",
   DOCTOR_CATEGORY_LSP: "LSP Providers",
   DOCTOR_CATEGORY_AGENT_HOOKS: "AI Agent Hooks",
   DOCTOR_CATEGORY_AGENT_ADOPTION: "Recorded Decisions",

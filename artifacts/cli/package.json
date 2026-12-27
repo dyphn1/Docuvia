@@ -36,7 +36,6 @@
     "@workspace/contracts": "workspace:^",
     "@workspace/core": "workspace:^",
     "@workspace/git-local": "workspace:^",
-    "@workspace/llm-api": "workspace:^",
     "@workspace/schema": "workspace:^",
     "@workspace/ui-core": "workspace:^",
     "execa": "^9.6.1",

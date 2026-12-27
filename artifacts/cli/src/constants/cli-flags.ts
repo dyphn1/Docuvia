@@ -20,11 +20,7 @@ export const CLI_FLAGS = {
    *  mirroring `SKIP_GIT`'s existing precedent for a fixture that deliberately has no LSP
    *  environment set up (e.g. a concurrency test only interested in SQLite behavior). */
   SKIP_LSP: "--skip-lsp",
-  /** `doctor`'s Tier C LLM endpoint reachability probe -- a real network call with its own
-   *  timeout, so this skips it entirely, mirroring `SKIP_GIT`/`SKIP_LSP`'s existing precedent for
-   *  a fixture/test that isn't exercising LLM connectivity (e.g. a concurrency test spawning
-   *  several `doctor` processes at once, where several simultaneous network probes can time out
-   *  under real contention). */
+  /** Accepted, with a warning, for scripts from before the LLM steps were removed. */
   SKIP_LLM: "--skip-llm",
   /** `analyze --escalate-to-lsp`'s D2 gate (phase1-decision-integration.md §8c): skips the gate
    *  entirely when the LSP environment isn't ready -- interactive, this skips the "continue with
@@ -70,8 +66,7 @@ export const CLI_FLAGS = {
    *  only prompts when the caller explicitly passes this flag (and stdin is actually usable). */
   INTERACTIVE: "--interactive",
   INTERACTIVE_SHORT: "-i",
-  /** `analyze <targetPath> --agent-authored` (issue #42, roadmap items 32-34): skips
-   *  `resolveAnalyzeLlmConfig()`/the LLM call entirely -- the decisions JSON is read from stdin
+  /** `analyze <targetPath> --agent-authored` (issue #42): the decisions JSON is read from stdin
    *  (default) or --decisions-file and persisted verbatim with source='agent-authored'. */
   AGENT_AUTHORED: "--agent-authored",
   /** Reads the `--agent-authored` payload from a file instead of stdin -- for shells where piping
@@ -90,9 +85,7 @@ export const CLI_FLAGS = {
    *  in the current (post-commit) HEAD's changed-file list. Self-gated internally on the
    *  `commit-l3-write` toggle -- see `run-flush-staged-l3.ts`. */
   FLUSH_STAGED_L3: "--flush-staged-l3",
-  /** `analyze --escalate-to-lsp --tier-c-all` (issue #145): drains every queued Tier C
-   *  item in one run, removing the wall-clock and item-count caps. Budget exhaustion and
-   *  per-item poison-pill eviction still apply. */
+  /** Accepted, with a warning, like `--skip-llm`. */
   TIER_C_ALL: "--tier-c-all",
   SKILLS: "--skills",
 } as const;

@@ -104,11 +104,6 @@ async function run(
   done: () => void,
   env: Record<string, string> = {},
 ) {
-  // What the developer has set must not change the result.
-  for (const name of [...Object.keys(LLM), "AI_DOCUVIA_FAST_MODEL"]) {
-    vi.stubEnv(name, "");
-    delete process.env[name];
-  }
   for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
   const before = process.argv;
   process.argv = ["node", "docuvia", ...argv];
@@ -131,11 +126,6 @@ type Row = [
   env?: Record<string, string>,
 ];
 
-const LLM = {
-  AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL: "http://llm",
-  AI_DOCUVIA_INTEGRATIONS_OPENAI_API_KEY: "key",
-  AI_DOCUVIA_MODEL: "model",
-};
 const lsp = "analyze --escalate-to-lsp --fallback-ast";
 const has = expect.objectContaining;
 
@@ -209,27 +199,6 @@ const ROWS: Row[] = [
     "AnalyzeWorkflow",
     { made: { options: { flushStagedL3: true } } },
   ],
-  [
-    "analyze intent.md",
-    "AnalyzeWorkflow",
-    {
-      made: {
-        options: {
-          targetPath: "intent.md",
-          llmBaseUrl: "http://llm",
-          llmApiKey: "key",
-          llmModel: "model",
-        },
-      },
-    },
-    LLM,
-  ],
-  [
-    "analyze intent.md",
-    "AnalyzeWorkflow",
-    { made: { options: has({ llmModel: "fast" }) } },
-    { ...LLM, AI_DOCUVIA_MODEL: "", AI_DOCUVIA_FAST_MODEL: "fast" },
-  ],
   [lsp, "AnalyzeWorkflow", { made: { options: { escalateToLsp: true } } }],
   [
     `${lsp} --full --force --tier-c-all`,
@@ -240,7 +209,6 @@ const ROWS: Row[] = [
           escalateToLsp: true,
           full: true,
           force: true,
-          tierCDrainAll: true,
         },
       },
     },
@@ -259,29 +227,15 @@ const ROWS: Row[] = [
             maxProcesses: 2,
           },
           tierBCommitCap: 3,
-          llmBaseUrl: "http://llm",
-          llmApiKey: "key",
-          llmModel: "model",
-          tierCDailyCallCap: 4,
-          tierCDailyTokenCap: 5,
-          tierCWallClockMs: 6,
-          tierCItemCap: 7,
-          tierCLoadThreshold: 0.8,
         },
       },
     },
     {
-      ...LLM,
       DOCUVIA_LSP_BINARY: "/lsp",
       DOCUVIA_LSP_ARGS: "--stdio 'a b'",
       DOCUVIA_LSP_TIMEOUT_MS: "1",
       DOCUVIA_LSP_MAX_PROCESSES: "2",
       DOCUVIA_TIER_B_COMMIT_CAP: "3",
-      DOCUVIA_TIER_C_DAILY_CALL_CAP: "4",
-      DOCUVIA_TIER_C_DAILY_TOKEN_CAP: "5",
-      DOCUVIA_TIER_C_WALL_CLOCK_MS: "6",
-      DOCUVIA_TIER_C_ITEM_CAP: "7",
-      DOCUVIA_TIER_C_LOAD_THRESHOLD: "0.8",
     },
   ],
   [
@@ -309,7 +263,7 @@ const ROWS: Row[] = [
       ["--skip-hooks", { skipHooks: true }],
       ["--skip-logs", { skipLogs: true }],
       ["--skip-lsp", { skipLsp: true }],
-      ["--skip-llm", { skipLlm: true }],
+      ["--skip-llm", {}],
       ["--fix", { fix: true }],
     ] as const
   ).map(([flag, wanted]): Row => [
@@ -323,7 +277,6 @@ const ROWS: Row[] = [
           skipHooks: false,
           skipLogs: false,
           skipLsp: false,
-          skipLlm: false,
           fix: false,
           ...wanted,
         },
@@ -336,14 +289,11 @@ const ROWS: Row[] = [
     {
       args: [
         has({
-          llmBaseUrl: "http://llm",
-          llmApiKey: "key",
-          llmModel: "model",
           tierBCommitCap: 3,
         }),
       ],
     },
-    { ...LLM, DOCUVIA_TIER_B_COMMIT_CAP: "3" },
+    { DOCUVIA_TIER_B_COMMIT_CAP: "3" },
   ],
 ];
 
@@ -421,8 +371,7 @@ it.each([
 
 it("[invalid-input] a limit that is not a number leaves the default", async () => {
   await run(lsp.split(" "), called("AnalyzeWorkflow"), {
-    DOCUVIA_TIER_C_DAILY_CALL_CAP: "ten",
-    DOCUVIA_TIER_C_LOAD_THRESHOLD: "high",
+    DOCUVIA_TIER_B_COMMIT_CAP: "ten",
   });
   expect(defined(calls[0].made.options as object)).toEqual({
     escalateToLsp: true,
@@ -620,4 +569,12 @@ it.each([
   await run(argv.split(" "), () => expect(said()).toContain(instead));
   expect(said()).toContain("was removed");
   expect(process.exit).toHaveBeenCalledWith(1);
+});
+
+it.each([
+  [`${lsp} --tier-c-all`, "AnalyzeWorkflow"],
+  ["doctor --skip-llm", "DoctorWorkflow"],
+])("%s still runs and says that the flag does nothing", async (argv, name) => {
+  await run(argv.split(" "), called(name));
+  expect(said()).toContain("has no effect any more");
 });

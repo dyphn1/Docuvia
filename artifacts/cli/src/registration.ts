@@ -10,7 +10,6 @@ import { docuviaFactory, TOKENS } from "@workspace/contracts";
 import "@workspace/git-local";
 import "@workspace/schema";
 import "@workspace/core";
-import "@workspace/llm-api";
 
 // Presentation owns host-environment access. Resolve-time snapshotting preserves dotenv/runtime
 // updates that happened before a workflow constructs GitLocalProvider, while keeping every

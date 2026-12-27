@@ -16,8 +16,6 @@ import {
   type IKnowledgeGitService,
   type ILogger,
   type ISemanticDiffAnalyzer,
-  type SemanticDiffModifiedNode,
-  type TierCQueueEntry,
   isDiscoverableSourceFile,
   isDocuviaGeneratedPath,
 } from "@workspace/contracts";
@@ -40,14 +38,6 @@ import {
   removeTierBQueueEntriesForFiles,
   type TierBQueueEntry,
 } from "./tier-b-queue.js";
-import {
-  appendTierCQueueEntries,
-  removeTierCQueueEntriesForFiles,
-} from "./tier-c-queue.js";
-import {
-  collectCommitMessageCandidates,
-  collectContractSymbolCandidates,
-} from "./tier-c-candidates.js";
 import { AnalyzeResultKind, type AutoModeResult } from "./analyze-result.js";
 import { rememberCallers, type RelinkOptions } from "./relink-callers.js";
 
@@ -156,31 +146,14 @@ export async function runDeltaIngestion(deps: {
           )
         : undefined,
     );
-  const {
-    filesToParse,
-    skippedOversized,
-    tierBEntries,
-    tierCSymbolEntries,
-    changedBytes,
-  } = await collectFilesToParse(
-    deps,
-    toReparse,
-    changedDependencySnapshot.contentByPath,
-  );
+  const { filesToParse, skippedOversized, tierBEntries, changedBytes } =
+    await collectFilesToParse(
+      deps,
+      toReparse,
+      changedDependencySnapshot.contentByPath,
+    );
   const pathsToRetire = new Set(toDelete);
   for (const { file } of skippedOversized) pathsToRetire.add(file);
-  // Tier C's commit-message candidate source (phase1-decision-integration.md §9b/§9e) — collected
-  // once per delta run (not per file), independent of which files changed.
-  const tierCCommitEntries = await collectCommitMessageCandidates(
-    git,
-    workspaceRoot,
-    fromSha,
-    headSha,
-  );
-  const tierCEntries: TierCQueueEntry[] = [
-    ...tierCCommitEntries,
-    ...tierCSymbolEntries,
-  ];
 
   // §6b's locking requirement: the delta persist step (deletes + re-parse/persist + Tier B/C queue
   // + last-ingested-sha meta write) runs under the knowledge-branch lock, the same discipline
@@ -194,7 +167,6 @@ export async function runDeltaIngestion(deps: {
       filesToParse,
       affectedCallerFilePaths: invalidation?.affectedFilePaths ?? [],
       tierBEntries,
-      tierCEntries,
       changedBytes,
     });
     failures = persisted.failures;
@@ -212,7 +184,6 @@ export async function runDeltaIngestion(deps: {
     filesFailed: failures.length,
     filesSkippedOversized: skippedOversized.length,
     tierBQueued: tierBEntries.length,
-    tierCQueued: tierCEntries.length,
   });
 
   return {
@@ -224,7 +195,6 @@ export async function runDeltaIngestion(deps: {
     filesFailed: failures.length,
     filesSkippedOversized: skippedOversized.length,
     tierBQueued: tierBEntries.length,
-    tierCQueued: tierCEntries.length,
   };
 }
 
@@ -358,7 +328,6 @@ async function collectFilesToParse(
   filesToParse: DiscoveredFile[];
   skippedOversized: { file: string; sizeBytes: number }[];
   tierBEntries: TierBQueueEntry[];
-  tierCSymbolEntries: TierCQueueEntry[];
   changedBytes: number;
 }> {
   const { workspaceRoot, logger, git, headSha } = deps;
@@ -372,7 +341,6 @@ async function collectFilesToParse(
   const filesToParse: DiscoveredFile[] = [];
   const skippedOversized: { file: string; sizeBytes: number }[] = [];
   const tierBEntries: TierBQueueEntry[] = [];
-  const tierCSymbolEntries: TierCQueueEntry[] = [];
   let changedBytes = 0;
 
   for (const entry of toReparse) {
@@ -401,17 +369,8 @@ async function collectFilesToParse(
     filesToParse.push({ file: entry.file, hash, code: content });
     changedBytes += sizeBytes;
 
-    const { contractChanged, findings } = await classifyChangedFile(
-      deps,
-      semanticDiffAnalyzer,
-      entry,
-      content,
-    );
-    if (contractChanged) {
+    if (await isContractChanged(deps, semanticDiffAnalyzer, entry, content)) {
       tierBEntries.push({ file: entry.file, commitSha: headSha });
-      tierCSymbolEntries.push(
-        ...collectContractSymbolCandidates(entry.file, headSha, findings),
-      );
     }
   }
 
@@ -419,7 +378,6 @@ async function collectFilesToParse(
     filesToParse,
     skippedOversized,
     tierBEntries,
-    tierCSymbolEntries,
     changedBytes,
   };
 }
@@ -427,23 +385,19 @@ async function collectFilesToParse(
 /** Detector classification (§6b) — modified and added files are classified (added files are
  *  diffed against an empty old-content baseline; renamed files have no meaningful "old content"
  *  at this path to diff against, so they're excluded); re-parsing is never gated on the outcome.
- *  Also returns the raw `findings` so the caller can derive Tier C's `CONTRACT_CHANGED`-symbol
- *  candidates (§9b) without re-running the detector. */
-async function classifyChangedFile(
+ */
+async function isContractChanged(
   deps: DeltaDeps,
   semanticDiffAnalyzer: ISemanticDiffAnalyzer,
   entry: ChangedFileEntry,
   newContent: string,
-): Promise<{
-  contractChanged: boolean;
-  findings: SemanticDiffModifiedNode[];
-}> {
+): Promise<boolean> {
   const { workspaceRoot, git, fromSha, headSha } = deps;
   if (
     entry.status !== ChangedFileStatuses.MODIFIED &&
     entry.status !== ChangedFileStatuses.ADDED
   )
-    return { contractChanged: false, findings: [] };
+    return false;
 
   // A brand-new file has no prior commit to diff against -- diff it against an empty baseline so
   // every top-level export falls into resolvePruningLevel()'s existing "no matching old node" ->
@@ -452,7 +406,7 @@ async function classifyChangedFile(
     entry.status === ChangedFileStatuses.ADDED
       ? ""
       : await git.readFileAtRef(workspaceRoot, fromSha, entry.file);
-  if (oldContent === undefined) return { contractChanged: false, findings: [] };
+  if (oldContent === undefined) return false;
 
   const lineRanges = await git.getChangedLineRanges(
     workspaceRoot,
@@ -460,7 +414,7 @@ async function classifyChangedFile(
     headSha,
     entry.file,
   );
-  if (lineRanges.length === 0) return { contractChanged: false, findings: [] };
+  if (lineRanges.length === 0) return false;
 
   const findings = await semanticDiffAnalyzer.analyzeFile({
     filePath: entry.file,
@@ -468,10 +422,7 @@ async function classifyChangedFile(
     newContent,
     changedLineRanges: lineRanges,
   });
-  return {
-    contractChanged: findings.some((f) => f.pruningLevel === 1),
-    findings,
-  };
+  return findings.some((f) => f.pruningLevel === 1);
 }
 
 /** Retires deleted, renamed-old, oversized, and parse-failed paths (`retirePath`), re-parses +
@@ -485,7 +436,6 @@ async function persistDelta(
     filesToParse: DiscoveredFile[];
     affectedCallerFilePaths: string[];
     tierBEntries: TierBQueueEntry[];
-    tierCEntries: TierCQueueEntry[];
     changedBytes: number;
   },
 ): Promise<{ failures: AstParseFailure[]; filesParsed: number }> {
@@ -578,10 +528,8 @@ async function retireDeltaPaths(
   const { store, projectId } = deps;
   await store.withWriteLock(() => {
     for (const file of pathsToRetire) retirePath(store, projectId, file);
-    // Tier B drains can upsert `project_files`, while Tier C contract-symbol entries need an L2
-    // anchor. Drop both kinds of path-scoped work before a later drain can outlive this retirement.
+    // A waiting entry would write a row for the file again.
     removeTierBQueueEntriesForFiles(store, pathsToRetire);
-    removeTierCQueueEntriesForFiles(store, pathsToRetire);
   });
 }
 
@@ -659,23 +607,18 @@ async function commitDeltaMetadata(
   deps: DeltaDeps,
   work: {
     tierBEntries: TierBQueueEntry[];
-    tierCEntries: TierCQueueEntry[];
     changedBytes: number;
   },
   failures: AstParseFailure[],
 ): Promise<void> {
-  const { store, projectId, headSha, logger } = deps;
+  const { store, projectId, headSha } = deps;
   const failedPaths = new Set(failures.map(({ file }) => file));
   await store.withWriteLock(() => {
     for (const file of failedPaths) retirePath(store, projectId, file);
     if (work.tierBEntries.length > 0) {
       appendTierBQueueEntries(store, work.tierBEntries);
     }
-    if (work.tierCEntries.length > 0) {
-      appendTierCQueueEntries(store, work.tierCEntries, logger);
-    }
     removeTierBQueueEntriesForFiles(store, failedPaths);
-    removeTierCQueueEntriesForFiles(store, failedPaths);
     if (work.changedBytes > 0) {
       const priorBytes = Number(
         store.meta.get(GitConstants.META_KEY_TIER_B_CHANGED_BYTES) ?? 0,

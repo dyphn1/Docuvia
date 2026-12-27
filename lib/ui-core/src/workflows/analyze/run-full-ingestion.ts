@@ -23,7 +23,6 @@ import { ANALYZE_EVENTS, ANALYZE_MESSAGES } from "./analyze-messages.js";
 import { AnalyzeResultKind, type AutoModeResult } from "./analyze-result.js";
 import { retirePath } from "./path-retirement.js";
 import { removeTierBQueueEntriesForFiles } from "./tier-b-queue.js";
-import { removeTierCQueueEntriesForFiles } from "./tier-c-queue.js";
 
 /**
  * `analyze` auto mode's full-ingestion branch (§6a) — the graph has no project row, no L2 nodes,
@@ -94,7 +93,6 @@ export async function runFullIngestion(deps: {
     // A hydrated graph can hold nodes of deleted files that have no file row (#618).
     store.pruneMissingFiles([...currentFiles]);
     removeTierBQueueEntriesForFiles(store, pathsToRetire);
-    removeTierCQueueEntriesForFiles(store, pathsToRetire);
   });
 
   const { parsedResults, failures, callResolutionByFile } =
@@ -128,7 +126,6 @@ export async function runFullIngestion(deps: {
     await store.withWriteLock(() => {
       for (const file of failedPaths) retirePath(store, project.id, file);
       removeTierBQueueEntriesForFiles(store, failedPaths);
-      removeTierCQueueEntriesForFiles(store, failedPaths);
     });
   }
 

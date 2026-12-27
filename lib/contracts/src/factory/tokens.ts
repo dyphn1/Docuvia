@@ -13,7 +13,6 @@ import type {
   IGraphStore,
 } from "../interfaces/graph-store.interfaces.js";
 import type { ITempFileManager } from "../interfaces/temp-file-manager.interfaces.js";
-import type { ILlmClient } from "../interfaces/llm-client.interfaces.js";
 import type { IQueryService } from "../interfaces/query.interfaces.js";
 import type { ITierBCoverageHintProvider } from "../interfaces/query.interfaces.js";
 import type { IImpactService } from "../interfaces/impact.interfaces.js";
@@ -92,10 +91,6 @@ export const TOKENS = {
       "GraphStoreOpener",
     ),
   ProcessLock: createToken<AcquireProcessLock>("ProcessLock"),
-  /** A builder function, not a shared instance — mirrors `TempFileManager`'s token shape since
-   *  construction needs per-run config (`baseUrl`/`apiKey`) sourced from `docuviaMemory`, not
-   *  swappable tech. */
-  LlmClient: createToken<() => ILlmClient>("LlmClient"),
   QueryService: createToken<IQueryService, LoggerParams>("IQueryService"),
   TierBCoverageHintProvider: createToken<ITierBCoverageHintProvider>(
     "ITierBCoverageHintProvider",
@@ -130,7 +125,7 @@ export const TOKENS = {
    *  a `Partial<Record<TierBLanguageId, ...>>` map of per-language provider builders. The Tier B
    *  batch resolves this once, looks up the builder for each queued language, then calls
    *  `.configure()` on the built provider with any overrides before using it — exactly like
-   *  `ILlmClient.initialize()`, just keyed by language now. Slice 0 registers just `{ typescript }`
+   *  a client's own `initialize()`, just keyed by language now. Slice 0 registers just `{ typescript }`
    *  (unchanged behavior); later language slices each add one more key. */
   EdgeResolutionProviders: createToken<
     Partial<Record<TierBLanguageId, () => IEdgeResolutionProvider>>,

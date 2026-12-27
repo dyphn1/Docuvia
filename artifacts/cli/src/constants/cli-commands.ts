@@ -163,7 +163,6 @@ const COMMAND_HELP: Record<CliCommand, CommandHelp> = {
         flag: CLI_FLAGS.SKIP_LSP,
         text: "Skip the search for language servers",
       },
-      { flag: CLI_FLAGS.SKIP_LLM, text: "Skip the connection to the LLM" },
     ],
     examples: ["doctor", "doctor --conflicts=found.json > conflicts.html"],
   },
@@ -204,10 +203,8 @@ const COMMAND_HELP: Record<CliCommand, CommandHelp> = {
   },
   [CLI_COMMANDS.ANALYZE]: {
     summary: "Bring the graph up to date, or record decisions",
-    usage: ["[flags]", "<file> --agent-authored [flags]", "<file>"],
-    notes: [
-      "The Git hook runs it after each commit. With only a <file>, an LLM looks for decisions in it, which needs an API key.",
-    ],
+    usage: ["[flags]", "<file> --agent-authored [flags]"],
+    notes: ["The Git hook runs it after each commit."],
     flags: [
       {
         flag: CLI_FLAGS.FORCE,
@@ -252,10 +249,6 @@ const COMMAND_HELP: Record<CliCommand, CommandHelp> = {
         flag: CLI_FLAGS.LSP_PROCESSES,
         value: "<number>",
         text: "How many language servers to run at once; each takes memory",
-      },
-      {
-        flag: CLI_FLAGS.TIER_C_ALL,
-        text: "Let the LLM work through its whole queue",
       },
       ASK,
     ],

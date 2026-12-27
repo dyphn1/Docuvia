@@ -32,29 +32,9 @@ export interface DoctorOptions {
   skipHooks?: boolean;
   skipLogs?: boolean;
   skipLsp?: boolean;
-  skipLlm?: boolean;
   /** `--fix` (phase1-decision-integration.md §10d, T6) -- forwarded verbatim to
    *  `docuviaApi.doctor()`; see `DoctorWorkflow`'s own doc comment for what it does. */
   fix?: boolean;
-}
-
-/** Reads the Tier C LLM env vars (§10e bullet 3, T7) -- mirrors `analyze.ts`'s
- *  `resolveAnalyzeLlmConfig` (Presentation-layer-only env read; the model is the extra field
- *  issue #134's bridge probe needs, since a minimal completions body must name a model). Unlike
- *  `analyze <targetPath>`'s hard requirement, absence here is a normal, non-error `doctor` state
- *  -- all three fields are simply `undefined`. */
-function resolveDoctorLlmConfig(): {
-  llmBaseUrl: string | undefined;
-  llmApiKey: string | undefined;
-  llmModel: string | undefined;
-  tierBCommitCap: number | undefined;
-} {
-  return {
-    llmBaseUrl: process.env.AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL,
-    llmApiKey: process.env.AI_DOCUVIA_INTEGRATIONS_OPENAI_API_KEY,
-    llmModel: process.env.AI_DOCUVIA_MODEL || process.env.AI_DOCUVIA_FAST_MODEL,
-    tierBCommitCap: envNumber("DOCUVIA_TIER_B_COMMIT_CAP", 0),
-  };
 }
 
 /** Renders one `ui.section()` + `ui.table()` per non-empty diagnostic category, in
@@ -112,7 +92,7 @@ async function runDoctorDiagnostics(
   try {
     const result = await docuviaApi.doctor(scopeId, logger, {
       ...options,
-      ...resolveDoctorLlmConfig(),
+      tierBCommitCap: envNumber("DOCUVIA_TIER_B_COMMIT_CAP", 0),
     });
     printDiagnosticsReport(result.diagnostics);
     printDoctorSummary(result.diagnostics, result.allPassed);
@@ -136,13 +116,7 @@ function resolveDoctorOptions(
 ): Required<
   Pick<
     DoctorOptions,
-    | "skipDb"
-    | "skipGit"
-    | "skipHooks"
-    | "skipLogs"
-    | "skipLsp"
-    | "skipLlm"
-    | "fix"
+    "skipDb" | "skipGit" | "skipHooks" | "skipLogs" | "skipLsp" | "fix"
   >
 > {
   const {
@@ -151,10 +125,9 @@ function resolveDoctorOptions(
     skipHooks = false,
     skipLogs = false,
     skipLsp = false,
-    skipLlm = false,
     fix = false,
   } = options;
-  return { skipDb, skipGit, skipHooks, skipLogs, skipLsp, skipLlm, fix };
+  return { skipDb, skipGit, skipHooks, skipLogs, skipLsp, fix };
 }
 
 export async function doctorCommand(

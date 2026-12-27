@@ -23,8 +23,6 @@ export const DOCTOR_DIAGNOSTIC_KEYS = {
   /** phase2-sync-knowledge-scheduling.md SKSCHED-005: pre-push hook staleness (installed before
    *  the `sync-knowledge` step was composed in) -- a distinct hook file from `GIT_HOOK` above. */
   PRE_PUSH_HOOK: "pre_push_hook",
-  /** §10e bullet 3: the Tier C CLIProxyAPI endpoint reachability pre-flight. */
-  LLM_REACHABILITY: "llm_reachability",
   /** §10e bullet 4 / §7a-1: LSP binary presence, independent of whether Tier B has ever run.
    *  multi-language-lsp-support plan, Finding A/G: one diagnostic key per registered language --
    *  Slice 0's registry only has `typescript`, so the produced key is `lsp_binary_typescript`. */
@@ -34,21 +32,11 @@ export const DOCTOR_DIAGNOSTIC_KEYS = {
    *  `GIT_HOOK` above, which is the git post-commit hook, a different "hook" concept entirely. */
   AGENT_HOOKS_CLAUDE: "agent_hooks_claude",
   AGENT_HOOKS_CURSOR: "agent_hooks_cursor",
-  /** Issue #134: the permanently-stuck Tier C queue `llm_reachability`'s liveness ping can't see
-   *  -- non-empty queue + a last drain that processed nothing = the bridge path analyze dials is
-   *  dead, even when the bare-baseUrl GET succeeds. */
-  TIER_C_QUEUE: "tier_c_queue",
   /** Issue #134/#42: agent-authored decisions stranded in `.docuvia/pending-l3-decisions.json`.
-   *  `tier_c_queue` watches the LLM queue; this watches the *deterministic* write path, whose
-   *  failure mode is the opposite kind of silent -- not "the bridge is down" but "the flush
-   *  condition never became true and nothing said so". */
+   *  The condition for writing them may never come true, and nothing says so. */
   STAGED_L3_DECISIONS: "staged_l3_decisions",
   /** Issue #620: decisions that lost the link to their file. */
   DETACHED_DECISIONS: "detached_decisions",
-  /** Issue #135: L2 semantic coverage -- % of `l2_nodes` rows carrying a non-empty `description`.
-   *  Tier C (the LLM enrichment pass) is the writer; 0/6285 is the "structurally correct but
-   *  semantically empty" state issue #135 documents, which `graph_empty` (count-only) can't see. */
-  L2_SEMANTIC_COVERAGE: "l2_semantic_coverage",
   /** Issue #137: per-worktree knowledge-graph fragmentation -- this repo's dev flow is heavily
    *  worktree-based, and each worktree gets its own `.docuvia/local.db` with no reconciliation
    *  story, so a decision staged in one worktree may never reach the graph another queries. */
@@ -115,23 +103,18 @@ export const DOCTOR_MESSAGES = {
     `Knowledge graph populated (${l2Nodes} L2 node(s)).`,
 
   /** Issue #58: graph fully up to date with HEAD -- the post-commit hook's last delta ingestion
-   *  landed. Carries the Tier C queue size so a permanently-empty queue is visible (roadmap
-   *  issue #58's "surface enqueue/drain counts" ask) rather than silent. */
-  POST_COMMIT_INGESTION_OK: (tierCQueued: number) =>
-    `Knowledge graph is up to date with HEAD (Tier C queue: ${tierCQueued} pending).`,
+   *  landed. */
+  POST_COMMIT_INGESTION_OK: "Knowledge graph is up to date with HEAD.",
   /** Issue #58: behind HEAD but an analyze run completed recently (within
    *  `DEFAULT_POST_COMMIT_INGESTION_GRACE_MS`) -- the post-commit hook's backgrounded process is
    *  likely still in flight; not yet a defect. */
-  POST_COMMIT_INGESTION_RECENT: (
-    lastIngestedSha: string | undefined,
-    tierCQueued: number,
-  ) =>
-    `Delta ingestion is behind HEAD (last ingested ${lastIngestedSha ? lastIngestedSha.slice(0, 7) : "never"}) but ran recently -- likely still in flight from the post-commit hook (Tier C queue: ${tierCQueued} pending).`,
+  POST_COMMIT_INGESTION_RECENT: (lastIngestedSha: string | undefined) =>
+    `Delta ingestion is behind HEAD (last ingested ${lastIngestedSha ? lastIngestedSha.slice(0, 7) : "never"}) but ran recently -- likely still in flight from the post-commit hook.`,
   /** Issue #58's live repro: HEAD advanced, `lastIngestedSourceSha` did not, and no analyze run
    *  completed within the grace window -- the post-commit hook's fire-and-forget backgrounding
    *  died (or never started). */
-  POST_COMMIT_INGESTION_STALE: (tierCQueued: number) =>
-    `The graph is behind HEAD and no analyze run has completed recently -- the post-commit hook's backgrounded ingestion may not be firing (Tier C queue: ${tierCQueued} pending).`,
+  POST_COMMIT_INGESTION_STALE:
+    "The graph is behind HEAD and no analyze run has completed recently -- the post-commit hook's backgrounded ingestion may not be firing.",
   POST_COMMIT_INGESTION_STALE_SUGGESTION:
     "run `docuvia analyze` manually to ingest the pending commits, and check `.docuvia/logs/post-commit-hook.log` for hook failures",
   GIT_RUNNER_NOT_REGISTERED: "DiagnosticRunnerGit not registered",
@@ -171,8 +154,6 @@ export const DOCTOR_MESSAGES = {
     `Not enabled: the language server analysis has not run on any of the ${total} files. Callers it would confirm are missing or marked as possible.`,
   TIER_B_NOT_ENABLED_SUGGESTION:
     "Optional: run `docuvia analyze --escalate-to-lsp --full`",
-  TIER_C_QUEUE_NOT_ENABLED: (queued: number) =>
-    `Not enabled: ${queued} item(s) wait for the optional LLM step, which runs with the language server analysis.`,
   TIER_B_COVERAGE_LOW: (processed: number, total: number, pct: number) =>
     `Only ${pct.toFixed(1)}% of tracked files have ever been Tier B-processed (${processed}/${total}) -- query results for the rest may show empty edges that mean "unprocessed", not "no relationships".`,
   TIER_B_COVERAGE_LOW_SUGGESTION:
@@ -235,32 +216,6 @@ export const DOCTOR_MESSAGES = {
   PRE_PUSH_HOOK_REPAIRED_NOTE:
     " Repaired via `doctor --fix` -- re-run `doctor` to confirm.",
 
-  /** §10e bullet 3: Tier C CLIProxyAPI endpoint reachability pre-flight (T7) -- now exercised via
-   *  `checkBridgeReachability()` (issue #134): a POST to the same `/v1/chat/completions` route
-   *  Tier C's drain dials, not a GET on the bare baseUrl. */
-  LLM_NOT_CONFIGURED:
-    "Not configured -- Tier C is inactive (AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL or AI_DOCUVIA_MODEL not set).",
-  LLM_REACHABLE:
-    "Tier C LLM bridge is reachable and accepts the configured API key.",
-  LLM_UNREACHABLE: (reason: string) =>
-    `Tier C LLM bridge is configured but unreachable or rejecting requests: ${reason}`,
-  LLM_UNREACHABLE_SUGGESTION:
-    "Check that AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL names a running OpenAI-compatible service, and that /v1/chat/completions accepts the API key.",
-
-  /** Issue #134: the permanently-stuck Tier C queue. `tier_c_queue` FAILs when the queue is
-   *  non-empty and the last completed drain processed nothing (or no drain ever completed) --
-   *  the exact `processed: 0` evidence issue #134 reproduces. */
-  TIER_C_QUEUE_OK: (queued: number, processed: number) =>
-    `Tier C queue: ${queued} pending, last drain processed ${processed} item(s).`,
-  TIER_C_QUEUE_STUCK: (queued: number, reason: string) =>
-    `Tier C queue is stuck (${queued} pending; last drain processed 0, reason: ${reason}) -- the LLM bridge path analyze dials is not working, so L2 descriptions/validated edges will never be backfilled.`,
-  TIER_C_QUEUE_STUCK_SUGGESTION:
-    "Check that the LLM service is running and /v1/chat/completions accepts the API key, then run `docuvia analyze --escalate-to-lsp` to retry the drain",
-  TIER_C_QUEUE_NEVER_DRAINED: (queued: number) =>
-    `Tier C queue has ${queued} pending item(s) but no drain has ever completed -- either never enqueued-to-drained or permanently stuck from the start.`,
-  TIER_C_QUEUE_NEVER_DRAINED_SUGGESTION:
-    "Run `docuvia analyze --escalate-to-lsp` once so the drain path actually executes, and check `.docuvia/logs/analyze.log` for tierC events",
-
   /** Issue #134/#42: agent-authored decisions stranded in the `--stage` staging file.
    *
    *  `--stage` defers a write until a later commit whose diff contains that exact file, so a
@@ -276,7 +231,7 @@ export const DOCTOR_MESSAGES = {
   STAGED_L3_STRANDED: (stranded: number, ageDays: number, oldestFile: string) =>
     `${stranded} agent-authored decision(s) stranded in the staging file -- the oldest has waited ${ageDays} day(s), anchored to \`${oldestFile}\`. \`--stage\` only flushes when a later commit's diff contains that exact file, so these will never land on their own.`,
   STAGED_L3_STRANDED_SUGGESTION:
-    "Write them directly with `docuvia analyze <file> --agent-authored` (the default path -- it lands in one pass, no LLM call, no scheduling), then clear `.docuvia/pending-l3-decisions.json`",
+    "Write them directly with `docuvia analyze <file> --agent-authored` (the default path -- it lands in one pass, no scheduling), then clear `.docuvia/pending-l3-decisions.json`",
 
   DETACHED_DECISIONS_OK:
     "Every decision about a file in the graph is linked to it.",
@@ -284,21 +239,6 @@ export const DOCTOR_MESSAGES = {
     `${count} decision(s) lost the link to their file, so impact leaves them out.`,
   DETACHED_DECISIONS_SUGGESTION:
     "Run `docuvia analyze --force` to link them again",
-
-  /** Issue #135: L2 semantic coverage (see `L2_SEMANTIC_COVERAGE`'s key doc comment). */
-  L2_SEMANTIC_COVERAGE_OK: (described: number, total: number) =>
-    `L2 semantic coverage: ${described}/${total} node(s) carry a description.`,
-  L2_SEMANTIC_COVERAGE_NOT_ENABLED: (described: number, total: number) =>
-    `Not enabled: ${described}/${total} node(s) carry a description. The optional LLM step that writes them has not run.`,
-  L2_SEMANTIC_COVERAGE_LOW: (described: number, total: number, pct: number) =>
-    `Only ${pct.toFixed(1)}% of L2 nodes carry a description (${described}/${total}) -- the knowledge graph is structurally correct but semantically empty, so query/impact results surface little "why" content.`,
-  L2_SEMANTIC_COVERAGE_LOW_SUGGESTION:
-    "Run `docuvia analyze --escalate-to-lsp` (Tier C) so the LLM enrichment pass can backfill descriptions, or explicitly declare the graph structural-only",
-  /** The same low-coverage state when Tier C is *not* configured -- structural-only is a
-   *  legitimate, expected state (descriptions can't be written without an LLM bridge), so it's a
-   *  visible PASS, not a FAIL (mirrors `LLM_NOT_CONFIGURED`'s "Tier C is inactive" convention). */
-  L2_SEMANTIC_COVERAGE_STRUCTURAL_ONLY: (described: number, total: number) =>
-    `L2 semantic coverage: ${described}/${total} node(s) carry a description (structural-only graph -- Tier C LLM enrichment is not configured, so descriptions cannot be written yet).`,
 
   /** Issue #137: per-worktree knowledge-graph fragmentation (see `WORKTREE_DIVERGENCE`'s key doc
    *  comment). FAILs when any sibling worktree carries its own `.docuvia/local.db`. */
@@ -335,7 +275,7 @@ export const DOCTOR_MESSAGES = {
   LSP_BINARY_NOT_ENABLED: (reason: string) =>
     `Not enabled: the optional language server analysis has not been used (${reason}).`,
 
-  /** Claude/Cursor agent-hooks presence -- always PASS either way (matches `LLM_NOT_CONFIGURED`'s
+  /** Claude/Cursor agent-hooks presence -- always PASS either way (like other
    *  precedent): a platform never selected at `init` is a legitimate state, not a defect. */
   AGENT_HOOKS_FOUND: (platformName: string) => `${platformName} hooks found.`,
   AGENT_HOOKS_NOT_FOUND: (platformName: string) =>

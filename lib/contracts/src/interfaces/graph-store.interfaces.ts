@@ -317,8 +317,6 @@ export interface IGraphNodesRepo {
   /** What depends on `nodeId`, one entry per neighbour, with the file that contains it. `type`
    *  is the kind of the neighbour, not of the link. Lexical context is left out;
    *  `getIncomingRelations()` has it. */
-  /** How many symbols have a description (#135). */
-  getSemanticCoverage(): { totalNodes: number; describedNodes: number };
   /** A few names that are in the graph, always the same ones, for the self-test of `doctor`. */
   getCanarySample(limit: number): Array<{ name: string }>;
   getIncomingEdges(

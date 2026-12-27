@@ -230,26 +230,6 @@ export type {
   IGraphPersister,
   CallResolutionStats,
 } from "./interfaces/graph-persister.interfaces.js";
-export type {
-  LlmClientConfig,
-  ChatMessageRole,
-  ChatToolCall,
-  ChatMessage,
-  ChatToolDefinition,
-  ChatCompletionRequest,
-  ChatCompletionChoice,
-  ChatCompletionResult,
-  ChatCompletionChunkDelta,
-  ChatCompletionChunkChoice,
-  ChatCompletionChunk,
-  ILlmClient,
-  LlmClientAvailability,
-} from "./interfaces/llm-client.interfaces.js";
-export {
-  ChatMessageRoles,
-  CHAT_TOOL_TYPE,
-  ChatToolChoiceModes,
-} from "./interfaces/llm-client.interfaces.js";
 export {
   RiskLevels,
   EpistemicLevels,
@@ -336,15 +316,6 @@ export {
   HookNames,
   DEFAULT_HOOKS_CONFIG,
 } from "./interfaces/hooks.interfaces.js";
-export type {
-  TierCCommitMessageEntry,
-  TierCContractSymbolEntry,
-  TierCQueueEntry,
-} from "./interfaces/tier-c-queue.interfaces.js";
-export { TierCCandidateKinds } from "./constants/tier-c-queue.js";
-export type { TierCCandidateKind } from "./constants/tier-c-queue.js";
-export { decodeTierCQueue } from "./utils/tier-c-queue.js";
-export type { TierCQueueDecodeResult } from "./utils/tier-c-queue.js";
 
 export { createMockLogger, resetFactoryForTests } from "./testing/mocks.js";
 export type { MockLogger } from "./testing/mocks.js";
@@ -367,7 +338,6 @@ export {
   SYNC_KNOWLEDGE_LOG_FILE_NAME,
   LOCAL_DB_FILE_NAME,
   INIT_COMMAND_LOCK_FILE_NAME,
-  TIER_C_LOCK_FILE_NAME,
   HOOKS_CONFIG_FILE_NAME,
   PENDING_L3_DECISIONS_FILE_NAME,
   NODE_MODULES_DIR_NAME,
@@ -435,8 +405,6 @@ export {
   CallsProjectionCallerPolicies,
   isCallsProjectionCallerPolicy,
   DEFAULT_CALLS_PROJECTION_CALLER_POLICY,
-  CALLS_PROJECTION_CALLER_POLICY_ENV,
-  resolveActiveCallsProjectionCallerPolicy,
   CALLS_PROJECTION_CALLER_POLICY_META_KEY_PREFIX,
   SNAPSHOT_CALLS_PROJECTION_CALLER_POLICY_VERSION,
 } from "./constants/calls-projection-policy.js";

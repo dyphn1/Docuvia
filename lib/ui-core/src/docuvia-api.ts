@@ -141,15 +141,7 @@ export const docuviaApi = {
     });
   },
 
-  /** `llmApiKey` is passed explicitly rather than via `docuviaMemory` (issue #109): the key is a
-   *  secret, so it never enters the shared UUID-scoped config store (where it would sit exposed to
-   *  memory dumps / accidental logging for the whole run). The Presentation layer reads it from the
-   *  environment and hands it straight across this call boundary. */
-  async analyze(
-    scopeId: string,
-    logger: ILogger,
-    llmApiKey?: string,
-  ): Promise<AnalyzeResult> {
+  async analyze(scopeId: string, logger: ILogger): Promise<AnalyzeResult> {
     const workspaceRoot = requireMemory<string>(
       scopeId,
       MemoryKeys.WORKSPACE_ROOT,
@@ -170,10 +162,6 @@ export const docuviaApi = {
       scopeId,
       MemoryKeys.TARGET_PATH,
     );
-    // `analyze <targetPath> --agent-authored` (issue #42): checked before the LLM-config branch
-    // below, which otherwise unconditionally `requireMemory`s LLM_BASE_URL/LLM_MODEL the moment
-    // `targetPath` is truthy -- agent-authored mode never sets those and must skip that
-    // requirement entirely.
     const agentAuthoredDecisions = docuviaMemory.get<ExtractedDecision[]>(
       scopeId,
       MemoryKeys.AGENT_AUTHORED_DECISIONS,
@@ -182,19 +170,6 @@ export const docuviaApi = {
       return new AnalyzeWorkflow(workspaceRoot, logger, {
         targetPath,
         agentAuthoredDecisions,
-      }).execute();
-    }
-    if (targetPath) {
-      const llmBaseUrl = requireMemory<string>(
-        scopeId,
-        MemoryKeys.LLM_BASE_URL,
-      );
-      const llmModel = requireMemory<string>(scopeId, MemoryKeys.LLM_MODEL);
-      return new AnalyzeWorkflow(workspaceRoot, logger, {
-        targetPath,
-        llmBaseUrl,
-        llmApiKey,
-        llmModel,
       }).execute();
     }
 
@@ -214,39 +189,7 @@ export const docuviaApi = {
           scopeId,
           MemoryKeys.TIER_B_FULL_RESYNC,
         ),
-        // Tier C's LLM config doubles up on the same memory keys `targetPath` mode uses (§9,
-        // folded into the same `--escalate-to-lsp` run) -- optional here (unlike `targetPath`
-        // mode's hard-fail-on-missing-env): a missing bridge config degrades honestly (Tier C
-        // drain skipped, LSP escalation still runs), per `run-tier-c-drain.ts`'s honest-
-        // degradation contract.
-        llmBaseUrl: docuviaMemory.get<string>(scopeId, MemoryKeys.LLM_BASE_URL),
-        llmApiKey,
-        llmModel: docuviaMemory.get<string>(scopeId, MemoryKeys.LLM_MODEL),
-        tierCDailyCallCap: docuviaMemory.get<number>(
-          scopeId,
-          MemoryKeys.TIER_C_DAILY_CALL_CAP,
-        ),
-        tierCDailyTokenCap: docuviaMemory.get<number>(
-          scopeId,
-          MemoryKeys.TIER_C_DAILY_TOKEN_CAP,
-        ),
-        tierCWallClockMs: docuviaMemory.get<number>(
-          scopeId,
-          MemoryKeys.TIER_C_WALL_CLOCK_MS,
-        ),
-        tierCItemCap: docuviaMemory.get<number>(
-          scopeId,
-          MemoryKeys.TIER_C_ITEM_CAP,
-        ),
-        tierCLoadThreshold: docuviaMemory.get<number>(
-          scopeId,
-          MemoryKeys.TIER_C_LOAD_THRESHOLD,
-        ),
         force: docuviaMemory.get<boolean>(scopeId, MemoryKeys.FORCE),
-        tierCDrainAll: docuviaMemory.get<boolean>(
-          scopeId,
-          MemoryKeys.TIER_C_DRAIN_ALL,
-        ),
       }).execute();
     }
 

@@ -128,9 +128,6 @@ importers:
       "@workspace/git-local":
         specifier: workspace:^
         version: link:../../lib/git-local
-      "@workspace/llm-api":
-        specifier: workspace:^
-        version: link:../../lib/llm-api
       "@workspace/schema":
         specifier: workspace:^
         version: link:../../lib/schema
@@ -246,19 +243,6 @@ importers:
         version: 1.6.1(@types/node@25.9.5)
 
   lib/git-local:
-    dependencies:
-      "@workspace/contracts":
-        specifier: workspace:^
-        version: link:../contracts
-    devDependencies:
-      "@types/node":
-        specifier: "catalog:"
-        version: 25.9.5
-      vitest:
-        specifier: ^1.6.1
-        version: 1.6.1(@types/node@25.9.5)
-
-  lib/llm-api:
     dependencies:
       "@workspace/contracts":
         specifier: workspace:^

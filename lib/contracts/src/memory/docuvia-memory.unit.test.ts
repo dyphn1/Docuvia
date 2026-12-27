@@ -44,11 +44,9 @@ describe("DocuviaMemory", () => {
   it("round-trips the boolean analyze flags with their concrete values (issue #231)", () => {
     memory.createScope("scope-1");
     memory.set("scope-1", MemoryKeys.FORCE, true);
-    memory.set("scope-1", MemoryKeys.TIER_C_DRAIN_ALL, true);
     memory.set("scope-1", MemoryKeys.ESCALATE_TO_LSP, false);
 
     expect(memory.get("scope-1", MemoryKeys.FORCE)).toBe(true);
-    expect(memory.get("scope-1", MemoryKeys.TIER_C_DRAIN_ALL)).toBe(true);
     expect(memory.get("scope-1", MemoryKeys.ESCALATE_TO_LSP)).toBe(false);
   });
 

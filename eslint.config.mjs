@@ -15,7 +15,6 @@ const IMPLEMENTATION_PACKAGES = [
   "@workspace/plugins-ast",
   "@workspace/schema",
   "@workspace/git-local",
-  "@workspace/llm-api",
 ];
 
 const LAYER_BOUNDARY_MESSAGE =
@@ -26,7 +25,7 @@ const LAYER_BOUNDARY_MESSAGE =
 /** Type B message (issue #30 follow-up): an implementation-layer import in the wrong direction. */
 const TYPE_B_DIRECTION_MESSAGE =
   "implementation-layer direction violation (Type B): Technology Providers (lib/schema, " +
-  "lib/git-local, lib/ast-core, lib/llm-api) and plugin packages (lib/plugins-ast) " +
+  "lib/git-local, lib/ast-core) and plugin packages (lib/plugins-ast) " +
   "may not import Domain Core (lib/core) or any sibling implementation package — only plugins " +
   "consuming their host (ast-core) and Domain Core consuming Tech Providers are legal directions. " +
   "Shared constants/types belong in @workspace/contracts.";
@@ -44,7 +43,6 @@ const TECH_PROVIDER_FORBIDDEN = [
   "@workspace/plugins-ast",
   "@workspace/schema",
   "@workspace/git-local",
-  "@workspace/llm-api",
 ];
 
 /** Plugin packages' forbidden list — identical to the Tech Providers' except their host
@@ -104,7 +102,7 @@ export default tseslint.config(
   },
   // Type B (issue #30 follow-up): implementation-layer directionality, per Virtual Contracts §8
   // rule 1 + AGENTS.md mandate 1 + PLAT-009. ast-core is a Technology Provider (raw tree-sitter
-  // wrapper); plugins-ast is its per-language plugin package; schema/git-local/llm-api
+  // wrapper); plugins-ast is its per-language plugin package; schema/git-local
   // are the remaining Technology Providers. Legal directions are left unlocked: core →
   // ast-core/plugins-ast (Domain Core consumes Tech Providers) and plugins-ast → ast-core
   // (plugin → host). Locked directions below are the ones that would invert or cycle the
@@ -116,7 +114,6 @@ export default tseslint.config(
       "lib/ast-core/**/*.ts",
       "lib/schema/**/*.ts",
       "lib/git-local/**/*.ts",
-      "lib/llm-api/**/*.ts",
     ],
     rules: {
       "no-restricted-imports": [

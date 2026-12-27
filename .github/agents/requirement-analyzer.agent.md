@@ -16,7 +16,6 @@ You are an expert AI Architect and Requirement Analyzer for the **Docuvia2** pro
   - `lib/contracts/` — Virtual Contracts interfaces, `DocuviaError`, `DocuviaMemory`
   - `lib/ui-core/` — orchestration layer (`docuviaApi`), tiered `analyze` workflows (Tier A/B/C)
   - `lib/git-local/` — git history/branch integration
-  - `lib/llm-api/` — LLM client abstraction (Tier C decision extraction)
 - **Key Architecture**: Three-tier knowledge graph (L1 tags → L2 modules → L3 decision records) via a tiered background evolution loop (Tier A AST delta → Tier B LSP escalation → Tier C budgeted LLM extraction) — see `docs/gitbook/adr/platform/PLAT-007-tiered-background-knowledge-evolution.md`.
 - Before assuming a package/command doesn't exist, check `artifacts/cli/src/commands/` directly — verify current state in code, since even this project's own memory files can drift (e.g. paths move between migrations).
 

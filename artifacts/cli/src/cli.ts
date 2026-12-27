@@ -102,8 +102,20 @@ async function handleStatus(ctx: CommandContext): Promise<void> {
   });
 }
 
+/** `removedFlag` still works, so that no script breaks over it. */
+function checkFlags(
+  ctx: CommandContext,
+  command: CliCommand,
+  removedFlag: string,
+): void {
+  ctx.parser.checkUnknownFlags([...CLI_COMMAND_FLAGS[command], removedFlag]);
+  if (ctx.parser.hasFlag(removedFlag)) {
+    ui.warn(UI_MESSAGES.CLI_REMOVED_FLAG(removedFlag));
+  }
+}
+
 async function handleAnalyze(ctx: CommandContext): Promise<void> {
-  ctx.parser.checkUnknownFlags(CLI_COMMAND_FLAGS[CLI_COMMANDS.ANALYZE]);
+  checkFlags(ctx, CLI_COMMANDS.ANALYZE, CLI_FLAGS.TIER_C_ALL);
   const targetPath = ctx.parser.getPositional(0);
   const escalateToLsp = ctx.parser.hasFlag(CLI_FLAGS.ESCALATE_TO_LSP);
   const fallbackAst = ctx.parser.hasFlag(CLI_FLAGS.FALLBACK_AST);
@@ -117,7 +129,6 @@ async function handleAnalyze(ctx: CommandContext): Promise<void> {
   const decisionsFile = ctx.parser.getFlagValue(CLI_FLAGS.DECISIONS_FILE);
   const stage = ctx.parser.hasFlag(CLI_FLAGS.STAGE);
   const flushStagedL3 = ctx.parser.hasFlag(CLI_FLAGS.FLUSH_STAGED_L3);
-  const tierCAll = ctx.parser.hasFlag(CLI_FLAGS.TIER_C_ALL);
   await analyzeCommand(targetPath, ctx.workspaceRoot, {
     escalateToLsp,
     fallbackAst,
@@ -130,7 +141,6 @@ async function handleAnalyze(ctx: CommandContext): Promise<void> {
     decisionsFile,
     stage,
     flushStagedL3,
-    tierCAll,
   });
 }
 
@@ -225,7 +235,7 @@ async function handleUninstall(ctx: CommandContext): Promise<void> {
 }
 
 async function handleDoctor(ctx: CommandContext): Promise<void> {
-  ctx.parser.checkUnknownFlags(CLI_COMMAND_FLAGS[CLI_COMMANDS.DOCTOR]);
+  checkFlags(ctx, CLI_COMMANDS.DOCTOR, CLI_FLAGS.SKIP_LLM);
   const file = ctx.parser.getFlagValue(CLI_FLAGS.CONFLICTS);
   if (file !== undefined) {
     await conflictsCommand(
@@ -239,7 +249,6 @@ async function handleDoctor(ctx: CommandContext): Promise<void> {
   const skipHooks = ctx.parser.hasFlag(CLI_FLAGS.SKIP_HOOKS);
   const skipLogs = ctx.parser.hasFlag(CLI_FLAGS.SKIP_LOGS);
   const skipLsp = ctx.parser.hasFlag(CLI_FLAGS.SKIP_LSP);
-  const skipLlm = ctx.parser.hasFlag(CLI_FLAGS.SKIP_LLM);
   const fix = ctx.parser.hasFlag(CLI_FLAGS.FIX);
   await doctorCommand(ctx.workspaceRoot, {
     skipDb,
@@ -247,7 +256,6 @@ async function handleDoctor(ctx: CommandContext): Promise<void> {
     skipHooks,
     skipLogs,
     skipLsp,
-    skipLlm,
     fix,
   });
 }

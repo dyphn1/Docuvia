@@ -105,7 +105,7 @@ describe("what a check of the feature list found in 1.38.3", () => {
       await mkdir(resolve(bin, ".."), { recursive: true });
       await writeFile(bin, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
       const hook = at(".git/hooks/post-commit");
-      const doctor = ["doctor", "--skip-llm", "--skip-lsp"];
+      const doctor = ["doctor", "--skip-lsp"];
       await chmod(hook, 0o644);
       expect((await run(...doctor)).text).toContain("Git ignores the hook");
       await run(...doctor, "--fix");
@@ -123,7 +123,7 @@ describe("what a check of the feature list found in 1.38.3", () => {
       await sandbox.runGit(["add", "-A"]);
       await sandbox.runGit(["commit", "-q", "--no-verify", "-m", "text"]);
       await run("init", "--platform=");
-      const { text } = await run("doctor", "--skip-llm", "--skip-lsp");
+      const { text } = await run("doctor", "--skip-lsp");
       expect(text).toMatch(/no\s+source file|found no source/);
     },
     SUBPROCESS_TEST_TIMEOUT_MS,

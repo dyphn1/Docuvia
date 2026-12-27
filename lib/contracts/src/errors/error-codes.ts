@@ -34,31 +34,8 @@ export const ErrorCodes = {
   FACTORY_LOCKED: "FACTORY_LOCKED",
   MEMORY_SCOPE_NOT_FOUND: "MEMORY_SCOPE_NOT_FOUND",
 
-  // LLM client (lib/llm-api)
-  LLM_NOT_INITIALIZED: "LLM_NOT_INITIALIZED",
-  /** Transport-level failure before an HTTP response exists (DNS, refused connection, timeout). */
-  LLM_CHAT_COMPLETION_FAILED: "LLM_CHAT_COMPLETION_FAILED",
-  /** Non-success HTTP response not covered by a more specific status classification. */
-  LLM_HTTP_FAILED: "LLM_HTTP_FAILED",
-  /** HTTP 429 from the LLM endpoint — a transient rate-limit rejection that should be
-   *  retried with backoff, not treated as a permanent bridge failure. */
-  LLM_RATE_LIMITED: "LLM_RATE_LIMITED",
-  /** HTTP 401/403 from the LLM endpoint — an authentication/authorization failure that
-   *  will not resolve on retry (wrong API key, revoked token). */
-  LLM_AUTH_FAILED: "LLM_AUTH_FAILED",
-  LLM_STREAM_FAILED: "LLM_STREAM_FAILED",
-  LLM_INVALID_RESPONSE: "LLM_INVALID_RESPONSE",
-
-  // Semantic decision boundary (#468 / PLAT-011)
-  SEMANTIC_CORPUS_LEAKAGE: "SEMANTIC_CORPUS_LEAKAGE",
-  SEMANTIC_CORPUS_IO_FAILED: "SEMANTIC_CORPUS_IO_FAILED",
-  SEMANTIC_CORPUS_INVALID: "SEMANTIC_CORPUS_INVALID",
+  // Matching calls to their targets (lib/core/semantic)
   SEMANTIC_INVALID_REQUEST: "SEMANTIC_INVALID_REQUEST",
-  SEMANTIC_INVALID_RESPONSE: "SEMANTIC_INVALID_RESPONSE",
-  SEMANTIC_INPUT_LIMIT_EXCEEDED: "SEMANTIC_INPUT_LIMIT_EXCEEDED",
-  SEMANTIC_CANCELLED: "SEMANTIC_CANCELLED",
-  SEMANTIC_DEADLINE_EXCEEDED: "SEMANTIC_DEADLINE_EXCEEDED",
-  SEMANTIC_INFERENCE_FAILED: "SEMANTIC_INFERENCE_FAILED",
 
   // Orchestration (lib/ui-core)
   INIT_WORKFLOW_FAILED: "INIT_WORKFLOW_FAILED",

@@ -561,26 +561,25 @@ export class HydrationService implements IHydrationService {
     return newest;
   }
 
-  /** A merge has the graph of one side, which can describe a newer source commit. */
-  private async isOfSameSource(
+  /** The source commit that the graph in a commit of the knowledge branch describes. */
+  private async sourceAt(
     cwd: string,
-    ...commits: [string, string]
-  ): Promise<boolean> {
+    knowledgeSha: string,
+  ): Promise<string | undefined> {
     const file = path.posix.join(
       GitConstants.GRAPH_DIR_NAME,
       GitConstants.METADATA_JSON_NAME,
     );
-    const [one, other] = await Promise.all(
-      commits.map(
-        async (sha) =>
-          parseSnapshotMetadata(await this.git.readFileAtRef(cwd, sha, file))
-            ?.lastIngestedSourceSha,
-      ),
-    );
-    return one !== undefined && one === other;
+    return parseSnapshotMetadata(
+      await this.git.readFileAtRef(cwd, knowledgeSha, file),
+    )?.lastIngestedSourceSha;
   }
 
-  /** The commit with the decisions that were saved on top of the snapshot, or the snapshot. */
+  /**
+   * The newest commit with decisions for the same source commit as the snapshot, or the snapshot.
+   * The order of the log says nothing: after clones have met, it mixes the commits of both, and a
+   * merge has the graph of only one.
+   */
   private async withSavedDecisions(
     cwd: string,
     branchName: string,
@@ -591,20 +590,27 @@ export class HydrationService implements IHydrationService {
       branchName,
       GitConstants.KNOWLEDGE_LOG_SCAN_LIMIT,
     );
-    let at = log.findIndex(({ sha }) => sha === knowledgeSha);
-    while (at > 0) {
-      const { sha, message } = log[at - 1]!;
-      if (
-        !isDecisionsCommit(message) &&
-        !(
-          isKnowledgeMerge(message) &&
-          (await this.isOfSameSource(cwd, sha, knowledgeSha))
-        )
+    const above = log
+      .slice(
+        0,
+        Math.max(
+          0,
+          log.findIndex(({ sha }) => sha === knowledgeSha),
+        ),
       )
-        break;
-      at--;
+      .filter(
+        ({ message }) =>
+          isDecisionsCommit(message) || isKnowledgeMerge(message),
+      );
+    if (above.length === 0) return knowledgeSha;
+
+    const source = await this.sourceAt(cwd, knowledgeSha);
+    // Usually the first one. shortcut: older source commits look at the nearest 50 only, read all
+    // with one `git cat-file --batch` if decisions are ever missed there.
+    for (const { sha } of [above[0]!, ...above.slice(-50)]) {
+      if ((await this.sourceAt(cwd, sha)) === source) return sha;
     }
-    return log[at]?.sha ?? knowledgeSha;
+    return knowledgeSha;
   }
 
   /**

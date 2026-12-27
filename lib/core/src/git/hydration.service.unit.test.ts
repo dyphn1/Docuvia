@@ -1173,33 +1173,49 @@ describe("HydrationService.hydrate()", () => {
     );
   });
 
-  // An older source commit can be analyzed last, so its snapshot lies next to the merge.
   it.each([
-    ["the same", "old", "top"],
-    ["another", "new", "snapshot"],
+    ["a merge with the graph of the same source", "top:old merge:old", "top"],
+    ["a merge with the graph of another source", "top:new merge:new", "K"],
+    ["decisions of the other clone in between", "own:old other:new", "own"],
+    ["decisions of the other clone only", "other:new", "K"],
+    ["nothing", "", "K"],
   ])(
-    "[boundary] decisions above a merge that has the graph of %s source commit",
-    async (_name, mergedSource, read) => {
+    "[boundary] reads the decisions for the source commit that was asked for, with %s above it",
+    async (_name, above, read) => {
+      const sources = new Map([
+        ["K", "old"],
+        ...above
+          .split(" ")
+          .filter(Boolean)
+          .map((commit) => commit.split(":") as [string, string]),
+      ]);
+      const messages: Record<string, string> = {
+        K: "Snapshot\n\nDocuvia-Source: old",
+        merge: "Merge knowledge branch (local wins)",
+      };
       const git = makeMockGitProvider({
-        getCommitLog: vi.fn().mockResolvedValue([
-          { sha: "top", message: "Decisions [+1]" },
-          { sha: "merge", message: "Merge knowledge branch (local wins)" },
-          { sha: "snapshot", message: "Snapshot\n\nDocuvia-Source: old" },
-        ]),
+        getCommitLog: vi.fn().mockResolvedValue(
+          [...[...sources.keys()].slice(1), "K"].map((sha) => ({
+            sha,
+            message: messages[sha] ?? "Decisions [+1]",
+          })),
+        ),
         getCommitAncestry: vi.fn().mockResolvedValue(["old"]),
         readFileAtRef: vi.fn(async (_cwd, sha, file) =>
           file.endsWith("metadata.json")
             ? JSON.stringify({
                 files: [],
-                lastIngestedSourceSha: sha === "merge" ? mergedSource : "old",
+                lastIngestedSourceSha: sources.get(sha),
               })
             : undefined,
         ),
       });
-      const store = makeMockGraphStore();
-      await new HydrationService(git).hydrate("/workspace", store, undefined, {
-        force: true,
-      });
+      await new HydrationService(git).hydrate(
+        "/workspace",
+        makeMockGraphStore(),
+        undefined,
+        { force: true },
+      );
       expect(vi.mocked(git.listFilesAtRef).mock.calls.map((c) => c[1])).toEqual(
         [read],
       );

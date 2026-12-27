@@ -21,10 +21,10 @@ import { conflictsCommand } from "./commands/conflicts.js";
 import { doctorCommand } from "./commands/doctor.js";
 import { hooksCommand } from "./commands/hooks.js";
 import { callResolutionQuarantineCommand } from "./commands/call-resolution-quarantine.js";
-import { runMcpServer } from "./mcp/server.js";
 import { TopologyCollapseModes } from "@workspace/contracts";
 
 import { ui } from "./ui/wizard.js";
+import { prepareSpinner } from "./ui/spinner.js";
 import {
   CLI_COMMANDS,
   CLI_COMMAND_DESCRIPTIONS,
@@ -83,6 +83,8 @@ async function handleInit(ctx: CommandContext): Promise<void> {
 
 async function handleMcp(ctx: CommandContext): Promise<void> {
   ctx.parser.checkUnknownFlags(CLI_COMMAND_FLAGS[CLI_COMMANDS.MCP]);
+  // Its library is a fifth of what a command needs, and only this one uses it.
+  const { runMcpServer } = await import("./mcp/server.js");
   await runMcpServer();
 }
 
@@ -464,6 +466,7 @@ async function main() {
   const handler = command ? COMMAND_HANDLERS[command] : undefined;
 
   try {
+    await prepareSpinner();
     await runCommand(
       command,
       handler,

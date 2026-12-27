@@ -433,7 +433,9 @@ export class GraphNodesRepo implements IGraphNodesRepo {
     }
   }
 
-  findSymbolsNamed(name: string): Array<{ id: number; filePath: string }> {
+  findTopLevelSymbolsNamed(
+    name: string,
+  ): Array<{ id: number; filePath: string }> {
     const rows = this.db
       .prepare(
         `SELECT id, ${SchemaColumns.NODE_KEY} AS nodeKey FROM ${SchemaTables.L2_NODES} WHERE name = ?`,
@@ -441,7 +443,7 @@ export class GraphNodesRepo implements IGraphNodesRepo {
       .all(name) as Array<{ id: number; nodeKey: string | null }>;
     return rows.flatMap(({ id, nodeKey }) => {
       const { file, symbol } = splitNodeKey(nodeKey ?? "");
-      return symbol ? [{ id, filePath: file }] : [];
+      return symbol && !symbol.includes(".") ? [{ id, filePath: file }] : [];
     });
   }
 

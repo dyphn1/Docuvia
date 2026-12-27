@@ -185,8 +185,6 @@ describe("call-resolution output summaries", () => {
     ).toStrictEqual({
       callSiteKey: "src/caller.ts#4:8:open",
       certainty: "possible" as const,
-      resolutionClass: "unknown",
-      verificationStatus: "unknown",
       selectedTargetNodeKey: null,
       isStale: true,
       alternatives: [],
@@ -198,8 +196,6 @@ describe("call-resolution output summaries", () => {
     expect(unknownCallResolution()).toStrictEqual({
       callSiteKey: null,
       certainty: "found in the code" as const,
-      resolutionClass: "unknown",
-      verificationStatus: "unknown",
       selectedTargetNodeKey: null,
       isStale: false,
       alternatives: [],

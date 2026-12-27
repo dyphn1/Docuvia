@@ -275,8 +275,6 @@ describe("ImpactWorkflow.execute()", () => {
       {
         callSiteKey: "site-unknown",
         certainty: "found in the code" as const,
-        resolutionClass: "unknown" as const,
-        verificationStatus: "unknown" as const,
         selectedTargetNodeKey: null,
         isStale: false,
         alternatives: [],

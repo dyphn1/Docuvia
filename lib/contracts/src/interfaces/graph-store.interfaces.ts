@@ -378,8 +378,10 @@ export interface IGraphNodesRepo {
   findNodesForChangedFiles(changedFiles: string[]): L2NodeWithL3Children[];
   /** Whether a symbol, not a file, has this name, on its own or as a member (`Type.name`). */
   hasSymbolNamed?(name: string): boolean;
-  /** Every class or function with exactly this name. */
-  findSymbolsNamed?(name: string): Array<{ id: number; filePath: string }>;
+  /** Every class or function with exactly this name; not the members of a class. */
+  findTopLevelSymbolsNamed?(
+    name: string,
+  ): Array<{ id: number; filePath: string }>;
   /**
    * Resolves a node by name for `query`/`impact`/`review`'s blast-radius lookups: exact match
    * first, falling back to a `LIKE %target%` match (mirrors old Docuvia's

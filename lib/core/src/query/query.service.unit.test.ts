@@ -267,8 +267,6 @@ describe("QueryService", () => {
             {
               callSiteKey: null,
               certainty: "found in the code" as const,
-              resolutionClass: "unknown",
-              verificationStatus: "unknown",
               selectedTargetNodeKey: null,
               isStale: false,
               alternatives: [],
@@ -401,8 +399,6 @@ describe("QueryService", () => {
               {
                 callSiteKey: null,
                 certainty: "found in the code" as const,
-                resolutionClass: "unknown",
-                verificationStatus: "unknown",
                 selectedTargetNodeKey: null,
                 isStale: false,
                 alternatives: [],

@@ -627,8 +627,6 @@ function unknownImpactCallResolution() {
   return {
     callSiteKey: null,
     certainty: CallCertainties.FOUND,
-    resolutionClass: "unknown" as const,
-    verificationStatus: "unknown" as const,
     selectedTargetNodeKey: null,
     isStale: false,
     alternatives: [],

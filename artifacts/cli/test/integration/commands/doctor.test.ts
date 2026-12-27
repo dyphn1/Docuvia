@@ -44,7 +44,12 @@ describe("Command: docuvia doctor, on a real repository", () => {
       // The hooks need a `docuvia` of the project; the developer may have a global one or none.
       for (const name of ["docuvia", "docuvia.cmd"]) {
         fs.mkdirSync(at("node_modules/.bin"), { recursive: true });
-        fs.writeFileSync(at(`node_modules/.bin/${name}`), "", { mode: 0o755 });
+        // Without the first line, sh on Windows skips it and finds the real one of this repository.
+        fs.writeFileSync(
+          at(`node_modules/.bin/${name}`),
+          name.endsWith(".cmd") ? "" : "#!/bin/sh\n",
+          { mode: 0o755 },
+        );
       }
       // Only files that end in .log count.
       fs.writeFileSync(at(".docuvia/logs/x.txt"), '{"level":50}\n');

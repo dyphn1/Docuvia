@@ -23,9 +23,6 @@ export const UI_MESSAGES = {
   CLI_INTERACTIVE_UNAVAILABLE:
     "--interactive was requested, but this session has no usable TTY (or is running under CI) -- continuing non-interactively.",
 
-  CLI_CANNOT_ASK_BEFORE_DELETING: (command: string) =>
-    `--interactive was requested, but there is no terminal to ask in. Nothing was deleted. Run \`docuvia ${command}\` without -i to delete without questions.`,
-
   // Init Command
   INIT_HEADER: "Initialize Docuvia",
   INIT_CONFIRM: "Initialize Docuvia in this workspace?",

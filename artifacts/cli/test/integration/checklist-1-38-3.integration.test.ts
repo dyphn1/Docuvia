@@ -34,17 +34,12 @@ describe("what a check of the feature list found in 1.38.3", () => {
   afterEach(() => sandbox.teardown(), SUBPROCESS_TEST_TIMEOUT_MS);
 
   it(
-    "[invalid-input] nothing is deleted when the questions that were asked for cannot be asked",
+    "[invalid-input] init on an existing graph does not advise deleting the decisions with it",
     async () => {
       await run("init", "--platform=");
-      for (const command of ["clean", "uninstall"]) {
-        const { exitCode, text } = await run(command, "--interactive");
-        expect([exitCode, text.includes("Nothing was deleted")]).toEqual([
-          1,
-          true,
-        ]);
-        expect(existsSync(at(".docuvia/local.db"))).toBe(true);
-      }
+      const { text } = await run("init", "--platform=");
+      expect(text).toContain("docuvia analyze --force");
+      expect(text).not.toContain("delete .docuvia");
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );

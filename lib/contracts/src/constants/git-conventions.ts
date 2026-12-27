@@ -50,7 +50,7 @@ export const GitConstants = {
    */
   POST_COMMIT_FLUSH_L3_MARKER: "docuvia analyze --flush-staged-l3",
   /**
-   * Issue #58: the `nohup`-backgrounded form, present only in the current `POST_COMMIT_HOOK_CONTENT`,
+   * Issue #58: the `nohup`-backgrounded form, present only in `PARALLEL_POST_COMMIT_HOOK_CONTENT`,
    * absent from `PRE_NOHUP_POST_COMMIT_HOOK_CONTENT`/`PRE_FLUSH_L3_POST_COMMIT_HOOK_CONTENT`/
    * `LEGACY_POST_COMMIT_HOOK_CONTENT` -- the marker `installPostCommitHook` uses to tell a hook
    * that already backgrounds with `nohup` + a log-file redirect (survives the hook shell's exit;
@@ -59,6 +59,8 @@ export const GitConstants = {
    * could die with the hook's shell and silently skip delta ingestion (issue #58's root cause 1).
    */
   POST_COMMIT_NOHUP_MARKER: "nohup npx --no-install docuvia analyze",
+  /** Only in the current hook, which runs one step after the other. */
+  POST_COMMIT_SEQUENTIAL_MARKER: "docuvia analyze; docuvia analyze",
   /** Byte-identical header line shared by `POST_COMMIT_HOOK_CONTENT`/
    *  `LEGACY_POST_COMMIT_HOOK_CONTENT` — the anchor `doctor --fix`'s marker-bounded repair (§10d,
    *  decision 1f) uses to strip every Docuvia-authored block regardless of minor hand-edits that
@@ -71,7 +73,7 @@ export const GitConstants = {
    * differently) once a repo's `core.hooksPath` redirects Docuvia's hook there (found via
    * dogfooding, 2026-07-21). The portable form works identically under bash and POSIX `sh`.
    *
-   * Issue #58 (nohup + log-file redirect): both backgrounded lines now run under `nohup` (a
+   * Issue #58 (nohup + log-file redirect): both steps run under `nohup` (a
    * POSIX external command -- unlike `disown`, which is a bash builtin husky's `sh -e` shim
    * would break on, and `setsid`, which macOS doesn't ship) so the process survives the hook's
    * own shell exiting, and their output lands in `.docuvia/logs/post-commit-hook.log` instead of
@@ -80,20 +82,28 @@ export const GitConstants = {
    * diagnostic), where before it was swallowed entirely and `lastIngestedSourceSha` silently
    * stopped advancing.
    *
-   * Second backgrounded line (issue #42 §8.3): flushes any staged agent-authored L3 decisions for
+   * Second step (issue #42 §8.3): flushes any staged agent-authored L3 decisions for
    * this commit, self-gated internally on the `commit-l3-write` toggle (see
    * `run-flush-staged-l3.ts`) -- no shell-level `docuvia hooks check` composition here, unlike
    * `PRE_PUSH_HOOK_CONTENT`'s synchronous `&&` chain, since this line is itself backgrounded
    * (`&`) and has no exit code for a `&&` composition to react to.
    *
-   * Two background `npx` processes now run per commit (auto `analyze` + `--flush-staged-l3`),
-   * both touching the local SQLite DB. That's an accepted, documented tradeoff (issue #53 finding
-   * 7): SQLite runs in WAL mode with `busy_timeout` 10000ms (`lib/schema`), so the two processes'
-   * write contention serializes rather than erroring, and the flush is a no-op fast path whenever
-   * nothing is staged. Keeping them as separate backgrounded lines (rather than one process doing
-   * both) preserves each line's simple fire-and-forget contract.
+   * Both run in one background shell, one after the other, because a commit otherwise needed the
+   * memory of four processes at once: 300 MB and more, 190 of them for two `npx` that only wait.
+   * `npx --no-install` looks in the project and then on the PATH, and so does this; it stays as
+   * the fallback for a global folder that is not on the PATH.
    */
   POST_COMMIT_HOOK_CONTENT:
+    `#!/bin/bash\n# Docuvia Knowledge Graph Evolver Hook\n` +
+    `# Non-intrusively extracts AST deltas in the background\n` +
+    `if command -v docuvia > /dev/null 2>&1 || command -v npx > /dev/null 2>&1; then\n` +
+    `  mkdir -p .docuvia/logs\n` +
+    `  # In the background, so that the commit does not wait, and one after the other, so that only one\n` +
+    `  # process needs memory. The second step writes the decisions that waited for this commit.\n` +
+    `  nohup sh -c 'PATH="$PWD/node_modules/.bin:$PATH"; command -v docuvia > /dev/null || docuvia() { npx --no-install docuvia "$@"; }; docuvia analyze; docuvia analyze --flush-staged-l3' >> .docuvia/logs/post-commit-hook.log 2>&1 &\n` +
+    `fi\n`,
+  /** The hook before it ran one step after the other, kept to replace and to remove it. */
+  PARALLEL_POST_COMMIT_HOOK_CONTENT:
     `#!/bin/bash\n# Docuvia Knowledge Graph Evolver Hook\n` +
     `# Non-intrusively extracts AST deltas in the background\n` +
     `if command -v npx > /dev/null 2>&1; then\n` +

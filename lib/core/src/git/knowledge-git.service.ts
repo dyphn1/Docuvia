@@ -152,7 +152,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     return (
       !!hook?.includes(GitConstants.POST_COMMIT_HOOK_MARKER) &&
       !!hook?.includes(GitConstants.POST_COMMIT_FLUSH_L3_MARKER) &&
-      !!hook?.includes(GitConstants.POST_COMMIT_NOHUP_MARKER)
+      !!hook?.includes(GitConstants.POST_COMMIT_SEQUENTIAL_MARKER)
     );
   }
 
@@ -163,10 +163,11 @@ export class KnowledgeGitService implements IKnowledgeGitService {
    * `resolvePrePushUpgradeSource`'s shape/oldest-tier-first ordering: a hook missing the Tier A
    * marker entirely predates the `docuvia snapshot` -> `docuvia analyze` flip (Slice 2 dispatch
    * 2b), matched against `LEGACY_POST_COMMIT_HOOK_CONTENT` regardless of the flush-l3 marker (it
-   * always lacks that too, by construction). Otherwise (Tier A marker present) it's one of two
+   * always lacks that too, by construction). Otherwise (Tier A marker present) it's one of three
    * pre-current tiers: flush-l3 marker absent -> issue #42's own pre-upgrade tier
    * (`PRE_FLUSH_L3_POST_COMMIT_HOOK_CONTENT`); flush-l3 present but nohup marker absent ->
-   * issue #58's pre-upgrade tier (`PRE_NOHUP_POST_COMMIT_HOOK_CONTENT`).
+   * issue #58's pre-upgrade tier (`PRE_NOHUP_POST_COMMIT_HOOK_CONTENT`); both present -> the hook that
+   * ran both steps at once (`PARALLEL_POST_COMMIT_HOOK_CONTENT`).
    */
   private resolvePostCommitUpgradeSource(
     hook: string | undefined,
@@ -178,7 +179,9 @@ export class KnowledgeGitService implements IKnowledgeGitService {
       if (!hook.includes(GitConstants.POST_COMMIT_FLUSH_L3_MARKER)) {
         return GitConstants.PRE_FLUSH_L3_POST_COMMIT_HOOK_CONTENT;
       }
-      return GitConstants.PRE_NOHUP_POST_COMMIT_HOOK_CONTENT;
+      return hook.includes(GitConstants.POST_COMMIT_NOHUP_MARKER)
+        ? GitConstants.PARALLEL_POST_COMMIT_HOOK_CONTENT
+        : GitConstants.PRE_NOHUP_POST_COMMIT_HOOK_CONTENT;
     }
     return undefined;
   }
@@ -254,7 +257,9 @@ export class KnowledgeGitService implements IKnowledgeGitService {
             ? GitMessages.UPGRADED_POST_COMMIT_HOOK_FLUSH_L3
             : upgradeFrom === GitConstants.PRE_NOHUP_POST_COMMIT_HOOK_CONTENT
               ? GitMessages.UPGRADED_POST_COMMIT_HOOK_NOHUP
-              : GitMessages.INSTALLED_POST_COMMIT_HOOK,
+              : upgradeFrom
+                ? GitMessages.UPGRADED_POST_COMMIT_HOOK_SEQUENTIAL
+                : GitMessages.INSTALLED_POST_COMMIT_HOOK,
       );
       return { installed: true };
     });
@@ -397,6 +402,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
         let remainder = recheckHook!;
         for (const content of [
           GitConstants.POST_COMMIT_HOOK_CONTENT,
+          GitConstants.PARALLEL_POST_COMMIT_HOOK_CONTENT,
           GitConstants.PRE_NOHUP_POST_COMMIT_HOOK_CONTENT,
           GitConstants.PRE_FLUSH_L3_POST_COMMIT_HOOK_CONTENT,
           GitConstants.LEGACY_POST_COMMIT_HOOK_CONTENT,

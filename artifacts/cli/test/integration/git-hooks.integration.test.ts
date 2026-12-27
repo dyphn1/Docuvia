@@ -50,20 +50,46 @@ describe("the installed Git hooks", () => {
   }, SUBPROCESS_TEST_TIMEOUT_MS);
   afterEach(() => sandbox.teardown(), SUBPROCESS_TEST_TIMEOUT_MS);
 
+  const STEPS = ["analyze", "analyze --flush-staged-l3"];
+
   it(
-    "[happy][state-diff] a commit updates the graph and writes the decisions that waited for it",
+    "[happy][state-diff] a commit updates the graph, then writes the decisions that waited for it",
     async () => {
+      // The one of the project, as npm and pnpm put it there.
+      const local = path.join(sandbox.dir, "node_modules/.bin");
+      fs.mkdirSync(local, { recursive: true });
+      fs.writeFileSync(
+        path.join(local, "docuvia"),
+        `#!/bin/sh\necho "$*" >> "$DOCUVIA_TEST_CALLS"\nsleep 0.3\necho "end of $*" >> "$DOCUVIA_TEST_CALLS"\n`,
+        { mode: 0o755 },
+      );
       writeNpx("none");
       await git("commit", "-q", "--allow-empty", "-m", "next");
-      // They run in the background, so that nobody waits for them.
+      // They run in the background, so that nobody waits for them; never two at once, for the memory.
       await vi.waitFor(
         () =>
-          expect(calls().sort()).toEqual([
-            "analyze",
-            "analyze --flush-staged-l3",
-          ]),
+          expect(calls()).toEqual(
+            STEPS.flatMap((step) => [step, `end of ${step}`]),
+          ),
         10_000,
       );
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "[error-handling] npx looks for docuvia when it is neither in the project nor on the PATH",
+    async () => {
+      writeNpx("none");
+      await execa("sh", ["-e", ".git/hooks/post-commit"], {
+        cwd: sandbox.dir,
+        extendEnv: false,
+        env: {
+          PATH: `${bin}:/usr/bin:/bin`,
+          DOCUVIA_TEST_CALLS: path.join(bin, "calls"),
+        },
+      });
+      await vi.waitFor(() => expect(calls()).toEqual(STEPS), 10_000);
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );

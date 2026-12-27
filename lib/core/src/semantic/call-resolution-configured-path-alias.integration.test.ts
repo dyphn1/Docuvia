@@ -220,7 +220,7 @@ describe("configured named-import candidate evidence", () => {
     );
   });
 
-  it("[state-diff] snapshots config and binds config changes into source and feature hashes", async () => {
+  it("[state-diff] freezes config and binds config changes into source and feature hashes", async () => {
     const { input, request } = await fixture();
     const service = new CallResolutionHypothesisService();
     const evidence = configuration();
@@ -229,7 +229,9 @@ describe("configured named-import candidate evidence", () => {
       configuredPathAliases: evidence,
     });
     const before = service.hypothesize({ ...request, workspaceIndex });
-    (evidence.paths["@/*"] as string[])[0] = "./other/*";
+    expect(() => {
+      (evidence.paths["@/*"] as string[])[0] = "./other/*";
+    }).toThrow(TypeError);
     const after = service.hypothesize({ ...request, workspaceIndex });
     expect(after).toEqual(before);
     expect(workspaceIndex).not.toHaveProperty("configuredPathAliases");

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import v8 from "node:v8";
 import {
   afterAll,
   afterEach,
@@ -104,6 +105,8 @@ beforeEach(() => {
   }
   vi.spyOn(process.stderr, "write").mockReturnValue(true);
   vi.stubEnv("CI", "");
+  // `init` and `analyze --force` would start a second process, which has no spies.
+  vi.stubEnv("DOCUVIA_MEMORY_LIMITED", "1");
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -531,6 +534,22 @@ describe("the questions of --interactive", () => {
   });
 });
 
+it.each([
+  ["status", "StatusWorkflow", true],
+  ["snapshot", "SnapshotWorkflow", true],
+  ["analyze", "AnalyzeWorkflow", true],
+  ["analyze --force", "AnalyzeWorkflow", false],
+])(
+  "%s keeps the space for short-lived data small, unless it reads the whole project",
+  async (argv, workflow, small) => {
+    const flags = vi.spyOn(v8, "setFlagsFromString").mockReturnValue(undefined);
+    await run(argv.split(" "), called(workflow));
+    expect(
+      flags.mock.calls.flat().includes("--semi-space-growth-factor=1"),
+    ).toBe(small);
+  },
+);
+
 describe("init and uninstall", () => {
   const FILES = {
     codex: "AGENTS.md",
@@ -563,7 +582,6 @@ describe("init and uninstall", () => {
       fs.writeFileSync(path.join(bin, name), "");
     }
     vi.mocked(process.cwd).mockReturnValue(root);
-    vi.stubEnv("DOCUVIA_MEMORY_LIMITED", "1");
     vi.spyOn(InitWorkflow.prototype, "execute").mockImplementation(async () => {
       calls.push({ name: "InitWorkflow", made: {}, args: [] });
       return { message: "ok" } as never;

@@ -295,6 +295,7 @@ export interface CallResolutionHypothesisServiceOptions {
 }
 
 export interface ICallResolutionHypothesisService {
+  /** Freezes the source files and aliases of `input`; a change afterwards throws. */
   indexWorkspace(
     input: CallResolutionHypothesisWorkspaceInput,
   ): CallResolutionHypothesisWorkspaceIndex;

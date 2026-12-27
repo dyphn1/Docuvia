@@ -68,29 +68,34 @@ interface ParsedSnapshotMetadata {
   capabilities?: unknown;
 }
 
+/** Line by line: splitting the text first keeps every line in memory a second time. */
+function* jsonLines(raw: string): Generator<unknown> {
+  for (let at = 0; at < raw.length;) {
+    const newline = raw.indexOf("\n", at);
+    const end = newline === -1 ? raw.length : newline;
+    const line = raw.slice(at, end).trim();
+    if (line) yield JSON.parse(line) as unknown;
+    at = end + 1;
+  }
+}
+
 function parseNodesJsonl(
   raw: string | undefined,
 ): Array<{ nodeKey: string; name: string; filePath?: string }> {
   if (!raw) return [];
-  return raw
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const node = JSON.parse(line) as RenderedNode;
-      return { nodeKey: node.id, name: node.name, filePath: node.filePath };
-    });
+  const nodes = [];
+  for (const line of jsonLines(raw)) {
+    const node = line as RenderedNode;
+    nodes.push({ nodeKey: node.id, name: node.name, filePath: node.filePath });
+  }
+  return nodes;
 }
 
 function parseEdgesJsonl(
   raw: string | undefined,
 ): Array<{ source: string; target: string; type: string }> {
   if (!raw) return [];
-  return raw
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => JSON.parse(line) as RenderedEdge);
+  return [...jsonLines(raw)] as RenderedEdge[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -136,13 +141,9 @@ function parseCallSitesJsonl(
   if (raw === undefined) return undefined;
   if (raw.trim() === "") return [];
 
-  const rows: unknown[] = [];
+  let rows: unknown[];
   try {
-    for (const line of raw
-      .split("\n")
-      .filter((item) => item.trim().length > 0)) {
-      rows.push(JSON.parse(line) as unknown);
-    }
+    rows = [...jsonLines(raw)];
   } catch {
     return undefined;
   }
@@ -346,13 +347,9 @@ function parseCallResolutionsJsonl(
 ): SnapshotCallResolutionRow[] | undefined {
   if (raw === undefined) return undefined;
   if (raw.trim() === "") return [];
-  const rows: unknown[] = [];
+  let rows: unknown[];
   try {
-    for (const line of raw
-      .split("\n")
-      .filter((item) => item.trim().length > 0)) {
-      rows.push(JSON.parse(line) as unknown);
-    }
+    rows = [...jsonLines(raw)];
   } catch {
     return undefined;
   }
@@ -579,60 +576,24 @@ export class HydrationService implements IHydrationService {
       };
     }
 
-    const [
-      nodesJsonl,
-      edgesJsonl,
-      metadataJson,
-      callSitesJsonl,
-      callResolutionsJsonl,
-    ] = await Promise.all([
+    // One after the other, so that the text of a file is gone before the next one is read.
+    const read = (name: string) =>
       this.git.readFileAtRef(
         cwd,
         knowledgeSha,
-        path.posix.join(
-          GitConstants.GRAPH_DIR_NAME,
-          GitConstants.NODES_JSONL_NAME,
-        ),
-      ),
-      this.git.readFileAtRef(
-        cwd,
-        knowledgeSha,
-        path.posix.join(
-          GitConstants.GRAPH_DIR_NAME,
-          GitConstants.EDGES_JSONL_NAME,
-        ),
-      ),
-      this.git.readFileAtRef(
-        cwd,
-        knowledgeSha,
-        path.posix.join(
-          GitConstants.GRAPH_DIR_NAME,
-          GitConstants.METADATA_JSON_NAME,
-        ),
-      ),
-      this.git.readFileAtRef(
-        cwd,
-        knowledgeSha,
-        path.posix.join(
-          GitConstants.GRAPH_DIR_NAME,
-          SNAPSHOT_CALL_SITES_JSONL_FILE_NAME,
-        ),
-      ),
-      this.git.readFileAtRef(
-        cwd,
-        knowledgeSha,
-        path.posix.join(
-          GitConstants.GRAPH_DIR_NAME,
-          SNAPSHOT_CALL_RESOLUTIONS_JSONL_FILE_NAME,
-        ),
-      ),
-    ]);
-
-    const nodes = parseNodesJsonl(nodesJsonl);
-    const edges = parseEdgesJsonl(edgesJsonl);
-    const metadata = parseSnapshotMetadata(metadataJson);
-    const callSites = parseCallSitesJsonl(callSitesJsonl);
-    const callResolutions = parseCallResolutionsJsonl(callResolutionsJsonl);
+        path.posix.join(GitConstants.GRAPH_DIR_NAME, name),
+      );
+    const nodes = parseNodesJsonl(await read(GitConstants.NODES_JSONL_NAME));
+    const edges = parseEdgesJsonl(await read(GitConstants.EDGES_JSONL_NAME));
+    const metadata = parseSnapshotMetadata(
+      await read(GitConstants.METADATA_JSON_NAME),
+    );
+    const callSites = parseCallSitesJsonl(
+      await read(SNAPSHOT_CALL_SITES_JSONL_FILE_NAME),
+    );
+    const callResolutions = parseCallResolutionsJsonl(
+      await read(SNAPSHOT_CALL_RESOLUTIONS_JSONL_FILE_NAME),
+    );
 
     const snapshotSha = await this.sourceShaOf(cwd, knowledgeSha, metadata);
     const decisionsSha = await this.withSavedDecisions(

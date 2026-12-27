@@ -88,7 +88,6 @@ async function handleInit(ctx: CommandContext): Promise<void> {
 async function handleMcp(ctx: CommandContext): Promise<void> {
   ctx.parser.checkUnknownFlags(CLI_COMMAND_FLAGS[CLI_COMMANDS.MCP]);
   // Its library is a fifth of what a command needs, and only this one uses it.
-  keepSmallWhileRunning();
   const { runMcpServer } = await import("./mcp/server.js");
   await runMcpServer();
 }
@@ -408,6 +407,15 @@ function reportCannotAsk(command: CliCommand): void {
   ui.warn(UI_MESSAGES.CLI_INTERACTIVE_UNAVAILABLE);
 }
 
+function readsWholeProject(command: CliCommand, parser: ArgParser): boolean {
+  return (
+    command === CLI_COMMANDS.INIT ||
+    (command === CLI_COMMANDS.ANALYZE &&
+      (parser.hasFlag(CLI_FLAGS.FORCE) ||
+        parser.hasFlag(CLI_FLAGS.FORCE_SHORT)))
+  );
+}
+
 async function runCommand(
   command: CliCommand | undefined,
   handler: ((ctx: CommandContext) => Promise<void>) | undefined,
@@ -427,10 +435,10 @@ async function runCommand(
     return;
   }
 
-  // Only `init` reads a whole project at once; for the others a second process costs more. A
+  // Only these read a whole project at once; for the others a second process costs more. A
   // second process would ask the questions of an interactive run again.
   if (
-    command === CLI_COMMANDS.INIT &&
+    readsWholeProject(command, parser) &&
     !wantsInteractive &&
     (await runWithMemoryLimits())
   ) {
@@ -486,6 +494,8 @@ async function main() {
     interactiveEligible,
   );
   const handler = ownValue(COMMAND_HANDLERS, command);
+  // Reading a whole project would take 5% longer, and has limits of its own.
+  if (!command || !readsWholeProject(command, parser)) keepSmallWhileRunning();
 
   try {
     await prepareSpinner();

@@ -44,6 +44,8 @@ export const GitMessages = {
     "Upgraded post-commit hook (added flush-staged-l3 step, issue #42)",
   UPGRADED_POST_COMMIT_HOOK_NOHUP:
     "Upgraded post-commit hook (nohup + log redirect, issue #58)",
+  UPGRADED_POST_COMMIT_HOOK_SEQUENTIAL:
+    "Upgraded post-commit hook (one step after the other, without npx)",
   PRE_PUSH_HOOK_ALREADY_INSTALLED: "Pre-push hook already installed",
   CONCURRENT_PRE_PUSH_HOOK_INSTALL_SKIPPED:
     "Pre-push hook was installed by a concurrent process; skipping duplicate append",

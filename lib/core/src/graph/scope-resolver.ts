@@ -96,12 +96,8 @@ const ScopeResolverMessages = {
   TSCONFIG_FILES_READ_FAILED: "Failed to read or parse tsconfig files",
 } as const;
 
-/**
- * Marks namespace/default/whole-module import bindings that don't resolve to a real named
- * export — mirrors `@workspace/ast-core`'s private `WILDCARD_IMPORT_MARKER`
- * (`lib/ast-core/src/core/edge-computer.ts`), which is what actually produces
- * `ImportDescriptor.originalName: "*"` values this class consumes.
- */
+/** What `edge-computer.ts` writes for an import that names no export: a namespace, a default or
+ *  a whole module. */
 const WILDCARD_IMPORT_MARKER = "*";
 
 /** Node's explicit builtin-module protocol (`import { readFile } from "node:fs"`) — an
@@ -563,17 +559,9 @@ export class ScopeResolver {
     return { targetFile: declaration.targetFile, targetSymbol: calleeName };
   }
 
-  /**
-   * Issue #230: does this file's binding for `bindingName` provably leave the analyzed project?
-   * Drives `GraphPersisterService`'s `external` counter — see `CallResolutionStats.external` for
-   * why those sites are excluded from health denominators instead of counted as failures.
-   *
-   * Returns false (i.e. "not provably external", so a still-unresolved site stays a real gap)
-   * for every in-project shape: a relative specifier, a workspace sibling package, and a
-   * tsconfig-path alias. A workspace-package *subpath* that fails to resolve
-   * (`@workspace/contracts/testing`, 20 sites here) is deliberately kept as a resolver gap
-   * rather than laundered into `external`.
-   */
+  /** Whether `bindingName` certainly comes from outside the project. Such a call is not counted
+   *  as one that could not be matched. A path into a workspace package that is not found stays a
+   *  gap (#230). */
   public isExternalBinding(
     sourceFilePath: string,
     bindingName: string,
@@ -606,10 +594,8 @@ export class ScopeResolver {
     );
   }
 
-  /** Core of `isExternalBinding`: classifies one module specifier as inside/outside the project.
-   *  Note there is no hardcoded builtin list — a bare specifier that is neither a workspace
-   *  package nor a tsconfig alias nor a real `node_modules` directory (`"fs"`, `"path"`) falls
-   *  through to the final `return true`, which is exactly the right answer for it. */
+  /** A name that is no workspace package, no alias and no folder is external, which also covers
+   *  `fs` and `path`. */
   private isExternalSpecifier(
     normalizedSource: string,
     modulePath: string,
@@ -641,14 +627,9 @@ export class ScopeResolver {
     );
   }
 
-  /**
-   * Issue #192 gap 2: follows a barrel re-export chain (`export { X } from "./y"`, made visible
-   * by edge-computer's export_statement descriptors) from `startFile` until the file that actually
-   * declares `symbol` as a local. Bounded by a visited set seeded with `originFile` so mutually
-   * recursive re-exports terminate. Returns null when the chain dead-ends (symbol defined
-   * nowhere along it) -- callers fall back to the pre-chain behavior of targeting the barrel
-   * itself, so this can only improve resolution, never regress it.
-   */
+  /** Follows `export { X } from` to the file that declares the symbol (#192). Ends at a file
+   *  that was seen before; null when nothing declares it, and the caller then uses the first
+   *  file. */
   private resolveReexportTarget(
     originFile: string,
     startFile: string,
@@ -699,16 +680,8 @@ export class ScopeResolver {
     return new RegExp(`(\\w+)\\s+as\\s+${alias}\\b`).exec(text)?.[1];
   }
 
-  /** Go packages are directory-scoped: any function/type declared in *any* `.go` file in the
-   *  same directory is callable from every other file in that directory with no `import`
-   *  statement at all — the one cross-file call convention `resolveModulePath`'s import-based
-   *  resolution structurally cannot see (roadmap item 19). Directory equality is a deliberate
-   *  approximation of "same package," not a real `package` declaration comparison: an external
-   *  test package (`package foo_test` in a `_test.go` file sharing `foo`'s directory) would be
-   *  mismatched by this check, but Docuvia2 doesn't persist each file's actual package name
-   *  anywhere today, and internal test packages (`package foo`, sharing the main package) are
-   *  the overwhelmingly common convention — treated as an accepted imprecision, not chased
-   *  further here. */
+  /** Files in one folder see each other's functions without an import. The folder stands for the
+   *  package: a `foo_test` package in it is mistaken for `foo`, which is rare. */
   private resolveGoSamePackageCall(
     normalizedSource: string,
     callName: string,
@@ -962,10 +935,7 @@ export class ScopeResolver {
    */
   private static readonly COMPILED_JS_EXTENSION_PATTERN = /\.(m|c)?jsx?$/;
 
-  /** First of `candidates` (workspace-relative paths) whose containment-resolved absolute form
-   *  exists — returns the candidate itself, or null. With `requireFile`, also demands a regular
-   *  file (`statSync().isFile()`), mirroring the old exact-match branch. Keeps the containment
-   *  check (issue #208) in one place so no candidate can bypass it. */
+  /** The first of these paths that exists inside the workspace (#208). */
   private firstExisting(
     candidates: string[],
     requireFile = false,

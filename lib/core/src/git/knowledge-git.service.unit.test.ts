@@ -383,6 +383,28 @@ describe("KnowledgeGitService.installPostCommitHook()", () => {
     });
   });
 
+  it("[state-diff] replaces and removes the hook that ran both steps at once, and keeps what the user added", async () => {
+    const user = `#!/bin/bash\necho "user"\n`;
+    const git = makeMockGitProvider({
+      readHookFile: vi
+        .fn()
+        .mockResolvedValue(
+          user + GitConstants.PARALLEL_POST_COMMIT_HOOK_CONTENT,
+        ),
+    });
+    const service = new KnowledgeGitService(git);
+
+    expect(await service.installPostCommitHook("/workspace")).toEqual({
+      installed: true,
+    });
+    expect(await service.removePostCommitHook("/workspace")).toEqual({
+      removed: true,
+    });
+    expect(
+      vi.mocked(git.writeHookFile).mock.calls.map(([, , content]) => content),
+    ).toEqual([user + GitConstants.POST_COMMIT_HOOK_CONTENT, user]);
+  });
+
   describe("nohup hook upgrade (issue #58)", () => {
     it("replaces the pre-nohup block in place: old block gone, new nohup block present, non-Docuvia user content preserved", async () => {
       const existingHook =

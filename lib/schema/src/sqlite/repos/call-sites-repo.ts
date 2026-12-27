@@ -173,7 +173,7 @@ export class CallSitesRepo implements ICallSitesRepo {
          WHERE ${SchemaColumns.PROJECT_ID} = ?
          ORDER BY ${SchemaColumns.FILE_PATH} COLLATE BINARY, ${SchemaColumns.TARGET_FUNCTION} COLLATE BINARY, ${SchemaColumns.START_LINE}, ${SchemaColumns.START_COLUMN}, ${SchemaColumns.CALLEE_NAME} COLLATE BINARY, ${SchemaColumns.RECEIVER_TEXT} COLLATE BINARY, ${SchemaColumns.CALLEE_KIND} COLLATE BINARY`,
         )
-        .all(projectId) as Array<
+        .iterate(projectId) as Iterable<
         Pick<
           AstCallSiteRow,
           | "file_path"
@@ -186,7 +186,7 @@ export class CallSitesRepo implements ICallSitesRepo {
         >
       >;
 
-      return rows.map((row) => ({
+      return Array.from(rows, (row) => ({
         filePath: row.file_path,
         targetFunction: row.target_function,
         startLine: row.start_line,

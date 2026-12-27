@@ -679,15 +679,11 @@ export class GraphPersisterService implements IGraphPersister {
         declaredTypeFacts: result.data.declaredTypeFacts ?? null,
       })),
     });
-    const nodeKeyById = new Map<number, string>(
-      store.graph
-        .getAllNodes()
-        .flatMap((node) =>
-          node.project_id === projectId && node.node_key
-            ? [[node.id, node.node_key] as const]
-            : [],
-        ),
-    );
+    const nodeKeyById = new Map<number, string>();
+    // "" matches every file; whole rows would take 25 MB for 1,000 files.
+    for (const { id, nodeKey } of store.graph.getNamesInFiles([""])) {
+      nodeKeyById.set(id, nodeKey);
+    }
 
     const exclusions: StrictCallProofExclusion[] = [];
     for (const result of parsedResults) {

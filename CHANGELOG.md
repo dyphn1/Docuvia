@@ -2,6 +2,12 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.39.8](https://github.com/dyphn1/Docuvia/compare/v1.39.7...v1.39.8) (2026-12-27)
+
+### Bug Fixes
+
+- **doctor:** do not take another name of this folder for a second worktree ([77bae8d](https://github.com/dyphn1/Docuvia/commit/77bae8dd45c7f773c4fbbe0b4f89518b5c2184b6))
+
 ## [1.39.7](https://github.com/dyphn1/Docuvia/compare/v1.39.6...v1.39.7) (2026-12-27)
 
 ### Bug Fixes

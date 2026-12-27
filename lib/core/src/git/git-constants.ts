@@ -1,4 +1,12 @@
 import { GitConstants } from "@workspace/contracts";
+
+const DECISIONS_COMMIT_PREFIX = "Decisions [+";
+
+/** Whether a commit of the knowledge branch only adds decisions to the snapshot below it. */
+export function isDecisionsCommit(message: string): boolean {
+  return message.startsWith(DECISIONS_COMMIT_PREFIX);
+}
+
 export const GitMessages = {
   DETECTED_CHANGES: "Detected changes",
   WORKING_TREE_HEAD: "working tree (HEAD)",
@@ -89,6 +97,9 @@ export const GitMessages = {
     `Merge knowledge branch (${winnerIsLocal ? "local" : "remote"} wins)`,
   snapshotCommitMessage: (sourceSha: string) =>
     `Snapshot [${sourceSha.slice(0, 7)}]\n\n${GitConstants.SOURCE_COMMIT_TRAILER_KEY}: ${sourceSha}`,
+
+  decisionsCommitMessage: (count: number) =>
+    `${DECISIONS_COMMIT_PREFIX}${count}]`,
 
   NOTHING_TO_HYDRATE:
     "Nothing to hydrate from yet — knowledge branch doesn't exist",

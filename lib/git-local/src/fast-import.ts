@@ -139,6 +139,8 @@ export function buildFastImportData(
   nowUnix: number,
   commitMessage: string,
   parentCommitSha?: string,
+  /** Keeps the files of the parent that are not in `files`. */
+  keepOthers = false,
 ): string {
   const lines: string[] = [];
   lines.push(`${FAST_IMPORT_COMMAND.COMMIT} ${GIT_BRANCH_REF_PREFIX}${branch}`);
@@ -157,7 +159,7 @@ export function buildFastImportData(
     lines.push(`${FAST_IMPORT_COMMAND.FROM} ${parentCommitSha}`);
   }
 
-  lines.push(FAST_IMPORT_COMMAND.DELETE_ALL);
+  if (!keepOthers) lines.push(FAST_IMPORT_COMMAND.DELETE_ALL);
 
   for (const [filePath, content] of files) {
     const contentBytes = Buffer.from(content, UTF8_ENCODING);

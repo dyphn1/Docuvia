@@ -1145,6 +1145,35 @@ export class GitLocalProvider implements IGitProvider {
     }
   }
 
+  public async addFilesToBranch(
+    cwd: string,
+    files: ReadonlyMap<string, string>,
+    branchName: string,
+    commitMessage: string,
+    parentSha: string,
+  ): Promise<void> {
+    try {
+      await runFastImport(
+        cwd,
+        buildFastImportData(
+          branchName,
+          new Map(files),
+          Math.floor(Date.now() / 1000),
+          commitMessage,
+          parentSha,
+          true,
+        ),
+        buildGitProcessEnvironment(this.hostEnvironment, undefined),
+      );
+    } catch (err) {
+      throw DocuviaError.wrap(
+        ErrorCodes.GIT_FAST_IMPORT_FAILED,
+        GIT_PROVIDER_ERROR_MESSAGES.FAST_IMPORT_FAILED,
+        err,
+      );
+    }
+  }
+
   public async fetchRef(
     cwd: string,
     remote: string,

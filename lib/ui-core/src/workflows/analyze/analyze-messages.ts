@@ -50,6 +50,8 @@ export const ANALYZE_MESSAGES = {
    * Decisions are still returned to the caller/CLI, just never persisted — never invent a
    * synthetic L2 anchor node.
    */
+  DECISIONS_NOT_SAVED:
+    "The decision is only in .docuvia/ for now. Run `docuvia snapshot` to save it to the knowledge branch.",
   NO_GRAPH_TO_ATTACH:
     "run `docuvia init` first — decisions need a graph to attach to",
   /** Roadmap item 37: a single non-source file can never have an L2 node (L2 file nodes only

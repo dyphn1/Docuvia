@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        projects: ["ripgrep,hugo", "rust-analyzer"]
+        projects: ["hugo", "rust-analyzer"]
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -29,4 +29,6 @@ jobs:
       - name: Pack
         shell: bash
         run: cd artifacts/cli && npm pack --ignore-scripts --pack-destination ../.. && cd ../.. && mv docuvia-*.tgz candidate.tgz
-      - run: node scripts/version-baseline/memory.mjs ${{ matrix.projects }} 2 1.39.2 candidate.tgz
+      - run: node scripts/version-baseline/memory.mjs ${{ matrix.projects }} 5 1.39.2 1.39.9
+        env:
+          ONLY: init

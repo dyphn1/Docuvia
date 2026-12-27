@@ -1,6 +1,7 @@
 // Memory of every command, all of its processes together, for two or more versions in turns.
 //
 //   node scripts/version-baseline/memory.mjs <projects> <rounds> <version or .tgz>...
+//   ONLY=init node …        measures that command only
 //   node memory.mjs D:\work\project 1 1.39.2 1.39.9
 //
 // A project is a name below or a folder with a repository. It works on copies in the temporary
@@ -134,6 +135,9 @@ function measure(
     one: Math.max(0, ...during.map((l) => l[3])),
     seconds: (to - from) / 1000,
   };
+  console.log(
+    `${project} ${action} ${version.name}: ${row.all} MB, ${row.seconds.toFixed(1)} s`,
+  );
   if (status !== 0)
     console.log(
       `FAILED ${status} ${project} ${action} ${version.name}: ${stderr.slice(-400)}`,
@@ -164,7 +168,8 @@ try {
       git(work, "clone", "-q", "--depth=1", `--branch=${tag}`, url, source);
     }
     for (let round = 0; round < Number(rounds); round++) {
-      for (const version of installed) {
+      // The first one after a pause can be slower or faster, so they change places.
+      for (const version of round % 2 ? installed.toReversed() : installed) {
         const dir = path.join(work, "run");
         fs.rmSync(dir, {
           recursive: true,
@@ -185,6 +190,7 @@ try {
             ...args,
           ]);
         cli("init", "init", "--platform=");
+        if (process.env.ONLY === "init") continue;
         cli("impact", "impact", symbol);
         cli("query", "query", symbol);
         cli("doctor", "doctor", "--skip-llm");
@@ -217,7 +223,8 @@ try {
 } finally {
   watcher.kill();
 }
-const median = (values) => values.toSorted((a, b) => a - b)[values.length >> 1];
+const median = (values) =>
+  values.toSorted((a, b) => a - b)[(values.length - 1) >> 1];
 const cell = (rows = []) =>
   rows.length
     ? `${median(rows.map((r) => r.all))} / ${median(rows.map((r) => r.one))} / ${median(rows.map((r) => r.seconds)).toFixed(1)}`

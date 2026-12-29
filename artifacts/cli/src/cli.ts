@@ -132,6 +132,7 @@ async function handleAnalyze(ctx: CommandContext): Promise<void> {
   const flushStagedL3 = ctx.parser.hasFlag(CLI_FLAGS.FLUSH_STAGED_L3);
   const tierCAll = ctx.parser.hasFlag(CLI_FLAGS.TIER_C_ALL);
   await analyzeCommand(targetPath, ctx.workspaceRoot, {
+    format: resolveOutputFormat(ctx.parser.getFlagValue(CLI_FLAGS.FORMAT)),
     escalateToLsp,
     fallbackAst,
     isInteractive: ctx.isInteractive,

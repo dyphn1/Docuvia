@@ -80,6 +80,9 @@ export interface TierBBatchResult {
   /** Entries the LSP provider successfully resolved edges for (or attempted with zero edges
    *  found -- still a success). */
   filesProcessed: number;
+  /** A partial batch can make progress without completing every language. */
+  complete?: boolean;
+  languages?: { languageId: string; filesProcessed: number; reason?: string }[];
   /** Entries whose LSP resolution failed individually but are *retryable* (whole-batch timeout
    *  cut their turn short, or they were never reached before the deadline) -- kept in the queue
    *  for the next batch (§8g). Always 0 when `degraded` is true (nothing was attempted at all in

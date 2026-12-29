@@ -2200,6 +2200,17 @@ describe("runTierBBatch() -- edge application, pending finalize staging (ยง8d, ย
     expect(result.degradedLanguages).toEqual([
       { languageId: "ruby", reason: 'Failed to spawn LSP server "ruby-lsp"' },
     ]);
+    expect(result).toMatchObject({
+      complete: false,
+      languages: [
+        { languageId: "typescript", filesProcessed: 1 },
+        {
+          languageId: "ruby",
+          filesProcessed: 0,
+          reason: 'Failed to spawn LSP server "ruby-lsp"',
+        },
+      ],
+    });
     expect(result.strayLanguageDegraded).toBe(true);
     expect(result.fullyDegraded).toBe(false);
     expect(result.filesProcessed).toBe(1);

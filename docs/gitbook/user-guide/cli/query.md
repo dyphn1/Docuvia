@@ -34,6 +34,8 @@ When you run `docuvia query`:
 
 A language server can confirm the original target (`verified`) or replace a wrong target (`corrected`). Both appear as `verified by a language server`. JSON and prompt output keep the status. A refuted target with no confirmed replacement (`contradicted`) appears as `possible`. An `unverified` call keeps the label for its resolution class.
 
+How a language server confirms a call, and when that ends, is described for [`impact`](impact.md).
+
 ## Examples
 
 Find context regarding authentication (human readable):

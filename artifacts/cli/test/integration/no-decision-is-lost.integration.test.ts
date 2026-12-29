@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SUBPROCESS_TEST_TIMEOUT_MS } from "@workspace/contracts/testing/timeouts";
+import { removeTempDir } from "../support/integration-env.js";
 import { TestSandbox } from "../support/sandbox.js";
 
 // TDD-SOURCE: an independent review of 1.39.5, two clones that both record decisions
@@ -64,7 +65,8 @@ describe("no decision is lost between clones and worktrees", () => {
   }, SUBPROCESS_TEST_TIMEOUT_MS);
   afterEach(async () => {
     await Promise.all(clones.map((clone) => clone.teardown()));
-    await rm(shared, { recursive: true, force: true });
+    // The hook after a commit can still run in here, and Windows locks its folder.
+    removeTempDir(shared);
   }, SUBPROCESS_TEST_TIMEOUT_MS);
 
   it(

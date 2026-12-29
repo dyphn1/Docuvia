@@ -32,6 +32,84 @@ describe("CallSiteResolutionsRepo (SQLite persistence)", () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
+  it.each(["caller.ts", "target.ts", "replacement"])(
+    "[state-diff] expires local call evidence after %s",
+    (changed) => {
+      const caller = "caller.ts#main";
+      const target = "target.ts#run";
+      const nodes = [
+        { name: "main", nodeKey: caller, filePath: "caller.ts" },
+        { name: "run", nodeKey: target, filePath: "target.ts" },
+      ];
+      const graph = {
+        projectId,
+        nodes,
+        edges: [{ source: caller, target, type: "calls" }],
+      };
+      store.graph.bulkLoadGraph(graph);
+      for (const { filePath } of nodes)
+        store.files.upsertFile({
+          projectId,
+          filePath,
+          contentHash: "a".repeat(64),
+        });
+      store.callSites.insertMany(projectId, "caller.ts", [
+        {
+          targetFunction: "run",
+          calleeKind: "bare",
+          calleeName: "run",
+          startLine: 1,
+          startColumn: 3,
+        },
+      ]);
+      const sourceId = store.graph.findNodeIdByNodeKey(caller)!;
+      const targetId = store.graph.findNodeIdByNodeKey(target)!;
+      const site = {
+        file: "caller.ts",
+        targetFile: "target.ts",
+        line: 1,
+        column: 3,
+        callerHashes: ["a".repeat(64)],
+        targetHashes: ["a".repeat(64)],
+      };
+      store.graph.recordLspCall(projectId, sourceId, targetId, {
+        ...site,
+        column: 4,
+      });
+      store.graph.recordLspCall(projectId, sourceId, targetId, {
+        ...site,
+        targetHashes: ["b".repeat(64)],
+      });
+      expect(store.graph.getLspCallKeys(caller, target)).toBeUndefined();
+      store.graph.recordLspCall(projectId, sourceId, targetId, site);
+      expect(store.graph.getLspCallKeys(caller, target)).toHaveLength(1);
+      expect(store.callSiteResolutions.getAllForProject(projectId)).toEqual([]);
+      if (changed === "replacement") store.graph.bulkLoadGraph(graph);
+      else {
+        store.graph.deleteNodesForPath(changed);
+        const node = nodes.find((n) => n.filePath === changed)!;
+        store.graph.insertNode({ ...node, projectId, pathPatterns: [changed] });
+        store.graph.insertLink({
+          sourceNodeId: store.graph.findNodeIdByNodeKey(caller)!,
+          targetNodeId: store.graph.findNodeIdByNodeKey(target)!,
+          linkType: "calls",
+        });
+      }
+      expect(store.graph.getLspCallKeys(caller, target)).toBeUndefined();
+
+      store.graph.pruneOrphanedLinks();
+      const db = new DatabaseConstructor(
+        path.join(tmpDir, ".docuvia", "local.db"),
+        { readonly: true },
+      );
+      const left = db
+        .prepare("SELECT key FROM docuvia_meta WHERE key GLOB 'lspCall/*'")
+        .all();
+      db.close();
+      expect(left).toEqual([]);
+    },
+  );
+
   it("[happy] persists normalized current resolution and ordered candidates", () => {
     store.callSiteResolutions.replaceForFile(projectId, "src/caller.ts", [
       resolution(portableKey("a"), [

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -17,6 +18,8 @@ import {
   EdgeResolutionSources,
   createNoopLogger,
   UTF8_ENCODING,
+  HASH_ALGO_SHA256,
+  ENCODING_HEX,
   TIER_B_LANGUAGE_IDS,
   type TierBLanguageId,
 } from "@workspace/contracts";
@@ -187,10 +190,13 @@ interface EnclosedSymbol {
   containerName?: string;
 }
 
+/** With `kinds`, symbols of another kind are passed over: in `const v = make()`, the function around
+ *  it is the caller, not `v`. */
 function findDeepestContainingSymbol(
   symbols: LspDocumentSymbol[],
   position: LspPosition,
   containmentKinds: ReadonlySet<number>,
+  kinds?: ReadonlySet<number>,
   enclosingClassName?: string,
 ): EnclosedSymbol | undefined {
   for (const symbol of symbols) {
@@ -206,10 +212,14 @@ function findDeepestContainingSymbol(
           symbol.children,
           position,
           containmentKinds,
+          kinds,
           childEnclosingClassName,
         )
       : undefined;
-    return child ?? { symbol, containerName: enclosingClassName };
+    if (child) return child;
+    return !kinds || kinds.has(symbol.kind)
+      ? { symbol, containerName: enclosingClassName }
+      : undefined;
   }
   return undefined;
 }
@@ -242,7 +252,62 @@ function flattenCallSiteSymbols(
   return result;
 }
 
+const GIT_BLOB_HASH = "sha1";
+/** The hashes that the graph can have of this text. With `core.autocrlf`, a file has CRLF on the
+ *  disk and LF in Git, which the graph takes the hash from; lines and columns are the same. */
+function fileHashes(text: string): string[] {
+  const versions = new Set([text, text.replaceAll("\r\n", "\n")]);
+  return [...versions].flatMap((version) => [
+    createHash(HASH_ALGO_SHA256).update(version).digest(ENCODING_HEX),
+    createHash(GIT_BLOB_HASH)
+      .update(`blob ${Buffer.byteLength(version)}\0`)
+      .update(version)
+      .digest(ENCODING_HEX),
+  ]);
+}
+
+function edgeKey(edge: ResolvedCallEdge): string {
+  return edge.site
+    ? JSON.stringify([
+        edge.sourceNodeKey,
+        edge.targetNodeKey,
+        edge.site.line,
+        edge.site.column,
+      ])
+    : `${edge.sourceNodeKey}->${edge.targetNodeKey}`;
+}
+
+function siteEvidence(
+  caller: OpenFileHandle,
+  target: OpenFileHandle,
+  position: LspPosition,
+): Pick<ResolvedCallEdge, "site"> {
+  if (!caller.hashes || !target.hashes) return {};
+  return {
+    site: {
+      file: caller.relativePath,
+      line: position.line,
+      column: position.character,
+      targetFile: target.relativePath,
+      callerHashes: caller.hashes,
+      targetHashes: target.hashes,
+    },
+  };
+}
+
+type LspLocation = { uri: string; range: LspRange };
+
+interface MethodCall {
+  edge: ResolvedCallEdge;
+  ref: LspLocation;
+  symbol: LspDocumentSymbol;
+}
+
+const isSameFile = (a: string, b: string) =>
+  path.relative(fileURLToPath(a), fileURLToPath(b)) === "";
+
 interface OpenFileHandle {
+  hashes?: string[];
   relativePath: string;
   uri: string;
   symbols: LspDocumentSymbol[];
@@ -257,6 +322,7 @@ type UsedNodeKeysByFile = Map<
 /** Shared by the files that are processed at the same time. Read and write it without an `await`
  *  in between. */
 interface SharedBatchState {
+  collectCallEvidence?: boolean;
   openFileCache: Map<string, OpenFileHandle>;
   /** Files being opened, by path. A second request for one waits for the first: opening a file
    *  twice violates the protocol. */
@@ -539,6 +605,7 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
         serverRoot: root,
         files,
         callsByFile,
+        collectCallEvidence: request.collectCallEvidence,
       };
     };
 
@@ -723,6 +790,7 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
         callsByFile,
         deadlineAt,
         timeoutMs,
+        request.collectCallEvidence,
       );
       return outcome;
     } finally {
@@ -886,10 +954,12 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
     callsByFile: EdgeResolutionRequest["callsByFile"],
     deadlineAt: number | undefined,
     timeoutMs: number,
+    collectCallEvidence?: boolean,
   ): Promise<EdgeResolutionOutcome> {
     // One for the batch: a file can be both a target and a caller, and its keys have to be
     // numbered the same way.
     const state: SharedBatchState = {
+      collectCallEvidence,
       openFileCache: new Map(),
       inFlightOpens: new Map(),
       pinnedPaths: new Set(),
@@ -958,7 +1028,7 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
       if (slot.ok) {
         filesProcessed.push(files[i]);
         for (const edge of slot.edges) {
-          const key = `${edge.sourceNodeKey}->${edge.targetNodeKey}`;
+          const key = edgeKey(edge);
           if (edgeKeys.has(key)) continue;
           edgeKeys.add(key);
           edges.push(edge);
@@ -1338,8 +1408,11 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
     );
 
     const edges: ResolvedCallEdge[] = [];
+    const methodCalls: MethodCall[] = [];
     for (let i = 0; i < callSiteSymbols.length; i++) {
       const { symbol, containerName } = callSiteSymbols[i];
+      const isMethod =
+        symbol.kind !== LspSymbolKinds.FUNCTION || containerName !== undefined;
       const references = referenceResults[i] ?? [];
       const calleeNodeKey = toNodeKey(
         this.resolveNodeKeyForFile(
@@ -1357,13 +1430,43 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
           workspaceRoot,
           ref,
           calleeNodeKey,
-          relativePath,
+          callee,
           state,
         );
-        if (edge) edges.push(edge);
+        if (!edge) continue;
+        edges.push(edge);
+        if (isMethod && edge.site) methodCalls.push({ edge, ref, symbol });
       }
     }
+    await this.keepProvenMethodCalls(client, callee, methodCalls);
     return edges;
+  }
+
+  /** The references of a method include the calls through an interface or a trait, which can mean
+   *  another type, also one that is not in the project. The definition of the call tells them apart. */
+  private async keepProvenMethodCalls(
+    client: LspJsonRpcClient,
+    callee: OpenFileHandle,
+    calls: readonly MethodCall[],
+  ): Promise<void> {
+    await Promise.all(
+      calls.map(async ({ edge, ref, symbol }) => {
+        const answer = await client
+          .request<LspLocation[] | LspLocation | null>(
+            LspMethods.DEFINITION,
+            { textDocument: { uri: ref.uri }, position: ref.range.start },
+            this.requestTimeoutMs,
+          )
+          // The link stays; without an answer it is only not verified.
+          .catch(() => null);
+        const found = [answer ?? []].flat();
+        const isProven =
+          found.length === 1 &&
+          isSameFile(found[0].uri, callee.uri) &&
+          containsPosition(symbol.range, found[0].range.start);
+        if (!isProven) delete edge.site;
+      }),
+    );
   }
 
   /**
@@ -1436,7 +1539,7 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
       const callSite = callSites[i];
       const { startLine, startColumn } = callSite;
       const response = definitions[i];
-      let targetNodeKey: string | undefined;
+
       if (hasCallSiteVerificationIdentity(callSite)) {
         await this.applySiteBoundDefinitionResult(
           client,
@@ -1451,42 +1554,33 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
       if ("timedOut" in response) {
         continue;
       }
-      targetNodeKey = await this.resolveFirstDefinitionTarget(
+      const target = await this.resolveFirstDefinitionTarget(
         client,
         workspaceRoot,
         relativePath,
         response.result,
         state,
       );
-      if (targetNodeKey === undefined) continue;
+      if (!target) continue;
+      const { targetNodeKey } = target;
 
-      const source = findDeepestContainingSymbol(
-        caller.symbols,
-        {
-          line: startLine,
-          character: startColumn,
-        },
-        this.containmentKinds,
-      );
-      const sourceNodeKey =
-        source && CALL_SITE_KINDS.has(source.symbol.kind)
-          ? toNodeKey(
-              this.resolveNodeKeyForFile(
-                state,
-                relativePath,
-                caller.symbols,
-                source.symbol.name,
-                source.symbol.selectionRange.start.line,
-                source.containerName,
-              ),
-            )
-          : relativePath;
+      const sourceNodeKey = this.callerNodeKey(state, caller, {
+        line: startLine,
+        character: startColumn,
+      });
 
       if (sourceNodeKey !== targetNodeKey) {
         edges.push({
           sourceNodeKey,
           targetNodeKey,
           source: EdgeResolutionSources.LSP,
+          ...(state.collectCallEvidence ? { requiresCallEvidence: true } : {}),
+          ...(target.unique
+            ? siteEvidence(caller, target.file, {
+                line: startLine,
+                character: startColumn,
+              })
+            : {}),
         });
       }
     }
@@ -1523,21 +1617,21 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
       state.callSiteResults.push({ ...evidence, outcome: "external" });
       return;
     }
-    const targetNodeKey = await this.resolveTargetNodeKey(
+    const target = await this.resolveTargetNodeKey(
       client,
       workspaceRoot,
       relativePath,
       location,
       state,
     );
-    if (targetNodeKey === undefined) {
+    if (!target) {
       state.callSiteResults.push({ ...evidence, outcome: "no-result" });
       return;
     }
     state.callSiteResults.push({
       ...evidence,
       outcome: "unique-local",
-      targetNodeKey,
+      targetNodeKey: target.targetNodeKey,
     });
     // Site-bound evidence uses the transactional resolution projection. Do not also emit a
     // site-specific edge through the aggregate channel: it cannot encode signature quarantine.
@@ -1567,24 +1661,26 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
       | { uri: string; range: LspRange }
       | null,
     state: SharedBatchState,
-  ): Promise<string | undefined> {
+  ): Promise<
+    { targetNodeKey: string; file: OpenFileHandle; unique: boolean } | undefined
+  > {
     if (!result) return undefined;
     const locations = Array.isArray(result) ? result : [result];
     for (let i = 0; i < locations.length; i++) {
-      const targetNodeKey = await this.resolveTargetNodeKey(
+      const target = await this.resolveTargetNodeKey(
         client,
         workspaceRoot,
         sourceRelative,
         locations[i],
         state,
       );
-      if (targetNodeKey !== undefined) {
+      if (target) {
         if (i > 0) {
           this.logger.debug(
             LSP_MESSAGES.skippedMultiLocationDefinition(sourceRelative),
           );
         }
-        return targetNodeKey;
+        return { ...target, unique: locations.length === 1 };
       }
     }
     return undefined;
@@ -1606,7 +1702,7 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
     sourceRelative: string,
     location: { uri: string; range: LspRange },
     state: SharedBatchState,
-  ): Promise<string | undefined> {
+  ): Promise<{ targetNodeKey: string; file: OpenFileHandle } | undefined> {
     const targetPath = path.relative(
       workspaceRoot,
       fileURLToPath(location.uri),
@@ -1628,18 +1724,45 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
       location.range.start,
       this.containmentKinds,
     );
-    return enclosing && CALL_SITE_KINDS.has(enclosing.symbol.kind)
-      ? toNodeKey(
-          this.resolveNodeKeyForFile(
-            state,
-            targetRelative,
-            targetFile.symbols,
-            enclosing.symbol.name,
-            enclosing.symbol.selectionRange.start.line,
-            enclosing.containerName,
-          ),
-        )
-      : targetRelative;
+    const targetNodeKey =
+      enclosing && CALL_SITE_KINDS.has(enclosing.symbol.kind)
+        ? toNodeKey(
+            this.resolveNodeKeyForFile(
+              state,
+              targetRelative,
+              targetFile.symbols,
+              enclosing.symbol.name,
+              enclosing.symbol.selectionRange.start.line,
+              enclosing.containerName,
+            ),
+          )
+        : targetRelative;
+    return { targetNodeKey, file: targetFile };
+  }
+
+  /** The function around a call, or the file for a call outside of any. */
+  private callerNodeKey(
+    state: SharedBatchState,
+    file: OpenFileHandle,
+    position: LspPosition,
+  ): string {
+    const caller = findDeepestContainingSymbol(
+      file.symbols,
+      position,
+      this.containmentKinds,
+      CALL_SITE_KINDS,
+    );
+    if (!caller) return file.relativePath;
+    return toNodeKey(
+      this.resolveNodeKeyForFile(
+        state,
+        file.relativePath,
+        file.symbols,
+        caller.symbol.name,
+        caller.symbol.selectionRange.start.line,
+        caller.containerName,
+      ),
+    );
   }
 
   private async resolveReferenceEdge(
@@ -1647,7 +1770,7 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
     workspaceRoot: string,
     ref: { uri: string; range: LspRange },
     calleeNodeKey: string,
-    calleeFile: string,
+    callee: OpenFileHandle,
     state: SharedBatchState,
   ): Promise<ResolvedCallEdge | undefined> {
     const refPath = path.relative(workspaceRoot, fileURLToPath(ref.uri));
@@ -1665,7 +1788,7 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
       return undefined;
     }
     const refRelative = toNodeKey(refPath);
-    if (refRelative === calleeFile) return undefined;
+    if (refRelative === callee.relativePath) return undefined;
 
     const caller = await this.openAndGetSymbols(
       client,
@@ -1673,29 +1796,14 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
       refRelative,
       state,
     );
-    const enclosing = findDeepestContainingSymbol(
-      caller.symbols,
-      ref.range.start,
-      this.containmentKinds,
-    );
-    const sourceNodeKey =
-      enclosing && CALL_SITE_KINDS.has(enclosing.symbol.kind)
-        ? toNodeKey(
-            this.resolveNodeKeyForFile(
-              state,
-              refRelative,
-              caller.symbols,
-              enclosing.symbol.name,
-              enclosing.symbol.selectionRange.start.line,
-              enclosing.containerName,
-            ),
-          )
-        : refRelative;
+    const sourceNodeKey = this.callerNodeKey(state, caller, ref.range.start);
 
     return {
       sourceNodeKey,
       targetNodeKey: calleeNodeKey,
       source: EdgeResolutionSources.LSP,
+      ...(state.collectCallEvidence ? { requiresCallEvidence: true } : {}),
+      ...siteEvidence(caller, callee, ref.range.start),
     };
   }
 
@@ -1801,7 +1909,12 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
     );
     const symbols = normalizeDocumentSymbols(raw);
 
-    const handle: OpenFileHandle = { relativePath, uri, symbols };
+    const handle: OpenFileHandle = {
+      relativePath,
+      uri,
+      symbols,
+      hashes: state.collectCallEvidence ? fileHashes(content) : undefined,
+    };
     state.openFileCache.set(relativePath, handle);
     return handle;
   }

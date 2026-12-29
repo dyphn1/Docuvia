@@ -4,6 +4,7 @@ import {
   CALL_RESOLUTION_RULE_CONFIGURATION_SHA256,
   CALL_RESOLUTION_Q1_NAMED_IMPORT_RULE_SIGNATURE,
   LinkTypes,
+  EdgeResolutionSources,
   NODE_KEY_SYMBOL_SEPARATOR,
   type IGitProvider,
   type IGraphStore,
@@ -22,7 +23,10 @@ import {
   type TierBQueueEntry,
 } from "./tier-b-queue.js";
 import { queueFullTierBResync } from "./queue-full-tier-b-resync.js";
-import { partitionQueueByLanguage } from "./tier-b-language-dispatch.js";
+import {
+  partitionQueueByLanguage,
+  dispatchTierBLanguage,
+} from "./tier-b-language-dispatch.js";
 import { isTierBCommitCapExceeded } from "./tier-b-commit-cap.js";
 import { runTierCDrain } from "./run-tier-c-drain.js";
 import type { CallResolutionTierBCanaryPolicy } from "./call-resolution-tier-b-canary.js";
@@ -227,7 +231,7 @@ async function runTierBBatchCore(
       commitCapExceeded,
       queued: queue.length,
       droppedDeleted: droppedDeleted.length,
-      skippedLanguage: skippedLanguage.length,
+      skippedLanguage,
       outcome: {
         edges: [],
         filesProcessed: [],
@@ -304,7 +308,7 @@ async function runTierBBatchCore(
     commitCapExceeded,
     queued: queue.length,
     droppedDeleted: droppedDeleted.length,
-    skippedLanguage: skippedLanguage.length,
+    skippedLanguage,
     outcome,
     batchEntries: toProcess,
     processedFiles: currentProcessedFiles,
@@ -436,6 +440,8 @@ function emptyResult(
     filesSkippedLanguage: 0,
     filesSkippedNotApplicable: 0,
     filesProcessed: 0,
+    complete: true,
+    languages: [],
     filesFailed: 0,
     filesFailedPermanent: 0,
     edgesApplied: 0,
@@ -598,7 +604,7 @@ async function resolveEdgesForQueue(
 
 /** Applies resolved edges (§8d): both sides resolved via `findNodeIdByNodeKey` at *current* ids
  *  (never invented, never recovered from a stale row) and deduped against the batch's own
- *  pre-existing `node_links` snapshot so a re-run after a crash never double-inserts. Also runs
+ *  current `node_links` so a re-run after a crash never double-inserts. Also runs
  *  the incoming-edge repair prune. All under the knowledge-branch lock + store write lock, the
  *  same discipline Tier A's delta persist step uses. Also stamps `project_files`' Tier B tracking
  *  columns (typescript-cli-benchmark.md §5.3/§5.7 item 2) for every file this batch actually
@@ -663,12 +669,6 @@ function applyTierBBatchWrites(
   const processedFiles = outcome.filesProcessed.filter((file) =>
     currentBatchFiles.has(file),
   );
-  const edgesApplied = applyAggregateCallEdges(
-    store,
-    outcome.edges,
-    currentBatchFiles,
-  );
-
   const project = store.projects.getFirst();
   if (project && outcome.callSiteResults?.length) {
     store.callSiteResolutions?.applyTierBVerificationResults(
@@ -677,6 +677,13 @@ function applyTierBBatchWrites(
       CALL_RESOLUTION_RULE_CONFIGURATION_SHA256,
     );
   }
+  // Site-bound corrections rebuild the caller's projection. Add the other calls afterwards.
+  const edgesApplied = applyAggregateCallEdges(
+    store,
+    outcome.edges,
+    currentBatchFiles,
+    project?.id,
+  );
   const edgesPruned = store.graph.pruneOrphanedLinks();
 
   if (project) {
@@ -691,34 +698,88 @@ function applyTierBBatchWrites(
   return { edgesApplied, edgesPruned, currentBatchEntries, processedFiles };
 }
 
+function insertCall(
+  store: IGraphStore,
+  sourceId: number,
+  targetId: number,
+  existingLinks: Set<string> | undefined,
+  requireEvidence: boolean,
+): boolean {
+  if (store.graph.insertCallIfMissing)
+    return store.graph.insertCallIfMissing(sourceId, targetId, requireEvidence);
+  const key = `${sourceId}->${targetId}->${LinkTypes.CALLS}`;
+  if (existingLinks?.has(key)) return false;
+  existingLinks?.add(key);
+  store.graph.insertLink({
+    sourceNodeId: sourceId,
+    targetNodeId: targetId,
+    linkType: LinkTypes.CALLS,
+  });
+  return true;
+}
+
+function uniqueTargets(edges: MergedEdgeResolutionOutcome["edges"]) {
+  const targets = new Map<string, string>();
+  for (const { site, targetNodeKey } of edges) {
+    if (!site) continue;
+    const key = JSON.stringify([site.file, site.line, site.column]);
+    const prior = targets.get(key);
+    targets.set(
+      key,
+      prior === undefined || prior === targetNodeKey ? targetNodeKey : "",
+    );
+  }
+  return targets;
+}
+
+function confirmedSite(
+  edge: MergedEdgeResolutionOutcome["edges"][number],
+  targets: Map<string, string>,
+) {
+  if (edge.source !== EdgeResolutionSources.LSP || !edge.site) return;
+  const { file, line, column } = edge.site;
+  return targets.get(JSON.stringify([file, line, column])) ===
+    edge.targetNodeKey
+    ? edge.site
+    : undefined;
+}
+
 function applyAggregateCallEdges(
   store: IGraphStore,
   edges: MergedEdgeResolutionOutcome["edges"],
   currentBatchFiles: ReadonlySet<string>,
+  projectId: number | undefined,
 ): number {
   let edgesApplied = 0;
-  const existingLinks = new Set(
-    store.graph
-      .getAllLinks()
-      .map(
-        (link) =>
-          `${link.source_node_id}->${link.target_node_id}->${link.link_type}`,
-      ),
-  );
+  const existingLinks = store.graph.insertCallIfMissing
+    ? undefined
+    : new Set(
+        store.graph
+          .getAllLinks()
+          .map(
+            (link) =>
+              `${link.source_node_id}->${link.target_node_id}->${link.link_type}`,
+          ),
+      );
+  const targets = uniqueTargets(edges);
   for (const edge of edges) {
     if (!isNodeKeyInFiles(edge.sourceNodeKey, currentBatchFiles)) continue;
     const sourceId = store.graph.findNodeIdByNodeKey(edge.sourceNodeKey);
     const targetId = store.graph.findNodeIdByNodeKey(edge.targetNodeKey);
     if (sourceId === undefined || targetId === undefined) continue;
-    const linkKey = `${sourceId}->${targetId}->${LinkTypes.CALLS}`;
-    if (existingLinks.has(linkKey)) continue;
-    existingLinks.add(linkKey);
-    store.graph.insertLink({
-      sourceNodeId: sourceId,
-      targetNodeId: targetId,
-      linkType: LinkTypes.CALLS,
-    });
-    edgesApplied++;
+    if (
+      insertCall(
+        store,
+        sourceId,
+        targetId,
+        existingLinks,
+        edge.requiresCallEvidence === true,
+      )
+    )
+      edgesApplied++;
+    const site = confirmedSite(edge, targets);
+    if (projectId !== undefined && site)
+      store.graph.recordLspCall?.(projectId, sourceId, targetId, site);
   }
   return edgesApplied;
 }
@@ -756,12 +817,54 @@ function retainEntriesStillInTierBQueue(
   );
 }
 
+function summarizeLanguages(
+  args: FinalizeArgs,
+  processed: string[],
+  isRetired: (file: string) => boolean,
+) {
+  const done = new Set(processed);
+  const failures = new Map(
+    args.outcome.filesFailed.map((failure) => [failure.file, failure]),
+  );
+  const reasons = new Map<string, string>(
+    args.outcome.degradedLanguages.map(({ languageId, reason }) => [
+      languageId,
+      reason,
+    ]),
+  );
+  const summaries = new Map<
+    string,
+    { languageId: string; filesProcessed: number; reason?: string }
+  >();
+  const reasonFor = (file: string, isSupported: boolean) => {
+    const failure = failures.get(file);
+    // Nothing is missing when the project itself leaves the file out, or when it is gone.
+    if (done.has(file) || failure?.notApplicable || isRetired(file))
+      return undefined;
+    if (!isSupported) return ANALYZE_MESSAGES.TIER_B_UNSUPPORTED;
+    return failure?.reason ?? ANALYZE_MESSAGES.TIER_B_UNPROCESSED;
+  };
+  for (const { file } of [...args.batchEntries, ...args.skippedLanguage]) {
+    const language = dispatchTierBLanguage(file);
+    const languageId = language ?? (path.extname(file) || path.basename(file));
+    const summary = summaries.get(languageId) ?? {
+      languageId,
+      filesProcessed: 0,
+      reason: reasons.get(languageId),
+    };
+    if (done.has(file)) summary.filesProcessed++;
+    summary.reason ??= reasonFor(file, language !== undefined);
+    summaries.set(languageId, summary);
+  }
+  return [...summaries.values()];
+}
+
 interface FinalizeArgs {
   headSha: string | null;
   commitCapExceeded: boolean;
   queued: number;
   droppedDeleted: number;
-  skippedLanguage: number;
+  skippedLanguage: TierBQueueEntry[];
   outcome: MergedEdgeResolutionOutcome;
   batchEntries: TierBQueueEntry[];
   processedFiles: string[];
@@ -793,7 +896,8 @@ async function finalizeBatch(
   let failedEntries = initialFailedEntries;
   let permanentFailed = initialPermanentFailed;
   let skippedNotApplicable = initialSkippedNotApplicable;
-  let filesProcessed = resolvedFiles.length;
+  let processed = resolvedFiles;
+  let isRetired = (_file: string) => false;
 
   if (headSha) {
     await knowledgeGit.runUnderKnowledgeLock(workspaceRoot, async () => {
@@ -829,9 +933,10 @@ async function finalizeBatch(
           }
         }
 
-        filesProcessed = resolvedFiles.filter((file) =>
-          currentBatchFiles.has(file),
-        ).length;
+        processed = resolvedFiles.filter((file) => currentBatchFiles.has(file));
+        const batchFiles = new Set(args.batchEntries.map(({ file }) => file));
+        isRetired = (file) =>
+          batchFiles.has(file) && !currentBatchFiles.has(file);
         const pending: PendingTierBBatch = {
           headSha,
           remainingQueue: failedEntries,
@@ -844,6 +949,11 @@ async function finalizeBatch(
     });
   }
 
+  const filesProcessed = processed.length;
+  const languages = summarizeLanguages(args, processed, isRetired);
+  const complete =
+    !outcome.degradedLanguages.length &&
+    languages.every((language) => !language.reason);
   // Not gated on `outcome.unavailableReason` -- a partial timeout can still have genuinely
   // processed files before it tripped (`processAllFiles`'s deadline handling), and those files'
   // edges were just applied above by `applyResolvedEdges`, so the reported count must match.
@@ -853,9 +963,11 @@ async function finalizeBatch(
     headSha,
     filesQueued: args.queued,
     filesDroppedDeleted: args.droppedDeleted,
-    filesSkippedLanguage: args.skippedLanguage,
+    filesSkippedLanguage: args.skippedLanguage.length,
     filesSkippedNotApplicable: skippedNotApplicable.length,
     filesProcessed,
+    languages,
+    complete,
     filesFailed: failedEntries.length,
     filesFailedPermanent: permanentFailed.length,
     edgesApplied: args.edgesApplied,
@@ -873,6 +985,7 @@ async function finalizeBatch(
       args.edgesApplied,
       permanentFailed.length,
       skippedNotApplicable.length,
+      complete,
     ),
   );
 
@@ -881,9 +994,11 @@ async function finalizeBatch(
     headSha,
     filesQueued: args.queued,
     filesDroppedDeleted: args.droppedDeleted,
-    filesSkippedLanguage: args.skippedLanguage,
+    filesSkippedLanguage: args.skippedLanguage.length,
     filesSkippedNotApplicable: skippedNotApplicable.length,
     filesProcessed,
+    languages,
+    complete,
     filesFailed: failedEntries.length,
     filesFailedPermanent: permanentFailed.length,
     edgesApplied: args.edgesApplied,

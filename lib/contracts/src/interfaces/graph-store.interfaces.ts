@@ -291,6 +291,26 @@ export interface IGraphNodesRepo {
     /** Feature hash of the node's own content (STOR-005) — the file's own hash for file nodes, a hash of the symbol's exact source span for function/class nodes. */
     contentHash?: string;
   }): number;
+  /** Local evidence tied to the lifetime of a single link. */
+  recordLspCall?(
+    projectId: number,
+    sourceId: number,
+    targetId: number,
+    site: NonNullable<
+      import("./edge-resolution.interfaces.js").ResolvedCallEdge["site"]
+    >,
+  ): void;
+  /** Forgets what a language server confirmed about the calls in these files. */
+  forgetLspCalls?(callerFiles: readonly string[]): void;
+  getLspCallKeys?(
+    callerNodeKey: string,
+    targetNodeKey: string,
+  ): string[] | undefined;
+  insertCallIfMissing?(
+    sourceId: number,
+    targetId: number,
+    requireEvidence: boolean,
+  ): boolean;
   insertLink(input: {
     sourceNodeId: number;
     targetNodeId: number;
@@ -304,7 +324,9 @@ export interface IGraphNodesRepo {
   ): void;
   findNodeIdByName(filePath: string, name: string): number | undefined;
   /** The nodes of one file and its symbols, oldest first. */
-  getSymbolNodes?(filePath: string): Array<{ id: number; nodeKey: string }>;
+  getSymbolNodes?(
+    filePath: string,
+  ): Array<{ id: number; nodeKey: string; contentHash?: string | null }>;
   /** Row counts of `l2_nodes`/`l3_nodes` — used by `status`. */
   count(): { l2Nodes: number; l3Nodes: number };
   /** The nodes of the changed files with their decisions. */

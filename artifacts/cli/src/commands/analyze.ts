@@ -17,6 +17,11 @@ import { docuviaApi } from "@workspace/ui-core";
 import "../registration.js";
 import { ui } from "../ui/wizard.js";
 import { createPinoBackedLogger } from "../logging/create-logger.js";
+import {
+  CLI_OUTPUT_FORMATS,
+  type CliOutputFormat,
+} from "../constants/cli-flags.js";
+import { wireSpinnerLogs } from "../utils/wire-spinner-logs.js";
 import { UI_MESSAGES } from "../constants/ui-messages.js";
 import { OUTPUT_FORMAT_MARKERS } from "../constants/cli-output-markers.js";
 import { readStdin } from "../utils/read-stdin.js";
@@ -40,6 +45,7 @@ const AgentAuthoredPayloadSchema = z.object({
 type AgentAuthoredPayload = z.infer<typeof AgentAuthoredPayloadSchema>;
 
 export interface AnalyzeCommandOptions {
+  format?: CliOutputFormat;
   /** `--escalate-to-lsp` (PLAT-007 Tier B; phase1-decision-integration.md §8). Ignored when
    *  `targetPath` is also given -- focused decision extraction takes priority. */
   escalateToLsp?: boolean;
@@ -273,7 +279,11 @@ function printTierBBatchResult(
     // be blocked.
     if (!fallbackAst) process.exitCode = 1;
   } else {
-    spinner.succeed(UI_MESSAGES.ANALYZE_TIER_B_SUCCESS);
+    spinner.succeed(
+      result.complete === false
+        ? UI_MESSAGES.ANALYZE_TIER_B_INCOMPLETE
+        : UI_MESSAGES.ANALYZE_TIER_B_SUCCESS,
+    );
     ui.info(
       UI_MESSAGES.ANALYZE_TIER_B_SUMMARY(
         result.filesProcessed,
@@ -282,6 +292,15 @@ function printTierBBatchResult(
         result.filesFailedPermanent,
         result.filesSkippedNotApplicable ?? 0,
         Boolean(result.zeroProgressWatchdogTripped),
+      ),
+    );
+  }
+  for (const language of result.languages ?? []) {
+    ui.info(
+      UI_MESSAGES.ANALYZE_TIER_B_LANGUAGE(
+        language.languageId,
+        language.filesProcessed,
+        language.reason,
       ),
     );
   }
@@ -339,11 +358,22 @@ function printFlushStagedL3Result(
   }
 }
 
+function printJsonBatch(result: AnalyzeResult, fallbackAst: boolean): void {
+  ui.log(JSON.stringify(result, null, 2));
+  if (
+    result.kind === ANALYZE_RESULT_KIND.TIER_B_BATCH &&
+    result.degraded &&
+    !fallbackAst
+  )
+    process.exitCode = 1;
+}
+
 function printAnalyzeResult(
   result: AnalyzeResult,
-  spinner: AnalyzeSpinner,
+  spinner: AnalyzeSpinner | undefined,
   fallbackAst: boolean,
 ): void {
+  if (!spinner) return printJsonBatch(result, fallbackAst);
   switch (result.kind) {
     case ANALYZE_RESULT_KIND.AUTO_FULL_INGESTION:
       printAutoFullIngestionResult(result, spinner);
@@ -535,8 +565,9 @@ function handleAnalyzeError(
   error: unknown,
   targetPath: string | undefined,
   escalateToLsp: boolean,
-  spinner: AnalyzeSpinner,
+  spinner: AnalyzeSpinner | undefined,
 ): void {
+  if (!spinner) throw error;
   const message =
     error instanceof DocuviaError || error instanceof Error
       ? error.message
@@ -760,6 +791,15 @@ export async function analyzeCommand(
 }
 
 /** Every mode without `--agent-authored` and `--flush-staged-l3`. */
+function standardSpinner(
+  targetPath: string | undefined,
+  escalateToLsp: boolean,
+  format?: CliOutputFormat,
+) {
+  if (escalateToLsp && format === CLI_OUTPUT_FORMATS.JSON) return undefined;
+  return startAnalyzeSpinner(targetPath, escalateToLsp);
+}
+
 async function runStandardAnalyze(
   targetPath: string | undefined,
   cwd: string,
@@ -789,12 +829,10 @@ async function runStandardAnalyze(
     }
   }
 
-  const spinner = startAnalyzeSpinner(targetPath, escalateToLsp);
+  const spinner = standardSpinner(targetPath, escalateToLsp, options.format);
   const scopeId = crypto.randomUUID();
   const logger = createPinoBackedLogger();
-  logger.onLog((event) => {
-    if (event.level === LogLevels.INFO) spinner.text = event.message;
-  });
+  wireSpinnerLogs(logger, spinner);
 
   setupAnalyzeMemory(
     scopeId,

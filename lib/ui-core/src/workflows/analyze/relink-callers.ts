@@ -21,6 +21,7 @@ const NOTHING: FileNames = {
 };
 const PYTHON_EXTENSION = ".py";
 const RUST_EXTENSION = ".rs";
+const GO_EXTENSION = ".go";
 
 export interface RelinkOptions {
   store: IGraphStore;
@@ -55,6 +56,125 @@ export function rememberCallers(
     return [...callers];
   };
 }
+
+/**
+ * In `const v = make(); v.run()`, `make` decides which `run` it is. So a changed function ends what a
+ * language server said about the files that call one of that name; a changed file ends it for those
+ * that import it or something from it, and
+ * for its Go package when more than functions changed. Call it before the update, and the
+ * result afterwards.
+ * shortcut: a changed field or variable of another Go or Rust package is not followed, as the graph
+ * has no nodes for them; store what each answer depends on when that shows up.
+ */
+export function rememberDeclarations(
+  { store, projectId, readVersions, isInterrupted }: RelinkOptions,
+  files: readonly string[],
+): () => Promise<void> {
+  const { graph } = store;
+  if (!graph.forgetLspCalls) return async () => {};
+  // After an interrupted update the graph may have the new functions already.
+  const before = new Map(
+    files.map((file) => [
+      file,
+      isInterrupted ? new Map() : declarationsOf(store, file),
+    ]),
+  );
+  const callers = new Set(files.flatMap((file) => usersOf(store, file)));
+  return async () => {
+    const names = new Set<string>();
+    for (const [file, old] of before) {
+      for (const name of changedNames(old, declarationsOf(store, file)))
+        names.add(name);
+    }
+    const sites = store.callSites.getByTargetFunctions(projectId, [...names]);
+    for (const file of sites.keys()) callers.add(file);
+    const reshaped = await reshapedGoFiles(files, readVersions);
+    for (const file of goPackagesOf(store, reshaped)) callers.add(file);
+    if (callers.size === 0) return;
+    await store.withWriteLock(() => graph.forgetLspCalls?.([...callers]));
+  };
+}
+
+function changedNames(
+  old: ReturnType<typeof declarationsOf>,
+  now: ReturnType<typeof declarationsOf>,
+): string[] {
+  return [...new Set([...old.keys(), ...now.keys()])]
+    .filter((nodeKey) => old.get(nodeKey) !== now.get(nodeKey))
+    .map((nodeKey) => lastName(splitNodeKey(nodeKey).symbol ?? ""));
+}
+
+async function reshapedGoFiles(
+  files: readonly string[],
+  readVersions: RelinkOptions["readVersions"],
+): Promise<string[]> {
+  const reshaped = [];
+  for (const file of files.filter((each) => each.endsWith(GO_EXTENSION))) {
+    const outlines = (await readVersions(file)).map(outsideOfGoFunctions);
+    // One version alone: the file is new or gone.
+    if (outlines.length !== 2 || outlines[0] !== outlines[1])
+      reshaped.push(file);
+  }
+  return reshaped;
+}
+
+/** Node key -> hash of its text. */
+function declarationsOf(store: IGraphStore, file: string) {
+  const nodes = store.graph.getSymbolNodes?.(file) ?? [];
+  return new Map(
+    nodes.map(({ nodeKey, contentHash }) => [nodeKey, contentHash]),
+  );
+}
+
+/** The files that import the file, or a symbol of it. */
+function usersOf(store: IGraphStore, file: string): string[] {
+  const { graph } = store;
+  const id = graph.findNodeIdByName(file, file);
+  if (id === undefined) return [];
+  const symbols = graph
+    .getOutgoingRelations(id)
+    .filter(({ linkType }) => linkType === LinkTypes.CONTAINS);
+  return [id, ...symbols.map((symbol) => symbol.id)].flatMap((nodeId) =>
+    importersOf(store, nodeId),
+  );
+}
+
+const GO_DECLARATION = /^(func|type|var|const|import)\b/;
+
+/**
+ * The types, variables and imports of a Go file, without its functions and comments. Relies on
+ * gofmt, which puts the end of a function in column 0. A new declaration in column 0 also ends one,
+ * so other text can only make a change look larger than it is.
+ */
+export function outsideOfGoFunctions(text: string): string {
+  const outside: string[] = [];
+  let isInFunction = false;
+  for (const line of text.split(/\r?\n/)) {
+    const code = line.replace(/\/\/.*$/, "").trimEnd();
+    if (isInFunction && !GO_DECLARATION.test(code)) {
+      // `) int {` ends a signature over several lines, and the body follows.
+      isInFunction = !/^[})]/.test(code) || code.endsWith("{");
+      continue;
+    }
+    // Without `{`, `(` or `,` at its end, the function is complete on this line.
+    isInFunction = code.startsWith("func ") && /[{(,]$/.test(code);
+    if (!code.startsWith("func ") && code !== "") outside.push(code);
+  }
+  return outside.join("\n");
+}
+
+function goPackagesOf(store: IGraphStore, files: readonly string[]): string[] {
+  const packages = new Set(files.map(folderOf));
+  if (packages.size === 0) return [];
+  return store.files
+    .getAllHashes()
+    .map(({ filePath }) => filePath)
+    .filter(
+      (file) => file.endsWith(GO_EXTENSION) && packages.has(folderOf(file)),
+    );
+}
+
+const folderOf = (file: string) => file.slice(0, file.lastIndexOf("/") + 1);
 
 async function callersAffectedBy(
   { store, projectId, readVersions }: RelinkOptions,

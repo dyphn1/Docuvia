@@ -76,13 +76,16 @@ export const ANALYZE_MESSAGES = {
   TIER_B_EMPTY_QUEUE: "Tier B queue is empty -- nothing to escalate.",
   TIER_B_DEGRADED: (reason: string) =>
     `LSP unavailable -- AST-level edges left untouched (${reason})`,
+  TIER_B_UNPROCESSED: "File was not processed in this batch",
+  TIER_B_UNSUPPORTED: "No language server is registered for this file type",
   TIER_B_SUMMARY: (
     processed: number,
     edges: number,
     permanentFailed: number,
     notApplicable: number,
+    complete: boolean,
   ) =>
-    `Tier B batch complete: ${processed} file(s) processed, ${edges} corrected edge(s) applied` +
+    `Tier B batch ${complete ? "complete" : "incomplete"}: ${processed} file(s) processed, ${edges} corrected edge(s) applied` +
     (notApplicable > 0
       ? `, ${notApplicable} file(s) not applicable to their LSP project (kept at Tier A)`
       : "") +

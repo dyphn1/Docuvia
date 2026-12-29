@@ -240,6 +240,11 @@ const COMMAND_HELP: Record<CliCommand, CommandHelp> = {
         text: "Record the waiting decisions of the last commit (used by the Git hook)",
       },
       {
+        flag: CLI_FLAGS.FORMAT,
+        value: "human|json",
+        text: "Choose the output for --escalate-to-lsp",
+      },
+      {
         flag: CLI_FLAGS.ESCALATE_TO_LSP,
         text: "Confirm calls with language servers",
       },

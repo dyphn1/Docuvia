@@ -190,6 +190,14 @@ export const UI_MESSAGES = {
   // --escalate-to-lsp (PLAT-007 Tier B; phase1-decision-integration.md §8)
   ANALYZE_TIER_B_HEADER: "Analyze -- Tier B (LSP escalation)",
   ANALYZE_TIER_B_START: "Running the Tier B LSP escalation batch...",
+  ANALYZE_TIER_B_INCOMPLETE: "Tier B batch incomplete.",
+  ANALYZE_TIER_B_LANGUAGE: (
+    languageId: string,
+    filesProcessed: number,
+    reason?: string,
+  ) =>
+    `${languageId}: ${filesProcessed} file(s) processed` +
+    (reason ? ` — ${reason}` : ""),
   ANALYZE_TIER_B_SUCCESS: "Tier B batch complete.",
   ANALYZE_TIER_B_FAIL: "Tier B batch failed: ",
   ANALYZE_TIER_B_SUMMARY: (

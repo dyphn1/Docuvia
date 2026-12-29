@@ -432,6 +432,48 @@ describe("analyzeCommand", () => {
       },
     );
 
+    it("[error-handling] reports partial language results in text and JSON", async () => {
+      const languages = [
+        { languageId: "go", filesProcessed: 1 },
+        { languageId: "rust", filesProcessed: 0, reason: "server missing" },
+      ];
+      const result = {
+        kind: "tierBBatch" as const,
+        headSha: "abc",
+        filesQueued: 2,
+        filesDroppedDeleted: 0,
+        filesSkippedLanguage: 0,
+        filesProcessed: 1,
+        filesFailed: 1,
+        filesFailedPermanent: 0,
+        edgesApplied: 1,
+        edgesPruned: 0,
+        degraded: false,
+        commitCapExceeded: false,
+        complete: false,
+        languages,
+      };
+      mockAnalyze.mockResolvedValue(result);
+      const options = { escalateToLsp: true, fallbackAst: true };
+      await analyzeCommand(undefined, "/workspace", options);
+      expect(spinnerSucceed).not.toHaveBeenCalledWith(
+        UI_MESSAGES.ANALYZE_TIER_B_SUCCESS,
+      );
+      expect(ui.info).toHaveBeenCalledWith(expect.stringContaining("go"));
+      expect(ui.info).toHaveBeenCalledWith(
+        expect.stringContaining("server missing"),
+      );
+      vi.mocked(ui.info).mockClear();
+      await analyzeCommand(undefined, "/workspace", {
+        ...options,
+        format: "json",
+      });
+      expect(ui.info).not.toHaveBeenCalled();
+      expect(JSON.parse(vi.mocked(ui.log).mock.calls.at(-1)![0]!)).toEqual(
+        result,
+      );
+    });
+
     it("checks the Tier B gate and calls docuviaApi.analyze() without prompting when the environment is ready (non-interactive)", async () => {
       mockAnalyze.mockResolvedValue({
         kind: "tierBBatch",

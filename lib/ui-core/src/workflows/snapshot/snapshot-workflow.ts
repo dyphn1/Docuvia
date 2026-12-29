@@ -193,7 +193,8 @@ export class SnapshotWorkflow {
       // §8g/§8f: this successful pack IS "a successful snapshot" -- finalize any Tier B batch
       // an `analyze --escalate-to-lsp` run staged (queue drain + commit-cap seed). Cheap no-op
       // when nothing is pending (the common case).
-      await finalizePendingTierBBatch(workspaceRoot, logger);
+      if (!renderResult.decisionsOnly)
+        await finalizePendingTierBBatch(workspaceRoot, logger);
 
       await appendSnapshotLogLine(workspaceRoot, {
         event: SNAPSHOT_EVENTS.SUMMARY,

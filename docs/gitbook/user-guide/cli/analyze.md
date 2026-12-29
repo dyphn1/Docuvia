@@ -2,6 +2,8 @@
 
 `analyze` is Docuvia's ingestion command — it keeps the local knowledge graph (`local.db`) up to date with your source code. It has five modes, dispatched in this order: `--flush-staged-l3` wins outright over everything else; otherwise a path argument given with `--agent-authored` switches to a pure data write (no LLM call); otherwise a plain path argument runs focused LLM decision extraction; otherwise `--escalate-to-lsp` runs the Tier B batch; with none of those, it runs auto mode — see [Tiered Background Knowledge Evolution](../../adr/platform/PLAT-007-tiered-background-knowledge-evolution.md) (PLAT-007) for the full Tier A/B/C contract:
 
+Git hooks capture compatibility warnings in their log. Update Docuvia if the log reports a newer snapshot.
+
 ## Usage
 
 ```bash

@@ -18,6 +18,7 @@ The knowledge graph's **sole source of truth is the Git repository**, specifical
 | [STOR-003](STOR-003-jsonl-granular-markdown-format.md) | JSONL + Granular Markdown On-Disk Format                  | accepted | Carries forward legacy ADR-023                                    |
 | [STOR-004](STOR-004-git-blob-native-identity.md)       | Git Blob-Native Identity (Content Hash)                   | proposed | Carries forward legacy ADR-016                                    |
 | [STOR-005](STOR-005-symbol-level-node-identity.md)     | Symbol-Level Node Identity (Path-Keyed ID + Feature Hash) | proposed | New: extends STOR-004 to symbol granularity                       |
+| [STOR-006](STOR-006-snapshot-version-compatibility.md) | Snapshot Version Compatibility                            | accepted | Mixed releases and decision-only saves (#799)                     |
 
 ## History
 

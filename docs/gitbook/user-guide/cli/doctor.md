@@ -2,6 +2,8 @@
 
 Diagnose Git sync issues, remote reachability, and SQLite health to provide a transparent system status.
 
+A newer snapshot produces a warning on standard error. Update Docuvia to use the newer data. The warning alone does not fail a check.
+
 ## Usage
 
 ```bash

@@ -2,6 +2,8 @@
 
 Initialize a Docuvia workspace in the current directory. Sets up the local SQLite database, configures prompt templates, and prepares the repository for AST analysis.
 
+If the knowledge branch has a newer snapshot, Docuvia warns you. It keeps that graph when saving decisions. Update Docuvia to use the newer data.
+
 ## Usage
 
 ```bash

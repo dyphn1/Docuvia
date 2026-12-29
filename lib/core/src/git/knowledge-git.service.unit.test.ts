@@ -1270,6 +1270,52 @@ describe("KnowledgeGitService.packSnapshotToKnowledgeBranch()", () => {
     );
   });
 
+  it.each([
+    { snapshotVersion: 2 },
+    { capabilities: { callSites: { version: 2 } } },
+    { capabilities: { callResolutions: { version: 3 } } },
+    { capabilities: { dynamicDependencyEvidence: { version: 2 } } },
+    { capabilities: { callsProjectionCallerPolicy: { version: 2 } } },
+    { capabilities: { future: { version: 1 } } },
+  ])(
+    "[state-diff] saves only missing decisions over a future snapshot %j",
+    async (metadata) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "future-"));
+      const logger = createMockLogger();
+      const card = "knowledge/_l3/new.md";
+      const git = makeMockGitProvider({
+        getBranchTipSha: vi.fn().mockResolvedValue("tip"),
+        readFileAtRef: vi.fn().mockResolvedValue(JSON.stringify(metadata)),
+        listFilesAtRef: vi.fn().mockResolvedValue(["knowledge/_l3/old.md"]),
+        addFilesToBranch: vi.fn(),
+      });
+      try {
+        fs.mkdirSync(path.join(dir, "knowledge/_l3"), { recursive: true });
+        fs.writeFileSync(path.join(dir, card), "new decision");
+        fs.writeFileSync(
+          path.join(dir, "knowledge/_l3/old.md"),
+          "old decision",
+        );
+        await new KnowledgeGitService(
+          git,
+          logger,
+        ).packSnapshotToKnowledgeBranch("/workspace", dir);
+        expect(git.packDirectoryToBranch).not.toHaveBeenCalled();
+        expect(git.addFilesToBranch).toHaveBeenCalledWith(
+          "/workspace",
+          new Map([[card, "new decision"]]),
+          GitConstants.KNOWLEDGE_ROOT,
+          expect.any(String),
+          "tip",
+        );
+        expect(logger.events.filter((e) => e.level === "warn")).toHaveLength(1);
+        expect(logger.events[0].message).toContain("Update Docuvia");
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
   it("[state-diff] keeps every decision that the graph lacks", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "carry-over-"));
     try {

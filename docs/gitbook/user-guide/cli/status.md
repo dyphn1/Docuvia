@@ -2,6 +2,8 @@
 
 Show local knowledge graph database row counts and high-level statistics of the local SQLite index.
 
+A warning on standard error names the data of a newer snapshot that this version skips. Update Docuvia to use it.
+
 ## Usage
 
 ```bash

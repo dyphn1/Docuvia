@@ -1,3 +1,4 @@
+import { versionedJson } from "../logging/version-warnings.js";
 import process from "process";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
@@ -359,7 +360,7 @@ function printFlushStagedL3Result(
 }
 
 function printJsonBatch(result: AnalyzeResult, fallbackAst: boolean): void {
-  ui.log(JSON.stringify(result, null, 2));
+  ui.log(versionedJson(result));
   if (
     result.kind === ANALYZE_RESULT_KIND.TIER_B_BATCH &&
     result.degraded &&

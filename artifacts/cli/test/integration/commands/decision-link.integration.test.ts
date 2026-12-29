@@ -59,6 +59,29 @@ describe("a decision stays linked to its file (#620)", () => {
   }, SUBPROCESS_TEST_TIMEOUT_MS);
   afterEach(() => sandbox.teardown(), SUBPROCESS_TEST_TIMEOUT_MS);
 
+  // TDD-SOURCE: issue #783 a caller that was read again got another kind of hash than from `init`
+  it(
+    "[data-consistency] an update stores the same file hashes as a new graph",
+    async () => {
+      const hashes = () =>
+        sql((db) =>
+          db
+            .prepare(
+              "SELECT file_path, content_hash FROM project_files ORDER BY file_path",
+            )
+            .all(),
+        );
+      await commitEdit("src/target.ts");
+      const { stdout, stderr } = await sandbox.runCli(["analyze"]);
+      expect(stdout + stderr).toContain("Re-parsed 2 file(s)");
+      const updated = hashes();
+      await sandbox.runCli(["clean"]);
+      await sandbox.runCli(["init", "--platform="]);
+      expect(updated).toEqual(hashes());
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
   // TDD-SOURCE: issue #644 query found a decision by its words, but not by the code it is about
   it(
     "[happy] query shows the decisions recorded about a file and what it defines, and no others",

@@ -2,6 +2,14 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.42.1](https://github.com/dyphn1/Docuvia/compare/v1.42.0...v1.42.1) (2026-12-29)
+
+### Bug Fixes
+
+- a total is never lower than its largest process ([63118e3](https://github.com/dyphn1/Docuvia/commit/63118e31ed65504285a711f6ea019956134ca93a))
+- MCP tools say what they do, exports accept d: and D:, memory is compared on one computer ([d71a75d](https://github.com/dyphn1/Docuvia/commit/d71a75d8e00084f91b85fdf164db7df4b470c75f)), closes [#777](https://github.com/dyphn1/Docuvia/issues/777) [#775](https://github.com/dyphn1/Docuvia/issues/775) [#782](https://github.com/dyphn1/Docuvia/issues/782)
+- stop what a failed measurement started ([efcf61b](https://github.com/dyphn1/Docuvia/commit/efcf61b05406c3d60234c3aa27676f74b3212950))
+
 # [1.42.0](https://github.com/dyphn1/Docuvia/compare/v1.41.0...v1.42.0) (2026-12-29)
 
 ### Bug Fixes

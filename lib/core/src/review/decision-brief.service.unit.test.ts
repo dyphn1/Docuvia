@@ -346,7 +346,6 @@ describe("DecisionBriefService.buildBrief()", () => {
       ["a comment over several lines", "/* once:\nDROP TABLE b;\n*/"],
       ["a comment after a statement", "SELECT 1; -- DROP TABLE b"],
       ["a string with a statement", "SELECT 'DROP TABLE b;';"],
-      ["a string over two lines", "SELECT 'hello\nDROP TABLE b\nworld';"],
       ["a string", "INSERT INTO log VALUES ('it''s: drop table b');"],
     ])("[boundary] does not take %s for a deletion", (_case, sql) => {
       expect(only(undefined, `CREATE TABLE a(x);\n${sql}`)[0].question).toBe(
@@ -366,6 +365,18 @@ describe("DecisionBriefService.buildBrief()", () => {
         "SELECT '/*';\nDROP TABLE b;\nSELECT '*/';",
       ],
       ["a line after a backslash", "SELECT 'C:\\'; DROP TABLE b; SELECT 'x';"],
+      [
+        "the line after a # comment with a quote",
+        "SELECT 1 # it's\nDROP TABLE b;\nSELECT 'ok';",
+      ],
+      [
+        "the line after an odd $ text",
+        "SELECT $é$it's$é$;\nDROP TABLE b;\nSELECT 'ok';",
+      ],
+      [
+        "a line after a name in brackets",
+        "SELECT [it's] FROM t; DROP TABLE b; SELECT 'ok';",
+      ],
       ["the body of a function", "DO $$ BEGIN\nDROP TABLE b; END $$;"],
       [
         "a line after a text in $$",

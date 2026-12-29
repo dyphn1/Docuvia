@@ -60,9 +60,9 @@ describe("a decision stays linked to its file (#620)", () => {
   afterEach(() => sandbox.teardown(), SUBPROCESS_TEST_TIMEOUT_MS);
 
   // TDD-SOURCE: issue #783 a caller that was read again got another kind of hash than from `init`
-  it(
-    "[data-consistency] an update stores the same file hashes as a new graph",
-    async () => {
+  it.each([false, true])(
+    "[data-consistency] an update stores the same file hashes as a new graph (caller staged: %s)",
+    async (isStaged) => {
       const hashes = () =>
         sql((db) =>
           db
@@ -72,6 +72,10 @@ describe("a decision stays linked to its file (#620)", () => {
             .all(),
         );
       await commitEdit("src/target.ts");
+      if (isStaged) {
+        await appendFile(resolve(sandbox.dir, "src/caller.ts"), "// staged\n");
+        await sandbox.runGit(["add", "-A"]);
+      }
       const { stdout, stderr } = await sandbox.runCli(["analyze"]);
       expect(stdout + stderr).toContain("Re-parsed 2 file(s)");
       const updated = hashes();

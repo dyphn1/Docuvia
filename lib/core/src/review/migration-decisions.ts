@@ -12,12 +12,14 @@ const DESTRUCTIVE =
 const COMMENT_LINE = /^\s*(?:--|\/\/|\/?\*|#)/;
 
 /** What can hide SQL or look like it, each read as one piece, so that a quote inside a comment opens
- *  no string: a body in `$$`, names in quotes, strings and comments. MySQL runs a `/*!` comment. */
+ *  no string: a body in `$$`, names in quotes, strings and comments. MySQL runs a `/*!` comment.
+ *  Strings and names end with their line at the latest, so that a quote that was taken for the start
+ *  of one cannot hide the statements below it; the price is a string over two lines that counts. */
 const sqlPieces = (string: string) =>
   new RegExp(
     [
-      String.raw`(?<tag>\$\w*\$)(?<body>[\s\S]*?)\k<tag>`,
-      '(?<name>"[^"]*"|`[^`]*`)',
+      String.raw`(?<tag>\$[^\s$]*\$)(?<body>[\s\S]*?)\k<tag>`,
+      String.raw`(?<name>"[^"\n]*"|\[[^\]\n]*\])|(?<tick>${"`"}[^${"`"}\n]*${"`"})`,
       `(?<string>${string})`,
       String.raw`(?<!\d)--[^\n]*|--(?=\s)[^\n]*|^[ \t]*#[^\n]*|\/\*(?!!)[\s\S]*?\*\/`,
     ].join("|"),
@@ -25,8 +27,8 @@ const sqlPieces = (string: string) =>
   );
 /** Only MySQL reads a backslash before a quote as part of the string. */
 const SQL_DIALECTS = [
-  sqlPieces("'(?:[^']|'')*'"),
-  sqlPieces(String.raw`'(?:[^'\\]|\\[\s\S]|'')*'`),
+  sqlPieces(String.raw`'(?:[^'\n]|'')*'`),
+  sqlPieces(String.raw`'(?:[^'\\\n]|\\.|'')*'`),
 ];
 /** SQL that runs a string. */
 const RUNS_STRINGS = /\b(?:exec|execute|prepare|sp_executesql)\b/i;
@@ -49,12 +51,12 @@ function statements(content: string): string {
 function withoutText(sql: string, pieces: RegExp): string {
   const keepsStrings = RUNS_STRINGS.test(sql);
   return sql.replace(pieces, (piece, ...rest) => {
-    const { tag, body, name, string } = rest.at(-1) as Record<
+    const { tag, body, name, tick, string } = rest.at(-1) as Record<
       string,
       string | undefined
     >;
     if (tag !== undefined) return tag + withoutText(body ?? "", pieces) + tag;
-    return name || (string && keepsStrings) ? piece : blank(piece);
+    return name || tick || (string && keepsStrings) ? piece : blank(piece);
   });
 }
 

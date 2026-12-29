@@ -272,6 +272,18 @@ async function collectChangedDependencyHashes(
   };
 }
 
+/** False when something else is staged: the index then has another version than the commit. */
+function isBlobOf(blobHash: string, content: string): boolean {
+  const bytes = Buffer.from(content, UTF8_ENCODING);
+  return (
+    crypto
+      .createHash(blobHash.length === 64 ? HASH_ALGO_SHA256 : "sha1")
+      .update(`blob ${bytes.length}\0`)
+      .update(bytes)
+      .digest(ENCODING_HEX) === blobHash
+  );
+}
+
 function hashContent(content: string): string {
   return crypto
     .createHash(HASH_ALGO_SHA256)
@@ -305,7 +317,11 @@ async function collectDependentCallerFiles(
       file,
     );
     if (code === undefined) continue;
-    const hash = blobHashes.get(file) ?? hashContent(code);
+    const blobHash = blobHashes.get(file);
+    const hash =
+      blobHash !== undefined && isBlobOf(blobHash, code)
+        ? blobHash
+        : hashContent(code);
     additionalFiles.push({ file, hash, code });
   }
   return additionalFiles;

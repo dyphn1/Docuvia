@@ -504,6 +504,7 @@ export { parseSourceTrailer } from "./utils/git-trailers.js";
 export {
   hasCrlfHookBlock,
   hasDuplicatePostCommitBlock,
+  hasDuplicatePrePushBlock,
 } from "./utils/git-hooks.js";
 export { resolveTierBCoverageHint } from "./utils/tier-b-coverage.js";
 export {

@@ -209,6 +209,8 @@ export const DOCTOR_MESSAGES = {
 
   /** phase2-sync-knowledge-scheduling.md SKSCHED-005: pre-push hook staleness check. */
   PRE_PUSH_HOOK_NOT_INSTALLED: "No Docuvia pre-push hook installed.",
+  PRE_PUSH_HOOK_DUPLICATE:
+    "Duplicate hook blocks detected: the pre-push hook contains Docuvia more than once.",
   PRE_PUSH_HOOK_STALE:
     "The pre-push hook predates the `sync-knowledge` step -- pushes no longer reconcile the knowledge branch with origin.",
   PRE_PUSH_HOOK_STALE_SUGGESTION:

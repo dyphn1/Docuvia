@@ -20,6 +20,7 @@ import {
   GitConstants,
   hasCrlfHookBlock,
   hasDuplicatePostCommitBlock,
+  hasDuplicatePrePushBlock,
   CLAUDE_HOOKS_DIR,
   CURSOR_HOOKS_DIR,
   DOCUVIA_HOOK_JS_FILENAME,
@@ -603,7 +604,9 @@ export class DoctorWorkflow {
         hasSyncKnowledge,
         hasEnvGate,
         hasHooksCheck,
-        hasFailureHint && !hasCrlfHookBlock(hook),
+        hasFailureHint &&
+          !hasCrlfHookBlock(hook) &&
+          !hasDuplicatePrePushBlock(hook),
       );
 
       result = await this.requireExecutable(
@@ -674,6 +677,13 @@ export class DoctorWorkflow {
       return {
         status: DiagnosticStatus.PASS,
         message: DOCTOR_MESSAGES.PRE_PUSH_HOOK_NOT_INSTALLED,
+      };
+    }
+    if (hasDuplicatePrePushBlock(hook)) {
+      return {
+        status: DiagnosticStatus.FAIL,
+        message: DOCTOR_MESSAGES.PRE_PUSH_HOOK_DUPLICATE,
+        suggestion: DOCTOR_MESSAGES.PRE_PUSH_HOOK_STALE_SUGGESTION,
       };
     }
     if (!hasSyncKnowledge) {

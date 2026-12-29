@@ -1,4 +1,4 @@
-import { accessSync, constants, existsSync, statSync } from "fs";
+import { accessSync, constants, statSync } from "fs";
 import * as path from "path";
 import { execFile } from "child_process";
 import { promisify } from "util";
@@ -33,7 +33,7 @@ function hasLocalDocuviaBinary(workspaceRoot: string): boolean {
       ? WINDOWS_BIN_EXTENSIONS.map((ext) => `${DOCUVIA_PACKAGE_NAME}${ext}`)
       : [DOCUVIA_PACKAGE_NAME];
   return candidates.some((candidate) =>
-    existsSync(path.join(binDir, candidate)),
+    isExecutable(path.join(binDir, candidate)),
   );
 }
 

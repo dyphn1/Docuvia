@@ -63,11 +63,18 @@ function withoutBlocks(hook: string, versions: readonly string[]): string {
     .reduce((rest, block) => rest.split(block).join(""), hook);
 }
 
-/** True for a block of an earlier version, or with CRLF. One that somebody edited stays. */
+const withFinalNewline = (hook: string) =>
+  hook === "" || hook.endsWith("\n") ? hook : `${hook}\n`;
+
+/** Whether a block of Docuvia is left that no version wrote like this, so somebody edited it. */
+const hasEditedBlock = (rest: string) => /^# Docuvia .*Hook/m.test(rest);
+
+/** True for a block of an earlier version, with CRLF, or twice. One that somebody edited stays. */
 const hasOutdatedBlock = (
   hook: string,
   [current, ...earlier]: readonly string[],
 ) =>
+  hook.split(current).length > 2 ||
   [withCrlf(current), ...earlier, ...earlier.map(withCrlf)].some((block) =>
     hook.includes(block),
   );
@@ -149,6 +156,19 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     return { deleted: true };
   }
 
+  /** What stays when a new block is written; `undefined` when a block was edited, which stays as it
+   *  is instead of getting a second one next to it. */
+  private linesOfUser(
+    hookName: string,
+    hook: string | undefined,
+    versions: readonly string[],
+  ): string | undefined {
+    const rest = withoutBlocks(hook ?? "", versions);
+    if (!hasEditedBlock(rest)) return withFinalNewline(rest);
+    this.logger.warn(GitMessages.HOOK_EDITED_BY_HAND(hookName));
+    return undefined;
+  }
+
   /** Whether the hook has everything the current version has. */
   private hasCurrentPostCommitHook(hook: string | undefined): boolean {
     return (
@@ -208,12 +228,16 @@ export class KnowledgeGitService implements IKnowledgeGitService {
       }
 
       const upgradeFrom = this.resolvePostCommitUpgradeSource(recheckHook);
+      const rest = this.linesOfUser(
+        hookName,
+        recheckHook,
+        POST_COMMIT_VERSIONS,
+      );
+      if (rest === undefined) return { installed: false };
 
       try {
         if (upgradeFrom) {
-          const upgradedHook =
-            withoutBlocks(recheckHook!, POST_COMMIT_VERSIONS) +
-            GitConstants.POST_COMMIT_HOOK_CONTENT;
+          const upgradedHook = rest + GitConstants.POST_COMMIT_HOOK_CONTENT;
           await this.git.writeHookFile(cwd, hookName, upgradedHook);
         } else {
           await this.git.appendHookFile(
@@ -271,12 +295,12 @@ export class KnowledgeGitService implements IKnowledgeGitService {
       }
 
       const upgradeFrom = this.resolvePrePushUpgradeSource(recheckHook);
+      const rest = this.linesOfUser(hookName, recheckHook, PRE_PUSH_VERSIONS);
+      if (rest === undefined) return { installed: false };
 
       try {
         if (upgradeFrom) {
-          const upgradedHook =
-            withoutBlocks(recheckHook!, PRE_PUSH_VERSIONS) +
-            GitConstants.PRE_PUSH_HOOK_CONTENT;
+          const upgradedHook = rest + GitConstants.PRE_PUSH_HOOK_CONTENT;
           await this.git.writeHookFile(cwd, hookName, upgradedHook);
         } else {
           await this.git.appendHookFile(
@@ -431,8 +455,9 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     });
   }
 
-  /** Removes all blocks, also edited ones, and installs the current one. Checks under the lock
-   *  that there still are two, so a healthy hook is never changed. */
+  /** Leaves one block: an edited one if there is one, otherwise the current version. Only when the
+   *  step of an old version is left next to a newer one, edited blocks go too. Checks under the
+   *  lock that there still are two, so a healthy hook is never changed. */
   public async repairDuplicatePostCommitHook(
     cwd: string,
   ): Promise<{ repaired: boolean }> {
@@ -446,8 +471,17 @@ export class KnowledgeGitService implements IKnowledgeGitService {
       }
 
       try {
-        const stripped = recheckHook.replace(DOCUVIA_HOOK_BLOCK_PATTERN, "");
-        const repaired = stripped + GitConstants.POST_COMMIT_HOOK_CONTENT;
+        let rest = withoutBlocks(recheckHook, POST_COMMIT_VERSIONS);
+        if (rest.includes(GitConstants.LEGACY_POST_COMMIT_HOOK_MARKER)) {
+          rest = rest.replace(DOCUVIA_HOOK_BLOCK_PATTERN, "");
+        }
+        if (hasDuplicatePostCommitBlock(rest)) {
+          this.logger.warn(GitMessages.HOOK_EDITED_BY_HAND(hookName));
+          return { repaired: false };
+        }
+        const repaired = hasEditedBlock(rest)
+          ? rest
+          : withFinalNewline(rest) + GitConstants.POST_COMMIT_HOOK_CONTENT;
         await this.git.writeHookFile(cwd, hookName, repaired);
       } catch (err) {
         this.logger.warn(GitMessages.FAILED_TO_INSTALL_HOOK, {

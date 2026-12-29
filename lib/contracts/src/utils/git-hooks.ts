@@ -11,6 +11,11 @@ export function hasDuplicatePostCommitBlock(hook: string): boolean {
   );
 }
 
+/** The same for the pre-push hook. */
+export function hasDuplicatePrePushBlock(hook: string): boolean {
+  return hook.split("# Docuvia Tier B Batch Hook").length > 2;
+}
+
 /** Whether Docuvia's block has Windows line endings, with which `sh` cannot run it. */
 export function hasCrlfHookBlock(hook: string): boolean {
   return /^# Docuvia [^\r\n]*Hook[^\r\n]*\r\n/m.test(hook);

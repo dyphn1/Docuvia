@@ -11,6 +11,7 @@ import {
   type L3DecisionSource,
   ValidityStatuses,
   L3DecisionSources,
+  L3_IMPORT_SOURCE,
   type ValidityStatus,
 } from "@workspace/contracts";
 import { SchemaTables, SchemaColumns } from "../constants.js";
@@ -23,6 +24,7 @@ const L3_NODES_ERROR_MESSAGES = {
     `Failed to get l3 nodes for l2_node_id ${l2NodeId}`,
   UPSERT_DECISION_FAILED: "Failed to upsert l3 decision",
   IMPORT_CARD_FAILED: "Failed to import l3 card",
+  WITHOUT_FILE_FAILED: "Failed to list the decisions without a file",
   REATTACH_FAILED: "Failed to reattach decisions to their files",
   UPDATE_VALIDITY_STATUS_FAILED: (id: number) =>
     `Failed to update validity status for l3 node ${id}`,
@@ -72,9 +74,6 @@ export function reattachDecisions(db: Database.Database): number {
     )
     .run().changes;
 }
-
-/** `l3_nodes.source` value stamped by `IL3NodesRepo.importCard` (phase2-l3-distribution.md L3DIST-007) — distinguishes a row this developer authored locally from one absorbed from a teammate's card via `hydrate`/`sync-knowledge`. */
-const L3_IMPORT_SOURCE = "git-import" as const;
 
 /** `content_hash` = sha256 over `nodeType + "\n" + title + "\n" + content` (phase1-decision-integration.md §3c). */
 function computeContentHash(
@@ -197,6 +196,31 @@ export class L3NodesRepo implements IL3NodesRepo {
       throw DocuviaError.wrap(
         ErrorCodes.DB_QUERY_FAILED,
         L3_NODES_ERROR_MESSAGES.REATTACH_FAILED,
+        err,
+      );
+    }
+  }
+
+  listWithoutFile(): { id: number; title: string }[] {
+    try {
+      return this.db
+        .prepare(
+          `SELECT d.id, d.title FROM ${SchemaTables.L3_NODES} d
+           WHERE d.validity_status <> '${ValidityStatuses.GARBAGE}'
+             AND d.${SchemaColumns.L2_NODE_ID} NOT IN (SELECT id FROM ${SchemaTables.L2_NODES})
+             AND NOT EXISTS (${sourceFileNodeSql("d")})
+             AND NOT EXISTS (
+               SELECT 1 FROM ${SchemaTables.L3_NODES} a
+               JOIN ${SchemaTables.L2_NODES} n ON n.id = a.${SchemaColumns.L2_NODE_ID}
+               WHERE a.${SchemaColumns.CONTENT_HASH} = d.${SchemaColumns.CONTENT_HASH}
+             )
+           ORDER BY d.id`,
+        )
+        .all() as { id: number; title: string }[];
+    } catch (err) {
+      throw DocuviaError.wrap(
+        ErrorCodes.DB_QUERY_FAILED,
+        L3_NODES_ERROR_MESSAGES.WITHOUT_FILE_FAILED,
         err,
       );
     }
@@ -340,6 +364,31 @@ export class L3NodesRepo implements IL3NodesRepo {
       ) as { id: number } | undefined;
   }
 
+  /** Completes a decision that was imported before its card said who wrote it (#780). */
+  private addAuthorship(
+    row: L3NodeRow,
+    input: {
+      sourceCommits: string[];
+      originalSource?: string;
+      confidence?: number;
+    },
+  ): void {
+    const isUnknown = row.source === L3_IMPORT_SOURCE && !row.original_source;
+    if (!isUnknown || !input.originalSource) return;
+    this.db
+      .prepare(
+        `UPDATE ${SchemaTables.L3_NODES}
+         SET original_source = ?, confidence = ?, commit_hash = COALESCE(commit_hash, ?)
+         WHERE id = ?`,
+      )
+      .run(
+        input.originalSource,
+        input.confidence ?? null,
+        input.sourceCommits[0] ?? null,
+        row.id,
+      );
+  }
+
   /** See `IL3NodesRepo.importCard`'s doc comment for the full dedup contract. */
   importCard(input: {
     l2NodeId: number;
@@ -351,6 +400,8 @@ export class L3NodesRepo implements IL3NodesRepo {
     extractionModel: string | null;
     sourceFiles: string[];
     createdAt: string;
+    originalSource?: string;
+    confidence?: number;
   }): { id: number; imported: boolean } {
     try {
       const run = this.db.transaction(() => {
@@ -366,6 +417,7 @@ export class L3NodesRepo implements IL3NodesRepo {
           .get(input.l2NodeId, input.contentHash) as L3NodeRow | undefined;
 
         if (existing) {
+          this.addAuthorship(existing, input);
           return { id: existing.id, imported: false };
         }
         const detached = this.reattachCard(input);
@@ -377,8 +429,9 @@ export class L3NodesRepo implements IL3NodesRepo {
             `INSERT INTO ${SchemaTables.L3_NODES}
                (${SchemaColumns.L2_NODE_ID}, title, content, node_type, source_commits,
                 initial_source_commits, ai_generated, source, ${SchemaColumns.CONTENT_HASH},
-                extraction_model, source_files, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, 1, '${L3_IMPORT_SOURCE}', ?, ?, ?, ?)`,
+                extraction_model, source_files, created_at, commit_hash,
+                original_source, confidence)
+             VALUES (?, ?, ?, ?, ?, ?, 1, '${L3_IMPORT_SOURCE}', ?, ?, ?, ?, ?, ?, ?)`,
           )
           .run(
             input.l2NodeId,
@@ -391,6 +444,9 @@ export class L3NodesRepo implements IL3NodesRepo {
             input.extractionModel,
             JSON.stringify(input.sourceFiles),
             input.createdAt,
+            input.sourceCommits[0] ?? null,
+            input.originalSource ?? null,
+            input.confidence ?? null,
           );
         // Mirrors `upsertDecision`'s identical write: signals `snapshot`'s `shouldSkipSnapshot`
         // (SnapshotWorkflow) that `l3_nodes` gained content this run, so a subsequent snapshot

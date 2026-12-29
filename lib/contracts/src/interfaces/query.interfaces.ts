@@ -104,6 +104,10 @@ export interface LocalQueryResultL3Entry {
   nodeType?: string;
   /** Who authored the decision (`analyze` pipeline / `agent-authored` / `git-import`). */
   source?: string;
+  /** Who wrote a `git-import` decision where it comes from; absent when its card does not say. */
+  originalSource?: string;
+  /** True when its file is no longer in the graph: deleted, renamed or left out. */
+  isFileGone?: boolean;
   confidence?: number | null;
   /** HEAD sha stamped when the decision was written; null on unborn/headless-HEAD writes. */
   commitHash?: string | null;

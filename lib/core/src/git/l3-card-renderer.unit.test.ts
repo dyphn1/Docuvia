@@ -162,8 +162,24 @@ describe("renderL3Card / parseL3Card", () => {
       extraction_model: "gpt-4o-mini",
       source_files: ["src/a.ts"],
       created_at: "2024-01-01T00:00:00.000Z",
+      authored_by: makeL3().source,
+      confidence: makeL3().confidence,
       content: "All I/O paths use async/await.",
     });
+  });
+
+  // TDD-SOURCE: issue #780
+  it("[boundary] says who wrote an imported decision, and nothing when that is not known", () => {
+    const cardOf = (row: Parameters<typeof makeL3>[0]) =>
+      parseL3Card(renderL3Card(makeL3(row), "knowledge/src/a.ts.md"));
+    const imported = { source: "git-import", confidence: 0.4 };
+    expect(cardOf({ ...imported, original_source: "analyze" })).toMatchObject({
+      authored_by: "analyze",
+      confidence: 0.4,
+    });
+    const unknown = cardOf({ ...imported, original_source: null });
+    expect(unknown).not.toHaveProperty("authored_by");
+    expect(unknown).not.toHaveProperty("confidence");
   });
 
   it("falls back to source_commits when initial_source_commits is null (pre-migration row)", () => {

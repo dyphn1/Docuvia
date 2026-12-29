@@ -28,7 +28,8 @@ construction — the only property that matters once the merge strategy (§2) is
 
 **L3DIST-002 — Card body contains only fields that are immutable after creation.**
 Frontmatter: `content_hash`, `node_type`, `title`, `l2_path`, `source_commits` (frozen at
-first-insert value), `extraction_model`, `source_files`, `created_at`. Body: `content`. This is what
+first-insert value), `extraction_model`, `source_files`, `created_at`, and since #780 `authored_by` (the `source` where it
+was written) and `confidence`, both left out when unknown. Body: `content`. This is what
 makes repeated snapshots byte-identical → same git blob SHA → true idempotency (§5b). Any field
 that mutates on re-analysis must not be in the file.
 

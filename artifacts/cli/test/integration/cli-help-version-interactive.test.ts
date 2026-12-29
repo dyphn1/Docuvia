@@ -130,10 +130,27 @@ describe("docuvia --interactive / -i (IFCE-004 opt-in)", () => {
   it(
     "warns and still completes non-interactively when a command's -i has no usable TTY behind it (regression: must not hang)",
     async () => {
-      const result = await sandbox.runCli(["init", "-i"], { reject: false });
+      const result = await sandbox.runCli(["query", "hello", "-i"], {
+        reject: false,
+      });
 
       expect(result.stderr).toContain("--interactive was requested");
       expect(result.stderr).toContain("continuing non-interactively");
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  // TDD-SOURCE: issue #771 `init -i` wrote every integration when nobody could choose
+  it(
+    "[error-handling] init -i writes nothing when nobody can be asked",
+    async () => {
+      const result = await sandbox.runCli(["init", "-i"], { reject: false });
+
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toContain("Nothing was written");
+      for (const file of [".docuvia", ".claude", ".cursor", "AGENTS.md"]) {
+        expect(existsSync(resolve(sandbox.dir, file))).toBe(false);
+      }
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );

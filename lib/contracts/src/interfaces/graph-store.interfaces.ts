@@ -138,6 +138,9 @@ export type ValidityStatus =
 
 /** Who wrote a decision: the LLM pipeline, an agent (word for word), or a card from the
  *  knowledge branch. */
+/** `l3_nodes.source` of a decision that came from the knowledge branch. */
+export const L3_IMPORT_SOURCE = "git-import";
+
 export const L3DecisionSources = {
   ANALYZE: "analyze",
   AGENT_AUTHORED: "agent-authored",
@@ -163,6 +166,9 @@ export interface L3NodeRow {
   verified_until_commit: string | null;
   validity_status: ValidityStatus;
   source: string;
+  /** The `source` that an imported decision (`git-import`) had where it was written (#780); null
+   *  when it was written here, or its card does not say. */
+  original_source?: string | null;
   content_hash: string | null;
   /** LLM model id used for extraction (e.g. `gpt-4o-mini`) — null on rows inserted before this column existed, or when the extraction path never set it. */
   extraction_model: string | null;
@@ -375,6 +381,8 @@ export interface IL3NodesRepo {
   reattachDetached?(): number;
   /** How many decisions `reattachDetached` would repair. */
   countReattachable?(): number;
+  /** Valid decisions of which no source file is in the graph any more (#767). */
+  listWithoutFile?(): { id: number; title: string }[];
   /** Stores a decision. Same type, title and text as an existing one: counts it, adds the
    *  commit, and keeps who wrote it first. Otherwise a new row. */
   upsertDecision(input: {
@@ -406,6 +414,9 @@ export interface IL3NodesRepo {
     extractionModel: string | null;
     sourceFiles: string[];
     createdAt: string;
+    /** `source` and `confidence` where it was written; not on cards from before #780. */
+    originalSource?: string;
+    confidence?: number;
   }): { id: number; imported: boolean };
   /** `active` while the lines still belong to a commit of the decision, `garbage` when they do
    *  not (#68). */

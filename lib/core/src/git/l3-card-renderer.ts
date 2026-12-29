@@ -4,7 +4,11 @@ import type {
   NodeLinkRow,
   SavableDecision,
 } from "@workspace/contracts";
-import { LinkTypes, splitNodeKey } from "@workspace/contracts";
+import {
+  L3_IMPORT_SOURCE,
+  LinkTypes,
+  splitNodeKey,
+} from "@workspace/contracts";
 import { GitConstants } from "@workspace/contracts";
 
 /** Extension applied to every rendered L2 markdown file (mirrors `snapshot-renderer.service.ts`'s own constant of the same purpose). */
@@ -242,10 +246,25 @@ export interface L3CardFrontmatter {
   extraction_model: string | null;
   source_files: string[];
   created_at: string;
+  /** Who wrote it, and how sure they were. Absent on cards from before #780. */
+  authored_by?: string;
+  confidence?: number;
 }
 
 export interface ParsedL3Card extends L3CardFrontmatter {
   content: string;
+}
+
+function authorship(
+  row: L3NodeRow,
+): Pick<L3CardFrontmatter, "authored_by" | "confidence"> {
+  const author =
+    row.source === L3_IMPORT_SOURCE ? row.original_source : row.source;
+  if (!author) return {};
+  return {
+    authored_by: author,
+    ...(row.confidence === null ? {} : { confidence: row.confidence }),
+  };
 }
 
 /**
@@ -272,6 +291,8 @@ export function renderL3Card(row: L3NodeRow, l2Path: string): string {
     extraction_model: row.extraction_model,
     source_files: parseJsonStringArray(row.source_files),
     created_at: row.created_at,
+    // Left out when unknown, so that an older card stays byte-identical.
+    ...authorship(row),
   };
   const body = row.content ?? "";
   return `---\n${JSON.stringify(frontmatter, null, 2)}\n---\n\n${body}\n`;

@@ -286,6 +286,10 @@ export const DOCTOR_MESSAGES = {
     "Every decision about a file in the graph is linked to it.",
   DETACHED_DECISIONS_FOUND: (count: number) =>
     `${count} decision(s) lost the link to their file, so impact leaves them out.`,
+  DECISIONS_WITHOUT_FILE: (titles: readonly string[]) =>
+    titles.length === 0
+      ? ""
+      : ` ${titles.length} decision(s) belong to files that are no longer in the graph: ${titles.slice(0, 5).join("; ")}${titles.length > 5 ? "; …" : ""}.`,
   DETACHED_DECISIONS_SUGGESTION:
     "Run `docuvia analyze --force` to link them again",
 

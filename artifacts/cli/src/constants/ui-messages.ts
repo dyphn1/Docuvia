@@ -24,6 +24,8 @@ export const UI_MESSAGES = {
     "init stopped, most likely because it needs more than 1 GB of memory. Starting over with Node's own limit.",
   CLI_CANNOT_ASK_BEFORE_DELETING: (command: string) =>
     `--interactive was requested, but there is no terminal to ask in. Nothing was deleted. To delete without questions, run \`docuvia ${command}\` without --interactive.`,
+  CLI_CANNOT_ASK_BEFORE_INIT:
+    "--interactive was requested, but there is no terminal to ask in. Nothing was written. To set up without questions, run `docuvia init` without --interactive; `--platform=claude,codex` picks the integrations.",
   CLI_INTERACTIVE_UNAVAILABLE:
     "--interactive was requested, but this session has no usable TTY (or is running under CI) -- continuing non-interactively.",
 
@@ -470,6 +472,7 @@ export const UI_MESSAGES = {
    *  (issue #68, provenance axis) — tells a human reading the default output who authored a
    *  decision and whether it is still considered valid. Rendered only when the entry carries
    *  provenance; omitted entirely otherwise. */
+  QUERY_L3_FILE_GONE: "its file is no longer in the graph",
   QUERY_L3_PROVENANCE: (parts: string[]) => ` (${parts.join(", ")})`,
   QUERY_UNKNOWN_STATUS: "unknown",
   QUERY_INCOMING_HEADER: "Incoming (callers/dependents)",

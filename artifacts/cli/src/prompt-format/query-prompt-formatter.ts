@@ -20,6 +20,8 @@ export const XML_TAGS = {
    *  attribute is rendered only when the entry actually carries the field, so legacy
    *  `{title, content}` fixtures and vanished-row fallbacks keep the old bare-tag shape. */
   L3_SOURCE_MID: '" source="',
+  L3_AUTHORED_BY_MID: '" authored_by="',
+  L3_FILE_GONE_MID: '" file_in_graph="no',
   L3_CONFIDENCE_MID: '" confidence="',
   L3_COMMIT_MID: '" commit="',
   L3_CREATED_AT_MID: '" created_at="',
@@ -53,11 +55,14 @@ export const XML_TAGS = {
 function buildL3OpenTag(l3: LocalQueryResult["l3"][number]): string {
   let tag = XML_TAGS.L3_START_PREFIX + l3.title;
   if (l3.source) tag += XML_TAGS.L3_SOURCE_MID + l3.source;
+  if (l3.originalSource)
+    tag += XML_TAGS.L3_AUTHORED_BY_MID + escapeXml(l3.originalSource);
   if (l3.confidence !== undefined && l3.confidence !== null)
     tag += XML_TAGS.L3_CONFIDENCE_MID + String(l3.confidence);
   if (l3.commitHash) tag += XML_TAGS.L3_COMMIT_MID + l3.commitHash;
   if (l3.createdAt) tag += XML_TAGS.L3_CREATED_AT_MID + l3.createdAt;
   if (l3.validityStatus) tag += XML_TAGS.L3_VALIDITY_MID + l3.validityStatus;
+  if (l3.isFileGone) tag += XML_TAGS.L3_FILE_GONE_MID;
   if (l3.recordedOn)
     tag += XML_TAGS.L3_RECORDED_ON_MID + escapeXml(l3.recordedOn);
   return tag + XML_TAGS.L3_START_SUFFIX;

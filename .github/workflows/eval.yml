@@ -99,7 +99,7 @@ jobs:
           marker='<!-- docuvia:impact-honesty -->'
           { echo "$marker"; cat "$summary"; } > "$RUNNER_TEMP/comment.md"
           previous="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
-            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | sed -n 1p)"
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and ((.body // \"\") | startswith(\"$marker\"))) | .id" | sed -n 1p)"
           if [ -n "$previous" ]; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$previous" \
               -F "body=@$RUNNER_TEMP/comment.md" --silent

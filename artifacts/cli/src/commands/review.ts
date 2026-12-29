@@ -107,14 +107,7 @@ function printImpact(result: ReviewResult): void {
   const confirmed = result.affectedNodes
     .flatMap((node) => node.impactedBy)
     .filter((entry) => !isGuess(entry)).length;
-  if (result.riskLevel === RiskLevels.CRITICAL) {
-    ui.error(result.analysis);
-  } else if (result.riskLevel === RiskLevels.HIGH) {
-    ui.warn(result.analysis);
-  } else {
-    ui.log(result.analysis);
-  }
-
+  ui.log(result.analysis);
   if (confirmed > 0) {
     ui.log(TEXT.confirmed(confirmed));
   } else if (result.riskLevel === RiskLevels.MEDIUM) {

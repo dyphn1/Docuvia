@@ -70,6 +70,29 @@ describe("reviewCommand", () => {
     expect(output.match(/Risk level: LOW/g)).toHaveLength(1);
   });
 
+  it("[boundary] prints the whole summary on stdout when the risk is high", async () => {
+    const analysis = "Base: main\nFiles changed: 1\nRisk level: CRITICAL";
+    mockReview.mockResolvedValue({
+      baseRef: "main",
+      filesChanged: [{ file: "src/a.ts", status: "modified" }],
+      unconfirmedCount: 0,
+      brief: EMPTY_BRIEF,
+      affectedNodes: [
+        {
+          file: "src/a.ts",
+          impactedBy: [{ name: "src/b.ts", type: "module" }],
+        },
+      ],
+      riskLevel: "CRITICAL",
+      analysis,
+    });
+
+    await reviewCommand("main");
+
+    expect(ui.log).toHaveBeenCalledWith(analysis);
+    expect(ui.error).not.toHaveBeenCalled();
+  });
+
   it("prints L3 'why' data for an impacted node that carries it", async () => {
     mockReview.mockResolvedValue({
       baseRef: "main",

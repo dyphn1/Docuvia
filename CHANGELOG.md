@@ -2,6 +2,13 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.40.1](https://github.com/dyphn1/Docuvia/compare/v1.40.0...v1.40.1) (2026-12-29)
+
+### Bug Fixes
+
+- keep decisions that are recorded in a worktree ([816e18f](https://github.com/dyphn1/Docuvia/commit/816e18fc7c3c00f40d33624d1d144397a8742033)), closes [#790](https://github.com/dyphn1/Docuvia/issues/790) [#773](https://github.com/dyphn1/Docuvia/issues/773)
+- load decisions of other worktrees without waiting or leaking ([ed32faf](https://github.com/dyphn1/Docuvia/commit/ed32faf346a425c899a3ef2d1742a41797e48c52))
+
 # [1.40.0](https://github.com/dyphn1/Docuvia/compare/v1.39.11...v1.40.0) (2026-12-29)
 
 ### Bug Fixes

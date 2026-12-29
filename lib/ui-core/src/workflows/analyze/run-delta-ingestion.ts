@@ -1,4 +1,10 @@
 import crypto from "node:crypto";
+import {
+  findMoves,
+  pairByDeclarations,
+  readDeclarations,
+  type Moves,
+} from "./find-moved-files.js";
 import { DocuviaError, ErrorCodes } from "@workspace/contracts";
 import {
   docuviaFactory,
@@ -196,10 +202,17 @@ export async function runDeltaIngestion(deps: {
       tierBEntries,
       tierCEntries,
       changedBytes,
-      renames: changedEntries.flatMap(({ status, file, oldFile }) =>
-        status === ChangedFileStatuses.RENAMED && oldFile
-          ? [{ file, oldFile }]
-          : [],
+      moves: findMoves(
+        changedEntries,
+        new Map(
+          store.files
+            .getAllHashes()
+            .map(({ filePath, contentHash }) => [filePath, contentHash]),
+        ),
+        new Map(filesToParse.map(({ file, hash }) => [file, hash])),
+      ),
+      added: changedEntries.flatMap(({ status, file }) =>
+        status === ChangedFileStatuses.ADDED ? [file] : [],
       ),
     });
     failures = persisted.failures;
@@ -511,7 +524,8 @@ async function persistDelta(
     tierBEntries: TierBQueueEntry[];
     tierCEntries: TierCQueueEntry[];
     changedBytes: number;
-    renames: { file: string; oldFile: string }[];
+    moves: Moves;
+    added: string[];
   },
 ): Promise<{ failures: AstParseFailure[]; filesParsed: number }> {
   const filesToPersist = await prepareDeltaFiles(deps, work);
@@ -526,14 +540,20 @@ async function persistDelta(
     ...work.pathsToRetire,
     ...filesToPersist.map(({ file }) => file),
   ]);
-  for (const { oldFile, file } of work.renames) {
-    deps.store.l3?.renameSourceFile?.(oldFile, file);
-  }
+  const deleted = readDeclarations(
+    deps.store.graph,
+    [...work.pathsToRetire].filter((file) => !work.moves.has(file)),
+  );
+  await moveDecisions(deps.store, work.moves);
   await retireDeltaPaths(deps, work.pathsToRetire);
   const { failures, callResolutionByFile = {} } = await parseDeltaFiles(
     deps,
     filesToPersist,
     work.pathsToRetire,
+  );
+  await moveDecisions(
+    deps.store,
+    pairByDeclarations(deleted, readDeclarations(deps.store.graph, work.added)),
   );
   // A caller can itself pass on names to further files. Ends, because no file is parsed twice.
   for (;;) {
@@ -561,6 +581,14 @@ async function persistDelta(
   );
   await commitDeltaMetadata(deps, work, failures);
   return { failures, filesParsed: filesToPersist.length };
+}
+
+async function moveDecisions(store: IGraphStore, moves: Moves): Promise<void> {
+  if (moves.size === 0) return;
+  await store.withWriteLock(() => {
+    store.l3?.renameSourceFiles?.(moves);
+    store.l3?.reattachDetached?.();
+  });
 }
 
 /** Marks the update as started, and tells whether the last one did not reach its end. */

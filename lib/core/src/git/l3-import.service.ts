@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { IGitProvider, IGraphStore, ILogger } from "@workspace/contracts";
-import { createNoopLogger } from "@workspace/contracts";
+import { DECISIONS_JUDGED_UP_TO, createNoopLogger } from "@workspace/contracts";
 import { GitConstants } from "@workspace/contracts";
 import { createDecisionReach } from "./decision-reach.js";
 import { GitMessages } from "./git-constants.js";
@@ -94,6 +94,11 @@ function importCard(
     createdAt: card.created_at,
     originalSource: card.authored_by,
     confidence: card.confidence,
+    // From a file that anybody can edit.
+    anchorRanges: Array.isArray(card.anchor_ranges)
+      ? card.anchor_ranges
+      : undefined,
+    isObsolete: card.is_obsolete === true,
   }).imported;
 }
 
@@ -125,7 +130,7 @@ export async function readNewDecisions(
 ): Promise<ParsedL3Card[]> {
   const known = new Set([
     ...store.l3.getAllExportable().map((row) => row.content_hash),
-    ...(store.l3.getGarbageHashes?.() ?? []),
+    ...(store.l3.getAllObsolete?.() ?? []).map((row) => row.content_hash),
   ]);
   const cardPaths = await git.listFilesAtRef(
     cwd,
@@ -164,8 +169,21 @@ async function reachedOnly(
 export function importNewDecisions(
   store: IGraphStore,
   cards: readonly ParsedL3Card[],
+  headSha: string,
 ): void {
   for (const card of cards) importCard(store, card, new Map());
+  startJudging(store, cards, headSha);
+}
+
+/** The first pass over the decisions only notes where it starts. These need one that compares. */
+function startJudging(
+  store: IGraphStore,
+  cards: readonly ParsedL3Card[],
+  headSha: string | undefined,
+): void {
+  const key = DECISIONS_JUDGED_UP_TO;
+  if (!headSha || cards.length === 0) return;
+  if (!store.meta.get(key)) store.meta.set(key, headSha);
 }
 
 /**
@@ -229,6 +247,7 @@ export async function importL3CardsFromKnowledgeBranch(
   const imported = reached.filter((card) =>
     importCard(store, card, nodeKeyByL2Path),
   ).length;
+  startJudging(store, reached, await git.getHeadSha(cwd));
 
   logger.info(GitMessages.IMPORTED_L3_CARDS, {
     cardsFound: cardPaths.length,

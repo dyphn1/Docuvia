@@ -28,6 +28,8 @@ Derive L3 validity from git truth — a deterministic `git blame` judgment run a
 
 > **Amended 2026-12-25 (issue #587).** The mechanism is now content, not blame. Blame discarded decisions whose code never changed: a rebase, squash or amend replaces the commit sha, and lines inserted above a region shift the stored line numbers. Each anchor now stores fingerprints of its lines, and a decision is alive while at least 10% of them are still in the file at `HEAD`, counted over all of its anchors. Rows written earlier are read back from their own commit. Below that share, the decision still stands while a function its region touches keeps its name and parameters: the feature is the same, and a new body is an internal change (owner decision, issue #612). When either side cannot be read, the status does not change to `garbage`. `garbage` rows are judged again on every pass, so wrongly discarded ones return. The rest of this record stands; where it says "blame", read "content".
 
+> **Amended 2026-12-29 (issue #747).** A decision without a region is judged by its whole files as they were at its commit, with the same rule; before, it was skipped (owner decision). Decisions recorded directly have no region, and they were 126 of the 133 in this repository. An obsolete decision stays on the knowledge branch and its card says so; before, `snapshot` removed it, and a wrong judgment was final for every new clone. Each clone judges imported decisions itself.
+
 **Authority rule (single signal unifying all cases):** _does the decision's source commit still own the lines it describes?_
 
 - Three states re-keyed on the merge result rather than GRPH-002's approval flow: `pending` (not yet observed merged), `active` (blame still attributes the lines), `garbage` (dead/superseded — demoted, excluded from export, but kept queryable with an explicit `validity` attribute so regressions remain auditable).
@@ -56,6 +58,9 @@ Derive L3 validity from git truth — a deterministic `git blame` judgment run a
 - An imported decision keeps `source=git-import` and says next to it who wrote it (`authored_by`), at
   which commit and with what confidence (#780, 2026-12-29). Cards from before that say nothing, and
   neither does the output.
+- The card of a decision carries its region anchors (#747, 2026-12-29), and every clone judges an
+  imported one against its own `HEAD`, also once when it is new there. `snapshot` runs the pass before
+  it packs. The cursor is set when the first decision is written or imported.
 - Provenance reaches every consumer, letting agents weigh agent-authored self-reports differently from git-imported facts.
 - Known limitations, documented rather than hidden: v1 blame does not track renames (a moved file can mis-judge); NULL-anchor rows fall back to being skipped; boundary commits report real shas; `--flush-staged-l3` warnings land in the post-commit log because the flush runs backgrounded.
 - Future work: rename-aware blame; a file-level fallback policy for unanchored legacy rows; ramp measurement of how fast L3 density becomes useful on an existing codebase now that provenance flows end-to-end.

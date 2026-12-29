@@ -1270,14 +1270,13 @@ describe("KnowledgeGitService.packSnapshotToKnowledgeBranch()", () => {
     );
   });
 
-  it("[state-diff] keeps every decision that the graph lacks, but no obsolete ones", async () => {
+  it("[state-diff] keeps every decision that the graph lacks", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "carry-over-"));
     try {
       fs.mkdirSync(path.join(dir, "knowledge"));
       fs.writeFileSync(path.join(dir, "knowledge/here.ts.md"), "");
       const files: Record<string, string> = {
         gone: "knowledge/gone.ts.md",
-        obsolete: "knowledge/gone.ts.md",
         here: "knowledge/here.ts.md",
       };
       const git = makeMockGitProvider({
@@ -1297,10 +1296,6 @@ describe("KnowledgeGitService.packSnapshotToKnowledgeBranch()", () => {
       await new KnowledgeGitService(git).packSnapshotToKnowledgeBranch(
         "/workspace",
         dir,
-        undefined,
-        undefined,
-        undefined,
-        ["obsolete"],
       );
 
       expect(fs.readdirSync(path.join(dir, "knowledge/_l3"))).toEqual([

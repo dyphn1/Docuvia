@@ -434,6 +434,7 @@ export {
   HASH_ALGO_MD5,
 } from "./constants/encoding.js";
 export {
+  DECISIONS_JUDGED_UP_TO,
   GIT_DEFAULT_REMOTE_NAME,
   GitConstants,
 } from "./constants/git-conventions.js";

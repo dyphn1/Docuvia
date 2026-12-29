@@ -17,7 +17,7 @@ const OWNER_ONLY = 0o600;
 /**
  * A new snapshot replaces the whole branch, and it only has decisions about files of this checkout.
  * All others (about a file that was deleted here, or made on a branch that is not merged) exist
- * nowhere else, so they are copied from the last snapshot. Only outdated ones are left out.
+ * nowhere else, so they are copied from the last snapshot.
  */
 export async function carryOverDecisions(
   git: Pick<
@@ -27,9 +27,7 @@ export async function carryOverDecisions(
   cwd: string,
   branchName: string,
   snapshotDir: string,
-  obsoleteHashes: readonly string[] = [],
 ): Promise<void> {
-  const obsolete = new Set(obsoleteHashes);
   const tip = await git.getBranchTipSha(cwd, branchName);
   if (!tip) return;
   const cards = await git.listFilesAtRef(
@@ -48,9 +46,7 @@ export async function carryOverDecisions(
         GitMessages.decisionNotReadable(cardPath),
       );
     }
-    const card = parseL3Card(raw);
-    if (card && obsolete.has(card.content_hash)) continue;
-    if (!card) continue;
+    if (!parseL3Card(raw)) continue;
     await fs.mkdir(path.dirname(target), { recursive: true });
     await fs.writeFile(target, raw, {
       encoding: UTF8_ENCODING,

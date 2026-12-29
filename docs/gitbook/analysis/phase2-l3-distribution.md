@@ -53,7 +53,8 @@ commit of the card is only on a branch that is not merged, unless everything tha
 changed has arrived with other commits (squash, rebase). When no branch has the commit any more, the
 decision is shown: the branch was deleted or rewritten, mostly after a merge, and nothing could show
 it later. So a decision of an abandoned branch shows up once that branch is deleted. A decision whose file is gone
-is loaded without a link, and `query` says so. A snapshot leaves out outdated decisions only.
+is loaded without a link, and `query` says so. A snapshot never
+leaves one out; the card of an outdated one says so.
 
 ## 2. Merge strategy
 

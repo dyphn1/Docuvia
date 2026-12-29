@@ -298,3 +298,7 @@ export const GitConstants = {
    *  others. */
   DEFAULT_TIER_C_MAX_ITEM_FAILURES: 3,
 } as const;
+
+/** Where `docuvia_meta` has the source commit up to which decisions were compared with the code
+ *  (GRPH-007). The first pass only sets it, so it is set as soon as there is a decision. */
+export const DECISIONS_JUDGED_UP_TO = "l3ValidityJudgedSha";

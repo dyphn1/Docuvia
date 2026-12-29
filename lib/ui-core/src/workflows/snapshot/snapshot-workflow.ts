@@ -13,6 +13,7 @@ import { appendSnapshotLogLine } from "./snapshot-log-writer.js";
 import type { SnapshotResult } from "./snapshot-result.js";
 import { resolveDbPath } from "../../utils/resolve-db-path.js";
 import { finalizePendingTierBBatch } from "./finalize-pending-tier-b-batch.js";
+import { runL3ValidityPass } from "../sync-knowledge/judge-l3-validity.js";
 import { packCurrentGraphOntoKnowledgeBranch } from "./pack-current-graph.js";
 
 /**
@@ -110,6 +111,23 @@ export class SnapshotWorkflow {
     );
   }
 
+  /** Or a decision about code that is gone comes back after another clone removed it (#747). */
+  private async judgeDecisions(store: IGraphStore): Promise<void> {
+    const { workspaceRoot, logger } = this;
+    try {
+      await runL3ValidityPass({
+        workspaceRoot,
+        store,
+        git: docuviaFactory.resolve(TOKENS.GitProvider),
+        parser: docuviaFactory.resolve(TOKENS.AstProcessor, { logger }),
+      });
+    } catch (error) {
+      logger.warn(SNAPSHOT_MESSAGES.DECISIONS_NOT_JUDGED, {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
   /** @param options.force also packs a graph that did not change: it can hold newer decisions. */
   public async execute(
     options: { force?: boolean } = {},
@@ -163,6 +181,8 @@ export class SnapshotWorkflow {
           markdownFilesWritten: 0,
         };
       }
+
+      await this.judgeDecisions(store);
 
       const renderResult = await packCurrentGraphOntoKnowledgeBranch(
         workspaceRoot,

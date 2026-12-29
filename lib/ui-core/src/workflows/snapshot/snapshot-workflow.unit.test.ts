@@ -327,8 +327,6 @@ describe("SnapshotWorkflow.execute()", () => {
       expect.any(String),
       undefined,
       undefined,
-      undefined,
-      undefined,
     );
     expect(result).toEqual(renderResult);
     // 2, not 1: the main render/pack store open, plus finalizePendingTierBBatch's own separate

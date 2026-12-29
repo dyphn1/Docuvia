@@ -129,14 +129,13 @@ export class L3NodesRepo implements IL3NodesRepo {
     }
   }
 
-  getGarbageHashes(): string[] {
+  getAllObsolete(): L3NodeRow[] {
     try {
       return this.db
         .prepare(
-          `SELECT content_hash FROM ${SchemaTables.L3_NODES} WHERE validity_status = '${ValidityStatuses.GARBAGE}' AND content_hash IS NOT NULL`,
+          `SELECT * FROM ${SchemaTables.L3_NODES} WHERE validity_status = '${ValidityStatuses.GARBAGE}'`,
         )
-        .pluck()
-        .all() as string[];
+        .all() as L3NodeRow[];
     } catch (err) {
       throw DocuviaError.wrap(
         ErrorCodes.DB_QUERY_FAILED,
@@ -151,7 +150,7 @@ export class L3NodesRepo implements IL3NodesRepo {
     try {
       return this.db
         .prepare(
-          `SELECT * FROM ${SchemaTables.L3_NODES} WHERE anchor_ranges IS NOT NULL`,
+          `SELECT * FROM ${SchemaTables.L3_NODES} WHERE anchor_ranges IS NOT NULL OR source_files IS NOT NULL`,
         )
         .all() as L3NodeRow[];
     } catch (err) {
@@ -382,8 +381,8 @@ export class L3NodesRepo implements IL3NodesRepo {
            (${SchemaColumns.L2_NODE_ID}, title, content, node_type, source_commits,
             initial_source_commits, ai_generated, source, ${SchemaColumns.CONTENT_HASH},
             extraction_model, source_files, created_at, commit_hash,
-            original_source, confidence)
-         VALUES (?, ?, ?, ?, ?, ?, 1, '${L3_IMPORT_SOURCE}', ?, ?, ?, ?, ?, ?, ?)`,
+            original_source, confidence, anchor_ranges, validity_status)
+         VALUES (?, ?, ?, ?, ?, ?, 1, '${L3_IMPORT_SOURCE}', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         l2NodeId,
@@ -399,6 +398,8 @@ export class L3NodesRepo implements IL3NodesRepo {
         input.sourceCommits[0] ?? null,
         input.originalSource ?? null,
         input.confidence ?? null,
+        input.anchorRanges ? JSON.stringify(input.anchorRanges) : null,
+        input.isObsolete ? ValidityStatuses.GARBAGE : ValidityStatuses.PENDING,
       );
     // Mirrors `upsertDecision`'s identical write: signals `snapshot`'s `shouldSkipSnapshot`
     // (SnapshotWorkflow) that `l3_nodes` gained content this run, so a subsequent snapshot
@@ -414,21 +415,26 @@ export class L3NodesRepo implements IL3NodesRepo {
     return { id: Number(result.lastInsertRowid), imported: true };
   }
 
-  renameSourceFile(oldPath: string, newPath: string): void {
+  renameSourceFiles(newPathByOldPath: ReadonlyMap<string, string>): void {
     const rows = this.db
       .prepare(
         `SELECT id, source_files, anchor_ranges FROM ${SchemaTables.L3_NODES}
          WHERE json_valid(source_files)
-           AND EXISTS (SELECT 1 FROM json_each(source_files) WHERE value = ?)`,
+           AND EXISTS (
+             SELECT 1 FROM json_each(source_files)
+             WHERE value IN (SELECT value FROM json_each(?))
+           )`,
       )
-      .all(oldPath) as Pick<
+      .all(JSON.stringify([...newPathByOldPath.keys()])) as Pick<
       L3NodeRow,
       "id" | "source_files" | "anchor_ranges"
     >[];
     const update = this.db.prepare(
-      `UPDATE ${SchemaTables.L3_NODES} SET source_files = ?, anchor_ranges = ? WHERE id = ?`,
+      `UPDATE ${SchemaTables.L3_NODES}
+       SET ${SchemaColumns.L2_NODE_ID} = ${NO_NODE_ID}, source_files = ?, anchor_ranges = ?
+       WHERE id = ?`,
     );
-    const renamed = (file: string) => (file === oldPath ? newPath : file);
+    const renamed = (file: string) => newPathByOldPath.get(file) ?? file;
     for (const row of rows) {
       const files = JSON.parse(row.source_files!) as string[];
       const ranges = row.anchor_ranges
@@ -483,6 +489,8 @@ export class L3NodesRepo implements IL3NodesRepo {
     createdAt: string;
     originalSource?: string;
     confidence?: number;
+    anchorRanges?: L3AnchorRange[];
+    isObsolete?: boolean;
   }): { id: number; imported: boolean } {
     try {
       const run = this.db.transaction(() => {

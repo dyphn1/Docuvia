@@ -43,7 +43,7 @@ CREATE TABLE call_site_resolutions_new (
       AND (
         selected_target_node_key IS NULL
         OR (
-          verification_status IN ('verified', 'corrected')
+          verification_status = 'verified'
           AND selected_target_node_key = verified_target_node_key
         )
       )
@@ -51,7 +51,7 @@ CREATE TABLE call_site_resolutions_new (
   ),
   CHECK (
     verification_status != 'corrected'
-    OR (selected_target_node_key IS NOT NULL AND selected_target_node_key = verified_target_node_key)
+    OR (resolution_class = 'proven' AND selected_target_node_key = verified_target_node_key)
   ),
   CHECK (
     (verification_status = 'unverified' AND verified_target_node_key IS NULL)
@@ -72,7 +72,7 @@ SELECT
   resolution_class, selected_target_node_key, confidence, resolver, rule_signature,
   dependency_fingerprint,
   CASE WHEN verification_status = 'contradicted'
-            AND selected_target_node_key IS NOT NULL
+            AND resolution_class = 'proven'
             AND selected_target_node_key = verified_target_node_key
        THEN 'corrected' ELSE verification_status END,
   verified_target_node_key, is_stale, updated_at

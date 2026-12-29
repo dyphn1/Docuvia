@@ -86,7 +86,7 @@ Daniel decided to add `corrected` because `contradicted` was too wide. A languag
 
 A server that finds nothing has refuted nothing. No current writer sets `contradicted`. A correction keeps the original class, observation and rule quarantine. Stale calls remain possible.
 
-Version 1 snapshots use `contradicted` for a correction because older readers discard all call resolutions on an unknown status. Readers recover `corrected` when both target keys are present and equal.
+Version 1 snapshots use `contradicted` for a correction because older readers discard all call resolutions on an unknown status. Only a proven call can be corrected, so readers recover `corrected` from a proven call whose two target keys are equal.
 
 ## Certification gate
 

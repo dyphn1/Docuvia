@@ -485,6 +485,11 @@ describe("applyMigrations", () => {
     ).toThrow(/CHECK/);
     expect(() =>
       db.exec(
+        "UPDATE call_site_resolutions SET resolution_class='ambiguous' WHERE verification_status='corrected'",
+      ),
+    ).toThrow(/CHECK/);
+    expect(() =>
+      db.exec(
         "UPDATE call_site_resolutions SET verified_target_node_key=NULL WHERE call_site_key='site'",
       ),
     ).toThrow(/CHECK/);

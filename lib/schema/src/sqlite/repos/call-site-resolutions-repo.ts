@@ -1457,13 +1457,6 @@ function validateSelectionAndConfidence(
   validateResolutionConfidence(resolution);
 }
 
-function isConfirmedStatus(status: CallSiteVerificationStatus): boolean {
-  return (
-    status === CallSiteVerificationStatuses.VERIFIED ||
-    status === CallSiteVerificationStatuses.CORRECTED
-  );
-}
-
 function validateSelectedTarget(resolution: CallSiteResolutionRecord): void {
   const hasSelectedTarget =
     resolution.selectedTargetNodeKey !== null &&
@@ -1471,9 +1464,8 @@ function validateSelectedTarget(resolution: CallSiteResolutionRecord): void {
   const classRequiresSelection =
     resolution.resolutionClass === CallSiteResolutionClasses.PROVEN ||
     resolution.resolutionClass === CallSiteResolutionClasses.LIKELY;
-  const confirmed = isConfirmedStatus(resolution.verificationStatus);
   const hasVerifiedSelection =
-    confirmed &&
+    resolution.verificationStatus === CallSiteVerificationStatuses.VERIFIED &&
     hasSelectedTarget &&
     resolution.selectedTargetNodeKey === resolution.verifiedTargetNodeKey;
   if (
@@ -1511,10 +1503,11 @@ function validateVerification(resolution: CallSiteResolutionRecord): void {
   );
   if (
     resolution.verificationStatus === CallSiteVerificationStatuses.CORRECTED &&
-    resolution.selectedTargetNodeKey !== resolution.verifiedTargetNodeKey
+    (resolution.resolutionClass !== CallSiteResolutionClasses.PROVEN ||
+      resolution.selectedTargetNodeKey !== resolution.verifiedTargetNodeKey)
   ) {
     throw invalidInput(
-      "Corrected calls require matching selected and verified targets",
+      "Corrected calls are proven calls with matching selected and verified targets",
     );
   }
   if (

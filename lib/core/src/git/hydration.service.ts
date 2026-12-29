@@ -218,7 +218,8 @@ function isValidResolutionVerification(
   }
   if (
     value.verificationStatus === CallSiteVerificationStatuses.CORRECTED &&
-    value.selectedTargetNodeKey !== value.verifiedTargetNodeKey
+    (value.resolutionClass !== CallSiteResolutionClasses.PROVEN ||
+      value.selectedTargetNodeKey !== value.verifiedTargetNodeKey)
   )
     return false;
   return value.verificationStatus === CallSiteVerificationStatuses.UNVERIFIED
@@ -243,8 +244,7 @@ function isValidResolutionSelection(value: Record<string, unknown>): boolean {
   }
   return (
     !hasSelectedTarget ||
-    ((value.verificationStatus === CallSiteVerificationStatuses.VERIFIED ||
-      value.verificationStatus === CallSiteVerificationStatuses.CORRECTED) &&
+    (value.verificationStatus === CallSiteVerificationStatuses.VERIFIED &&
       value.selectedTargetNodeKey === value.verifiedTargetNodeKey)
   );
 }
@@ -374,7 +374,7 @@ function parseCallResolutionsJsonl(
   if (!rows.every(isSnapshotCallResolutionRow)) return undefined;
   const typedRows = (rows as SnapshotCallResolutionRow[]).map((row) =>
     row.verificationStatus === CallSiteVerificationStatuses.CONTRADICTED &&
-    row.selectedTargetNodeKey !== null &&
+    row.resolutionClass === CallSiteResolutionClasses.PROVEN &&
     row.selectedTargetNodeKey === row.verifiedTargetNodeKey
       ? { ...row, verificationStatus: CallSiteVerificationStatuses.CORRECTED }
       : row,

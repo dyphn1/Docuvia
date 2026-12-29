@@ -7,7 +7,7 @@ import {
   type IGraphStore,
 } from "@workspace/contracts";
 import { buildQualifiedBaseKey } from "./node-key.js";
-import { isCFile } from "./language-import-paths.js";
+import { isCFile, LanguageImportPaths } from "./language-import-paths.js";
 
 const DECLARATION = "declaration";
 const LINKAGE = "linkage_specification";
@@ -20,50 +20,99 @@ const HEADER = /\.(?:h|hh|hpp|hxx|cuh)$/i;
 export const BARE = "bare";
 const PREPROCESSOR = "preproc_";
 
-type Binding = { name: string; definition: boolean; external: boolean };
+const C_SOURCE = ".c";
+/** Their functions are called by the bare name only from the inside. */
+const SCOPES = new Set([
+  "namespace_definition",
+  "class_specifier",
+  "struct_specifier",
+]);
+const TEMPLATE = "template_declaration";
+const FIELD = "field_declaration";
+const BODY = "body";
+const NAME = "name";
+
+type Binding = {
+  name: string;
+  definition: boolean;
+  external: boolean;
+  /** In a class, namespace or template: a bare call in C++ may mean this one. */
+  scoped?: true;
+};
 export type CBindings = { cBindings?: Binding[] };
 
-// Only file-scope declarations, including those inside extern "C" and include guards.
+/** The functions that a file declares or defines, without a look into their bodies. */
 export function cBindings(root: Node): Binding[] {
-  const bindings: Binding[] = [];
-  for (const node of fileScope(root)) {
+  const bindings = new Map<string, Binding>();
+  for (const { node, scoped } of declarations(root, false)) {
     if (node.hasError) continue;
-    const name = functionName(node);
-    if (!name) continue;
-    bindings.push({
-      name: name.text,
+    const found = functionName(node);
+    if (!found) continue;
+    const binding: Binding = {
+      name: found.name,
       definition: node.type === Nodes.FUNCTION_DEFINITION,
       external: !node.namedChildren.some(
         (child) => child?.type === STORAGE && child.text === STATIC,
       ),
-    });
+      ...(scoped || found.qualified ? { scoped: true } : {}),
+    };
+    bindings.set(JSON.stringify(binding), binding);
   }
-  return bindings;
+  return [...bindings.values()];
 }
 
-function* fileScope(root: Node): Generator<Node> {
-  // Do not traverse function bodies to find declarations we would discard.
+const FUNCTION_NODES: ReadonlySet<string> = new Set([
+  DECLARATION,
+  FIELD,
+  Nodes.FUNCTION_DEFINITION,
+]);
+
+function* declarations(
+  root: Node,
+  scoped: boolean,
+): Generator<{ node: Node; scoped: boolean }> {
   for (const node of root.namedChildren) {
     if (!node) continue;
-    if (node.type === DECLARATION || node.type === Nodes.FUNCTION_DEFINITION)
-      yield node;
-    else if (
-      node.type === LINKAGE ||
-      node.type.startsWith(PREPROCESSOR) ||
-      root.type === LINKAGE
-    )
-      yield* fileScope(node);
+    if (FUNCTION_NODES.has(node.type)) yield { node, scoped };
+    else {
+      const inner = innerScope(node, root);
+      if (inner) yield* declarations(inner.node, scoped || inner.scoped);
+    }
   }
+}
+
+/** Where more declarations of the file are: in an include guard, `extern "C"`, a class or alike. */
+function innerScope(node: Node, parent: Node) {
+  if (SCOPES.has(node.type)) {
+    const body = node.childForFieldName(BODY);
+    return body && { node: body, scoped: true };
+  }
+  if (node.type === TEMPLATE) return { node, scoped: true };
+  const isTransparent =
+    node.type === LINKAGE ||
+    parent.type === LINKAGE ||
+    node.type.startsWith(PREPROCESSOR);
+  return isTransparent ? { node, scoped: false } : undefined;
+}
+
+/** `int **f()` and `int &f()` wrap the declarator of the function. */
+function functionDeclarator(node: Node) {
+  let inner = node.childForFieldName(DECLARATOR);
+  while (inner?.type === POINTER || inner?.type === REFERENCE) {
+    inner = inner.childForFieldName(DECLARATOR) ?? inner.firstNamedChild;
+  }
+  return inner?.type === Nodes.FUNCTION_DECLARATOR ? inner : undefined;
 }
 
 function functionName(node: Node) {
-  let fn = node.childForFieldName(DECLARATOR);
-  while (fn && (fn.type === POINTER || fn.type === REFERENCE)) {
-    fn = fn.childForFieldName(DECLARATOR) ?? fn.firstNamedChild;
+  let name = functionDeclarator(node)?.childForFieldName(DECLARATOR);
+  const qualified = name?.type === Nodes.QUALIFIED_IDENTIFIER;
+  while (name?.type === Nodes.QUALIFIED_IDENTIFIER) {
+    name = name.childForFieldName(NAME);
   }
-  if (fn?.type !== Nodes.FUNCTION_DECLARATOR) return;
-  const name = fn.childForFieldName(DECLARATOR);
-  return name?.type === Nodes.IDENTIFIER ? name : undefined;
+  const isName =
+    name?.type === Nodes.IDENTIFIER || name?.type === Nodes.FIELD_IDENTIFIER;
+  return name && isName ? { name: name.text, qualified } : undefined;
 }
 
 function bindingsOf(result: ParsedAstFileResult): Binding[] {
@@ -71,79 +120,53 @@ function bindingsOf(result: ParsedAstFileResult): Binding[] {
   return data.cBindings ?? [];
 }
 
-type Evidence = {
-  hash: string;
-  bindings: Binding[];
-  // The call-site table stores positions, but not the projected caller node.
-  callers?: [string, string][];
-};
+type Evidence = { hash: string; bindings: Binding[] };
 type Index = Map<string, Evidence>;
+/** Read only for the files that a change can affect. */
+export type FileUse = {
+  hash: string;
+  /** Called name and the node key of the caller. */
+  callers: [string, string][];
+  /** Each include as written, and the project file that it led to. */
+  includes: [string, string | null][];
+};
 
-function loadIndex(raw: string | undefined): Index {
-  if (!raw) return new Map();
+function parseRecord<T>(raw: string | undefined): T | undefined {
+  if (!raw) return undefined;
   try {
-    const rows: [string, Evidence][] = JSON.parse(raw);
-    if (
-      Array.isArray(rows) &&
-      rows.every(
-        ([file, row]) =>
-          typeof file === "string" &&
-          typeof row.hash === "string" &&
-          Array.isArray(row.bindings) &&
-          row.bindings.every(
-            (binding) =>
-              typeof binding.name === "string" &&
-              typeof binding.definition === "boolean" &&
-              typeof binding.external === "boolean",
-          ),
-      )
-    )
-      return new Map(rows);
-  } catch (error) {
-    if (!(error instanceof SyntaxError || error instanceof TypeError))
-      throw error;
+    return JSON.parse(raw) as T;
+  } catch {
+    return undefined;
   }
-  return new Map();
 }
 
-function loadCallers(raw: string | undefined, hash: string) {
-  if (!raw) return;
-  try {
-    const row: Evidence = JSON.parse(raw);
-    if (
-      row.hash === hash &&
-      Array.isArray(row.callers) &&
-      row.callers.every(
-        (pair) =>
-          Array.isArray(pair) &&
-          pair.length === 2 &&
-          pair.every((value) => typeof value === "string"),
-      )
-    )
-      return row.callers;
-  } catch (error) {
-    if (!(error instanceof SyntaxError || error instanceof TypeError))
-      throw error;
-  }
-  return undefined;
-}
+const loadIndex = (store: IGraphStore, key: string): Index =>
+  new Map(parseRecord<[string, Evidence][]>(store.meta.get(key)) ?? []);
+
+const useKey = (key: string, file: string) => `${key}/${file}`;
 
 function saveEvidence(
   store: IGraphStore,
   key: string,
   index: Index,
-  previous: Index,
+  uses: ReadonlyMap<string, FileUse>,
 ) {
-  const rows: [string, Evidence][] = [];
-  for (const [file, { hash, bindings, callers }] of index) {
-    rows.push([file, { hash, bindings }]);
-    if (callers && previous.get(file)?.callers !== callers)
-      store.meta.set(key + "/" + file, JSON.stringify({ hash, callers }));
+  for (const file of loadIndex(store, key).keys()) {
+    if (!index.has(file)) store.meta.delete?.(useKey(key, file));
   }
-  for (const file of previous.keys()) {
-    if (!index.has(file)) store.meta.delete?.(key + "/" + file);
+  for (const [file, use] of uses) {
+    store.meta.set(useKey(key, file), JSON.stringify(use));
   }
-  store.meta.set(key, JSON.stringify(rows));
+  store.meta.set(key, JSON.stringify([...index]));
+}
+
+/** For a graph that takes the place of the one that the record describes. */
+export function forgetCBindings(store: IGraphStore, projectId: number): void {
+  const key = GitConstants.META_KEY_C_BINDINGS_PREFIX + projectId;
+  for (const file of loadIndex(store, key).keys()) {
+    store.meta.delete?.(useKey(key, file));
+  }
+  store.meta.delete?.(key);
 }
 
 function changedNames(previous: Binding[], current: Binding[]) {
@@ -165,45 +188,54 @@ function changedNames(previous: Binding[], current: Binding[]) {
   return names;
 }
 
-function trackedEvidence(store: IGraphStore, key: string, complete: boolean) {
-  const previous = complete
-    ? new Map<string, Evidence>()
-    : loadIndex(store.meta.get(key));
+/** The files that are still in the graph as they were recorded. */
+function unchangedFiles(store: IGraphStore, previous: Index): Index {
   const index: Index = new Map();
-  for (const { filePath, contentHash } of complete
-    ? []
-    : store.files.getAllHashes()) {
-    if (!contentHash || !isCFile(filePath)) continue;
-    const cached = previous.get(filePath);
-    if (cached?.hash === contentHash) index.set(filePath, cached);
+  if (previous.size === 0) return index;
+  for (const { filePath, contentHash } of store.files.getAllHashes()) {
+    const row = previous.get(filePath);
+    if (row && row.hash === contentHash) index.set(filePath, row);
   }
-  return { index, previous };
+  return index;
 }
 
+/** The names whose meaning can differ for other files now. */
 function updateIndex(
   previous: Index,
   index: Index,
   files: Map<string, ParsedAstFileResult>,
 ) {
-  const names = new Set<string>();
-  for (const [file, { bindings }] of previous) {
-    if (!index.has(file))
-      for (const binding of bindings) names.add(binding.name);
-  }
   for (const [file, result] of files) {
-    const bindings = bindingsOf(result);
-    for (const name of changedNames(index.get(file)?.bindings ?? [], bindings))
+    index.set(file, { hash: result.hash, bindings: bindingsOf(result) });
+  }
+  const names = new Set<string>();
+  for (const file of new Set([...previous.keys(), ...index.keys()])) {
+    const [before, after] = [previous.get(file), index.get(file)];
+    if (before === after) continue;
+    for (const name of changedNames(
+      before?.bindings ?? [],
+      after?.bindings ?? [],
+    ))
       names.add(name);
-    index.set(file, { hash: result.hash, bindings, callers: [] });
   }
   return names;
 }
 
-/** Only changed bindings can invalidate another file's calls. Incoming links to
- * unchanged symbols are already reattached by node key in persistLocked. A graph without this
- * evidence is analyzed in full before it is updated. */
+type LinkChange = {
+  source: string;
+  linkType: string;
+  remove?: string;
+  add?: string;
+};
+
+/**
+ * What an update means for the C and C++ files that it does not parse again: only a changed
+ * declaration, or a header that came or went, can lead their calls elsewhere. A graph without this
+ * record is analyzed in full before it is updated.
+ */
 export function refreshCCallers(
   store: IGraphStore,
+  workspaceRoot: string,
   projectId: number,
   results: ParsedAstFileResult[],
   complete: boolean,
@@ -214,75 +246,118 @@ export function refreshCCallers(
       .map((result) => [result.file, result]),
   );
   const key = GitConstants.META_KEY_C_BINDINGS_PREFIX + projectId;
-  const { index, previous } = trackedEvidence(store, key, complete);
+  const previous: Index = complete ? new Map() : loadIndex(store, key);
+  const index = unchangedFiles(store, previous);
   const names = updateIndex(previous, index, files);
-  const changes: CallChange[] = [];
+  const uses = new Map<string, FileUse>();
+  const changes: LinkChange[] = [];
   if (!index.size && !previous.size)
-    return { files, index, changes, save: undefined };
-  if (!complete && names.size) {
-    const before = indexBindings(previous);
-    const after = indexBindings(index);
-    for (const file of store.callSites
-      .getByTargetFunctions(projectId, [...names])
-      .keys()) {
-      const row = index.get(file);
-      if (!row) continue;
-      row.callers ??= loadCallers(store.meta.get(key + "/" + file), row.hash);
-      collectChanges(store, file, names, row, before, after, changes);
+    return { files, index, uses, changes, save: undefined };
+
+  if (previous.size > 0) {
+    const affected = affectedFiles(store, projectId, names, previous, index);
+    const paths = new LanguageImportPaths(workspaceRoot, () => false);
+    const visit = {
+      names,
+      before: indexBindings(previous),
+      after: indexBindings(index),
+      resolve: (file: string, include: string) =>
+        paths.resolve(file, include, include),
+    };
+    for (const file of affected) {
+      const use = files.has(file)
+        ? undefined
+        : readUse(store, key, file, index);
+      const moved = use && collectChanges(file, use, visit, changes);
+      if (moved) uses.set(file, moved);
     }
   }
-  const save = () => saveEvidence(store, key, index, previous);
-  return { files, index, changes, save };
+  const save = () => saveEvidence(store, key, index, uses);
+  return { files, index, uses, changes, save };
 }
 
-type CallChange = { source: string; remove?: string; add?: string };
+function readUse(store: IGraphStore, key: string, file: string, index: Index) {
+  const use = parseRecord<FileUse>(store.meta.get(useKey(key, file)));
+  return use && use.hash === index.get(file)?.hash ? use : undefined;
+}
 
-function collectChanges(
+/** The files that call a changed name, or all when a header came or went, as any can include it. */
+function affectedFiles(
   store: IGraphStore,
-  file: string,
+  projectId: number,
   names: Set<string>,
-  evidence: Evidence | undefined,
-  before: ReturnType<typeof indexBindings>,
-  after: ReturnType<typeof indexBindings>,
-  changes: CallChange[],
-) {
-  if (!evidence?.callers?.length) return;
-  const id = store.graph.findNodeIdByNodeKey(file);
-  if (id === undefined) return;
-  const headers = store.graph
-    .getOutgoingRelations(id)
-    .filter((link) => link.linkType === LinkTypes.IMPORTS)
-    .map((link) => link.name);
-  for (const [name, source] of evidence.callers) {
-    if (!names.has(name)) continue;
-    const remove = headerTarget(before, headers, name);
-    const add = headerTarget(after, headers, name);
-    if (remove !== add)
-      changes.push({
-        source,
-        remove: remove && buildQualifiedBaseKey(remove, name),
-        add: add && buildQualifiedBaseKey(add, name),
-      });
-  }
+  previous: Index,
+  index: Index,
+): Iterable<string> {
+  const cameOrWent = (from: Index, to: Index) =>
+    [...from.keys()].some((file) => HEADER.test(file) && !to.has(file));
+  if (cameOrWent(previous, index) || cameOrWent(index, previous))
+    return index.keys();
+  return store.callSites.getByTargetFunctions(projectId, [...names]).keys();
 }
 
-export function applyCallChanges(store: IGraphStore, changes: CallChange[]) {
-  for (const { source, remove, add } of changes) {
-    const sourceNodeId = store.graph.findNodeIdByNodeKey(source);
-    if (sourceNodeId === undefined) continue;
-    if (remove) {
-      const id = store.graph.findNodeIdByNodeKey(remove);
-      if (id !== undefined) store.graph.deleteCallLink?.(sourceNodeId, id);
-    }
-    if (add) {
-      const targetNodeId = store.graph.findNodeIdByNodeKey(add);
-      if (targetNodeId !== undefined && sourceNodeId !== targetNodeId)
-        store.graph.insertLink({
-          sourceNodeId,
-          targetNodeId,
-          linkType: LinkTypes.CALLS,
-        });
-    }
+/** Returns the new record of the file when its includes lead elsewhere. */
+function collectChanges(
+  file: string,
+  use: FileUse,
+  visit: {
+    names: Set<string>;
+    before: ReturnType<typeof indexBindings>;
+    after: ReturnType<typeof indexBindings>;
+    resolve: (file: string, include: string) => string | null;
+  },
+  changes: LinkChange[],
+): FileUse | undefined {
+  const includes = use.includes.map(
+    ([include]): FileUse["includes"][number] => [
+      include,
+      visit.resolve(file, include),
+    ],
+  );
+  const movedIncludes = includes.flatMap(([, now], i) => {
+    const old = use.includes[i][1];
+    return now === old
+      ? []
+      : [{ remove: old ?? undefined, add: now ?? undefined }];
+  });
+  for (const moved of movedIncludes)
+    changes.push({ source: file, linkType: LinkTypes.IMPORTS, ...moved });
+
+  const hasMoved = movedIncludes.length > 0;
+  for (const [name, source] of use.callers) {
+    if (!hasMoved && !visit.names.has(name)) continue;
+    const remove = headerTarget(visit.before, file, use.includes, name);
+    const add = headerTarget(visit.after, file, includes, name);
+    if (remove === add) continue;
+    changes.push({
+      source,
+      linkType: LinkTypes.CALLS,
+      remove: remove && buildQualifiedBaseKey(remove, name),
+      add: add && buildQualifiedBaseKey(add, name),
+    });
+  }
+  return hasMoved ? { ...use, includes } : undefined;
+}
+
+export function applyLinkChanges(
+  store: IGraphStore,
+  changes: readonly LinkChange[],
+): void {
+  const idOf = (nodeKey: string | undefined) =>
+    nodeKey === undefined
+      ? undefined
+      : store.graph.findNodeIdByNodeKey(nodeKey);
+  // All removals first: a name called twice has two changes, and a removal takes both links.
+  for (const { source, linkType, remove } of changes) {
+    const [sourceNodeId, id] = [idOf(source), idOf(remove)];
+    if (sourceNodeId !== undefined && id !== undefined)
+      store.graph.deleteLink?.(sourceNodeId, id, linkType);
+  }
+  for (const { source, linkType, add } of changes) {
+    const [sourceNodeId, targetNodeId] = [idOf(source), idOf(add)];
+    if (sourceNodeId === undefined || targetNodeId === undefined) continue;
+    if (sourceNodeId !== targetNodeId)
+      store.graph.insertLink({ sourceNodeId, targetNodeId, linkType });
   }
 }
 
@@ -295,52 +370,66 @@ function bareNames(result: ParsedAstFileResult) {
 }
 
 function indexBindings(files: Index) {
+  /** Null: more than one, so nobody can tell which. */
   const definitions = new Map<string, string | null>();
   const headers = new Map<string, Set<string>>();
-  for (const [file, result] of files) {
-    for (const binding of result.bindings) {
-      if (binding.definition) {
+  const scoped = new Set<string>();
+  for (const [file, { bindings }] of files) {
+    for (const binding of bindings) {
+      if (binding.scoped) scoped.add(binding.name);
+      // Nobody else can call a static function, so it does not compete either.
+      else if (!binding.external) continue;
+      else if (binding.definition)
         definitions.set(
           binding.name,
-          binding.external && !definitions.has(binding.name) ? file : null,
+          definitions.has(binding.name) ? null : file,
         );
-      } else if (binding.external && HEADER.test(file)) {
+      else if (HEADER.test(file)) {
         const names = headers.get(file) ?? new Set<string>();
         names.add(binding.name);
         headers.set(file, names);
       }
     }
   }
-  return { definitions, headers };
+  return { definitions, headers, scoped };
 }
 
 function headerTarget(
   index: ReturnType<typeof indexBindings>,
-  headers: string[],
+  caller: string,
+  includes: FileUse["includes"],
   name: string,
-) {
-  const target = index.definitions.get(name);
-  if (target && headers.some((header) => index.headers.get(header)?.has(name)))
-    return target;
-  return undefined;
+): string | undefined {
+  if (!caller.endsWith(C_SOURCE) && index.scoped.has(name)) return undefined;
+  const isDeclared = includes.some(
+    ([, header]) => header !== null && index.headers.get(header)?.has(name),
+  );
+  return isDeclared ? (index.definitions.get(name) ?? undefined) : undefined;
 }
 
+/** For each parsed file: called name -> the file with its definition. Starts the record of the file,
+ *  to which the persister adds the callers. */
 export function headerTargets(
-  files: Map<string, ParsedAstFileResult>,
-  index: Index,
+  {
+    files,
+    index,
+    uses,
+  }: Pick<ReturnType<typeof refreshCCallers>, "files" | "index" | "uses">,
   resolve: (file: string, include: string) => string | null,
 ) {
   const bindings = indexBindings(index);
   const targets = new Map<string, Map<string, string>>();
   for (const [file, result] of files) {
+    const includes = result.data.imports.map(
+      ({ modulePath }): FileUse["includes"][number] => [
+        modulePath,
+        resolve(file, modulePath),
+      ],
+    );
+    uses.set(file, { hash: result.hash, callers: [], includes });
     const visible = new Map<string, string>();
-    const called = bareNames(result);
-    if (!called.size) continue;
-    const headers = result.data.imports
-      .map((imp) => resolve(file, imp.modulePath))
-      .filter((header): header is string => header !== null);
-    for (const name of called) {
-      const target = headerTarget(bindings, headers, name);
+    for (const name of bareNames(result)) {
+      const target = headerTarget(bindings, file, includes, name);
       if (target) visible.set(name, target);
     }
     targets.set(file, visible);

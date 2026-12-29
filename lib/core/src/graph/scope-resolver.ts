@@ -8,7 +8,6 @@ import {
   LanguageImportPaths,
 } from "./language-import-paths.js";
 import { headerTargets } from "./c-header-calls.js";
-import type { ParsedAstFileResult } from "@workspace/contracts";
 import * as path from "path";
 import * as fs from "fs";
 import type { ILogger } from "@workspace/contracts";
@@ -236,11 +235,8 @@ export class ScopeResolver {
 
   private cTargets = new Map<string, Map<string, string>>();
 
-  public registerHeaderCalls(
-    files: Map<string, ParsedAstFileResult>,
-    index: Parameters<typeof headerTargets>[1],
-  ) {
-    this.cTargets = headerTargets(files, index, (file, include) =>
+  public registerHeaderCalls(batch: Parameters<typeof headerTargets>[0]) {
+    this.cTargets = headerTargets(batch, (file, include) =>
       this.resolveModulePath(file, include),
     );
   }

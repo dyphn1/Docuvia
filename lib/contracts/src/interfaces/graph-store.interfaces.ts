@@ -296,8 +296,12 @@ export interface IGraphNodesRepo {
     targetNodeId: number;
     linkType: string;
   }): void;
-  /** Retire one projected call without replacing its caller or unrelated links. */
-  deleteCallLink?(sourceNodeId: number, targetNodeId: number): void;
+  /** Removes the links of one type between two nodes. */
+  deleteLink?(
+    sourceNodeId: number,
+    targetNodeId: number,
+    linkType: string,
+  ): void;
   findNodeIdByName(filePath: string, name: string): number | undefined;
   /** The nodes of one file and its symbols, oldest first. */
   getSymbolNodes?(filePath: string): Array<{ id: number; nodeKey: string }>;

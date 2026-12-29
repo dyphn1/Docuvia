@@ -450,6 +450,88 @@ describe("links of imports in the graph (#678)", () => {
     expect(store.graph.findNodeIdByNodeKey("b.c#use_it")).toBe(caller);
   });
 
+  const HEADER = "int helper(void);";
+  const DEFINITION = '#include "a.h"\nint helper(void){return 1;}';
+  const CALLER = '#include "a.h"\nint use_it(void){return helper();}';
+  const LINK = "calls b.c#use_it -> a.c#helper";
+
+  function write(sources: Record<string, string | undefined>) {
+    for (const [name, text] of Object.entries(sources)) {
+      const file = path.join(root, name);
+      if (text === undefined) fs.rmSync(file);
+      else fs.writeFileSync(file, text);
+    }
+  }
+
+  it("#766 a static function in another file does not compete", async () => {
+    const sources = {
+      "a.h": HEADER,
+      "a.c": DEFINITION,
+      "b.c": CALLER,
+      "other.c": "static int helper(void){return 2;}",
+    };
+    write(sources);
+    await persist(sources, true);
+    expect(links()).toContain(LINK);
+  });
+
+  it("#766 follows a header that is added after its users", async () => {
+    const sources = { "a.c": "int helper(void){return 1;}", "b.c": CALLER };
+    write(sources);
+    await persist(sources, true);
+    expect(links()).not.toContain(LINK);
+
+    write({ "a.h": HEADER });
+    await persist({ "a.h": HEADER }, false);
+    expect(links()).toEqual(
+      expect.arrayContaining([LINK, "imports b.c -> a.h"]),
+    );
+  });
+
+  it("#766 drops the calls through a header that is deleted", async () => {
+    const sources = { "a.h": HEADER, "a.c": DEFINITION, "b.c": CALLER };
+    write(sources);
+    await persist(sources, true);
+    expect(links()).toContain(LINK);
+
+    write({ "a.h": undefined });
+    store.files.deleteFile(store.projects.getFirst()!.id, "a.h");
+    store.graph.deleteNodesForPath("a.h");
+    await persist({}, false);
+    expect(links()).not.toContain(LINK);
+  });
+
+  it.each([
+    [
+      "method",
+      "class Foo { int helper(); int run(); };",
+      "int Foo::helper(){return 2;}",
+      "int Foo::run(){return helper();}",
+    ],
+    [
+      "namespace",
+      "namespace ns { int helper(); }",
+      "namespace ns { int helper(){return 2;} }",
+      "namespace ns { int run(){return helper();} }",
+    ],
+  ])(
+    "#766 does not take a C++ %s for the free function of that name",
+    async (_kind, declaration, definition, use) => {
+      const sources = {
+        "a.hpp": "int helper();",
+        "a.cpp": '#include "a.hpp"\nint helper(){return 1;}',
+        "foo.hpp": declaration,
+        "foo.cpp": '#include "foo.hpp"\n' + definition,
+        "run.cpp": '#include "foo.hpp"\n#include "a.hpp"\n' + use,
+      };
+      write(sources);
+      await persist(sources, true);
+      expect(
+        links().filter((link) => link.startsWith("calls run.cpp")),
+      ).toEqual([]);
+    },
+  );
+
   it("#766 never exports a file-local static function", async () => {
     await persist(
       {

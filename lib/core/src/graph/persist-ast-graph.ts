@@ -1,4 +1,4 @@
-import { refreshCCallers, applyCallChanges, BARE } from "./c-header-calls.js";
+import { refreshCCallers, applyLinkChanges, BARE } from "./c-header-calls.js";
 import * as path from "path";
 import { PackageCallResolver } from "./package-call-resolver.js";
 import {
@@ -142,6 +142,7 @@ export class GraphPersisterService implements IGraphPersister {
     return store.withWriteLock(() => {
       const batch = refreshCCallers(
         store,
+        workspaceRoot,
         projectId,
         parsedResults,
         sourceIndexComplete === true,
@@ -188,7 +189,7 @@ export class GraphPersisterService implements IGraphPersister {
         sourceIndexComplete ? undefined : this.storedNames,
       );
       this.registerResolverFiles(resolver, parsedResults);
-      resolver.registerHeaderCalls(headerFiles.files, headerFiles.index);
+      resolver.registerHeaderCalls(headerFiles);
 
       if (!sourceIndexComplete) {
         registerIndexedFiles(store, resolver, parsedResults);
@@ -231,7 +232,7 @@ export class GraphPersisterService implements IGraphPersister {
       });
       // Before linking, which follows what unchanged files pass on from the changed ones (#680).
       this.reattachExternalIncomingLinks(store, externalIncoming);
-      applyCallChanges(store, headerFiles.changes);
+      applyLinkChanges(store, headerFiles.changes);
       const updatedCount = this.linkParsedResults(
         store,
         resolver,
@@ -242,7 +243,7 @@ export class GraphPersisterService implements IGraphPersister {
         functionNodeRefsByFile,
         this.callsProjectionCallerPolicy,
         callResolutionByFile,
-        headerFiles.index,
+        headerFiles.uses,
       );
       headerFiles.save?.();
       const strictCallProofExclusions = this.persistStrictCallSiteProofs(
@@ -615,7 +616,7 @@ export class GraphPersisterService implements IGraphPersister {
     functionNodeRefsByFile: Map<string, FunctionNodeReference[]>,
     callerPolicy: CallsProjectionCallerPolicy,
     callResolutionByFile: Record<string, CallResolutionStats>,
-    evidence: ReturnType<typeof refreshCCallers>["index"],
+    evidence: ReturnType<typeof refreshCCallers>["uses"],
   ): number {
     let updatedCount = 0;
 
@@ -1478,7 +1479,6 @@ function recordCCallers(
 ) {
   if (!callers) return undefined;
   const keys = new Map(functions.map((fn) => [fn.graphNodeId, fn.nodeKey]));
-  const recorded = new Set<string>();
   return (call: ParsedAstFileResult["data"]["calls"][number], id: number) => {
     if (
       call.calleeKind !== BARE ||
@@ -1486,10 +1486,7 @@ function recordCCallers(
     )
       return;
     const source = keys.get(id) ?? file;
-    const key = JSON.stringify([call.targetFunction, source]);
-    if (recorded.has(key)) return;
     callers.push([call.targetFunction, source]);
-    recorded.add(key);
   };
 }
 

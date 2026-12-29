@@ -300,7 +300,10 @@ function parametersOf(node: Node): { parameters?: string } {
   // C and C++ nest the list: `int *run(int a)` is a pointer to a function declarator.
   let holder: Node | null = node;
   while (holder && !holder.childForFieldName("parameters")) {
-    holder = holder.childForFieldName("declarator");
+    // The grammar gives the declarator below a reference no field name.
+    holder =
+      holder.childForFieldName("declarator") ??
+      (holder.type === "reference_declarator" ? holder.firstNamedChild : null);
   }
   const list =
     holder?.childForFieldName("parameters") ??

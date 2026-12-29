@@ -261,14 +261,18 @@ export class GraphNodesRepo implements IGraphNodesRepo {
       .run(input.sourceNodeId, input.targetNodeId, input.linkType);
   }
 
-  deleteCallLink(sourceNodeId: number, targetNodeId: number): void {
+  deleteLink(
+    sourceNodeId: number,
+    targetNodeId: number,
+    linkType: string,
+  ): void {
     this.db
       .prepare(
         `DELETE FROM ${SchemaTables.NODE_LINKS}
        WHERE ${SchemaColumns.SOURCE_NODE_ID} = ? AND ${SchemaColumns.TARGET_NODE_ID} = ?
        AND ${SchemaColumns.LINK_TYPE} = ?`,
       )
-      .run(sourceNodeId, targetNodeId, LinkTypes.CALLS);
+      .run(sourceNodeId, targetNodeId, linkType);
   }
 
   /** See `IGraphNodesRepo.getSymbolNodes`. */

@@ -142,13 +142,20 @@ export async function readNewDecisions(
   return reachedOnly(cards, await createDecisionReach(git, cwd));
 }
 
+const REACH_BATCH = 8;
+
 async function reachedOnly(
   cards: readonly ParsedL3Card[],
   isReached: Awaited<ReturnType<typeof createDecisionReach>>,
 ): Promise<ParsedL3Card[]> {
   const reached: ParsedL3Card[] = [];
-  for (const card of cards) {
-    if (await isReached(card.source_commits?.[0])) reached.push(card);
+  // A few at a time: each unmerged branch takes some calls of Git.
+  for (let i = 0; i < cards.length; i += REACH_BATCH) {
+    const batch = cards.slice(i, i + REACH_BATCH);
+    const answers = await Promise.all(
+      batch.map((card) => isReached(card.source_commits?.[0])),
+    );
+    reached.push(...batch.filter((_, index) => answers[index]));
   }
   return reached;
 }

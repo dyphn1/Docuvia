@@ -48,10 +48,11 @@ content" bug this item exists to fix for L3 — just relocated. L2 must stay 100
 source for Tree-Adoption to remain correct.
 
 **Which decisions a checkout gets (2026-12-29, #789, #790, #792).** All worktrees share the branch,
-so every load asks the same question: is what was decided part of `HEAD`? It is when the first commit
-of the card is in its history, or when everything that its branch changed has arrived with other
-commits (squash, rebase). A decision of a branch that is not merged stays on the knowledge branch
-until then. When Git does not have the commit, the decision is shown. A decision whose file is gone
+so every load asks the same question: is what was decided part of `HEAD`? It is not while the first
+commit of the card is only on a branch that is not merged, unless everything that this branch
+changed has arrived with other commits (squash, rebase). When no branch has the commit any more, the
+decision is shown: the branch was deleted or rewritten, mostly after a merge, and nothing could show
+it later. So a decision of an abandoned branch shows up once that branch is deleted. A decision whose file is gone
 is loaded without a link, and `query` says so. A snapshot leaves out outdated decisions only.
 
 ## 2. Merge strategy

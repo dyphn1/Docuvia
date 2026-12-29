@@ -18,6 +18,7 @@ case "$4" in
   similar) echo '<docuvia_context><l2_module name="other" match_type="keyword"/></docuvia_context>' ;;
   quoted) echo '<docuvia_context><l2_module match_type="keyword"/><l3_decision >match_type="exact"</l3_decision></docuvia_context>' ;;
   lonely) echo '<docuvia_context><l2_module match_type="exact"/><incoming note="none"/></docuvia_context>' ;;
+  copied) echo '<docuvia_context><l2_module name="copied" file="plugins/a/x.ts" match_type="exact"/><caller /></docuvia_context>' ;;
   large) printf '<docuvia_context><l2_module match_type="exact"/><caller />'; head -c 9000 /dev/zero | tr '\\0' x ;;
   *) echo "<docuvia_context><l2_module name=\\"$4\\" match_type=\\"exact\\"/><caller /></docuvia_context>" ;;
 esac
@@ -88,6 +89,21 @@ describe.skipIf(process.platform === "win32")(
     ])("[happy] %s %j looks up %s", (tool, input, target) => {
       expect(contextOf(run(tool, input))).toContain(`name="${target}"`);
     });
+
+    it.each([
+      ["skills", false],
+      ["plugins/a/x.ts.old", false],
+      ["plugins", true],
+      ["plugins/a/x.ts", true],
+      [undefined, true],
+      [".", true],
+    ])(
+      "[boundary] a search in %s gets the graph data of plugins/a/x.ts: %s",
+      (folder, isShown) => {
+        const output = run("Grep", { pattern: "copied", path: folder });
+        expect(output.includes("plugins/a/x.ts")).toBe(isShown);
+      },
+    );
 
     // TDD-SOURCE: issue #778 without npx, or with docuvia in a folder that npx does not know,
     // the hook found nothing and did not say so

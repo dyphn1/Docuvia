@@ -83,7 +83,7 @@ The other checks:
 | `graph_empty`                                      | the database exists but has no code in it                                                    |
 | `sqlite_wal_bloat`                                 | the write-ahead log of the database has grown too large                                      |
 | `pre_push_hook`                                    | the pre-push hook is outdated, not executable, or cannot find `docuvia`                      |
-| `tier_b_coverage`                                  | never; it says how many files a language server has checked                                  |
+| `tier_b_coverage`                                  | FAILs when language server analysis ran and covered less than 50% of the files               |
 | `tier_c_queue`                                     | an LLM is configured, items wait, and the last run finished none of them                     |
 | `l2_semantic_coverage`                             | an LLM is configured, but too few symbols have a description                                 |
 | `staged_l3_decisions`                              | decisions wait in the staging file and nothing will write them                               |

@@ -375,7 +375,8 @@ describe("DoctorWorkflow", () => {
 
       expect(result.diagnostics["tier_b_commit_cap"]).toEqual({
         status: DiagnosticStatus.PASS,
-        message: "Tier B commit-cap not yet reached.",
+        message:
+          "Tier B commit-cap not yet reached (0 of 512000 bytes changed).",
       });
       expect(result.allPassed).toBe(true);
     });

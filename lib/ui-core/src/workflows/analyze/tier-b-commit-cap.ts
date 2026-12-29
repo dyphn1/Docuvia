@@ -15,8 +15,11 @@ export function isTierBCommitCapExceeded(
   store: IGraphStore,
   cap: number = GitConstants.DEFAULT_TIER_B_COMMIT_CAP_BYTES,
 ): boolean {
-  const changedBytes = Number(
+  return readTierBChangedBytes(store) >= cap;
+}
+
+export function readTierBChangedBytes(store: IGraphStore): number {
+  return Number(
     store.meta.get(GitConstants.META_KEY_TIER_B_CHANGED_BYTES) ?? 0,
   );
-  return changedBytes >= cap;
 }

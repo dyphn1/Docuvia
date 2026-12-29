@@ -202,6 +202,26 @@ describe("decisions of a Git worktree (#790)", () => {
     SUBPROCESS_TEST_TIMEOUT_MS,
   );
 
+  it(
+    "[state-transition] a decision shows up when its file changed again before the squash and the branch is gone",
+    async () => {
+      const b = resolve(worktree, "src/b.ts");
+      await writeFile(b, "export const b = 1;\n");
+      await sandbox.runGit(["-C", "wt", "add", "-A"]);
+      await sandbox.runGit(["-C", "wt", "commit", "-qm", "b", "--no-verify"]);
+      await record("Cobalt feature", inWorktree);
+      await writeFile(b, "export const b = 2;\n");
+      await sandbox.runGit(["-C", "wt", "commit", "-qam", "b2", "--no-verify"]);
+      expect(await query("Cobalt")).not.toContain("Cobalt feature");
+      await sandbox.runGit(["merge", "-q", "--squash", "feature"]);
+      await sandbox.runGit(["commit", "-qm", "squashed", "--no-verify"]);
+      await sandbox.runGit(["worktree", "remove", "--force", "wt"]);
+      await sandbox.runGit(["branch", "-qD", "feature"]);
+      expect(await query("Cobalt")).toContain("Cobalt feature");
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
   // TDD-SOURCE: issue #788
   it(
     "[state-transition] a decision follows its file when it is renamed",

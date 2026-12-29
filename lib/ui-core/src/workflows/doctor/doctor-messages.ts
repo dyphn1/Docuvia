@@ -157,9 +157,10 @@ export const DOCTOR_MESSAGES = {
 
   /** §10c's doctor-half backup (T4) -- always PASS (decision 1d): a normal, expected,
    *  non-blocking state either way. */
-  TIER_B_CAP_OK: "Tier B commit-cap not yet reached.",
-  TIER_B_CAP_EXCEEDED:
-    "Changed code since the last Tier B batch has exceeded the cap -- push, or run `docuvia analyze --escalate-to-lsp && docuvia snapshot`, to trigger it.",
+  TIER_B_CAP_OK: (changed: number, cap: number) =>
+    `Tier B commit-cap not yet reached (${changed} of ${cap} bytes changed).`,
+  TIER_B_CAP_EXCEEDED: (changed: number, cap: number) =>
+    `Changed code since the last Tier B batch has exceeded the cap (${changed} of ${cap} bytes) -- push, or run \`docuvia analyze --escalate-to-lsp && docuvia snapshot\`, to trigger it.`,
 
   /** dogfooding-findings-fixes.md Phase 2 (roadmap item 23): workspace-wide Tier B coverage --
    *  a real, actionable gap when below `DEFAULT_TIER_B_COVERAGE_FAIL_THRESHOLD` (FAIL), unlike
@@ -197,7 +198,7 @@ export const DOCTOR_MESSAGES = {
   GIT_HOOK_FLUSH_STALE_SUGGESTION:
     "run `docuvia doctor --fix` to upgrade the hook",
   GIT_HOOK_NOT_RESOLVABLE:
-    "The post-commit hook is installed but `docuvia` is not resolvable from this workspace (neither in the project nor with `npx --no-install`, nor on the PATH if this version of the hook looks there), so nothing happens on a commit.",
+    "The post-commit hook is installed but `docuvia` is not resolvable from this workspace (neither in the project nor with `npx --no-install`, nor on the PATH if this version of the hook looks there; a `node_modules/.bin` folder on the PATH does not count, because npm and npx add those only for one command), so nothing happens on a commit.",
   GIT_HOOK_NOT_RESOLVABLE_SUGGESTION:
     "Install Docuvia so that Git finds it: `npm install -g docuvia`, or as a dev dependency of a Node project",
   /** Includes the resolved hook file path (honors `core.hooksPath`/husky redirection, `IGitProvider.resolveHooksDir`) so a working
@@ -233,7 +234,7 @@ export const DOCTOR_MESSAGES = {
   PRE_PUSH_HOOK_OK: (hookPath: string) =>
     `Pre-push hook is installed and includes the sync-knowledge step (${hookPath}).`,
   PRE_PUSH_HOOK_NOT_RESOLVABLE:
-    "The pre-push hook is installed but `docuvia` is not resolvable from this workspace (neither in the project nor with `npx --no-install`, nor on the PATH if this version of the hook looks there), so a push does not share the graph.",
+    "The pre-push hook is installed but `docuvia` is not resolvable from this workspace (neither in the project nor with `npx --no-install`, nor on the PATH if this version of the hook looks there; a `node_modules/.bin` folder on the PATH does not count, because npm and npx add those only for one command), so a push does not share the graph.",
   /** Issue #133: appended to a stale pre-push hook FAIL after `doctor --fix` upgraded the hook in
    *  place -- same convention as `GIT_HOOK_REPAIRED_NOTE` (never silently claim fixed). */
   PRE_PUSH_HOOK_REPAIRED_NOTE:

@@ -2,6 +2,17 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+# [1.42.0](https://github.com/dyphn1/Docuvia/compare/v1.41.0...v1.42.0) (2026-12-29)
+
+### Bug Fixes
+
+- **graph:** follow headers that come and go, and keep C++ scopes apart ([1b7ef5e](https://github.com/dyphn1/Docuvia/commit/1b7ef5ed9b93c0ce71f03281f774d312f2d18cc8))
+
+### Features
+
+- **graph:** link C and C++ calls through headers ([d86f13f](https://github.com/dyphn1/Docuvia/commit/d86f13f08e77f5e4d942fe7290d2926c06ec729a)), closes [#614](https://github.com/dyphn1/Docuvia/issues/614) [#766](https://github.com/dyphn1/Docuvia/issues/766)
+- **graph:** link C functions with their body in a header ([e145558](https://github.com/dyphn1/Docuvia/commit/e145558972a025b51047b1e2fb4604ff4a48def3))
+
 # [1.41.0](https://github.com/dyphn1/Docuvia/compare/v1.40.4...v1.41.0) (2026-12-29)
 
 ### Bug Fixes

@@ -1,4 +1,5 @@
 import {
+  wholeFile,
   DECISIONS_JUDGED_UP_TO,
   L3_IMPORT_SOURCE,
   ValidityStatuses,
@@ -48,10 +49,7 @@ function parseArray<T>(json: string | null): T[] {
 /** Compares what a decision described with what HEAD contains (#587, #612): neither a rewritten
  *  commit sha nor a shifted line number changes the answer. */
 class SurvivalJudge {
-  private readonly headContents = new Map<
-    string,
-    Promise<string | undefined>
-  >();
+  private readonly contents = new Map<string, Promise<string | undefined>>();
   private readonly renames: Map<string, string>;
 
   constructor(
@@ -78,7 +76,9 @@ class SurvivalJudge {
       const original = await this.originalLines(row, anchor);
       const head = await this.headContent(anchor.path);
       if (!original || head === undefined) return null;
-      const current = new Set(lineFingerprints(head.split(/\r?\n/)));
+      const current = new Set(
+        lineFingerprints(head.split(/\r?\n/), !anchor.lines),
+      );
       total += original.length;
       found += original.filter((line) => current.has(line)).length;
     }
@@ -109,13 +109,16 @@ class SurvivalJudge {
   /** Rows written before fingerprints were stored are read back from their own commit. */
   private async originalLines(
     row: L3NodeRow,
-    { path, startRow, endRow, lines }: L3AnchorRange,
+    { path, originalPath, startRow, endRow, lines }: L3AnchorRange,
   ): Promise<string[] | null> {
     if (lines) return lines;
-    const content = await this.originalContent(row, path);
+    const content = await this.originalContent(row, originalPath ?? path);
     return content === undefined
       ? null
-      : lineFingerprints(content.split(/\r?\n/).slice(startRow, endRow + 1));
+      : lineFingerprints(
+          content.split(/\r?\n/).slice(startRow, endRow + 1),
+          true,
+        );
   }
 
   private async originalFunctions(
@@ -123,7 +126,10 @@ class SurvivalJudge {
     anchor: L3AnchorRange,
   ): Promise<string[] | null> {
     if (anchor.functions) return anchor.functions;
-    const content = await this.originalContent(row, anchor.path);
+    const content = await this.originalContent(
+      row,
+      anchor.originalPath ?? anchor.path,
+    );
     if (content === undefined) return null;
     const functions = await this.parse(anchor.path, content);
     return functions && signaturesTouching(functions, anchor);
@@ -139,27 +145,25 @@ class SurvivalJudge {
       ...parseArray<string>(row.initial_source_commits),
     ]);
     for (const commit of commits) {
-      const content = await this.git.readFileAtRef(
-        this.workspaceRoot,
-        commit,
-        path,
-      );
+      const content = await this.contentAt(commit, path);
       if (content !== undefined) return content;
     }
     return undefined;
   }
 
-  private headContent(path: string): Promise<string | undefined> {
-    let content = this.headContents.get(path);
+  /** Many decisions share a file and a commit. */
+  private contentAt(commit: string, path: string): Promise<string | undefined> {
+    const name = `${commit}:${path}`;
+    let content = this.contents.get(name);
     if (!content) {
-      content = this.git.readFileAtRef(
-        this.workspaceRoot,
-        HEAD_REF,
-        this.renames.get(path) ?? path,
-      );
-      this.headContents.set(path, content);
+      content = this.git.readFileAtRef(this.workspaceRoot, commit, path);
+      this.contents.set(name, content);
     }
     return content;
+  }
+
+  private headContent(path: string): Promise<string | undefined> {
+    return this.contentAt(HEAD_REF, this.renames.get(path) ?? path);
   }
 
   private parse(path: string, content: string) {
@@ -197,11 +201,7 @@ function isUnjudgedImport(row: L3NodeRow): boolean {
 function anchorsOf(row: L3NodeRow): L3AnchorRange[] {
   const regions = parseArray<L3AnchorRange>(row.anchor_ranges);
   if (regions.length > 0) return regions;
-  return parseArray<string>(row.source_files).map((path) => ({
-    path,
-    startRow: 0,
-    endRow: Number.MAX_SAFE_INTEGER,
-  }));
+  return parseArray<string>(row.source_files).map(wholeFile);
 }
 
 /** The status a row should have, or `undefined` when this pass has nothing to say about it. */

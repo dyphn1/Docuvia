@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import type Database from "better-sqlite3";
 import {
+  wholeFile,
   DocuviaError,
   ENCODING_HEX,
   ErrorCodes,
@@ -437,15 +438,19 @@ export class L3NodesRepo implements IL3NodesRepo {
     const renamed = (file: string) => newPathByOldPath.get(file) ?? file;
     for (const row of rows) {
       const files = JSON.parse(row.source_files!) as string[];
+      // The code of the decision is read back from its commit, where the file has the old name.
       const ranges = row.anchor_ranges
-        ? (JSON.parse(row.anchor_ranges) as L3AnchorRange[]).map((range) => ({
-            ...range,
-            path: renamed(range.path),
-          }))
-        : null;
+        ? (JSON.parse(row.anchor_ranges) as L3AnchorRange[])
+        : files.map((file) => wholeFile(file));
       update.run(
         JSON.stringify(files.map(renamed)),
-        ranges && JSON.stringify(ranges),
+        JSON.stringify(
+          ranges.map((range) => ({
+            ...range,
+            path: renamed(range.path),
+            originalPath: range.originalPath ?? range.path,
+          })),
+        ),
         row.id,
       );
     }

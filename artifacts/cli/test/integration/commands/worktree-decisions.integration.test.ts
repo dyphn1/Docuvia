@@ -257,6 +257,10 @@ describe("decisions of a Git worktree (#790)", () => {
       expect(await query("src/b.ts")).toContain("Quartz stays");
       expect(await query("src/a.ts")).toContain("Topaz second");
       expect(await query("src/a.ts")).not.toContain("Quartz stays");
+      // The code of both is still there, only under another name.
+      await sandbox.runCli(["snapshot"]);
+      expect(await query("Quartz")).not.toContain("validity=garbage");
+      expect(await query("Topaz")).not.toContain("validity=garbage");
 
       await sandbox.runGit(["mv", "src/a.ts", "src/short.ts"]);
       await writeFile(
@@ -266,6 +270,14 @@ describe("decisions of a Git worktree (#790)", () => {
       await sandbox.runGit(["commit", "-qam", "short", "--no-verify"]);
       await sandbox.runCli(["analyze"]);
       expect(await query("src/short.ts")).toContain("Topaz second");
+      await writeFile(
+        resolve(sandbox.dir, "src/short.ts"),
+        "export const unrelated = null;\n",
+      );
+      await sandbox.runGit(["commit", "-qam", "rewritten", "--no-verify"]);
+      await sandbox.runCli(["analyze"]);
+      await sandbox.runCli(["snapshot"]);
+      expect(await query("Topaz")).toContain("validity=garbage");
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );
@@ -365,6 +377,7 @@ describe("decisions of a Git worktree (#790)", () => {
       expect(
         await statusAfter("export const a = 1;\nexport const b = 2;\n"),
       ).toBe("active");
+      expect(await statusAfter("export   const a=1;\n")).toBe("active");
       expect(await statusAfter("export const other = null;\n")).toBe("garbage");
 
       // A new clone gets it with its mark, and not as a valid one.

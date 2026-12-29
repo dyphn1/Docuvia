@@ -187,6 +187,8 @@ export interface L3NodeRow {
 export interface L3AnchorRange {
   /** Workspace-relative file path (node_key form, forward slashes). */
   path: string;
+  /** The name at the commit of the decision, when the file was renamed since. */
+  originalPath?: string;
   startRow: number;
   endRow: number;
   /** Fingerprints of the lines at write time (#587); absent on rows written before that. */

@@ -535,3 +535,4 @@ export {
 } from "./constants/hooks.js";
 
 export { isSameLanguage } from "./utils/same-language.js";
+export { wholeFile } from "./graph/whole-file.js";

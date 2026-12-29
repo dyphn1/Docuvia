@@ -516,8 +516,10 @@ describe("GitLocalProvider (integration, real git shell-outs)", () => {
       "a.md": "one\nline blob 3\n",
       "empty.md": "",
       "b.md": "é 決策\n\n",
+      "a folder/決策 x.md": "nested\n",
     };
     for (const [name, text] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(tmpDir, name)), { recursive: true });
       fs.writeFileSync(path.join(tmpDir, name), text);
     }
     await git(tmpDir, ["add", "-A"]);
@@ -525,7 +527,9 @@ describe("GitLocalProvider (integration, real git shell-outs)", () => {
     const read = (names: string[]) =>
       provider.readFilesAtRef(tmpDir, "HEAD", names);
     expect(
-      Object.fromEntries(await read(["a.md", "gone.md", "empty.md", "b.md"])),
+      Object.fromEntries(
+        await read(["a.md", "gone.md", ...Object.keys(files).slice(1)]),
+      ),
     ).toEqual(files);
     expect((await read([])).size).toBe(0);
   });

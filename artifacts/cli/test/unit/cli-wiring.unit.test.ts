@@ -257,7 +257,11 @@ const ROWS: Row[] = [
     { made: { options: has({ llmModel: "fast" }) } },
     { ...LLM, AI_DOCUVIA_MODEL: "", AI_DOCUVIA_FAST_MODEL: "fast" },
   ],
-  [lsp, "AnalyzeWorkflow", { made: { options: { escalateToLsp: true } } }],
+  [
+    lsp,
+    "AnalyzeWorkflow",
+    { made: { options: { escalateToLsp: true, fallbackAst: true } } },
+  ],
   [
     `${lsp} --full --force --tier-c-all`,
     "AnalyzeWorkflow",
@@ -265,6 +269,7 @@ const ROWS: Row[] = [
       made: {
         options: {
           escalateToLsp: true,
+          fallbackAst: true,
           full: true,
           force: true,
           tierCDrainAll: true,
@@ -279,6 +284,7 @@ const ROWS: Row[] = [
       made: {
         options: {
           escalateToLsp: true,
+          fallbackAst: true,
           lspProviderConfig: {
             binaryOverride: "/lsp",
             argsOverride: ["--stdio", "a b"],
@@ -482,6 +488,7 @@ it("[invalid-input] a limit that is not a number leaves the default", async () =
   });
   expect(defined(calls[0].made.options as object)).toEqual({
     escalateToLsp: true,
+    fallbackAst: true,
   });
 });
 

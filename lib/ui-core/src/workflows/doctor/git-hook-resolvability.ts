@@ -1,4 +1,4 @@
-import { existsSync } from "fs";
+import { accessSync, constants, existsSync, statSync } from "fs";
 import * as path from "path";
 import { execFile } from "child_process";
 import { promisify } from "util";
@@ -46,18 +46,41 @@ function extractCombinedOutput(result: unknown): string {
   return `${stdout ?? ""}${stderr ?? ""}`;
 }
 
+const isWindows = process.platform === "win32";
+
+/** Whether the `sh` of a hook finds `docuvia` on the PATH. Folders that npm and npx add only for
+ *  the command that runs now do not count: Git does not have them. */
+function isOnPath(): boolean {
+  const names = isWindows ? ["docuvia", "docuvia.exe"] : ["docuvia"];
+  return (process.env.PATH ?? "")
+    .split(path.delimiter)
+    .filter((dir) => dir && !/[\\/]node_modules[\\/]\.bin[\\/]?$/.test(dir))
+    .some((dir) => names.some((name) => isExecutable(path.join(dir, name))));
+}
+
+function isExecutable(file: string): boolean {
+  try {
+    accessSync(file, constants.X_OK);
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
 async function probeNpxDocuviaResolvable(
   workspaceRoot: string,
 ): Promise<boolean> {
   try {
+    const args = [NPX_NO_INSTALL_FLAG, DOCUVIA_PACKAGE_NAME];
+    // Windows has `npx.cmd`, which only a shell can start. Node warns about a shell with separate
+    // arguments (DEP0190), so they are part of the command there.
     const result = await execFileAsync(
-      NPX_COMMAND,
-      [NPX_NO_INSTALL_FLAG, DOCUVIA_PACKAGE_NAME],
+      isWindows ? [NPX_COMMAND, ...args].join(" ") : NPX_COMMAND,
+      isWindows ? [] : args,
       {
         cwd: workspaceRoot,
         timeout: NPX_PROBE_TIMEOUT_MS,
-        // Windows has `npx.cmd`, which only a shell can start; the arguments are fixed.
-        shell: process.platform === "win32",
+        shell: isWindows,
       },
     );
     return extractCombinedOutput(result).includes(DOCUVIA_CLI_OUTPUT_MARKER);
@@ -71,7 +94,8 @@ async function probeNpxDocuviaResolvable(
  * `docuvia` itself would actually resolve if the post-commit hook fired right now. Mirrors
  * `resolveNpmNpxBinary`'s two-tier strategy (§8b precedent,
  * `lib/core/src/lsp/lsp-binary-resolver-strategies.ts`):
- * a provably-present local `node_modules/.bin/docuvia` binary short-circuits to `true`; otherwise
+ * a provably-present local `node_modules/.bin/docuvia` binary short-circuits to `true`, and so does
+ * one on the PATH, unless `onPath` is false because the installed hook does not look there; otherwise
  * a live, short-timeout `npx --no-install docuvia` probe classifies resolvability by inspecting
  * the captured combined stdout+stderr for a stable Docuvia-CLI marker -- not the exit code alone
  * (both "npx couldn't resolve the package" and "docuvia ran and printed usage because no command
@@ -79,7 +103,9 @@ async function probeNpxDocuviaResolvable(
  */
 export async function probeDocuviaResolvable(
   workspaceRoot: string,
+  { onPath = true }: { onPath?: boolean } = {},
 ): Promise<boolean> {
   if (hasLocalDocuviaBinary(workspaceRoot)) return true;
+  if (onPath && isOnPath()) return true;
   return probeNpxDocuviaResolvable(workspaceRoot);
 }

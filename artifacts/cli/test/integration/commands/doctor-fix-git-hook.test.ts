@@ -115,4 +115,32 @@ describe("Command: docuvia doctor --fix repairs a duplicate-block post-commit ho
     expect(doctorAfterOutput).not.toContain("Duplicate hook blocks detected");
     expect(doctorAfterOutput).not.toContain("legacy `docuvia snapshot`");
   }, 90000);
+
+  // TDD-SOURCE: issue #773 a doubled hook with Windows line endings was reported as healthy
+  it.each([
+    ["Duplicate hook blocks", 2],
+    ["Windows line endings", 1],
+  ])(
+    "[state-transition] finds and repairs a CRLF hook: %s",
+    async (message, times) => {
+      const crlf = GitConstants.POST_COMMIT_HOOK_CONTENT.replaceAll(
+        "\n",
+        "\r\n",
+      );
+      writeFileSync(hookPath, crlf.repeat(times));
+      const doctor = async (...args: string[]) => {
+        const { stdout, stderr } = await sandbox.runCli(["doctor", ...args], {
+          reject: false,
+        });
+        return stdout + stderr;
+      };
+
+      expect(await doctor("--fix")).toContain(message);
+      expect(readFileSync(hookPath, "utf8")).toBe(
+        GitConstants.POST_COMMIT_HOOK_CONTENT,
+      );
+      expect(await doctor()).not.toContain(message);
+    },
+    90000,
+  );
 });

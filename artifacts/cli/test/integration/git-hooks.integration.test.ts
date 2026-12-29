@@ -95,6 +95,67 @@ describe("the installed Git hooks", () => {
     SUBPROCESS_TEST_TIMEOUT_MS,
   );
 
+  // TDD-SOURCE: issues #758 and #778, a graphical Git client has neither npx nor docuvia on its PATH
+  it.skipIf(process.platform === "win32")(
+    "[state-diff] both hooks run the docuvia of the project, also when nothing is on the PATH",
+    async () => {
+      const local = path.join(sandbox.dir, "node_modules/.bin");
+      fs.mkdirSync(local, { recursive: true });
+      fs.writeFileSync(
+        path.join(local, "docuvia"),
+        `#!/bin/sh\necho "$*" >> "$DOCUVIA_TEST_CALLS"\n`,
+        { mode: 0o755 },
+      );
+      const run = (hook: string) =>
+        execa("sh", ["-e", `.git/hooks/${hook}`], {
+          cwd: sandbox.dir,
+          extendEnv: false,
+          env: {
+            PATH: "/usr/bin:/bin",
+            DOCUVIA_TEST_CALLS: path.join(bin, "calls"),
+          },
+        });
+      await run("post-commit");
+      await vi.waitFor(() => expect(calls()).toEqual(STEPS), 10_000);
+      await run("pre-push");
+      expect(calls().slice(STEPS.length)).toEqual([
+        "hooks check tier-b-c-prepush",
+        "analyze --escalate-to-lsp --fallback-ast",
+        "snapshot",
+        "sync-knowledge",
+      ]);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it.skipIf(process.platform === "win32").each([
+    ["on", 1],
+    ["off", 0],
+  ])(
+    "[error-handling] a push without docuvia says so when sharing is %s",
+    async (state, times) => {
+      await sandbox.runCli([
+        "hooks",
+        state === "on" ? "enable" : "disable",
+        "tier-b-c-prepush",
+      ]);
+      const { all, exitCode } = await execa(
+        "sh",
+        ["-e", ".git/hooks/pre-push"],
+        {
+          cwd: sandbox.dir,
+          extendEnv: false,
+          env: { PATH: "/usr/bin:/bin" },
+          all: true,
+        },
+      );
+      expect(exitCode).toBe(0);
+      expect(all!.split("did not share the graph")).toHaveLength(times + 1);
+      if (times === 0) expect(all).toBe("");
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
   it.each([
     ["sharing is off", "*hooks*", ["hooks check tier-b-c-prepush"], false],
     [
@@ -137,6 +198,7 @@ describe("the installed Git hooks", () => {
   // TDD-SOURCE: issue #756, tracked hooks become CRLF on Windows
   it.each([
     ["the hook of 1.39.2", GitConstants.PARALLEL_POST_COMMIT_HOOK_CONTENT],
+    ["the hook of 1.39.10", GitConstants.PATH_ONLY_POST_COMMIT_HOOK_CONTENT],
     ["the current hook", GitConstants.POST_COMMIT_HOOK_CONTENT],
   ])(
     "[state-diff][invalid-input] replaces and removes %s with CRLF line endings, and keeps the rest",

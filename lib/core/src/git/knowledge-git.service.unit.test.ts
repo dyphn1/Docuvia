@@ -490,7 +490,7 @@ describe("KnowledgeGitService.installPrePushHook() (phase1-decision-integration.
     // and never block the push. Marker assertions alone would not catch a broken
     // grouping.
     const content = GitConstants.PRE_PUSH_HOOK_CONTENT;
-    expect(content).toContain("&& { npx --no-install docuvia analyze");
+    expect(content).toContain("{ docuvia analyze --escalate-to-lsp");
     expect(content).toContain('|| echo "docuvia: tier-b/sync failed');
     expect(content.trimEnd().endsWith("exit 0")).toBe(true);
     expect(content).toContain(GitConstants.PRE_PUSH_FAILURE_HINT_MARKER);

@@ -15,7 +15,11 @@ import {
   ErrorCodes,
   KnowledgeBranchSyncStatuses,
 } from "@workspace/contracts";
-import { GitConstants, parseSourceTrailer } from "@workspace/contracts";
+import {
+  GitConstants,
+  hasDuplicatePostCommitBlock,
+  parseSourceTrailer,
+} from "@workspace/contracts";
 import { GitMessages, isDecisionsCommit } from "./git-constants.js";
 import { toDecisionCard } from "./l3-card-renderer.js";
 import { withKnowledgeBranchLock } from "./knowledge-branch-lock.js";
@@ -29,12 +33,13 @@ function escapeRegExpLiteral(text: string): string {
  *  before it, to the next line that is only `fi`. A file with two blocks has two `#!` lines, so
  *  both have to go. */
 const DOCUVIA_HOOK_BLOCK_PATTERN = new RegExp(
-  `(?:^#!.*\\n)?${escapeRegExpLiteral(GitConstants.DOCUVIA_HOOK_HEADER_COMMENT)}[\\s\\S]*?^fi$\\n?`,
+  `(?:^#!.*\\r?\\n)?${escapeRegExpLiteral(GitConstants.DOCUVIA_HOOK_HEADER_COMMENT)}[\\s\\S]*?^fi$\\r?\\n?`,
   "gm",
 );
 
 const POST_COMMIT_VERSIONS = [
   GitConstants.POST_COMMIT_HOOK_CONTENT,
+  GitConstants.PATH_ONLY_POST_COMMIT_HOOK_CONTENT,
   GitConstants.PARALLEL_POST_COMMIT_HOOK_CONTENT,
   GitConstants.PRE_NOHUP_POST_COMMIT_HOOK_CONTENT,
   GitConstants.PRE_FLUSH_L3_POST_COMMIT_HOOK_CONTENT,
@@ -42,6 +47,7 @@ const POST_COMMIT_VERSIONS = [
 ];
 const PRE_PUSH_VERSIONS = [
   GitConstants.PRE_PUSH_HOOK_CONTENT,
+  GitConstants.NPX_ONLY_PRE_PUSH_HOOK_CONTENT,
   GitConstants.HOOKS_CHECK_PRE_PUSH_HOOK_CONTENT,
   GitConstants.ENV_GATE_PRE_PUSH_HOOK_CONTENT,
   GitConstants.SYNC_KNOWLEDGE_PRE_PUSH_HOOK_CONTENT,
@@ -57,8 +63,14 @@ function withoutBlocks(hook: string, versions: readonly string[]): string {
     .reduce((rest, block) => rest.split(block).join(""), hook);
 }
 
-const hasCrlfBlock = (hook: string, versions: readonly string[]) =>
-  versions.some((block) => hook.includes(withCrlf(block)));
+/** True for a block of an earlier version, or with CRLF. One that somebody edited stays. */
+const hasOutdatedBlock = (
+  hook: string,
+  [current, ...earlier]: readonly string[],
+) =>
+  [withCrlf(current), ...earlier, ...earlier.map(withCrlf)].some((block) =>
+    hook.includes(block),
+  );
 
 /** The knowledge branch and the hooks, on top of `IGitProvider`. */
 export class KnowledgeGitService implements IKnowledgeGitService {
@@ -143,7 +155,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
       !!hook?.includes(GitConstants.POST_COMMIT_HOOK_MARKER) &&
       !!hook?.includes(GitConstants.POST_COMMIT_FLUSH_L3_MARKER) &&
       !!hook?.includes(GitConstants.POST_COMMIT_SEQUENTIAL_MARKER) &&
-      !hasCrlfBlock(hook, POST_COMMIT_VERSIONS)
+      !hasOutdatedBlock(hook, POST_COMMIT_VERSIONS)
     );
   }
 
@@ -158,6 +170,9 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     if (hook?.includes(GitConstants.POST_COMMIT_HOOK_MARKER)) {
       if (!hook.includes(GitConstants.POST_COMMIT_FLUSH_L3_MARKER)) {
         return GitConstants.PRE_FLUSH_L3_POST_COMMIT_HOOK_CONTENT;
+      }
+      if (hook.includes(GitConstants.POST_COMMIT_SEQUENTIAL_MARKER)) {
+        return GitConstants.PATH_ONLY_POST_COMMIT_HOOK_CONTENT;
       }
       return hook.includes(GitConstants.POST_COMMIT_NOHUP_MARKER)
         ? GitConstants.PARALLEL_POST_COMMIT_HOOK_CONTENT
@@ -297,7 +312,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
         GitConstants.PRE_PUSH_HOOKS_CHECK_MARKER,
         GitConstants.PRE_PUSH_FAILURE_HINT_MARKER,
       ].every((marker) => hook.includes(marker)) &&
-      !hasCrlfBlock(hook, PRE_PUSH_VERSIONS)
+      !hasOutdatedBlock(hook, PRE_PUSH_VERSIONS)
     );
   }
 
@@ -316,7 +331,9 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     if (!hook.includes(GitConstants.PRE_PUSH_HOOKS_CHECK_MARKER)) {
       return GitConstants.ENV_GATE_PRE_PUSH_HOOK_CONTENT;
     }
-    return GitConstants.HOOKS_CHECK_PRE_PUSH_HOOK_CONTENT;
+    return hook.includes(GitConstants.PRE_PUSH_FAILURE_HINT_MARKER)
+      ? GitConstants.NPX_ONLY_PRE_PUSH_HOOK_CONTENT
+      : GitConstants.HOOKS_CHECK_PRE_PUSH_HOOK_CONTENT;
   }
 
   /** Removes every version of the hook and keeps what the user added; deletes a file that is
@@ -423,10 +440,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
 
     return withKnowledgeBranchLock(this.git, cwd, async () => {
       const recheckHook = await this.git.readHookFile(cwd, hookName);
-      const hasBothMarkers =
-        recheckHook?.includes(GitConstants.POST_COMMIT_HOOK_MARKER) &&
-        recheckHook?.includes(GitConstants.LEGACY_POST_COMMIT_HOOK_MARKER);
-      if (!recheckHook || !hasBothMarkers) {
+      if (!recheckHook || !hasDuplicatePostCommitBlock(recheckHook)) {
         this.logger.debug(GitMessages.NOTHING_TO_REPAIR);
         return { repaired: false };
       }

@@ -188,12 +188,19 @@ function targetOf(input) {
   }
 }
 
-/** The target comes from a tool call that a prompt can influence, so it never reaches a shell
- *  unchecked (issue #51). Windows can only start npx through one; there, a target with any
+/** Looks for docuvia in the project, then on the PATH, then through npx, like the Git hooks.
+ *  The target comes from a tool call that a prompt can influence, so it never reaches a shell
+ *  unchecked (issue #51). Windows can only start them through one; there, a target with any
  *  character that cmd.exe could interpret is skipped. */
 function queryGraph(target) {
+  const pathKey = Object.keys(process.env).find((key) => /^path$/i.test(key)) || 'PATH';
   const options = {
     cwd: root,
+    env: {
+      ...process.env,
+      [pathKey]:
+        path.join(root, 'node_modules', '.bin') + path.delimiter + (process.env[pathKey] || ''),
+    },
     encoding: 'utf-8',
     stdio: ['ignore', 'pipe', 'ignore'],
     timeout: QUERY_TIMEOUT_MS,
@@ -201,7 +208,16 @@ function queryGraph(target) {
   };
   if (process.platform === 'win32') {
     if (!/^[\\w$./@-]+$/.test(target)) return '';
-    return execSync('npx --no-install docuvia query ' + target + ' --format=prompt', options);
+    const query = 'docuvia query ' + target + ' --format=prompt';
+    return execSync(
+      '(where docuvia >nul 2>nul && ' + query + ') || npx --no-install ' + query,
+      options,
+    );
+  }
+  try {
+    return execFileSync('docuvia', ['query', target, '--format=prompt'], options);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
   }
   return execFileSync(
     'npx',

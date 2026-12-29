@@ -83,7 +83,7 @@ describe("DOCUVIA_HOOK_JS's shell-injection guard (issue #51)", () => {
     );
     // The one shell call, for Windows, comes after a check that leaves nothing to interpret.
     expect(DOCUVIA_HOOK_JS).toMatch(
-      /if \(!\/\^\[\\w\$\.\/@-\]\+\$\/\.test\(target\)\) return '';\n\s+return execSync/,
+      /if \(!\/\^\[\\w\$\.\/@-\]\+\$\/\.test\(target\)\) return '';\n\s+const query = [^\n]+\n\s+return execSync/,
     );
     expect(DOCUVIA_HOOK_JS).toContain("execFileSync");
   });

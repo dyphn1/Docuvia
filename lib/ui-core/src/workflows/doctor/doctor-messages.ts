@@ -181,8 +181,10 @@ export const DOCTOR_MESSAGES = {
   /** §10d/§7c: legacy-hook duplicate-block / not-resolvable post-commit hook checks (T5). */
   GIT_HOOK_NOT_INSTALLED: "No Docuvia post-commit hook installed.",
   GIT_HOOK_DUPLICATE:
-    "Duplicate hook blocks detected (both the legacy `docuvia snapshot` and current `docuvia analyze` blocks are present and will both fire on every commit).",
+    "Duplicate hook blocks detected: the post-commit hook contains Docuvia more than once, and every one of them runs on each commit.",
   GIT_HOOK_DUPLICATE_SUGGESTION: "run `docuvia doctor --fix` to repair",
+  HOOK_CRLF:
+    "The hook has Windows line endings (CRLF), with which `sh` cannot run it.",
   GIT_HOOK_LEGACY_ONLY:
     "The post-commit hook is still running the legacy `docuvia snapshot` command, which no longer performs Tier A delta ingestion.",
   GIT_HOOK_LEGACY_ONLY_SUGGESTION:
@@ -195,7 +197,7 @@ export const DOCTOR_MESSAGES = {
   GIT_HOOK_FLUSH_STALE_SUGGESTION:
     "run `docuvia doctor --fix` to upgrade the hook",
   GIT_HOOK_NOT_RESOLVABLE:
-    "The post-commit hook is installed but `docuvia` is not resolvable from this workspace (the `npx --no-install` invocation would silently no-op on every commit).",
+    "The post-commit hook is installed but `docuvia` is not resolvable from this workspace (neither in the project nor with `npx --no-install`, nor on the PATH if this version of the hook looks there), so nothing happens on a commit.",
   GIT_HOOK_NOT_RESOLVABLE_SUGGESTION:
     "Install Docuvia so that Git finds it: `npm install -g docuvia`, or as a dev dependency of a Node project",
   /** Includes the resolved hook file path (honors `core.hooksPath`/husky redirection, `IGitProvider.resolveHooksDir`) so a working
@@ -229,7 +231,7 @@ export const DOCTOR_MESSAGES = {
   PRE_PUSH_HOOK_OK: (hookPath: string) =>
     `Pre-push hook is installed and includes the sync-knowledge step (${hookPath}).`,
   PRE_PUSH_HOOK_NOT_RESOLVABLE:
-    "The pre-push hook is installed but `docuvia` is not resolvable from this workspace (the `npx --no-install` invocation would silently no-op on every push -- Tier B and sync-knowledge never actually run).",
+    "The pre-push hook is installed but `docuvia` is not resolvable from this workspace (neither in the project nor with `npx --no-install`, nor on the PATH if this version of the hook looks there), so a push does not share the graph.",
   /** Issue #133: appended to a stale pre-push hook FAIL after `doctor --fix` upgraded the hook in
    *  place -- same convention as `GIT_HOOK_REPAIRED_NOTE` (never silently claim fixed). */
   PRE_PUSH_HOOK_REPAIRED_NOTE:

@@ -301,8 +301,9 @@ UX optimization to evaluate against measured JSONL timings, not a Phase 1 requir
 
 ### Reliability requirements (all tiers, general)
 
-- The hook's `npx --no-install docuvia` silently no-ops when docuvia is not installed in the repo
-  — `doctor`'s `git_hook` diagnostic (above) detects "hook present but docuvia not resolvable".
+- The hooks look for docuvia in the project, on the PATH and through `npx --no-install`, and
+  silently no-op after a commit when it is in none of them; a push with sharing on says so.
+  `doctor`'s `git_hook` diagnostic (above) detects "hook present but docuvia not resolvable".
 - Every tier writes JSONL run logs (`.docuvia/logs/analyze.log` etc.) like every other command;
   failures never surface to the committing developer, only to `doctor` and the logs.
 - Tier boundaries hold under concurrency: `analyze`'s delta mode takes the knowledge-branch lock

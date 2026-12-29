@@ -44,7 +44,8 @@ describe.skipIf(process.platform === "win32")(
         env: {
           ...process.env,
           CLAUDE_PROJECT_DIR: dir,
-          PATH: `${path.join(dir, "bin")}${path.delimiter}${process.env.PATH}`,
+          // Not the PATH of this machine, which can have a real docuvia.
+          PATH: [path.join(dir, "bin"), "/usr/bin", "/bin"].join(":"),
         },
         input,
         encoding: "utf-8",
@@ -87,6 +88,27 @@ describe.skipIf(process.platform === "win32")(
     ])("[happy] %s %j looks up %s", (tool, input, target) => {
       expect(contextOf(run(tool, input))).toContain(`name="${target}"`);
     });
+
+    // TDD-SOURCE: issue #778 without npx, or with docuvia in a folder that npx does not know,
+    // the hook found nothing and did not say so
+    it.each(["bin", "node_modules/.bin"])(
+      "[happy] uses the docuvia in %s before it asks npx",
+      (folder) => {
+        fs.mkdirSync(path.join(dir, folder), { recursive: true });
+        fs.writeFileSync(
+          path.join(dir, folder, "docuvia"),
+          FAKE_NPX.replaceAll("$4", "$2").replaceAll(
+            "<caller />",
+            "<caller direct />",
+          ),
+          { mode: 0o755 },
+        );
+        fs.rmSync(path.join(dir, "bin", "npx"));
+        expect(contextOf(run("Grep", { pattern: "verifyToken" }))).toContain(
+          "<caller direct />",
+        );
+      },
+    );
 
     it("[happy] looks up a file by its path in the project, not by where the agent stands", () => {
       const file_path = path.join(dir, "src", "a b.ts");

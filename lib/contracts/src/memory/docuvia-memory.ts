@@ -23,6 +23,8 @@ export const MemoryKeys = {
    *  populates `tierBQueue` with every currently-tracked file before the batch drains it. Ignored
    *  outside `ESCALATE_TO_LSP`. */
   TIER_B_FULL_RESYNC: "tierBFullResync",
+  /** `--fallback-ast`: going on without a language server is what the user asked for. */
+  TIER_B_FALLBACK_AST: "tierBFallbackAst",
   LIMIT: "limit",
   EXPLAIN_RESOLUTION: "explainResolution",
   /** Issue #523: `impact`/`status` leave uncommitted changes out of the answer. */

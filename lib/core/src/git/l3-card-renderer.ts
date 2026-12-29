@@ -1,4 +1,5 @@
 import type {
+  L3AnchorRange,
   L2NodeRow,
   L3NodeRow,
   NodeLinkRow,
@@ -249,6 +250,8 @@ export interface L3CardFrontmatter {
   /** Who wrote it, and how sure they were. Absent on cards from before #780. */
   authored_by?: string;
   confidence?: number;
+  /** The code it was written about: any clone can judge whether that is still there (#747). */
+  anchor_ranges?: L3AnchorRange[];
 }
 
 export interface ParsedL3Card extends L3CardFrontmatter {
@@ -265,6 +268,15 @@ function authorship(
     authored_by: author,
     ...(row.confidence === null ? {} : { confidence: row.confidence }),
   };
+}
+
+function anchors(row: L3NodeRow): Pick<L3CardFrontmatter, "anchor_ranges"> {
+  if (!row.anchor_ranges) return {};
+  try {
+    return { anchor_ranges: JSON.parse(row.anchor_ranges) as L3AnchorRange[] };
+  } catch {
+    return {};
+  }
 }
 
 /**
@@ -293,6 +305,7 @@ export function renderL3Card(row: L3NodeRow, l2Path: string): string {
     created_at: row.created_at,
     // Left out when unknown, so that an older card stays byte-identical.
     ...authorship(row),
+    ...anchors(row),
   };
   const body = row.content ?? "";
   return `---\n${JSON.stringify(frontmatter, null, 2)}\n---\n\n${body}\n`;

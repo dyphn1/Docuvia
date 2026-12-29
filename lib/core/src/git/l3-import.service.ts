@@ -94,6 +94,10 @@ function importCard(
     createdAt: card.created_at,
     originalSource: card.authored_by,
     confidence: card.confidence,
+    // From a file that anybody can edit.
+    anchorRanges: Array.isArray(card.anchor_ranges)
+      ? card.anchor_ranges
+      : undefined,
   }).imported;
 }
 
@@ -164,8 +168,21 @@ async function reachedOnly(
 export function importNewDecisions(
   store: IGraphStore,
   cards: readonly ParsedL3Card[],
+  headSha: string,
 ): void {
   for (const card of cards) importCard(store, card, new Map());
+  startJudging(store, cards, headSha);
+}
+
+/** The first pass over the decisions only notes where it starts. These need one that compares. */
+function startJudging(
+  store: IGraphStore,
+  cards: readonly ParsedL3Card[],
+  headSha: string | undefined,
+): void {
+  const key = GitConstants.META_KEY_VALIDITY_JUDGED_SHA;
+  if (!headSha || !cards.some((card) => card.anchor_ranges?.length)) return;
+  if (!store.meta.get(key)) store.meta.set(key, headSha);
 }
 
 /**
@@ -229,6 +246,7 @@ export async function importL3CardsFromKnowledgeBranch(
   const imported = reached.filter((card) =>
     importCard(store, card, nodeKeyByL2Path),
   ).length;
+  startJudging(store, reached, await git.getHeadSha(cwd));
 
   logger.info(GitMessages.IMPORTED_L3_CARDS, {
     cardsFound: cardPaths.length,

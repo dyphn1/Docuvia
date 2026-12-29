@@ -119,6 +119,9 @@ export const GitConstants = {
   /** The tip of the knowledge branch and `HEAD` when decisions were loaded last. All worktrees share the
    *  branch, so another one can have added some (#790). */
   META_KEY_DECISIONS_LOADED_FROM: "decisionsLoadedFrom",
+  /** The source commit up to which decisions were compared with the code (GRPH-007). The first pass
+   *  only sets it, so it is set as soon as there is a decision that can be compared. */
+  META_KEY_VALIDITY_JUDGED_SHA: "l3ValidityJudgedSha",
   /** The source commit the graph describes. `analyze` has nothing to do when it is `HEAD`, and
    *  otherwise reads what changed since. */
   META_KEY_LAST_INGESTED_SOURCE_SHA: "lastIngestedSourceSha",

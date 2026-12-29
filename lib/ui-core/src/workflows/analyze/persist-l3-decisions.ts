@@ -1,4 +1,5 @@
 import {
+  GitConstants,
   docuviaFactory,
   TOKENS,
   DocuviaError,
@@ -232,6 +233,13 @@ async function openStoreForPersist(
   }
 }
 
+/** The first pass over the decisions only notes where it starts. This one needs a pass that
+ *  compares. */
+function startJudging(store: IGraphStore, commitSha: string | null): void {
+  const key = GitConstants.META_KEY_VALIDITY_JUDGED_SHA;
+  if (commitSha && !store.meta.get(key)) store.meta.set(key, commitSha);
+}
+
 /** The §3c content-hash upsert loop — every decision lands as a new row or an occurrence bump. */
 async function upsertDecisions(deps: {
   workspaceRoot: string;
@@ -277,6 +285,8 @@ async function upsertDecisions(deps: {
         sourceFiles,
       })
     : null;
+
+  if (anchorRanges?.length) startJudging(store, resolvedCommitSha);
 
   let persisted = 0;
   let deduped = 0;

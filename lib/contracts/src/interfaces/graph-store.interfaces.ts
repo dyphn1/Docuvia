@@ -381,8 +381,9 @@ export interface IL3NodesRepo {
   reattachDetached?(): number;
   /** How many decisions `reattachDetached` would repair. */
   countReattachable?(): number;
-  /** After a file was renamed, its decisions belong to the new name (#788). */
-  renameSourceFile?(oldPath: string, newPath: string): void;
+  /** After files were renamed, their decisions belong to the new names (#788). All at once, because
+   *  two files can trade their names. `reattachDetached` links them. */
+  renameSourceFiles?(newPathByOldPath: ReadonlyMap<string, string>): void;
   /** Valid decisions of which no source file is in the graph any more (#767); with `id`, only that
    *  one if it is among them. */
   listWithoutFile?(id?: number): { id: number; title: string }[];
@@ -421,6 +422,8 @@ export interface IL3NodesRepo {
     /** `source` and `confidence` where it was written; not on cards from before #780. */
     originalSource?: string;
     confidence?: number;
+    /** The code it was written about, by which this clone can judge it itself (#747). */
+    anchorRanges?: L3AnchorRange[];
   }): { id: number; imported: boolean };
   /** `active` while the lines still belong to a commit of the decision, `garbage` when they do
    *  not (#68). */

@@ -237,6 +237,116 @@ describe("decisions of a Git worktree (#790)", () => {
     SUBPROCESS_TEST_TIMEOUT_MS,
   );
 
+  it(
+    "[boundary] decisions follow a short file that is renamed and edited, and two files that trade names",
+    async () => {
+      await writeFile(
+        resolve(sandbox.dir, "src/b.ts"),
+        "export const b = 1;\n",
+      );
+      await sandbox.runGit(["add", "-A"]);
+      await sandbox.runGit(["commit", "-qm", "b", "--no-verify"]);
+      await sandbox.runCli(["analyze"]);
+      await record("Quartz stays");
+      await record("Topaz second", {}, "src/b.ts");
+      await sandbox.runGit(["mv", "src/a.ts", "tmp"]);
+      await sandbox.runGit(["mv", "src/b.ts", "src/a.ts"]);
+      await sandbox.runGit(["mv", "tmp", "src/b.ts"]);
+      await sandbox.runGit(["commit", "-qm", "trade", "--no-verify"]);
+      await sandbox.runCli(["analyze"]);
+      expect(await query("src/b.ts")).toContain("Quartz stays");
+      expect(await query("src/a.ts")).toContain("Topaz second");
+      expect(await query("src/a.ts")).not.toContain("Quartz stays");
+
+      await sandbox.runGit(["mv", "src/a.ts", "src/short.ts"]);
+      await writeFile(
+        resolve(sandbox.dir, "src/short.ts"),
+        "export const b = 22;\n",
+      );
+      await sandbox.runGit(["commit", "-qam", "short", "--no-verify"]);
+      await sandbox.runCli(["analyze"]);
+      expect(await query("src/short.ts")).toContain("Topaz second");
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  // TDD-SOURCE: issue #747
+  it(
+    "[data-consistency] a decision about code that is gone does not come back from another clone",
+    async () => {
+      const onBranch = async () =>
+        (
+          await sandbox.runGit([
+            "ls-tree",
+            "-r",
+            "--name-only",
+            "docuvia-knowledge",
+            "knowledge/_l3",
+          ])
+        ).stdout;
+      const file = resolve(worktree, "src/rule.ts");
+      await writeFile(
+        file,
+        "export function limit(max: number) {\n  return max * 3;\n}\n",
+      );
+      await sandbox.runGit(["-C", "wt", "add", "-A"]);
+      await sandbox.runGit([
+        "-C",
+        "wt",
+        "commit",
+        "-qm",
+        "rule",
+        "--no-verify",
+      ]);
+      // What the hook does after a commit: only then it is known which code the decision is about.
+      await sandbox.runCli(
+        ["analyze", "src/rule.ts", "--agent-authored", "--stage"],
+        {
+          ...inWorktree,
+          input: JSON.stringify({
+            decisions: [
+              {
+                title: "Garnet limit",
+                content: "Garnet.",
+                nodeType: "rule",
+                confidence: 0.9,
+              },
+            ],
+          }),
+        },
+      );
+      await sandbox.runCli(["analyze"], inWorktree);
+      await sandbox.runCli(["analyze", "--flush-staged-l3"], inWorktree);
+      await sandbox.runGit(["merge", "-q", "--ff-only", "feature"]);
+      await sandbox.runCli(["analyze"]);
+      expect(await query("Garnet")).toContain("Garnet limit");
+      await sandbox.runCli(["snapshot"]);
+      expect(await onBranch()).toContain(".md");
+
+      // The code goes away here; the other folder has the decision, but wrote no snapshot yet.
+      await writeFile(
+        resolve(sandbox.dir, "src/rule.ts"),
+        "export const nothing = null;\n",
+      );
+      await sandbox.runGit(["commit", "-qam", "gone", "--no-verify"]);
+      await sandbox.runCli(["analyze"]);
+      await sandbox.runCli(["snapshot"]);
+      expect(await onBranch()).toBe("");
+      await sandbox.runGit([
+        "-C",
+        "wt",
+        "merge",
+        "-q",
+        "--ff-only",
+        (await sandbox.runGit(["rev-parse", "HEAD"])).stdout.trim(),
+      ]);
+      await sandbox.runCli(["analyze"], inWorktree);
+      await sandbox.runCli(["snapshot"], inWorktree);
+      expect(await onBranch()).toBe("");
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
   // TDD-SOURCE: issue #789
   it(
     "[state-transition] a decision about a deleted file is still found after clean and hydrate",

@@ -2,6 +2,18 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+# [1.43.0](https://github.com/dyphn1/Docuvia/compare/v1.42.1...v1.43.0) (2026-12-29)
+
+### Bug Fixes
+
+- **analyze:** ask for the definition of a method call before it counts as verified ([9119c9a](https://github.com/dyphn1/Docuvia/commit/9119c9a565722357cd324c02c79361ac29348a84))
+- **analyze:** see declarations after a one-line Go function, and an interrupted update ([b95b443](https://github.com/dyphn1/Docuvia/commit/b95b443110a5a6344cdcd06f8aad3d03e47a0de4))
+- **analyze:** what a language server said ends with what it depends on ([03911b9](https://github.com/dyphn1/Docuvia/commit/03911b9ba4ee738b5e736713a33297f0ce436206))
+
+### Features
+
+- **analyze:** show the calls that a language server confirmed as verified ([0336c1f](https://github.com/dyphn1/Docuvia/commit/0336c1f6be62b59176f8bfd9d689e90470041353)), closes [#763](https://github.com/dyphn1/Docuvia/issues/763) [#731](https://github.com/dyphn1/Docuvia/issues/731)
+
 ## [1.42.1](https://github.com/dyphn1/Docuvia/compare/v1.42.0...v1.42.1) (2026-12-29)
 
 ### Bug Fixes

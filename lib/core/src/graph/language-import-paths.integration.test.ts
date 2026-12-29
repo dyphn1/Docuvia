@@ -761,6 +761,55 @@ describe("links of imports in the graph (#678)", () => {
     expect(links()).toEqual(["calls site/use.go#Run -> page/page.go#Load"]);
   });
 
+  it("[boundary] #711 what the Go file itself declares comes before the rest of the package", async () => {
+    await persist(
+      {
+        "p/a.go": "package p\n\ntype k string\n\nfunc f() {}\n",
+        "p/b.go":
+          'package p\n\nfunc G() {\n\ttype k string\n\t_ = k("a")\n\tf := func() {}\n\tf()\n}\n',
+        "p/c_linux.go": "package p\n\nfunc H() { g() }\n\nfunc g() {}\n",
+        "p/c_windows.go": "package p\n\nfunc g() {}\n",
+      },
+      true,
+    );
+    expect(links()).toEqual([
+      "calls p/b.go#G -> p/b.go#k",
+      "calls p/c_linux.go#H -> p/c_linux.go#g",
+    ]);
+  });
+
+  it("[happy] #720 links required methods on the trait and preserves Deref calls", async () => {
+    await persist(
+      {
+        "src/lib.rs": [
+          "trait Matcher {",
+          "    fn find_at(&self);",
+          "    fn find(&self) { self.find_at(); }",
+          "}",
+          "impl<M: Matcher> Matcher for &M {",
+          "    fn find_at(&self) {}",
+          "}",
+          "struct Wrapper(Inner);",
+          "struct Inner;",
+          "impl std::ops::Deref for Wrapper {",
+          "    type Target = Inner;",
+          "    fn deref(&self) -> &Inner { &self.0 }",
+          "}",
+          "impl Wrapper { fn run(&self) { self.work(); } }",
+          "impl Inner { fn work(&self) {} }",
+        ].join("\n"),
+      },
+      true,
+    );
+    expect(store.graph.getAllNodes().map((n) => n.node_key)).toContain(
+      "src/lib.rs#Matcher.find_at",
+    );
+    expect(links()).toEqual([
+      "calls src/lib.rs#Matcher.find -> src/lib.rs#Matcher.find_at",
+      "calls src/lib.rs#Wrapper.run -> src/lib.rs#Inner.work",
+    ]);
+  });
+
   it("[happy] tells members with the same name apart, on both ends of a call", async () => {
     const caller = [
       "use crate::{glob::{Glob, make as build}, kinds::{self, *}};",

@@ -193,6 +193,10 @@ async function callersAffectedBy(
       for (const alias of versions.flatMap(aliasesIn)) changed.add(alias);
     }
   }
+  // Its callers write the name of the package, so every function of the file is meant.
+  if (await packageChanged(file, readVersions)) {
+    for (const name of now.symbols) changed.add(lastName(name));
+  }
   if (changed.size === 0) return [];
   const sites = store.callSites.getByTargetFunctions(projectId, [...changed]);
   const importers = [...moved, ...missingImports(file)].flatMap((nodeKey) => [
@@ -305,4 +309,15 @@ function namesBehind(store: IGraphStore, nodeKey: string): string[] {
 
 function lastName(symbol: string): string {
   return symbol.slice(symbol.lastIndexOf(".") + 1);
+}
+
+async function packageChanged(
+  file: string,
+  readVersions: RelinkOptions["readVersions"],
+): Promise<boolean> {
+  if (!file.endsWith(GO_EXTENSION)) return false;
+  const [before, after] = (await readVersions(file)).map(
+    (text) => /^\s*package\s+([\p{L}\p{Nd}_]+)/mu.exec(text)?.[1],
+  );
+  return after !== undefined && before !== after;
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { IGraphStore } from "@workspace/contracts";
 import {
   outsideOfGoFunctions,
+  rememberCallers,
   rememberDeclarations,
 } from "./relink-callers.js";
 
@@ -101,5 +102,42 @@ describe("rememberDeclarations()", () => {
 
   it("[error-handling] takes every function for changed after an interrupted update", async () => {
     expect(await forgottenAfter(true)).toEqual(["caller-of-make.ts"]);
+  });
+});
+
+describe("rememberCallers() for Go packages (#711)", () => {
+  const callersAfter = async (before: string, after: string) => {
+    const store = {
+      graph: {
+        getSymbolNodes: () => [{ id: 2, nodeKey: "p/a.go#F" }],
+        findNodeIdByName: () => undefined,
+      },
+      callSites: {
+        getByTargetFunctions: (_project: number, names: string[]) =>
+          new Map(names.map((name) => [`calls-${name}.go`, []])),
+      },
+    } as unknown as IGraphStore;
+    const affected = rememberCallers(
+      {
+        store,
+        projectId: 1,
+        isInterrupted: false,
+        readVersions: async () => [before, after],
+      },
+      ["p/a.go"],
+    );
+    return affected();
+  };
+
+  it("[state-diff] a renamed package affects the callers of its functions", async () => {
+    expect(await callersAfter("package a\n", "package b\n")).toEqual([
+      "calls-F.go",
+    ]);
+  });
+
+  it("[boundary] another change in the file does not", async () => {
+    expect(await callersAfter("package a\n", "// a note\npackage a\n")).toEqual(
+      [],
+    );
   });
 });

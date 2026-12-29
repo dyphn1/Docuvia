@@ -24,7 +24,7 @@ describe("calls through Go packages and Rust modules", () => {
     for (const [file, symbols] of Object.entries(files)) {
       if (typeof symbols === "string") continue;
       const imports = file.endsWith(".go")
-        ? [{ localName: "p", originalName: "*", modulePath: "x/p" }]
+        ? [{ localName: "", originalName: "*", modulePath: "x/p" }]
         : [];
       scope.registerFile(file, imports, [], symbols);
     }
@@ -114,6 +114,7 @@ describe("calls through Go packages and Rust modules", () => {
     writeFileSync(join(root, "p/a.go"), "// Package q\npackage q // import\n");
     expect(run("main.go", "q")).toBe("p/a.go");
     expect(run("main.go", "other")).toBeNull();
+    expect(run("main.go", "p")).toBeNull();
   });
 
   it("[invalid-input] a Go variable with the name of a package is not the package", () => {
@@ -174,6 +175,8 @@ describe("calls through Go packages and Rust modules", () => {
       "three/go.mod": "module y\n",
       "three/main.go": [],
     });
+    mkdirSync(join(root, "one/p"), { recursive: true });
+    writeFileSync(join(root, "one/p/a.go"), "package p\n");
     expect(run("one/main.go", "p")).toBe("one/p/a.go");
     expect(run("three/main.go", "p")).toBeNull();
   });

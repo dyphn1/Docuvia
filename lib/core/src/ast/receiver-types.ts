@@ -295,6 +295,11 @@ export class ReceiverTypes {
   /** The type of `a` in the callee `a.f`: empty when `a` is a variable of an unknown type, and
    *  undefined when nothing here declares `a`, so that it can be a package. */
   public receiverTypeOf(callee: Node): string | undefined {
+    if (this.syntax === GO && callee.type === "identifier") {
+      // A variable that holds a function hides the function of the package.
+      const isVariable = this.typeOfVariable(callee) !== undefined;
+      return isVariable ? UNKNOWN_TYPE : undefined;
+    }
     if (callee.type !== this.syntax.fieldAccess) return undefined;
     const receiver = named(callee)[0];
     if (!receiver || receiver.type === "self") return undefined;

@@ -269,8 +269,10 @@ export async function impactCommand(
   wireSpinnerLogs(logger, spinner);
   // Without a spinner the log itself, on stderr, carries them.
   const warnings: string[] = [];
-  logger.onLog(({ level, message }) => {
-    if (level === LogLevels.WARN) warnings.push(message);
+  logger.onLog(({ level, message, context }) => {
+    // A newer snapshot has its own output.
+    if (level === LogLevels.WARN && !context?.futureSnapshot)
+      warnings.push(message);
   });
 
   docuviaMemory.createScope(scopeId);

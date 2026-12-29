@@ -160,6 +160,57 @@ describe("a snapshot of a newer version", () => {
   );
 
   it(
+    "[boundary] a new clone keeps the newer graph that only the remote has",
+    async () => {
+      const future = await writeFuture(BRANCH, await source());
+      for (const command of [["init", "--platform="], ["snapshot"]]) {
+        await git("update-ref", `refs/remotes/origin/${BRANCH}`, future);
+        await git("update-ref", "-d", `refs/heads/${BRANCH}`);
+        if (command[0] === "init")
+          await rm(join(project.dir, ".docuvia"), {
+            recursive: true,
+            maxRetries: 5,
+          });
+        const { stderr } = await run(...command);
+        expect(stderr.match(/newer than this version/g)).toHaveLength(1);
+        expect(
+          (await versions(BRANCH)).capabilities.callResolutions.version,
+          command[0],
+        ).toBe(3);
+      }
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[error-handling] each query warns, not only the one that loads the graph, also without a result",
+    async () => {
+      await git(
+        "branch",
+        "-f",
+        BRANCH,
+        await writeFuture(BRANCH, await source()),
+      );
+      await run("hydrate", "--force");
+      const found = await run("impact", "hello", "--format=json");
+      expect(JSON.parse(found.stdout).versionWarnings).toHaveLength(1);
+      for (const args of [
+        ["query", "hello"],
+        ["impact", "nothing"],
+        ["impact", "nothing", "--format=json"],
+        ["status", "--format=json"],
+      ]) {
+        const { stderr } = await run(...args);
+        expect(
+          stderr.match(/newer than this version/g),
+          args.join(" "),
+        ).toHaveLength(1);
+      }
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
     "[state-diff] a merge keeps the newer graph, although the older one is of a later commit",
     async () => {
       const remote = join(shared, "remote.git");

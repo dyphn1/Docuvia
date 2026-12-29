@@ -503,11 +503,27 @@ export class KnowledgeGitService implements IKnowledgeGitService {
   ): Promise<void> {
     const tip =
       (await this.git.getBranchTipSha(cwd, branchName)) ??
-      (await this.git.getRefSha(
-        cwd,
-        `${GitConstants.REMOTE_REF_PREFIX}${GitConstants.DEFAULT_REMOTE_NAME}/${branchName}`,
-      ));
+      (await this.remoteTip(cwd, branchName));
     if (tip) await this.hasNewerSnapshot(cwd, tip);
+  }
+
+  private remoteTip(cwd: string, branchName: string) {
+    return this.git.getRefSha(
+      cwd,
+      `${GitConstants.REMOTE_REF_PREFIX}${GitConstants.DEFAULT_REMOTE_NAME}/${branchName}`,
+    );
+  }
+
+  /** A new clone has the branch only as the one of the remote. When a newer version wrote that,
+   *  a local branch of our own would hide it, so the local one starts there. */
+  private async adoptNewerRemote(
+    cwd: string,
+    branchName: string,
+  ): Promise<string | undefined> {
+    const tip = await this.remoteTip(cwd, branchName);
+    if (!tip || !(await this.hasNewerSnapshot(cwd, tip))) return undefined;
+    await this.git.updateBranchRef(cwd, branchName, tip);
+    return tip;
   }
 
   private async hasNewerSnapshot(cwd: string, tip: string): Promise<boolean> {
@@ -582,7 +598,9 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     graphSourceSha?: string,
     allowOutsideWorkspace = true,
   ): Promise<void | "decisions-only"> {
-    const tip = await this.git.getBranchTipSha(cwd, branchName);
+    const tip =
+      (await this.git.getBranchTipSha(cwd, branchName)) ??
+      (await this.adoptNewerRemote(cwd, branchName));
     if (tip && (await this.hasNewerSnapshot(cwd, tip))) {
       await this.saveRenderedDecisions(cwd, branchName, tip, sourceDir);
       return "decisions-only";

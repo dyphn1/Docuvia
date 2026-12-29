@@ -30,26 +30,26 @@ function newer(value: unknown, current: number): value is number {
 
 function futureSnapshotParts(metadata: unknown): string[] {
   if (!metadata || typeof metadata !== "object") return [];
-  const { snapshotVersion, capabilities } = metadata as {
-    snapshotVersion?: unknown;
-    capabilities?: Record<string, { version?: unknown }>;
-  };
+  const { snapshotVersion, capabilities } = metadata as Record<string, unknown>;
   if (newer(snapshotVersion, KNOWLEDGE_SNAPSHOT_FORMAT_VERSION)) {
     return [
       `snapshot format ${snapshotVersion} (call sites, call resolutions, dynamic dependency evidence and caller policy)`,
     ];
   }
-  const parts: string[] = [];
-  for (const [key, section] of Object.entries(capabilities ?? {})) {
+  return futureSections(capabilities);
+}
+
+function futureSections(capabilities: unknown): string[] {
+  if (!capabilities || typeof capabilities !== "object") return [];
+  if (Array.isArray(capabilities)) return [];
+  const sections = capabilities as Record<string, { version?: unknown } | null>;
+  return Object.entries(sections).flatMap(([key, section]) => {
     const name = key as keyof SnapshotCapabilities;
     const known = Object.hasOwn(supported, key);
-    if (newer(section?.version, known ? supported[name] : 0)) {
-      parts.push(
-        `${known ? labels[name] : "unknown snapshot section"} (version ${section.version})`,
-      );
-    }
-  }
-  return parts;
+    if (!newer(section?.version, known ? supported[name] : 0)) return [];
+    const label = known ? labels[name] : "unknown snapshot section";
+    return [`${label} (version ${section?.version})`];
+  });
 }
 
 export function warnIfNewerSnapshot(

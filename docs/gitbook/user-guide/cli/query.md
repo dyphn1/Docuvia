@@ -34,7 +34,7 @@ When you run `docuvia query`:
 
 A language server can confirm the original target (`verified`) or replace a wrong target (`corrected`). Both appear as `verified by a language server`. JSON and prompt output keep the status. A refuted target with no confirmed replacement (`contradicted`) appears as `possible`. An `unverified` call keeps the label for its resolution class.
 
-For TypeScript, Go and Rust, a server can confirm a call even when the graph has no prior resolution for it. Docuvia checks the call position and both files. A reference to a function as a value is insufficient. This additional evidence stays in the local graph. Re-parsing either file or replacing the graph clears it. Run `docuvia analyze --escalate-to-lsp --full` to check the calls again.
+How a language server confirms a call, and when that ends, is described for [`impact`](impact.md).
 
 ## Examples
 

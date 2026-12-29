@@ -155,8 +155,11 @@ async function runBatch(
   env: Record<string, string>,
   check: (
     batch: { complete: boolean; languages: { reason?: string }[] },
-    impact: (symbol: string) => Promise<{ verified: number }>,
+    impact: (symbol: string) => Promise<{ verified: number; possible: number }>,
+    /** Commits this change and updates the graph. */
+    change: (files: Record<string, string>) => Promise<void>,
   ) => Promise<void>,
+  config: string[] = [],
 ) {
   const cwd = await mkdtemp(resolve(tmpdir(), "docuvia-verified-"));
   const cli = async (...args: string[]) =>
@@ -170,13 +173,18 @@ async function runBatch(
       ).stdout,
     );
   try {
-    for (const [name, content] of Object.entries(files))
-      await writeFile(resolve(cwd, name), content);
     const git = (...args: string[]) => execa("git", args, { cwd });
+    const commit = async (changed: Record<string, string>) => {
+      for (const [name, content] of Object.entries(changed))
+        await writeFile(resolve(cwd, name), content);
+      await git("add", "-A");
+      const user = ["-c", "user.name=Test", "-c", "user.email=t@example.com"];
+      const noHooks = ["-c", "core.hooksPath=no-hooks"];
+      await git(...user, ...noHooks, "commit", "-m", "fixture");
+    };
     await git("init");
-    await git("add", "-A");
-    const user = ["-c", "user.name=Test", "-c", "user.email=t@example.com"];
-    await git(...user, "commit", "-m", "fixture");
+    for (const setting of config) await git("config", ...setting.split("="));
+    await commit(files);
     await execa(
       process.execPath,
       [resolve("artifacts/cli/dist/cli.js"), "init", "--platform="],
@@ -192,6 +200,14 @@ async function runBatch(
     await check(
       batch,
       async (symbol) => (await cli("impact", symbol)).callResolutionBreakdown,
+      async (changed) => {
+        await commit(changed);
+        await execa(
+          process.execPath,
+          [resolve("artifacts/cli/dist/cli.js"), "analyze"],
+          { cwd },
+        );
+      },
     );
   } finally {
     await rm(cwd, { recursive: true, force: true, maxRetries: 3 });
@@ -227,3 +243,63 @@ it("[invalid-input] a file that does not parse leaves the other calls verified",
     },
   );
 }, 120000);
+
+it("[boundary] verifies calls in files with CRLF that Git stores with LF", async () => {
+  const files = Object.fromEntries(
+    Object.entries(typescript.files).map(([name, text]) => [
+      name,
+      text.replaceAll("\n", "\r\n"),
+    ]),
+  );
+  await runBatch(
+    files,
+    { DOCUVIA_LSP_BINARY: typescriptServer },
+    async (_batch, impact) => {
+      expect((await impact("make")).verified).toBe(1);
+      expect((await impact("run")).verified).toBe(2);
+    },
+    ["core.autocrlf=true"],
+  );
+}, 120000);
+
+it("[state-diff] a changed file between the caller and the target ends the evidence", async () => {
+  await runBatch(
+    {
+      ...typescript.files,
+      "x.ts": "export class T { run(){ return 1 } }",
+      "make.ts":
+        'import { T } from "./x.js";\nexport function make(){ return new T(); }',
+      "m.ts":
+        'import { make } from "./make.js";\nexport function main(){ const v = make(); return v.run(); }',
+    },
+    { DOCUVIA_LSP_BINARY: typescriptServer },
+    async (_batch, impact, change) => {
+      expect((await impact("run")).verified).toBe(1);
+      await change({
+        "make.ts": "export function make(){ return { run: () => 2 }; }",
+      });
+      expect((await impact("run")).verified).toBe(0);
+    },
+  );
+}, 120000);
+
+it.skipIf(spawnSync("gopls", ["version"]).status !== 0)(
+  "[boundary] a call through an interface is not verified, even with one implementation",
+  async () => {
+    await runBatch(
+      {
+        "go.mod": "module example.com/test\n\ngo 1.21\n",
+        "a.go":
+          'package main\n\ntype A struct{}\n\nfunc (A) String() string { return "a" }\n',
+        "m.go":
+          'package main\n\nimport "fmt"\n\nfunc through(s fmt.Stringer) string { return s.String() }\n\nfunc direct() string { return A{}.String() }\n\nfunc main() { through(A{}); direct() }\n',
+      },
+      {},
+      async (_batch, impact) => {
+        const { verified, possible } = await impact("String");
+        expect({ verified, possible }).toEqual({ verified: 1, possible: 1 });
+      },
+    );
+  },
+  120000,
+);

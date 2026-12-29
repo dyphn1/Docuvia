@@ -274,7 +274,8 @@ export class GraphNodesRepo implements IGraphNodesRepo {
       WHERE l.source_node_id = @sourceId AND l.target_node_id = @targetId AND l.link_type = @calls
         AND src.project_id = @projectId AND dst.project_id = @projectId
         AND src.path_patterns = @callerPath AND dst.path_patterns = @targetPath
-        AND a.content_hash IN (@callerHash, @callerBlob) AND b.content_hash IN (@targetHash, @targetBlob)
+        AND a.content_hash IN (SELECT value FROM json_each(@callerHashes))
+        AND b.content_hash IN (SELECT value FROM json_each(@targetHashes))
         AND c.start_line = @line AND c.start_column = @column
       LIMIT 2`,
       )
@@ -289,10 +290,8 @@ export class GraphNodesRepo implements IGraphNodesRepo {
         column: site.column,
         callerPath: JSON.stringify([site.file]),
         targetPath: JSON.stringify([site.targetFile]),
-        callerHash: site.callerHashes[0],
-        callerBlob: site.callerHashes[1],
-        targetHash: site.targetHashes[0],
-        targetBlob: site.targetHashes[1],
+        callerHashes: JSON.stringify(site.callerHashes),
+        targetHashes: JSON.stringify(site.targetHashes),
       }) as {
       id: number;
       callee_kind: string | null;
@@ -316,6 +315,19 @@ export class GraphNodesRepo implements IGraphNodesRepo {
       ON CONFLICT(key) DO UPDATE SET value = json_patch(value, excluded.value)`,
       )
       .run(LSP_CALL_PREFIX + match.id, key);
+  }
+
+  /** The links stay. An empty record says that a link has nothing else to show for it. */
+  forgetLspCalls(callerFiles: readonly string[]): void {
+    const forget = this.db.prepare(
+      `DELETE FROM ${SchemaTables.DOCUVIA_META} WHERE value <> '{}' AND key IN (
+        SELECT ? || l.id FROM ${SchemaTables.L2_NODES} n
+        JOIN ${SchemaTables.NODE_LINKS} l INDEXED BY ${CALLER_INDEX} ON l.source_node_id = n.id
+        WHERE n.path_patterns = ? AND l.link_type = ?
+      )`,
+    );
+    for (const file of callerFiles)
+      forget.run(LSP_CALL_PREFIX, JSON.stringify([file]), LinkTypes.CALLS);
   }
 
   insertCallIfMissing(

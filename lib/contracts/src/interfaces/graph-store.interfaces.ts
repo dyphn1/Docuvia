@@ -300,6 +300,8 @@ export interface IGraphNodesRepo {
       import("./edge-resolution.interfaces.js").ResolvedCallEdge["site"]
     >,
   ): void;
+  /** Forgets what a language server confirmed about the calls in these files. */
+  forgetLspCalls?(callerFiles: readonly string[]): void;
   getLspCallKeys?(
     callerNodeKey: string,
     targetNodeKey: string,

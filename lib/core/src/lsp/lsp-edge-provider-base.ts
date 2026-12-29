@@ -253,14 +253,17 @@ function flattenCallSiteSymbols(
 }
 
 const GIT_BLOB_HASH = "sha1";
+/** The hashes that the graph can have of this text. With `core.autocrlf`, a file has CRLF on the
+ *  disk and LF in Git, which the graph takes the hash from; lines and columns are the same. */
 function fileHashes(text: string): string[] {
-  return [
-    createHash(HASH_ALGO_SHA256).update(text).digest(ENCODING_HEX),
+  const versions = new Set([text, text.replaceAll("\r\n", "\n")]);
+  return [...versions].flatMap((version) => [
+    createHash(HASH_ALGO_SHA256).update(version).digest(ENCODING_HEX),
     createHash(GIT_BLOB_HASH)
-      .update(`blob ${Buffer.byteLength(text)}\0`)
-      .update(text)
+      .update(`blob ${Buffer.byteLength(version)}\0`)
+      .update(version)
       .digest(ENCODING_HEX),
-  ];
+  ]);
 }
 
 function edgeKey(edge: ResolvedCallEdge): string {
@@ -291,6 +294,17 @@ function siteEvidence(
     },
   };
 }
+
+type LspLocation = { uri: string; range: LspRange };
+
+interface MethodCall {
+  edge: ResolvedCallEdge;
+  ref: LspLocation;
+  symbol: LspDocumentSymbol;
+}
+
+const isSameFile = (a: string, b: string) =>
+  path.relative(fileURLToPath(a), fileURLToPath(b)) === "";
 
 interface OpenFileHandle {
   hashes?: string[];
@@ -1394,8 +1408,11 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
     );
 
     const edges: ResolvedCallEdge[] = [];
+    const methodCalls: MethodCall[] = [];
     for (let i = 0; i < callSiteSymbols.length; i++) {
       const { symbol, containerName } = callSiteSymbols[i];
+      const isMethod =
+        symbol.kind !== LspSymbolKinds.FUNCTION || containerName !== undefined;
       const references = referenceResults[i] ?? [];
       const calleeNodeKey = toNodeKey(
         this.resolveNodeKeyForFile(
@@ -1416,10 +1433,40 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
           callee,
           state,
         );
-        if (edge) edges.push(edge);
+        if (!edge) continue;
+        edges.push(edge);
+        if (isMethod && edge.site) methodCalls.push({ edge, ref, symbol });
       }
     }
+    await this.keepProvenMethodCalls(client, callee, methodCalls);
     return edges;
+  }
+
+  /** The references of a method include the calls through an interface or a trait, which can mean
+   *  another type, also one that is not in the project. The definition of the call tells them apart. */
+  private async keepProvenMethodCalls(
+    client: LspJsonRpcClient,
+    callee: OpenFileHandle,
+    calls: readonly MethodCall[],
+  ): Promise<void> {
+    await Promise.all(
+      calls.map(async ({ edge, ref, symbol }) => {
+        const answer = await client
+          .request<LspLocation[] | LspLocation | null>(
+            LspMethods.DEFINITION,
+            { textDocument: { uri: ref.uri }, position: ref.range.start },
+            this.requestTimeoutMs,
+          )
+          // The link stays; without an answer it is only not verified.
+          .catch(() => null);
+        const found = [answer ?? []].flat();
+        const isProven =
+          found.length === 1 &&
+          isSameFile(found[0].uri, callee.uri) &&
+          containsPosition(symbol.range, found[0].range.start);
+        if (!isProven) delete edge.site;
+      }),
+    );
   }
 
   /**

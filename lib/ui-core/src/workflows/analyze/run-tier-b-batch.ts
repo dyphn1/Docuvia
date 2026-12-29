@@ -817,10 +817,14 @@ function retainEntriesStillInTierBQueue(
   );
 }
 
-function summarizeLanguages(args: FinalizeArgs, processed: string[]) {
+function summarizeLanguages(
+  args: FinalizeArgs,
+  processed: string[],
+  isRetired: (file: string) => boolean,
+) {
   const done = new Set(processed);
   const failures = new Map(
-    args.outcome.filesFailed.map((failure) => [failure.file, failure.reason]),
+    args.outcome.filesFailed.map((failure) => [failure.file, failure]),
   );
   const reasons = new Map<string, string>(
     args.outcome.degradedLanguages.map(({ languageId, reason }) => [
@@ -832,21 +836,24 @@ function summarizeLanguages(args: FinalizeArgs, processed: string[]) {
     string,
     { languageId: string; filesProcessed: number; reason?: string }
   >();
+  const reasonFor = (file: string, isSupported: boolean) => {
+    const failure = failures.get(file);
+    // Nothing is missing when the project itself leaves the file out, or when it is gone.
+    if (done.has(file) || failure?.notApplicable || isRetired(file))
+      return undefined;
+    if (!isSupported) return ANALYZE_MESSAGES.TIER_B_UNSUPPORTED;
+    return failure?.reason ?? ANALYZE_MESSAGES.TIER_B_UNPROCESSED;
+  };
   for (const { file } of [...args.batchEntries, ...args.skippedLanguage]) {
     const language = dispatchTierBLanguage(file);
-    const languageId = language ?? path.extname(file);
+    const languageId = language ?? (path.extname(file) || path.basename(file));
     const summary = summaries.get(languageId) ?? {
       languageId,
       filesProcessed: 0,
+      reason: reasons.get(languageId),
     };
     if (done.has(file)) summary.filesProcessed++;
-    summary.reason ??= reasons.get(languageId);
-    if (!done.has(file))
-      summary.reason ??=
-        failures.get(file) ??
-        (language
-          ? ANALYZE_MESSAGES.TIER_B_UNPROCESSED
-          : ANALYZE_MESSAGES.TIER_B_UNSUPPORTED);
+    summary.reason ??= reasonFor(file, language !== undefined);
     summaries.set(languageId, summary);
   }
   return [...summaries.values()];
@@ -890,6 +897,7 @@ async function finalizeBatch(
   let permanentFailed = initialPermanentFailed;
   let skippedNotApplicable = initialSkippedNotApplicable;
   let processed = resolvedFiles;
+  let isRetired = (_file: string) => false;
 
   if (headSha) {
     await knowledgeGit.runUnderKnowledgeLock(workspaceRoot, async () => {
@@ -926,6 +934,9 @@ async function finalizeBatch(
         }
 
         processed = resolvedFiles.filter((file) => currentBatchFiles.has(file));
+        const batchFiles = new Set(args.batchEntries.map(({ file }) => file));
+        isRetired = (file) =>
+          batchFiles.has(file) && !currentBatchFiles.has(file);
         const pending: PendingTierBBatch = {
           headSha,
           remainingQueue: failedEntries,
@@ -939,7 +950,7 @@ async function finalizeBatch(
   }
 
   const filesProcessed = processed.length;
-  const languages = summarizeLanguages(args, processed);
+  const languages = summarizeLanguages(args, processed, isRetired);
   const complete =
     !outcome.degradedLanguages.length &&
     languages.every((language) => !language.reason);

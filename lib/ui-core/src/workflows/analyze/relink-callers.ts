@@ -21,6 +21,7 @@ const NOTHING: FileNames = {
 };
 const PYTHON_EXTENSION = ".py";
 const RUST_EXTENSION = ".rs";
+const GO_EXTENSION = ".go";
 
 export interface RelinkOptions {
   store: IGraphStore;
@@ -55,6 +56,39 @@ export function rememberCallers(
     return [...callers];
   };
 }
+
+/**
+ * In `const v = make(); v.run()`, the file of `make` decides which `run` it is. So a changed file
+ * ends what a language server said about the files that import it, or that share its Go package.
+ * shortcut: a type that comes through a second file is not followed; store what each answer
+ * depends on when that shows up.
+ */
+export async function forgetCallsBehind(
+  store: IGraphStore,
+  changed: readonly string[],
+): Promise<void> {
+  const { graph } = store;
+  if (!graph.forgetLspCalls) return;
+  const callers = new Set<string>();
+  for (const file of changed) {
+    const id = graph.findNodeIdByName(file, file);
+    if (id === undefined) continue;
+    for (const importer of importersOf(store, id)) callers.add(importer);
+  }
+  const packages = new Set(
+    changed.filter((file) => file.endsWith(GO_EXTENSION)).map(folderOf),
+  );
+  if (packages.size > 0) {
+    for (const { filePath } of store.files.getAllHashes()) {
+      if (filePath.endsWith(GO_EXTENSION) && packages.has(folderOf(filePath)))
+        callers.add(filePath);
+    }
+  }
+  if (callers.size === 0) return;
+  await store.withWriteLock(() => graph.forgetLspCalls?.([...callers]));
+}
+
+const folderOf = (file: string) => file.slice(0, file.lastIndexOf("/") + 1);
 
 async function callersAffectedBy(
   { store, projectId, readVersions }: RelinkOptions,

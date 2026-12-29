@@ -41,15 +41,15 @@ A non-empty blast radius at full Tier B coverage, with no target-relevant runtim
 
 Each call has a `certainty`: `found in the code`, `verified by a language server`, or `possible`. `callResolutionBreakdown` counts them as `foundInCode`, `verified` and `possible`. Each blast-radius entry retains its per-site `callResolutions`. Existing `edgeSource` values continue to describe edge origin, such as `lsp-fallback` and `dynamic-candidate`; certainty remains explicit in the call-resolution summary and the separate counts. `riskLevel` counts confirmed dependents only: an entry with an `edgeSource` is a guess, stays listed, and never raises the risk. When only guesses are found, the risk is `UNKNOWN`. `lowerBoundReasons` lists every reason a result is incomplete as `{ code, message }`; `riskNote` is the first one.
 
+A corrected call counts as verified. The language server found a different target and Docuvia now points to it. JSON keeps `verificationStatus: "corrected"`. A refuted target with no confirmed replacement is `contradicted` and counts as possible.
+
 ## C and C++ calls through headers
 
-Docuvia indexes functions that return pointers, including multiple levels of pointers, and C++ functions that return references. A bare call such as `helper()` can link to a definition in another file when a directly included project header declares the function and the project has one matching external definition. This includes declarations in C++ `extern "C"` blocks.
+Docuvia indexes functions that return pointers, including multiple levels of pointers, and C++ functions that return references. A bare call such as `helper()` can link to a definition in another file when a directly included project header declares the function and the project has one matching external definition. This includes declarations in C++ `extern "C"` blocks. A function whose body is in the header itself, such as `static inline`, links to the header.
 
 When several definitions share the name, `impact` lists unresolved callers as **possible**, even when it already found a local caller. A file-local `static` definition cannot serve as a target in another file. If the project has only a declaration, the call site can still appear as a possible caller of an undefined name. Only headers that a file includes itself count; a call through a header that another header includes stays possible. The lookup uses source declarations and names. It cannot determine the active build configuration or select among overloads.
 
 The first `docuvia analyze` after an upgrade, or after loading a graph from the knowledge branch, analyzes a project with C or C++ files once as a whole. Later updates read only what changed.
-
-A corrected call counts as verified. The language server found a different target and Docuvia now points to it. JSON keeps `verificationStatus: "corrected"`. A refuted target with no confirmed replacement is `contradicted` and counts as possible.
 
 ## The call-site fallback (`edgeSource: "lsp-fallback"`, issue #217)
 

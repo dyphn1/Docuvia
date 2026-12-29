@@ -475,6 +475,34 @@ describe("links of imports in the graph (#678)", () => {
     expect(links()).toContain(LINK);
   });
 
+  it.each(["static inline ", "inline "])(
+    "#766 links to a %sfunction with its body in the header",
+    async (prefix) => {
+      const sources = {
+        "a.h": prefix + "int helper(void){return 1;}",
+        "b.c": CALLER,
+        "other.c": "int helper(void){return 2;}",
+      };
+      write(sources);
+      await persist(sources, true);
+      expect(links()).toContain("calls b.c#use_it -> a.h#helper");
+    },
+  );
+
+  it("#766 prefers the definition when the header has a body for another platform", async () => {
+    const sources = {
+      "a.h":
+        "#ifdef _WIN32\nstatic inline int helper(void){return 2;}\n#else\n" +
+        HEADER +
+        "\n#endif",
+      "a.c": DEFINITION,
+      "b.c": CALLER,
+    };
+    write(sources);
+    await persist(sources, true);
+    expect(links()).toContain(LINK);
+  });
+
   it("#766 follows a header that is added after its users", async () => {
     const sources = { "a.c": "int helper(void){return 1;}", "b.c": CALLER };
     write(sources);

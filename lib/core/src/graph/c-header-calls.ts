@@ -251,8 +251,9 @@ export function refreshCCallers(
   const names = updateIndex(previous, index, files);
   const uses = new Map<string, FileUse>();
   const changes: LinkChange[] = [];
+  const forget = () => forgetCBindings(store, projectId);
   if (!index.size && !previous.size)
-    return { files, index, uses, changes, save: undefined };
+    return { files, index, uses, changes, save: forget };
 
   if (previous.size > 0) {
     const affected = affectedFiles(store, projectId, names, previous, index);
@@ -369,26 +370,40 @@ function bareNames(result: ParsedAstFileResult) {
   );
 }
 
+/** What a header has of a function: a prototype for others, its body, or both for two platforms. */
+interface Offer {
+  isDeclared: boolean;
+  hasBody: boolean;
+}
+
+function offersOf(bindings: readonly Binding[]): Map<string, Offer> {
+  const offers = new Map<string, Offer>();
+  for (const { name, definition, external, scoped } of bindings) {
+    if (scoped || (!definition && !external)) continue;
+    const known = offers.get(name);
+    offers.set(name, {
+      isDeclared: known?.isDeclared || !definition,
+      hasBody: known?.hasBody || definition,
+    });
+  }
+  return offers;
+}
+
 function indexBindings(files: Index) {
   /** Null: more than one, so nobody can tell which. */
   const definitions = new Map<string, string | null>();
-  const headers = new Map<string, Set<string>>();
+  const headers = new Map<string, Map<string, Offer>>();
   const scoped = new Set<string>();
   for (const [file, { bindings }] of files) {
+    if (HEADER.test(file)) headers.set(file, offersOf(bindings));
     for (const binding of bindings) {
       if (binding.scoped) scoped.add(binding.name);
       // Nobody else can call a static function, so it does not compete either.
-      else if (!binding.external) continue;
-      else if (binding.definition)
+      else if (binding.definition && binding.external)
         definitions.set(
           binding.name,
           definitions.has(binding.name) ? null : file,
         );
-      else if (HEADER.test(file)) {
-        const names = headers.get(file) ?? new Set<string>();
-        names.add(binding.name);
-        headers.set(file, names);
-      }
     }
   }
   return { definitions, headers, scoped };
@@ -401,10 +416,14 @@ function headerTarget(
   name: string,
 ): string | undefined {
   if (!caller.endsWith(C_SOURCE) && index.scoped.has(name)) return undefined;
-  const isDeclared = includes.some(
-    ([, header]) => header !== null && index.headers.get(header)?.has(name),
-  );
-  return isDeclared ? (index.definitions.get(name) ?? undefined) : undefined;
+  const headers = [...new Set(includes.map(([, header]) => header ?? ""))];
+  const offer = (header: string) => index.headers.get(header)?.get(name);
+  if (headers.some((header) => offer(header)?.isDeclared)) {
+    const definition = index.definitions.get(name);
+    if (definition !== undefined) return definition ?? undefined;
+  }
+  const bodies = headers.filter((header) => offer(header)?.hasBody);
+  return bodies.length === 1 ? bodies[0] : undefined;
 }
 
 /** For each parsed file: called name -> the file with its definition. Starts the record of the file,

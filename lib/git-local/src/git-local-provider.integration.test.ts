@@ -511,6 +511,25 @@ describe("GitLocalProvider (integration, real git shell-outs)", () => {
     expect(await provider.getBranchTipSha(tmpDir, KNOWLEDGE_BRANCH)).toBe(sha);
   });
 
+  it("[boundary] readFilesAtRef reads many files at once, whatever they contain, and leaves out missing ones", async () => {
+    const files = {
+      "a.md": "one\nline blob 3\n",
+      "empty.md": "",
+      "b.md": "é 決策\n\n",
+    };
+    for (const [name, text] of Object.entries(files)) {
+      fs.writeFileSync(path.join(tmpDir, name), text);
+    }
+    await git(tmpDir, ["add", "-A"]);
+    await git(tmpDir, ["commit", "-qm", "files"]);
+    const read = (names: string[]) =>
+      provider.readFilesAtRef(tmpDir, "HEAD", names);
+    expect(
+      Object.fromEntries(await read(["a.md", "gone.md", "empty.md", "b.md"])),
+    ).toEqual(files);
+    expect((await read([])).size).toBe(0);
+  });
+
   it("readFileAtRef returns file content at a ref, and undefined for a missing ref or path", async () => {
     expect(
       await provider.readFileAtRef(tmpDir, "does-not-exist", "foo.ts"),

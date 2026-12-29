@@ -789,6 +789,8 @@ export interface IGraphStore {
    *  by itself, which practically never ends for 12,000 files. It does not replace
    *  `withWriteLock`. */
   withTransaction<T>(fn: () => T): T;
+  /** The same, but gives up at once and returns false when another process is writing. */
+  tryTransaction?(fn: () => void): boolean;
   /** Writes a consistent copy of the whole database to a new file. */
   copyTo?(dbPath: string): Promise<void>;
   close(): Promise<void>;

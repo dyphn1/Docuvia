@@ -158,7 +158,9 @@ describe("Command: docuvia doctor --fix repairs a duplicate-block post-commit ho
         "\n",
         "\r\n",
       );
-      writeFileSync(hookPath, crlf.repeat(times));
+      // As in the issue: the second block has no `#!` line.
+      const second = crlf.slice(crlf.indexOf("\n") + 1);
+      writeFileSync(hookPath, crlf + second.repeat(times - 1));
       const doctor = async (...args: string[]) => {
         const { stdout, stderr } = await sandbox.runCli(["doctor", ...args], {
           reject: false,

@@ -82,4 +82,7 @@ export interface IHydrationService {
     knowledgeSha: string,
     store: IGraphStore,
   ): Promise<{ cardsFound: number; imported: number }>;
+  /** Loads the decisions that were saved on the knowledge branch since the last time, for example
+   *  in another worktree, and that belong to the version that is checked out (#790). */
+  loadNewDecisions?(cwd: string, store: IGraphStore): Promise<void>;
 }

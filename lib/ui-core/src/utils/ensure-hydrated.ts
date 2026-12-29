@@ -60,6 +60,7 @@ export async function ensureHydrated(
         });
       }
     }
+    await hydrationService.loadNewDecisions?.(workspaceRoot, store);
   } catch (error: unknown) {
     if (!isDatabaseBusy(error)) throw error;
     // Usually the analysis that follows a commit. The next command tries again (#634).

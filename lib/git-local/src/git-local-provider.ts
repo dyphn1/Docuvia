@@ -1,4 +1,4 @@
-import { execFile, type ExecFileOptions } from "child_process";
+import { execFile, spawn, type ExecFileOptions } from "child_process";
 import { promisify } from "util";
 import fs from "fs/promises";
 import path from "path";
@@ -641,6 +641,55 @@ export class GitLocalProvider implements IGitProvider {
       // branch that hasn't been snapshotted yet), not a fatal error.
       return undefined;
     }
+  }
+
+  public async readFilesAtRef(
+    cwd: string,
+    ref: string,
+    filePaths: readonly string[],
+  ): Promise<Map<string, string>> {
+    const files = new Map<string, string>();
+    if (filePaths.length === 0) return files;
+    const output = await this.catFileBatch(
+      cwd,
+      filePaths.map((file) => `${ref}:${file}\n`).join(""),
+    );
+    // For every file `<sha> blob <bytes>`, its content and a line feed, or `<name> missing`.
+    let position = 0;
+    for (const file of filePaths) {
+      const end = output.indexOf("\n", position);
+      if (end === -1) break;
+      const header = output.toString(UTF8_ENCODING, position, end);
+      position = end + 1;
+      const size = / blob (\d+)$/.exec(header)?.[1];
+      if (size === undefined) continue;
+      files.set(
+        file,
+        output.toString(UTF8_ENCODING, position, position + Number(size)),
+      );
+      position += Number(size) + 1;
+    }
+    return files;
+  }
+
+  private catFileBatch(cwd: string, names: string): Promise<Buffer> {
+    return new Promise((resolve, reject) => {
+      const child = spawn(GIT_BIN, [GIT_SUBCOMMAND.CAT_FILE, "--batch"], {
+        cwd,
+        stdio: ["pipe", "pipe", "ignore"],
+        windowsHide: true,
+      });
+      const chunks: Buffer[] = [];
+      child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+      child.on("error", reject);
+      child.stdin.on("error", reject);
+      child.on("close", (code) =>
+        code === 0
+          ? resolve(Buffer.concat(chunks))
+          : reject(new Error(`git cat-file --batch ended with ${code}`)),
+      );
+      child.stdin.end(names);
+    });
   }
 
   public async listFilesAtRef(

@@ -58,8 +58,11 @@ const PRE_PUSH_VERSIONS = [
 /** Git and editors can turn a tracked hook, as in `.husky/`, into CRLF; `sh` cannot run it then. */
 const withCrlf = (text: string) => text.replaceAll("\n", "\r\n");
 
+/** A second block can lack the `#!` line, which only means something at the top of a file. */
+const withoutShebang = (block: string) => block.replace(/^#!.*\n/, "");
+
 function withoutBlocks(hook: string, versions: readonly string[]): string {
-  return versions
+  return [...versions, ...versions.map(withoutShebang)]
     .flatMap((block) => [block, withCrlf(block)])
     .reduce((rest, block) => rest.split(block).join(""), hook);
 }

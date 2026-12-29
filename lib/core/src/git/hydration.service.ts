@@ -39,7 +39,11 @@ import {
   isLocalWinner,
   isKnowledgeMerge,
 } from "./git-constants.js";
-import { importL3CardsFromKnowledgeBranch } from "./l3-import.service.js";
+import {
+  importL3CardsFromKnowledgeBranch,
+  importNewDecisions,
+  readNewDecisions,
+} from "./l3-import.service.js";
 import { readDynamicDependencyEvidenceState } from "../impact/dynamic-dependency-evidence.js";
 
 /** Bounds the source-HEAD ancestry walk during nearest-ancestor resolution. */
@@ -1096,6 +1100,31 @@ export class HydrationService implements IHydrationService {
         this.logger,
       ),
     );
+  }
+
+  /** See `IHydrationService.loadNewDecisions`. */
+  public async loadNewDecisions(
+    cwd: string,
+    store: IGraphStore,
+  ): Promise<void> {
+    const branchName = GitConstants.KNOWLEDGE_ROOT;
+    const key = GitConstants.META_KEY_DECISIONS_LOADED_FROM;
+    const [tip, headSha] = await Promise.all([
+      this.git.getBranchTipSha(cwd, branchName),
+      this.git.getHeadSha(cwd),
+    ]);
+    // Every query comes here, and usually nothing has moved since the last one.
+    const state = `${tip} ${headSha}`;
+    if (!headSha || store.meta.get(key) === state) return;
+    const snapshotSha = await this.resolveHydrationCommit(cwd, branchName);
+    if (!snapshotSha) return;
+    const sha = await this.withSavedDecisions(cwd, branchName, snapshotSha);
+    const cards = await readNewDecisions(this.git, cwd, sha, headSha, store);
+    // Does not wait for another command that writes: the next query tries again.
+    store.tryTransaction?.(() => {
+      importNewDecisions(store, cards);
+      store.meta.set(key, state);
+    });
   }
 }
 

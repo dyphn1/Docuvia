@@ -21,11 +21,11 @@ It needs Node, Git and npm, and keeps projects and versions in `~/.cache/docuvia
 
 ```sh
 pnpm install && pnpm run build
-node scripts/version-baseline/memory.mjs rust-analyzer,hugo       # this repository against windows-memory.json
+node scripts/version-baseline/memory.mjs rust-analyzer,hugo       # measure this repository alone
 node scripts/version-baseline/memory.mjs D:\work\project 1 1.39.2 .  # a project of your own, two versions
 ```
 
-It adds up all processes that a command starts, prints `WORSE` for each one above its limit (20% or 30 MB more than recorded) and then ends with 1. The workflow "Memory on Windows" does the same on GitHub. A project of your own is copied first and has no recorded limit; compare the two columns.
+The script counts the command, the processes that it starts, and what a Git hook leaves running in the background; other programs do not count. It compares versions only within one invocation, so the computer is the one running the script. No machine or user ID is needed. On Windows, the last version fails with WORSE if its median exceeds the first by more than 20% or 30 MB, whichever is larger. The workflow measures both versions on the same runner. The historical windows-memory.json is a reference only.
 
 ## Replacing the baseline
 

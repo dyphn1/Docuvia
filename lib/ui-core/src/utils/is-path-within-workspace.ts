@@ -12,12 +12,23 @@ import path from "node:path";
 export function isPathWithinWorkspace(
   targetPath: string,
   workspaceRoot: string,
+  paths = path,
 ): boolean {
-  const resolvedRoot = path.resolve(workspaceRoot);
-  const resolvedTarget = path.resolve(targetPath);
+  const normalize = (value: string) => {
+    const resolved = paths.resolve(value);
+    return paths === path.win32
+      ? resolved.replace(/^[a-z]:/i, (drive) => drive.toUpperCase())
+      : resolved;
+  };
+  const resolvedRoot = normalize(workspaceRoot);
+  const resolvedTarget = normalize(targetPath);
   return (
     resolvedTarget === resolvedRoot ||
-    resolvedTarget.startsWith(`${resolvedRoot}${path.sep}`)
+    resolvedTarget.startsWith(
+      resolvedRoot.endsWith(paths.sep)
+        ? resolvedRoot
+        : resolvedRoot + paths.sep,
+    )
   );
 }
 

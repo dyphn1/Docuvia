@@ -490,6 +490,9 @@ function scriptInteraction(): string {
   return lines.join(String.fromCharCode(10));
 }
 
+const NEIGHBOUR_LIMIT = 25;
+const SEARCH_LIMIT = 20;
+
 function scriptPanels(): string {
   const lines: string[] = [];
   lines.push("function renderInfo() {");
@@ -553,7 +556,8 @@ function scriptPanels(): string {
   lines.push(
     '  (outgoing[n.id] || []).forEach(function (l) { neigh[l.target] = "out:" + l.linkType; });',
   );
-  lines.push("  Object.keys(neigh).slice(0, 25).forEach(function (id) {");
+  lines.push("  var ids = Object.keys(neigh);");
+  lines.push(`  ids.slice(0, ${NEIGHBOUR_LIMIT}).forEach(function (id) {`);
   lines.push("    var m = nodeById[id];");
   lines.push('    var item = document.createElement("div");');
   lines.push('    item.className = "neighbor-item";');
@@ -563,6 +567,9 @@ function scriptPanels(): string {
   );
   lines.push("    nb.appendChild(item);");
   lines.push("  });");
+  lines.push(
+    `  if (ids.length > ${NEIGHBOUR_LIMIT}) nb.append((ids.length - ${NEIGHBOUR_LIMIT}) + " more neighbours");`,
+  );
   lines.push("}");
   lines.push('var searchInput = document.getElementById("search");');
   lines.push('var searchResults = document.getElementById("search-results");');
@@ -571,9 +578,9 @@ function scriptPanels(): string {
   lines.push('  searchResults.textContent = "";');
   lines.push("  if (!q) return;");
   lines.push(
-    "  nodes.filter(function (n) { return n.label.toLowerCase().indexOf(q) >= 0; })",
+    "  var matches = nodes.filter(function (n) { return n.label.toLowerCase().indexOf(q) >= 0; });",
   );
-  lines.push("    .slice(0, 20)");
+  lines.push(`  matches.slice(0, ${SEARCH_LIMIT})`);
   lines.push("    .forEach(function (n) {");
   lines.push('      var item = document.createElement("div");');
   lines.push('      item.className = "search-item";');
@@ -583,6 +590,9 @@ function scriptPanels(): string {
   );
   lines.push("      searchResults.appendChild(item);");
   lines.push("    });");
+  lines.push(
+    `  if (matches.length > ${SEARCH_LIMIT}) searchResults.append((matches.length - ${SEARCH_LIMIT}) + " more results");`,
+  );
   lines.push("});");
   lines.push('var legendItems = document.getElementById("legend-items");');
   lines.push("GRAPH.groups.forEach(function (g) {");

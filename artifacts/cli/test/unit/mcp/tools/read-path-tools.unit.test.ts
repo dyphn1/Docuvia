@@ -1,3 +1,5 @@
+import { initTool } from "../../../../src/mcp/tools/init.js";
+import { MemoryKeys } from "@workspace/contracts";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { docuviaMemory } from "@workspace/contracts";
 import { docuviaApi } from "@workspace/ui-core";
@@ -251,6 +253,36 @@ describe("docuvia_detect_changes MCP tool", () => {
     expect(response.content[1].text).toContain("docuvia_impact");
   });
 
+  it("[happy] forwards head and the contents of the intent file to review", async () => {
+    const set = vi.spyOn(docuviaMemory, "set");
+    const response = await detectChangesTool.handler({
+      baseRef: "main",
+      head: "HEAD",
+      intent: import.meta.filename,
+    });
+    expect(response.isError).toBeUndefined();
+    expect(set).toHaveBeenCalledWith(
+      expect.any(String),
+      MemoryKeys.HEAD_REF,
+      "HEAD",
+    );
+    expect(set).toHaveBeenCalledWith(
+      expect.any(String),
+      MemoryKeys.REQUEST,
+      expect.stringContaining("forwards head"),
+    );
+    set.mockRestore();
+  });
+
+  it("[invalid-input] reports an unreadable intent before review", async () => {
+    const response = await detectChangesTool.handler({
+      intent: import.meta.filename + ".missing",
+    });
+    expect(response.isError).toBe(true);
+    expect(response.content[0].text).toContain("--intent");
+    expect(mockReview).not.toHaveBeenCalled();
+  });
+
   it("omits the BASE_REF key when no baseRef is provided", async () => {
     const realGet = docuviaMemory.get.bind(docuviaMemory);
     let sawBaseRef = false;
@@ -269,4 +301,10 @@ describe("docuvia_detect_changes MCP tool", () => {
 
     expect(sawBaseRef).toBe(false);
   });
+});
+
+it("[happy] explains how to install integrations", () => {
+  expect(initTool.definition.description).toMatch(
+    /no platform integration.*docuvia init/i,
+  );
 });

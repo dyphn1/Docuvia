@@ -26,4 +26,4 @@ jobs:
           cache: "pnpm"
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
-      - run: node scripts/version-baseline/memory.mjs ${{ matrix.projects }}
+      - run: node scripts/version-baseline/memory.mjs ${{ matrix.projects }} 2 1.39.9 .

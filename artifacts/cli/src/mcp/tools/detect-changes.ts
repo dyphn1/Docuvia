@@ -1,3 +1,6 @@
+import path from "node:path";
+import { readTextFile } from "../../utils/read-text-file.js";
+import { CLI_FLAGS } from "../../constants/cli-flags.js";
 import crypto from "node:crypto";
 import { z } from "zod";
 import { docuviaMemory, MemoryKeys } from "@workspace/contracts";
@@ -12,6 +15,8 @@ import { createPinoBackedLogger } from "../../logging/create-logger.js";
 const DetectChangesToolInputSchema = z
   .object({
     baseRef: z.string().min(1).optional(),
+    head: z.string().min(1).optional(),
+    intent: z.string().min(1).optional(),
   })
   .strict();
 
@@ -24,10 +29,20 @@ export const detectChangesTool: McpTool = {
     inputSchema: {
       type: "object",
       properties: {
+        head: {
+          type: "string",
+          description:
+            "Review committed changes up to this ref. Requires baseRef and must match the checked-out HEAD.",
+        },
+        intent: {
+          type: "string",
+          description:
+            "Path to the issue or plan text file, relative to the workspace or absolute, as for review --intent.",
+        },
         baseRef: {
           type: "string",
           description:
-            "Git ref to diff against (branch name, tag, or SHA). Defaults to the workspace's configured base branch.",
+            "Git ref to diff against (branch name, tag, or SHA). Without it, the tool reviews the working tree, new files included.",
         },
       },
     },
@@ -40,8 +55,18 @@ export const detectChangesTool: McpTool = {
       const scopeId = crypto.randomUUID();
       const logger = createPinoBackedLogger();
       const workspaceRoot = mcpWorkspaceRoot();
+      const request = input.intent
+        ? readTextFile(
+            path.resolve(workspaceRoot, input.intent),
+            CLI_FLAGS.INTENT.slice(0, -1),
+          )
+        : undefined;
       docuviaMemory.createScope(scopeId);
       docuviaMemory.set(scopeId, MemoryKeys.WORKSPACE_ROOT, workspaceRoot);
+      if (input.head)
+        docuviaMemory.set(scopeId, MemoryKeys.HEAD_REF, input.head);
+      if (request !== undefined)
+        docuviaMemory.set(scopeId, MemoryKeys.REQUEST, request);
       if (input.baseRef) {
         docuviaMemory.set(scopeId, MemoryKeys.BASE_REF, input.baseRef);
       }

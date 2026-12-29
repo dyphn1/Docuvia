@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import {
   DocuviaError,
+  createPortableCallSiteKey,
   ErrorCodes,
   type ExternalIncomingLink,
   type IGraphNodesRepo,
@@ -15,6 +16,11 @@ import {
 import { SchemaTables, SchemaColumns } from "../constants.js";
 import { reattachDecisions } from "./l3-nodes-repo.js";
 
+// Local evidence follows the AUTOINCREMENT link id, never a reusable node key: without its link
+// nobody can find it, and pruneOrphanedLinks() removes it.
+// A popular callee can have thousands of incoming links. Always probe from the caller.
+const CALLER_INDEX = "node_links_source_node_idx";
+const LSP_CALL_PREFIX = "lspCall/";
 const GRAPH_REPO_ERROR_MESSAGES = {
   COUNT_FAILED: "Failed to count l2/l3 nodes",
   SEMANTIC_COVERAGE_FAILED: "Failed to compute L2 semantic coverage",
@@ -246,6 +252,122 @@ export class GraphNodesRepo implements IGraphNodesRepo {
         err,
       );
     }
+  }
+
+  /** A reference can be an import or a value read. Require one AST call and the exact
+   * bytes sent to the server on both sides before recording a local witness. */
+  recordLspCall(
+    projectId: number,
+    sourceId: number,
+    targetId: number,
+    site: Parameters<NonNullable<IGraphNodesRepo["recordLspCall"]>>[3],
+  ): void {
+    const matches = this.db
+      .prepare(
+        `SELECT l.id, c.callee_kind, c.callee_name
+      FROM ${SchemaTables.NODE_LINKS} l INDEXED BY ${CALLER_INDEX}
+      JOIN ${SchemaTables.L2_NODES} src ON src.id = l.source_node_id
+      JOIN ${SchemaTables.L2_NODES} dst ON dst.id = l.target_node_id
+      JOIN ${SchemaTables.PROJECT_FILES} a ON a.project_id = src.project_id AND a.file_path = @file
+      JOIN ${SchemaTables.PROJECT_FILES} b ON b.project_id = dst.project_id AND b.file_path = @targetFile
+      JOIN ${SchemaTables.AST_CALL_SITES} c ON c.project_id = a.project_id AND c.file_path = a.file_path
+      WHERE l.source_node_id = @sourceId AND l.target_node_id = @targetId AND l.link_type = @calls
+        AND src.project_id = @projectId AND dst.project_id = @projectId
+        AND src.path_patterns = @callerPath AND dst.path_patterns = @targetPath
+        AND a.content_hash IN (@callerHash, @callerBlob) AND b.content_hash IN (@targetHash, @targetBlob)
+        AND c.start_line = @line AND c.start_column = @column
+      LIMIT 2`,
+      )
+      .all({
+        projectId,
+        sourceId,
+        targetId,
+        calls: LinkTypes.CALLS,
+        file: site.file,
+        targetFile: site.targetFile,
+        line: site.line,
+        column: site.column,
+        callerPath: JSON.stringify([site.file]),
+        targetPath: JSON.stringify([site.targetFile]),
+        callerHash: site.callerHashes[0],
+        callerBlob: site.callerHashes[1],
+        targetHash: site.targetHashes[0],
+        targetBlob: site.targetHashes[1],
+      }) as {
+      id: number;
+      callee_kind: string | null;
+      callee_name: string | null;
+    }[];
+    const match = matches[0];
+    if (matches.length !== 1 || !match.callee_kind || !match.callee_name)
+      return;
+    const key = createPortableCallSiteKey({
+      filePath: site.file,
+      sourceContentHash: site.callerHashes[0],
+      startLine: site.line,
+      startColumn: site.column,
+      calleeKind: match.callee_kind,
+      calleeName: match.callee_name,
+    });
+    this.db
+      .prepare(
+        `INSERT INTO ${SchemaTables.DOCUVIA_META} (key,value)
+      VALUES (?, json_object(?, 1))
+      ON CONFLICT(key) DO UPDATE SET value = json_patch(value, excluded.value)`,
+      )
+      .run(LSP_CALL_PREFIX + match.id, key);
+  }
+
+  insertCallIfMissing(
+    sourceId: number,
+    targetId: number,
+    requireEvidence: boolean,
+  ): boolean {
+    const result = this.db
+      .prepare(
+        `INSERT INTO ${SchemaTables.NODE_LINKS} (source_node_id,target_node_id,link_type)
+      SELECT ?, ?, ? WHERE NOT EXISTS (
+        SELECT 1 FROM ${SchemaTables.NODE_LINKS} INDEXED BY ${CALLER_INDEX} WHERE source_node_id = ? AND target_node_id = ? AND link_type = ?
+      )`,
+      )
+      .run(
+        sourceId,
+        targetId,
+        LinkTypes.CALLS,
+        sourceId,
+        targetId,
+        LinkTypes.CALLS,
+      );
+    if (result.changes && requireEvidence) {
+      this.db
+        .prepare(
+          `INSERT INTO ${SchemaTables.DOCUVIA_META} (key,value) VALUES (?,?)`,
+        )
+        .run(LSP_CALL_PREFIX + result.lastInsertRowid, JSON.stringify({}));
+    }
+    return result.changes > 0;
+  }
+
+  getLspCallKeys(
+    callerNodeKey: string,
+    targetNodeKey: string,
+  ): string[] | undefined {
+    const keys = this.db
+      .prepare(
+        `SELECT site.key FROM ${SchemaTables.NODE_LINKS} l INDEXED BY ${CALLER_INDEX}
+      JOIN ${SchemaTables.DOCUVIA_META} m ON m.key = ? || l.id
+      LEFT JOIN json_each(m.value) site
+      WHERE l.source_node_id = ? AND l.target_node_id = ? AND l.link_type = ? ORDER BY site.key`,
+      )
+      .pluck()
+      .all(
+        LSP_CALL_PREFIX,
+        this.findNodeIdByNodeKey(callerNodeKey),
+        this.findNodeIdByNodeKey(targetNodeKey),
+        LinkTypes.CALLS,
+      );
+    if (keys.length === 0) return undefined;
+    return keys.filter((key): key is string => typeof key === "string");
   }
 
   /** Inserts a node_links edge between two l2_nodes. */
@@ -747,6 +869,9 @@ export class GraphNodesRepo implements IGraphNodesRepo {
         // afterward does the same tokenization work in bulk instead of once per row.
         this.db.exec(FTS_TRIGGER_DROP_SQL);
 
+        this.db
+          .prepare(`DELETE FROM ${SchemaTables.DOCUVIA_META} WHERE key GLOB ?`)
+          .run(LSP_CALL_PREFIX + "*");
         this.db.exec(`DELETE FROM ${SchemaTables.NODE_LINKS}`);
         this.db.exec(`DELETE FROM ${SchemaTables.L2_NODE_L1_TAGS}`);
         this.db.exec(`DELETE FROM ${SchemaTables.L2_NODES}`);
@@ -817,6 +942,12 @@ export class GraphNodesRepo implements IGraphNodesRepo {
               OR ${SchemaColumns.TARGET_NODE_ID} NOT IN (SELECT id FROM ${SchemaTables.L2_NODES})`,
         )
         .run();
+      this.db
+        .prepare(
+          `DELETE FROM ${SchemaTables.DOCUVIA_META}
+           WHERE key GLOB ? AND CAST(substr(key, ?) AS INTEGER) NOT IN (SELECT id FROM ${SchemaTables.NODE_LINKS})`,
+        )
+        .run(LSP_CALL_PREFIX + "*", LSP_CALL_PREFIX.length + 1);
       return result.changes;
     } catch (err) {
       throw DocuviaError.wrap(

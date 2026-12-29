@@ -18,7 +18,8 @@ docuvia analyze [path] [flags]
 
 - `--escalate-to-lsp`: Runs the Tier B batch — LSP-precision cross-file `calls` edges over the files Tier A queued since the last batch (see Mode C below). This is the flag IMPT-002 names as "the core quality engine"; it is now implemented for real (spawn-per-batch `typescript-language-server`), not a no-op.
 - `--fallback-ast`: Only relevant with `--escalate-to-lsp`. Skips the environment-readiness gate entirely and proceeds straight to the batch (which degrades honestly if the LSP truly isn't available). On an interactive terminal this skips the "LSP prerequisites aren't ready — continue with AST-only precision?" prompt; non-interactively it skips the hard failure the gate would otherwise raise. The pre-push hook always passes this flag so a push is never blocked by an unready LSP environment.
-- `--full`: Only relevant with `--escalate-to-lsp`. Confirms the calls of every file, not only of the changed ones. Can take long on a large repository.
+- `--full`: Queues every tracked file for `--escalate-to-lsp`. Large projects can take a long time.
+- `--format=json`: Prints the Tier B result as JSON.
 - `--lsp-timeout=<ms>`: How long to wait for a language server; `0` waits without limit. Takes precedence over `DOCUVIA_LSP_TIMEOUT_MS`.
 - `--lsp-processes=<number>`: How many language servers to run at once. Each one takes memory; by default the number depends on the cores and the memory. Takes precedence over `DOCUVIA_LSP_MAX_PROCESSES`.
 - `--force`, `-f`: Force re-running full AST ingestion even if HEAD matches the last-ingested source commit (bypassing the fast-path no-op check).
@@ -29,7 +30,7 @@ docuvia analyze [path] [flags]
 - `--tier-c-all`: Only relevant with `--escalate-to-lsp`. Drains every queued Tier C item in one run, removing the wall-clock and item-count caps. Budget exhaustion and per-item poison-pill eviction (3 consecutive failures → removal) still apply. Useful for catching up when the Tier C queue is large; without this flag, each `analyze` run processes at most 20 items within a 12-second window.
 - `--flush-staged-l3`: A fourth, mutually-exclusive mode with no `[path]` — see Mode D below. This is what the post-commit hook itself runs; you normally don't invoke it by hand.
 
-> **Language scope:** LSP-precision cross-file edges cover TypeScript/JavaScript, Python, Go, Rust, C/C++, Java, C#, PHP and Ruby, each through its own language server, which has to be installed. Queued files in another language are skipped with a log line each batch.
+> **Language scope:** LSP-precision cross-file edges cover TypeScript/JavaScript, Python, Go, Rust, C/C++, Java, C#, PHP and Ruby, each through its own language server, which has to be installed. The result lists skipped file types.
 
 ## Mode A — No path: auto mode (ingestion)
 
@@ -118,12 +119,13 @@ is caught immediately rather than silently leaving an entry pending forever.
 
 ## Mode C — `--escalate-to-lsp`: the Tier B batch
 
-Drains the whole Tier B queue Mode A's delta ingestion accumulated (files whose public surface
-changed): spawns a headless `typescript-language-server` for the batch (never a resident daemon),
-resolves cross-file `calls` edges via `textDocument/documentSymbol` +
-`textDocument/references`, writes them to the graph, and repairs incoming edges that Tier A's
-per-file replace can drop (re-attached by the deterministic `node_key` identity, not by re-parsing
-the caller). This is normally composed with `snapshot` by the pre-push hook
+Tier B checks queued files with a language server for each language. TypeScript asks for definitions at call sites. Go and Rust ask for references to symbols. Docuvia checks that a reference matches a call before counting it as verified.
+
+The result gives the number of files processed for each language and explains why any files were skipped or failed. A partial run says **Tier B batch incomplete**. With `--format=json`, look for `complete: false` and the `languages` array. Each entry has `languageId`, `filesProcessed` and a `reason` when work was missed. For example, Go can process 12 files while Rust processes none because its server failed to start. The Go results still count.
+
+A file count measures progress through the queue. Only a unique answer for a specific call verifies its target.
+
+Tier B writes cross-file calls to the graph and repairs incoming links. This is normally composed with `snapshot` by the pre-push hook
 (`analyze --escalate-to-lsp --fallback-ast && snapshot`) — exactly one snapshot lands on the
 knowledge branch per batch, not per commit.
 

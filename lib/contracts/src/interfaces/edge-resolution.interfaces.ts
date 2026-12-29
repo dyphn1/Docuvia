@@ -21,6 +21,17 @@ export interface ResolvedCallEdge {
   /** Required when `source` is `llm-inferred` (§8b); absent/ignored for `lsp` edges, which are
    *  authoritative by construction. */
   confidence?: number;
+  /** The server returned a candidate that still needs a unique call-site match. */
+  requiresCallEvidence?: boolean;
+  /** A single server answer. References still need an exact AST call at this position. */
+  site?: {
+    file: string;
+    line: number;
+    column: number;
+    targetFile: string;
+    callerHashes: string[];
+    targetHashes: string[];
+  };
 }
 
 /** Result of a provider's pre-flight readiness check (phase1-decision-integration.md §8c's
@@ -87,6 +98,8 @@ export interface CallResolutionCanaryRequestMetadata {
 }
 
 export interface EdgeResolutionRequest {
+  /** Preserve individual positions for local verification, including repeated calls. */
+  collectCallEvidence?: boolean;
   workspaceRoot: string;
   /** Workspace-relative paths, already language-dispatched (§8e) to this provider's supported
    *  language(s) -- the provider itself never re-checks language support. */

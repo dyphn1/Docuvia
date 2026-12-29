@@ -1,0 +1,148 @@
+import { spawnSync } from "node:child_process";
+import { delimiter, resolve } from "node:path";
+import { it, expect } from "vitest";
+import { execa } from "execa";
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname } from "node:path";
+
+const fixtures: { server: string; files: Record<string, string> }[] = [
+  {
+    server: "typescript-language-server",
+    files: {
+      "package.json": '{"name":"x","type":"module"}',
+      "tsconfig.json":
+        '{"compilerOptions":{"module":"nodenext"},"include":["*.ts"]}',
+      "x.ts":
+        "export class T { run(){ return 1 } }\nexport class U { run(){ return 2 } }\nexport function make(){ return new T(); }",
+      "m.ts":
+        'import { make } from "./x.js";\nexport function main(){ const v = make(); v.run(); return v.run(); }',
+    },
+  },
+  {
+    server: "gopls",
+    files: {
+      "go.mod": "module example.com/test\n\ngo 1.21\n",
+      "x.go": "package main\nfunc run() int { return 1 }\n",
+      "m.go": "package main\nfunc main(){ run() }\nfunc other(){ _ = run }\n",
+    },
+  },
+  {
+    server: "rust-analyzer",
+    files: {
+      "Cargo.toml": '[package]\nname="test"\nversion="0.1.0"\nedition="2021"\n',
+      "src/lib.rs": "mod x;\npub fn main(){ x::run(); }\n",
+      "src/x.rs": "pub fn run() {}\n",
+    },
+  },
+];
+
+for (const { server, files } of fixtures) {
+  const unavailable =
+    server !== "typescript-language-server" &&
+    spawnSync(server, [server === "gopls" ? "version" : "--version"]).status !==
+      0;
+  it.skipIf(unavailable)(
+    `[happy] ${server} verifies main's call to run`,
+    async () => {
+      const cwd = await mkdtemp(resolve(tmpdir(), "docuvia-verified-"));
+      const git = (...args: string[]) => execa("git", args, { cwd });
+      const cli = (...args: string[]) =>
+        execa(
+          process.execPath,
+          [resolve("artifacts/cli/dist/cli.js"), ...args],
+          {
+            cwd,
+            env: {
+              DOCUVIA_LSP_BINARY:
+                server === "typescript-language-server"
+                  ? resolve(
+                      "node_modules/.bin",
+                      server + (process.platform === "win32" ? ".cmd" : ""),
+                    )
+                  : undefined,
+              PATH: [resolve("node_modules/.bin"), process.env.PATH].join(
+                delimiter,
+              ),
+            },
+          },
+        );
+      try {
+        await git("init");
+        for (const [name, content] of Object.entries(files)) {
+          const file = resolve(cwd, name);
+          await mkdir(dirname(file), { recursive: true });
+          await writeFile(file, content);
+        }
+        await git("add", "-A");
+        await git(
+          "-c",
+          "user.name=Test",
+          "-c",
+          "user.email=test@example.com",
+          "commit",
+          "-m",
+          "fixture",
+        );
+        await cli("init", "--platform=");
+        const batch = await cli(
+          "analyze",
+          "--escalate-to-lsp",
+          "--full",
+          "--fallback-ast",
+          "--lsp-timeout=30000",
+          "--format=json",
+        );
+        expect(JSON.parse(batch.stdout)).toMatchObject({
+          complete: true,
+          languages: [{ filesProcessed: 2 }],
+        });
+        const impact = await cli("impact", "run", "--format=json");
+        const result = JSON.parse(impact.stdout);
+        const main = result.blastRadius.find(
+          (entry: { name: string }) => entry.name === "main",
+        );
+        expect(main?.callResolutions).toHaveLength(
+          server === "typescript-language-server" ? 2 : 1,
+        );
+        expect(main.callResolutions[0]).toMatchObject({
+          certainty: "verified by a language server",
+          verificationStatus: "verified",
+          callSiteKey: expect.stringMatching(/^call-site:v1:/),
+        });
+        expect(result.callResolutionBreakdown.verified).toBe(
+          main.callResolutions.length,
+        );
+        if (server === "typescript-language-server") {
+          // `const v = make()`: the caller is main, not v or the file.
+          const make = await cli("impact", "make", "--format=json");
+          const verified = JSON.parse(make.stdout).blastRadius.filter(
+            (entry: { callResolutions?: { certainty: string }[] }) =>
+              entry.callResolutions?.some(
+                ({ certainty }) =>
+                  certainty === "verified by a language server",
+              ),
+          );
+          expect(verified.map(({ name }: { name: string }) => name)).toEqual([
+            "main",
+          ]);
+        }
+        if (server === "gopls") {
+          const other = result.blastRadius.find(
+            (entry: { name: string }) => entry.name === "other",
+          );
+          if (other)
+            expect(other.callResolutions[0].certainty).toBe("possible");
+        }
+        await cli("analyze", "--force");
+        const refreshed = await cli("impact", "run", "--format=json");
+        expect(
+          JSON.parse(refreshed.stdout).callResolutionBreakdown?.verified ?? 0,
+        ).toBe(0);
+      } finally {
+        await rm(cwd, { recursive: true, force: true, maxRetries: 3 });
+      }
+    },
+    120000,
+  );
+}

@@ -291,6 +291,24 @@ export interface IGraphNodesRepo {
     /** Feature hash of the node's own content (STOR-005) — the file's own hash for file nodes, a hash of the symbol's exact source span for function/class nodes. */
     contentHash?: string;
   }): number;
+  /** Local evidence tied to the lifetime of a single link. */
+  recordLspCall?(
+    projectId: number,
+    sourceId: number,
+    targetId: number,
+    site: NonNullable<
+      import("./edge-resolution.interfaces.js").ResolvedCallEdge["site"]
+    >,
+  ): void;
+  getLspCallKeys?(
+    callerNodeKey: string,
+    targetNodeKey: string,
+  ): string[] | undefined;
+  insertCallIfMissing?(
+    sourceId: number,
+    targetId: number,
+    requireEvidence: boolean,
+  ): boolean;
   insertLink(input: {
     sourceNodeId: number;
     targetNodeId: number;

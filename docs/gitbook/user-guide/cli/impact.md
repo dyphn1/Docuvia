@@ -43,6 +43,8 @@ Each call has a `certainty`: `found in the code`, `verified by a language server
 
 A corrected call counts as verified. The language server found a different target and Docuvia now points to it. JSON keeps `verificationStatus: "corrected"`. A refuted target with no confirmed replacement is `contradicted` and counts as possible.
 
+For TypeScript, Go and Rust, a server can confirm a call even when the graph has no prior resolution for it. Docuvia checks the call position and both files. A reference to a function as a value is insufficient. This additional evidence stays in the local graph. Re-parsing either file or replacing the graph clears it. Run `docuvia analyze --escalate-to-lsp --full` to check the calls again.
+
 ## C and C++ calls through headers
 
 Docuvia indexes functions that return pointers, including multiple levels of pointers, and C++ functions that return references. A bare call such as `helper()` can link to a definition in another file when a directly included project header declares the function and the project has one matching external definition. This includes declarations in C++ `extern "C"` blocks. A function whose body is in the header itself, such as `static inline`, links to the header.

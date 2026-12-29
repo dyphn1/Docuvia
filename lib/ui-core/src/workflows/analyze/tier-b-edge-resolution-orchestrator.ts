@@ -179,6 +179,12 @@ function classifyDegradation(
  * keeps the merge defensive for a later slice that adds a dispatch entry before its provider
  * ships.
  */
+const EVIDENCE_LANGUAGES = new Set<TierBLanguageId>([
+  TIER_B_LANGUAGE_IDS.TYPESCRIPT,
+  TIER_B_LANGUAGE_IDS.GO,
+  TIER_B_LANGUAGE_IDS.RUST,
+]);
+
 export async function resolveEdgesForLanguageBuckets(
   buckets: Partial<Record<TierBLanguageId, TierBQueueEntry[]>>,
   deps: ResolveEdgesForLanguageBucketsDeps,
@@ -247,6 +253,7 @@ export async function resolveEdgesForLanguageBuckets(
       workspaceRoot,
       files: requestEntries.map((e) => e.file),
       callsByFile: selected.callsByFile,
+      collectCallEvidence: EVIDENCE_LANGUAGES.has(languageId),
       callResolutionCanary: selected.canaryMetadata,
     });
 

@@ -131,8 +131,7 @@ function getRowsForEdge(
   );
 }
 
-/** Resolves certainty only from exact per-site rows. A graph `calls` edge without one was
- *  found in the code, and nothing else checked it. */
+/** Match each local server answer to its portable call site before summarizing the edge. */
 export function getCallResolutionSummariesForEdge(
   store: IGraphStore,
   callerNodeKey: string | undefined,
@@ -141,9 +140,41 @@ export function getCallResolutionSummariesForEdge(
 ): CallResolutionSummary[] {
   if (!callerNodeKey || !targetNodeKey) return [unknownCallResolution()];
   const rows = getRowsForEdge(store, callerNodeKey, targetNodeKey);
-  return rows.length > 0
-    ? rows.map((row) => toCallResolutionSummary(row, explainResolution))
-    : [unknownCallResolution()];
+  const keys = store.graph?.getLspCallKeys?.(callerNodeKey, targetNodeKey);
+  const local = new Set(keys);
+  const summaries = rows.map((row) => {
+    const summary = toCallResolutionSummary(row, explainResolution);
+    if (
+      local.delete(row.callSiteKey) &&
+      !row.isStale &&
+      row.verificationStatus === CallSiteVerificationStatuses.UNVERIFIED
+    ) {
+      return {
+        ...summary,
+        certainty: CallCertainties.VERIFIED,
+        evidenceLabel: "tier-b-verified" as const,
+        verificationStatus: CallSiteVerificationStatuses.VERIFIED,
+      };
+    }
+    return summary;
+  });
+  for (const callSiteKey of local) {
+    summaries.push({
+      ...unknownCallResolution(),
+      callSiteKey,
+      certainty: CallCertainties.VERIFIED,
+      evidenceLabel: "tier-b-verified",
+      verificationStatus: CallSiteVerificationStatuses.VERIFIED,
+      selectedTargetNodeKey: targetNodeKey,
+    });
+  }
+  if (summaries.length) return summaries;
+  return [
+    {
+      ...unknownCallResolution(),
+      ...(keys ? { certainty: CallCertainties.POSSIBLE } : {}),
+    },
+  ];
 }
 
 export function unknownCallResolution(): CallResolutionSummary {

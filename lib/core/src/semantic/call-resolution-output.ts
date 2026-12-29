@@ -10,19 +10,6 @@ import {
   type SnapshotCallResolutionRow,
 } from "@workspace/contracts";
 
-function isTrustedResolution(row: SnapshotCallResolutionRow): boolean {
-  if (row.isStale) return false;
-  if (row.verificationStatus === CallSiteVerificationStatuses.CONTRADICTED) {
-    return false;
-  }
-  if (row.resolutionClass === CallSiteResolutionClasses.PROVEN) return true;
-  return (
-    row.verificationStatus === CallSiteVerificationStatuses.VERIFIED &&
-    row.selectedTargetNodeKey !== null &&
-    row.verifiedTargetNodeKey === row.selectedTargetNodeKey
-  );
-}
-
 export function isTrustedCallResolution(
   summary: CallResolutionSummary,
 ): boolean {
@@ -43,10 +30,23 @@ function getConfidence(row: SnapshotCallResolutionRow): number | undefined {
 function getEvidenceLabel(
   row: SnapshotCallResolutionRow,
 ): CallResolutionSummary["evidenceLabel"] {
-  if (!isTrustedResolution(row)) return undefined;
-  return row.verificationStatus === CallSiteVerificationStatuses.VERIFIED
-    ? "tier-b-verified"
-    : "static-proof";
+  if (row.isStale) return undefined;
+  if (
+    row.verificationStatus === CallSiteVerificationStatuses.VERIFIED ||
+    row.verificationStatus === CallSiteVerificationStatuses.CORRECTED
+  ) {
+    if (
+      row.selectedTargetNodeKey !== null &&
+      row.selectedTargetNodeKey === row.verifiedTargetNodeKey
+    )
+      return "tier-b-verified";
+    if (row.verificationStatus === CallSiteVerificationStatuses.CORRECTED)
+      return undefined;
+  }
+  return row.verificationStatus !== CallSiteVerificationStatuses.CONTRADICTED &&
+    row.resolutionClass === CallSiteResolutionClasses.PROVEN
+    ? "static-proof"
+    : undefined;
 }
 
 function getCertainty(

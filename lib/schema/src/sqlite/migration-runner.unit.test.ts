@@ -366,6 +366,7 @@ describe("applyMigrations", () => {
       "0018_call_site_rule_quarantine_recertification.sql",
       "0019_l2_nodes_path_patterns_idx.sql",
       "0020_l3_original_source.sql",
+      "0021_corrected_call_site_targets.sql",
     ]);
   });
 
@@ -428,10 +429,70 @@ describe("applyMigrations", () => {
     const migrationRows = db
       .prepare("SELECT filename FROM schema_migrations")
       .all();
-    expect(migrationRows).toHaveLength(20);
+    expect(migrationRows).toHaveLength(21);
 
     const projectRows = db.prepare("SELECT * FROM projects").all();
     expect(projectRows).toHaveLength(1);
+  });
+
+  it("[state-diff] upgrades matching corrections across projects including stale rows", () => {
+    const legacy = path.join(path.dirname(dbPath), "before-corrections");
+    fs.mkdirSync(legacy);
+    for (const file of fs
+      .readdirSync(MIGRATIONS_DIR)
+      .filter((name) => name.endsWith(".sql") && name < "0021")) {
+      fs.copyFileSync(path.join(MIGRATIONS_DIR, file), path.join(legacy, file));
+    }
+    db.pragma("foreign_keys = ON");
+    applyMigrations(db, legacy);
+    db.exec(`INSERT INTO projects (name,repo_url) VALUES ('one','file:///one'),('two','file:///two');
+      INSERT INTO call_site_resolutions VALUES
+      (1,'site',1,'a.ts',hex(zeroblob(32)),1,2,'identifier','f','caller','proven','new',NULL,'r','s',hex(zeroblob(32)),'contradicted','new',0,'old'),
+      (2,'site',1,'a.ts',hex(zeroblob(32)),1,2,'identifier','f','caller','proven','new',NULL,'r','s',hex(zeroblob(32)),'contradicted','new',1,'old'),
+      (2,'other',1,'a.ts',hex(zeroblob(32)),1,2,'identifier','f','caller','proven','old',NULL,'r','s',hex(zeroblob(32)),'contradicted','new',0,'old');
+      INSERT INTO call_site_resolution_candidates VALUES (1,'site',0,'old','{}');
+      INSERT INTO call_site_resolution_dependencies VALUES (2,'site','a.ts',NULL);
+      INSERT INTO call_site_resolution_projection_callers VALUES (2,'other','caller');`);
+    const objects = db.prepare(
+      "SELECT name FROM sqlite_master WHERE type IN ('index','trigger') ORDER BY name",
+    );
+    const before = objects.all();
+    applyMigrations(db, MIGRATIONS_DIR);
+    expect(
+      db
+        .prepare(
+          "SELECT verification_status,is_stale,updated_at FROM call_site_resolutions ORDER BY project_id,call_site_key",
+        )
+        .all(),
+    ).toEqual([
+      { verification_status: "corrected", is_stale: 0, updated_at: "old" },
+      { verification_status: "contradicted", is_stale: 0, updated_at: "old" },
+      { verification_status: "corrected", is_stale: 1, updated_at: "old" },
+    ]);
+    expect(objects.all()).toEqual(before);
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+    for (const table of [
+      "call_site_resolution_candidates",
+      "call_site_resolution_dependencies",
+      "call_site_resolution_projection_callers",
+    ]) {
+      expect(db.prepare("SELECT * FROM " + table).all()).toHaveLength(1);
+    }
+    expect(() =>
+      db.exec(
+        "UPDATE call_site_resolutions SET verification_status='corrected' WHERE call_site_key='other'",
+      ),
+    ).toThrow(/CHECK/);
+    expect(() =>
+      db.exec(
+        "UPDATE call_site_resolutions SET resolution_class='ambiguous' WHERE verification_status='corrected'",
+      ),
+    ).toThrow(/CHECK/);
+    expect(() =>
+      db.exec(
+        "UPDATE call_site_resolutions SET verified_target_node_key=NULL WHERE call_site_key='site'",
+      ),
+    ).toThrow(/CHECK/);
   });
 
   it("[state-diff] preserves current resolution and supporting data across the target-selection table rebuild", () => {
@@ -445,7 +506,8 @@ describe("applyMigrations", () => {
       .filter(
         (entry) =>
           entry.endsWith(".sql") &&
-          entry !== "0017_verified_call_site_targets.sql",
+          entry !== "0017_verified_call_site_targets.sql" &&
+          !entry.startsWith("0021_"),
       )) {
       fs.copyFileSync(
         path.join(MIGRATIONS_DIR, filename),

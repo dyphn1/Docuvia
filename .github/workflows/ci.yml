@@ -432,17 +432,31 @@ jobs:
             const reviewErrPath = '/tmp/graph-review.err';
             const reviewExit = process.env.REVIEW_EXIT || '0';
             const doctorExit = process.env.DOCTOR_EXIT || '0';
+            const marker = '<!-- docuvia:review -->';
+            const bot = 'github-actions[bot]';
+            const postReview = async (report) => {
+              const issue = { ...context.repo, issue_number: context.issue.number };
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                ...issue, per_page: 100,
+              });
+              const previous = comments.find(comment =>
+                comment.user?.login === bot && comment.body?.startsWith(marker)
+              );
+              const body = `${marker}\n${report}`;
+              if (previous) {
+                await github.rest.issues.updateComment({
+                  ...context.repo, comment_id: previous.id, body,
+                });
+              } else {
+                await github.rest.issues.createComment({ ...issue, body });
+              }
+            };
 
             if (reviewExit !== '0' || !fs.existsSync(reviewPath)) {
               const err = fs.existsSync(reviewErrPath)
                 ? fs.readFileSync(reviewErrPath, 'utf8').trim()
                 : '';
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: context.issue.number,
-                body: `⚠️ **Knowledge Graph** review could not complete (exit ${reviewExit}).\n\nThe graph itself was built and ingested by the earlier steps, so this is not a staleness failure.\n\n\`\`\`\n${(err || 'no stderr captured').slice(0, 4000)}\n\`\`\``,
-              });
+              await postReview(`⚠️ **Knowledge Graph** review could not complete (exit ${reviewExit}).\n\nThe graph itself was built and ingested by the earlier steps, so this is not a staleness failure.\n\n\`\`\`\n${(err || 'no stderr captured').slice(0, 4000)}\n\`\`\``);
               return;
             }
 
@@ -456,9 +470,4 @@ jobs:
               fs.readFileSync(reviewPath, 'utf8').trim() +
               doctorNote;
 
-            await github.rest.issues.createComment({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: context.issue.number,
-              body,
-            });
+            await postReview(body);

@@ -13,7 +13,8 @@ vi.mock("fs/promises");
 vi.mock("../../../src/ui/wizard.js", () => ({
   ui: { success: vi.fn(), warn: vi.fn() },
 }));
-vi.mock("../../../src/utils/fs-utils.js", () => ({
+vi.mock("../../../src/utils/fs-utils.js", async (original) => ({
+  ...(await original<typeof import("../../../src/utils/fs-utils.js")>()),
   writeOrAppend: vi.fn(),
 }));
 
@@ -76,8 +77,18 @@ describe("ContinuePlatform", () => {
       );
     });
 
+    it("[error-handling] fails when the file cannot be removed (#769)", async () => {
+      vi.mocked(fs.unlink).mockRejectedValue(new Error("EPERM"));
+
+      await expect(platform.uninstallHooks("/workspace")).rejects.toThrow(
+        "EPERM",
+      );
+    });
+
     it("is a no-op when the file was never installed", async () => {
-      vi.mocked(fs.unlink).mockRejectedValue(new Error("ENOENT"));
+      vi.mocked(fs.unlink).mockRejectedValue(
+        Object.assign(new Error("ENOENT"), { code: "ENOENT" }),
+      );
 
       await expect(
         platform.uninstallHooks("/workspace"),

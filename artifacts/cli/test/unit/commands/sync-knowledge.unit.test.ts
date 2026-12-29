@@ -107,6 +107,26 @@ describe("syncKnowledgeCommand", () => {
     expect(spinnerFail).not.toHaveBeenCalled();
   });
 
+  // TDD-SOURCE: issue #762 a push that failed ended with "Pushed" and exit code 0
+  it.each(["pushed-local", "merged"] as const)(
+    "[error-handling] fails when the push of a %s result failed",
+    async (status) => {
+      mockSyncKnowledge.mockResolvedValue({
+        status,
+        branchTipSha: "sha-3",
+        pushError: "pre-receive hook declined",
+      });
+
+      await syncKnowledgeCommand();
+
+      expect(spinnerFail).toHaveBeenCalledWith(
+        expect.stringContaining("pre-receive hook declined"),
+      );
+      expect(spinnerSucceed).not.toHaveBeenCalled();
+      expect(process.exitCode).toBe(1);
+    },
+  );
+
   it("calls spinner.fail and still deletes the memory scope when docuviaApi.syncKnowledge() throws", async () => {
     mockSyncKnowledge.mockRejectedValue(new Error("lock timeout"));
     const deleteScopeSpy = vi.spyOn(docuviaMemory, "deleteScope");

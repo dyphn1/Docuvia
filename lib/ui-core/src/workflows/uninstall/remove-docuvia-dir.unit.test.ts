@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import * as contracts from "@workspace/contracts";
 import { createMockLogger } from "@workspace/contracts";
 import { removeDocuviaDataDir } from "./remove-docuvia-dir.js";
 
@@ -39,7 +40,13 @@ describe("removeDocuviaDataDir()", () => {
       "logs/sync-state.json",
       "logs/document-references.txt",
     ];
-    const users = ["notes.lock", "logs/mine.txt", "tmp/draft.md"];
+    const users = [
+      "notes.lock",
+      "logs/mine.txt",
+      "logs/mine.log",
+      "logs/my-init.log",
+      "tmp/draft.md",
+    ];
     fs.mkdirSync(path.join(docuviaDir, "logs"), { recursive: true });
     fs.mkdirSync(path.join(docuviaDir, "tmp"));
     for (const file of [...own, ...users]) {
@@ -56,6 +63,23 @@ describe("removeDocuviaDataDir()", () => {
     for (const file of own) {
       expect(fs.existsSync(path.join(docuviaDir, file))).toBe(false);
     }
+  });
+
+  // TDD-SOURCE: issue #768 the names are listed, so a new log must not be left behind
+  it("[data-consistency] knows every log that a command writes", async () => {
+    const logs = Object.entries(contracts)
+      .filter(([name]) => name.endsWith("_LOG_FILE_NAME"))
+      .map(([, file]) => file as string);
+    expect(logs.length).toBeGreaterThan(5);
+    const logsDir = path.join(tmpDir, ".docuvia", "logs");
+    fs.mkdirSync(logsDir, { recursive: true });
+    for (const file of [...logs, "post-commit-hook.log"]) {
+      fs.writeFileSync(path.join(logsDir, file), "{}\n");
+    }
+
+    expect(await removeDocuviaDataDir(tmpDir, createMockLogger())).toEqual({
+      removed: true,
+    });
   });
 
   it("reports removed:false when .docuvia/ doesn't exist", async () => {

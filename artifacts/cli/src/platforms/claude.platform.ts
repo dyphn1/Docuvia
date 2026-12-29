@@ -17,6 +17,7 @@ import {
   HOOK_EVENT_PRE_TOOL_USE,
   HOOK_MATCHER,
   OLD_HOOK_MATCHER,
+  outdatedHooksJsons,
   CLAUDE_DESKTOP_CONFIG_FILENAME,
   MCP_SERVER_ALIAS,
   PLATFORM_NAME_CLAUDE,
@@ -27,7 +28,14 @@ import {
   DOCUVIA_WORKSPACE_ROOT_ENV_VAR,
 } from "../constants/init-templates.js";
 import { ERRNO_ENOENT, UTF8_ENCODING } from "@workspace/contracts";
-import { writeHookScript, writeOrAppend } from "../utils/fs-utils.js";
+import {
+  ignoreMissing,
+  readJsonToPrune,
+  removeFile,
+  runEveryStep,
+  writeHookScript,
+  writeOrAppend,
+} from "../utils/fs-utils.js";
 
 const NODE_PLATFORM_WIN32 = "win32";
 const NODE_PLATFORM_DARWIN = "darwin";
@@ -36,13 +44,10 @@ const MACOS_APPLICATION_SUPPORT_DIR = "Application Support";
 const XDG_CONFIG_DIR = ".config";
 
 async function removeClaudeHookFile(claudeHooksPath: string): Promise<void> {
-  try {
-    await fs.unlink(path.join(claudeHooksPath, DOCUVIA_HOOK_JS_FILENAME));
+  if (await removeFile(path.join(claudeHooksPath, DOCUVIA_HOOK_JS_FILENAME))) {
     ui.success(
       `${UI_MESSAGES.UNINSTALL_REMOVED_FILE_PREFIX}${DOCUVIA_HOOK_JS_FILENAME}`,
     );
-  } catch {
-    // Best-effort removal — file may not exist.
   }
 }
 
@@ -50,14 +55,13 @@ const STOCK_HOOKS_JSON = HOOKS_JSON.replace(
   /\$\{HOOKS_DIR\}/g,
   CLAUDE_PLUGIN_HOOKS_DIR,
 );
-const OLD_STOCK_HOOKS_JSON = STOCK_HOOKS_JSON.replace(
-  HOOK_MATCHER,
-  OLD_HOOK_MATCHER,
-);
+const OUTDATED_STOCK_HOOKS_JSONS = outdatedHooksJsons(STOCK_HOOKS_JSON);
 
 /** True for the content that this or an earlier version wrote, unchanged by the user. */
 function isStockHooksJson(content: string): boolean {
-  return [STOCK_HOOKS_JSON, OLD_STOCK_HOOKS_JSON].includes(content.trim());
+  return [STOCK_HOOKS_JSON, ...OUTDATED_STOCK_HOOKS_JSONS].includes(
+    content.trim(),
+  );
 }
 
 /** Removes the shared hooks config file, but only if it still matches Docuvia's stock content. */
@@ -65,16 +69,14 @@ async function removeClaudeHooksConfig(
   claudeHooksPath: string,
 ): Promise<boolean> {
   const hooksJsonPath = path.join(claudeHooksPath, HOOKS_CONFIG_FILENAME);
-  try {
-    const content = await fs.readFile(hooksJsonPath, UTF8_ENCODING);
-    if (isStockHooksJson(content)) {
-      await fs.unlink(hooksJsonPath);
-      return true;
-    }
-  } catch {
-    // Best-effort removal — file may not exist or be unreadable.
-  }
-  return false;
+  const content = await ignoreMissing(
+    fs.readFile(hooksJsonPath, UTF8_ENCODING),
+  );
+  return (
+    content !== undefined &&
+    isStockHooksJson(content) &&
+    (await removeFile(hooksJsonPath))
+  );
 }
 
 async function removeClaudeHooksDirIfEmpty(
@@ -115,17 +117,16 @@ function docuviaProjectHookCommand(hookEntry: Record<string, unknown>): string {
   return typeof command === "string" ? command : "";
 }
 
-/** True if a `hooks.PreToolUse[]` entry already carries a hook whose command matches `command`. */
-function preToolUseEntryHasCommand(
+/** The hooks of a `hooks.PreToolUse[]` entry that run `command`, also as written before #772,
+ *  without quotes around the path. */
+function docuviaHooksOf(
   entry: Record<string, unknown>,
   command: string,
-): boolean {
-  const entryHooks = entry?.hooks;
-  return (
-    Array.isArray(entryHooks) &&
-    (entryHooks as Record<string, unknown>[]).some(
-      (h) => h?.command === command,
-    )
+): Record<string, unknown>[] {
+  if (!Array.isArray(entry?.hooks)) return [];
+  const commands = [command, command.replaceAll('"', "")];
+  return (entry.hooks as Record<string, unknown>[]).filter((hook) =>
+    commands.includes(hook?.command as string),
   );
 }
 
@@ -147,6 +148,20 @@ async function readProjectSettingsFile(
     }
     return { settings: {}, aborted: false };
   }
+}
+
+/** Changes what an earlier version wrote; false when there was nothing to change. */
+function bringUpToDate(
+  installed: Record<string, unknown>[],
+  command: string,
+): boolean {
+  const before = JSON.stringify(installed);
+  for (const entry of installed) {
+    // A matcher that the user changed stays as it is.
+    if (entry.matcher === OLD_HOOK_MATCHER) entry.matcher = HOOK_MATCHER;
+    for (const hook of docuviaHooksOf(entry, command)) hook.command = command;
+  }
+  return JSON.stringify(installed) !== before;
 }
 
 /** Merges Docuvia's PreToolUse hook entry into Claude Code's project-level `.claude/settings.json`
@@ -178,16 +193,11 @@ async function mergeDocuviaHookIntoProjectSettings(
     settings.hooks[HOOK_EVENT_PRE_TOOL_USE];
 
   const command = docuviaProjectHookCommand(hookEntry);
-  const installed = preToolUse.filter((entry) =>
-    preToolUseEntryHasCommand(entry, command),
+  const installed = preToolUse.filter(
+    (entry) => docuviaHooksOf(entry, command).length > 0,
   );
-  // A matcher that the user changed stays as it is.
-  const outdated = installed.filter(
-    ({ matcher }) => matcher === OLD_HOOK_MATCHER,
-  );
-  if (installed.length > 0 && outdated.length === 0) return;
+  if (installed.length > 0 && !bringUpToDate(installed, command)) return;
 
-  for (const entry of outdated) entry.matcher = HOOK_MATCHER;
   if (installed.length === 0) preToolUse.push(hookEntry);
 
   await fs.mkdir(path.dirname(settingsPath), { recursive: true });
@@ -201,26 +211,23 @@ async function mergeDocuviaHookIntoProjectSettings(
 
 /** Mirror-image of mergeDocuviaHookIntoProjectSettings — prunes only the PreToolUse entry whose
  *  command matches `command` from `.claude/settings.json`, leaving every other top-level key and
- *  hook matcher untouched. Best-effort: any read/parse failure means "nothing safe to prune,"
- *  silently returns rather than throwing or overwriting a file it can't trust. */
+ *  hook matcher untouched. A file that is not valid JSON is never written; it throws when that
+ *  leaves Docuvia's hook in it. */
 async function pruneDocuviaHookFromProjectSettings(
   settingsPath: string,
   command: string,
 ): Promise<void> {
-  let settings: any;
-  try {
-    const content = await fs.readFile(settingsPath, UTF8_ENCODING);
-    settings = JSON.parse(content);
-  } catch {
-    return;
-  }
+  const settings = await readJsonToPrune(
+    settingsPath,
+    DOCUVIA_HOOK_JS_FILENAME,
+  );
 
   const preToolUse = settings?.hooks?.[HOOK_EVENT_PRE_TOOL_USE];
   if (!Array.isArray(preToolUse)) return;
 
   const filtered = preToolUse.filter(
     (entry: Record<string, unknown>) =>
-      !preToolUseEntryHasCommand(entry, command),
+      docuviaHooksOf(entry, command).length === 0,
   );
   if (filtered.length === preToolUse.length) return;
 
@@ -332,7 +339,7 @@ export class ClaudePlatform extends BasePlatform {
     const existing = await fs
       .readFile(hooksJsonPath, UTF8_ENCODING)
       .catch(() => "");
-    if (existing.trim() === OLD_STOCK_HOOKS_JSON) {
+    if (OUTDATED_STOCK_HOOKS_JSONS.includes(existing.trim())) {
       await fs.writeFile(hooksJsonPath, STOCK_HOOKS_JSON);
     }
     await writeOrAppend(
@@ -353,25 +360,23 @@ export class ClaudePlatform extends BasePlatform {
   async uninstallHooks(cwd: string): Promise<void> {
     const claudeHooksPath = path.join(cwd, CLAUDE_HOOKS_DIR);
 
-    await removeClaudeHookFile(claudeHooksPath);
-
-    const removedHookJson = await removeClaudeHooksConfig(claudeHooksPath);
-    if (removedHookJson) {
-      await removeClaudeHooksDirIfEmpty(claudeHooksPath);
-    }
-
-    try {
-      await pruneDocuviaHookFromProjectSettings(
-        path.join(cwd, CLAUDE_DIR, SETTINGS_JSON_FILENAME),
-        docuviaProjectHookCommand(buildDocuviaProjectHookEntry()),
-      );
-    } catch {
-      // Best-effort prune — mirrors the cleanup steps above, never blocks the rest of uninstall.
-    }
-
     const claudeConfigDir = resolveClaudeDesktopConfigDir();
     if (claudeConfigDir) {
       printMcpServerRemovalReminder(claudeConfigDir);
     }
+
+    await runEveryStep([
+      () => removeClaudeHookFile(claudeHooksPath),
+      async () => {
+        if (await removeClaudeHooksConfig(claudeHooksPath)) {
+          await removeClaudeHooksDirIfEmpty(claudeHooksPath);
+        }
+      },
+      () =>
+        pruneDocuviaHookFromProjectSettings(
+          path.join(cwd, CLAUDE_DIR, SETTINGS_JSON_FILENAME),
+          docuviaProjectHookCommand(buildDocuviaProjectHookEntry()),
+        ),
+    ]);
   }
 }

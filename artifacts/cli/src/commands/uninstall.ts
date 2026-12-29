@@ -17,6 +17,7 @@ import {
 import { docuviaApi } from "@workspace/ui-core";
 import { createPinoBackedLogger } from "../logging/create-logger.js";
 import { removeBlock } from "../utils/fs-utils.js";
+import { resolveErrorMessage } from "../utils/resolve-error-message.js";
 import {
   AGENT_INSTRUCTIONS_MARKER,
   AGENT_INSTRUCTIONS_END_MARKER,
@@ -37,7 +38,8 @@ import "../registration.js";
  *  and no-ops when the marker isn't present. */
 async function cleanupLegacyMarkdownAgentBlocks(
   workspaceRoot: string,
-): Promise<void> {
+): Promise<string[]> {
+  const failures: string[] = [];
   const legacyTargets = [
     CLAUDE_MD_FILENAME,
     CURSOR_RULES_FILENAME,
@@ -45,12 +47,18 @@ async function cleanupLegacyMarkdownAgentBlocks(
     LLMS_TXT_FILENAME,
   ];
   for (const filename of legacyTargets) {
-    await removeBlock(
-      path.join(workspaceRoot, filename),
-      `<!-- ${AGENT_INSTRUCTIONS_MARKER} -->`,
-      `<!-- ${AGENT_INSTRUCTIONS_END_MARKER} -->`,
-    );
+    try {
+      await removeBlock(
+        path.join(workspaceRoot, filename),
+        `<!-- ${AGENT_INSTRUCTIONS_MARKER} -->`,
+        `<!-- ${AGENT_INSTRUCTIONS_END_MARKER} -->`,
+      );
+    } catch (error: unknown) {
+      ui.warn(resolveErrorMessage(error));
+      failures.push(filename);
+    }
   }
+  return failures;
 }
 
 type UninstallLogger = ReturnType<typeof createPinoBackedLogger>;
@@ -281,7 +289,7 @@ async function runCleanupSteps(
     logger,
   );
 
-  await cleanupLegacyMarkdownAgentBlocks(workspaceRoot);
+  failures.push(...(await cleanupLegacyMarkdownAgentBlocks(workspaceRoot)));
 
   const gitHooksFailure = await removeGitHooksStep(
     workspaceRoot,

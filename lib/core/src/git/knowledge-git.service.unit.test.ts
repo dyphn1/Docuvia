@@ -1382,6 +1382,71 @@ describe("KnowledgeGitService.syncKnowledgeBranch()", () => {
     );
   });
 
+  // TDD-SOURCE: issue #762 a push that failed was reported as pushed
+  it.each([
+    ["the remote has no branch yet", undefined, "none", "pushed-local"],
+    ["only this side has new commits", "remote-sha", "local", "pushed-local"],
+    ["both sides have new commits", "remote-sha", "both", "merged"],
+  ])(
+    "[error-handling] says why the push failed when %s",
+    async (_case, remoteSha, ahead, status) => {
+      const git = makeMockGitProvider({
+        getRemoteUrl: vi.fn().mockResolvedValue("https://example.com/repo.git"),
+        getBranchTipSha: vi.fn().mockResolvedValue("local-sha"),
+        getRefSha: vi.fn().mockResolvedValue(remoteSha),
+        isAncestor: vi
+          .fn()
+          .mockImplementation((_cwd, ancestor) =>
+            Promise.resolve(ahead === "local" && ancestor === "remote-sha"),
+          ),
+        pushRef: vi.fn().mockRejectedValue(new Error("pre-receive declined")),
+      });
+
+      const result = await new KnowledgeGitService(git).syncKnowledgeBranch(
+        "/workspace",
+      );
+
+      expect(result.status).toBe(status);
+      expect(result.pushError).toContain("pre-receive declined");
+    },
+  );
+
+  // TDD-SOURCE: issue #762 the branch of an earlier `origin` counted as the one of the new remote
+  it("[state-transition] pushes to a remote without the branch, whatever is left of the earlier one", async () => {
+    const git = makeMockGitProvider({
+      getRemoteUrl: vi.fn().mockResolvedValue("https://example.com/new.git"),
+      fetchRef: vi
+        .fn()
+        .mockRejectedValue(
+          new Error("fatal: couldn't find remote ref docuvia-knowledge"),
+        ),
+      getBranchTipSha: vi.fn().mockResolvedValue("sha-1"),
+      getRefSha: vi.fn().mockResolvedValue("sha-1"),
+    });
+
+    const result = await new KnowledgeGitService(git).syncKnowledgeBranch(
+      "/workspace",
+    );
+
+    expect(result.status).toBe("pushed-local");
+    expect(git.pushRef).toHaveBeenCalledTimes(1);
+  });
+
+  it("[boundary] does not claim a push when neither side has the branch", async () => {
+    const git = makeMockGitProvider({
+      getRemoteUrl: vi.fn().mockResolvedValue("https://example.com/repo.git"),
+      getBranchTipSha: vi.fn().mockResolvedValue(undefined),
+      getRefSha: vi.fn().mockResolvedValue(undefined),
+    });
+
+    const result = await new KnowledgeGitService(git).syncKnowledgeBranch(
+      "/workspace",
+    );
+
+    expect(result).toEqual({ status: "up-to-date" });
+    expect(git.pushRef).not.toHaveBeenCalled();
+  });
+
   it("is up-to-date when local and remote tips already match", async () => {
     const git = makeMockGitProvider({
       getRemoteUrl: vi.fn().mockResolvedValue("https://example.com/repo.git"),
@@ -1625,7 +1690,11 @@ describe("KnowledgeGitService.syncKnowledgeBranch()", () => {
 
     const result = await service.syncKnowledgeBranch("/workspace");
 
-    expect(result).toEqual({ status: "merged", branchTipSha: "merge-sha" });
+    expect(result).toEqual({
+      status: "merged",
+      branchTipSha: "merge-sha",
+      pushError: "connection reset",
+    });
   });
 
   it("holds the knowledge branch lock for the duration of the reconciliation", async () => {

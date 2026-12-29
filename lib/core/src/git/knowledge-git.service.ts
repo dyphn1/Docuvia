@@ -622,12 +622,18 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     }
 
     const fetched = await this.tryFetchRemoteBranch(cwd, branchName, remote);
-    if (!fetched) return { status: KnowledgeBranchSyncStatuses.NO_REMOTE };
+    if (fetched === "unreachable") {
+      return { status: KnowledgeBranchSyncStatuses.NO_REMOTE };
+    }
 
-    const remoteSha = await this.git.getRefSha(
-      cwd,
-      `${GitConstants.REMOTE_REF_PREFIX}${remote}/${branchName}`,
-    );
+    // The local copy of the remote's branch can be from an earlier `origin` (#762).
+    const remoteSha =
+      fetched === "no-branch"
+        ? undefined
+        : await this.git.getRefSha(
+            cwd,
+            `${GitConstants.REMOTE_REF_PREFIX}${remote}/${branchName}`,
+          );
     const localSha = await this.git.getBranchTipSha(cwd, branchName);
 
     return this.resolveBranchSyncOutcome(
@@ -639,13 +645,13 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     );
   }
 
-  /** `false` when the remote cannot be reached, so that work goes on offline. A remote without
-   *  the branch is fine: this is the first one to share it. */
+  /** `unreachable` lets work go on offline. `no-branch` is fine: this is the first one to share
+   *  it. */
   private async tryFetchRemoteBranch(
     cwd: string,
     branchName: string,
     remote: string,
-  ): Promise<boolean> {
+  ): Promise<"fetched" | "no-branch" | "unreachable"> {
     try {
       await this.git.fetchRef(
         cwd,
@@ -653,20 +659,20 @@ export class KnowledgeGitService implements IKnowledgeGitService {
         branchName,
         this.gitNetworkTimeoutMs,
       );
-      return true;
+      return "fetched";
     } catch (err) {
       if (this.isRemoteRefMissingError(err)) {
         this.logger.info(
           GitMessages.REMOTE_KNOWLEDGE_BRANCH_NOT_YET_ON_REMOTE,
           { branchName },
         );
-        return true;
+        return "no-branch";
       }
       this.logger.warn(GitMessages.FAILED_TO_FETCH_CONTINUING_OFFLINE, {
         branchName,
         error: err instanceof Error ? err.message : String(err),
       });
-      return false;
+      return "unreachable";
     }
   }
 
@@ -732,11 +738,14 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     | { localSha: string; remoteSha: string }
   > {
     if (!remoteSha) {
-      if (localSha) await this.pushQuietly(cwd, remote, branchName);
+      if (!localSha) {
+        return { resolved: { status: KnowledgeBranchSyncStatuses.UP_TO_DATE } };
+      }
       return {
         resolved: {
           status: KnowledgeBranchSyncStatuses.PUSHED_LOCAL,
           branchTipSha: localSha,
+          pushError: await this.tryPush(cwd, remote, branchName),
         },
       };
     }
@@ -773,10 +782,10 @@ export class KnowledgeGitService implements IKnowledgeGitService {
       };
     }
     if (await this.git.isAncestor(cwd, remoteSha, localSha)) {
-      await this.pushQuietly(cwd, remote, branchName);
       return {
         status: KnowledgeBranchSyncStatuses.PUSHED_LOCAL,
         branchTipSha: localSha,
+        pushError: await this.tryPush(cwd, remote, branchName),
       };
     }
     return undefined;
@@ -808,7 +817,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
       winnerSha,
       winnerSha === localSha ? remoteSha : localSha,
     );
-    await this.pushQuietly(cwd, remote, branchName);
+    const pushError = await this.tryPush(cwd, remote, branchName);
 
     this.logger.info(GitMessages.MERGED_DIVERGED_BRANCH, {
       branchName,
@@ -821,21 +830,26 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     return {
       status: KnowledgeBranchSyncStatuses.MERGED,
       branchTipSha: tipSha,
+      pushError,
     };
   }
 
-  private async pushQuietly(
+  /** Returns why the push failed. It does not throw, because the local branch is still good. */
+  private async tryPush(
     cwd: string,
     remote: string,
     branchName: string,
-  ): Promise<void> {
+  ): Promise<string | undefined> {
     try {
       await this.git.pushRef(cwd, remote, branchName, this.gitNetworkTimeoutMs);
+      return undefined;
     } catch (err) {
+      const error = err instanceof Error ? err.message : String(err);
       this.logger.warn(GitMessages.FAILED_TO_PUSH_WILL_RETRY, {
         branchName,
-        error: err instanceof Error ? err.message : String(err),
+        error,
       });
+      return error;
     }
   }
 

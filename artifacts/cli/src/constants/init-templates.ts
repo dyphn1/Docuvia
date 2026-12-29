@@ -287,7 +287,7 @@ export const HOOKS_JSON = JSON.stringify(
       {
         hooks: [
           {
-            command: "node ${HOOKS_DIR}/docuvia-hook.js",
+            command: 'node "${HOOKS_DIR}/docuvia-hook.js"',
             statusMessage: "Looking up Docuvia decisions and dependents...",
             timeout: 5,
             type: "command",
@@ -300,6 +300,13 @@ export const HOOKS_JSON = JSON.stringify(
   null,
   2,
 );
+
+/** What earlier versions wrote for `stock`: without quotes around the path (#772), and before that
+ *  also without PowerShell (#647). */
+export function outdatedHooksJsons(stock: string): string[] {
+  const unquoted = stock.replaceAll('\\"', "");
+  return [unquoted, unquoted.replace(HOOK_MATCHER, OLD_HOOK_MATCHER)];
+}
 
 export const AGENT_INSTRUCTIONS = `
 <!-- ${AGENT_INSTRUCTIONS_MARKER} -->

@@ -100,8 +100,10 @@ describe("ClaudePlatform — project-level .claude/settings.json hook (roadmap i
     );
     expect(docuviaEntry).toBeDefined();
     const command = docuviaEntry.hooks[0].command as string;
-    expect(command).toContain("${CLAUDE_PROJECT_DIR}");
-    expect(command).toContain(".claude/hooks/docuvia-hook.js");
+    // In quotes, for a project whose path has a space (#772).
+    expect(command).toBe(
+      'node "${CLAUDE_PROJECT_DIR}/.claude/hooks/docuvia-hook.js"',
+    );
   });
 
   it("is idempotent — calling installHooks twice does not duplicate the PreToolUse entry", async () => {
@@ -119,30 +121,65 @@ describe("ClaudePlatform — project-level .claude/settings.json hook (roadmap i
     expect(docuviaEntries).toHaveLength(1);
   });
 
-  it("[state-diff] an older installation also gets the PowerShell tool, and is removed completely (#647)", async () => {
+  it.each([
+    ["without quotes (#772)", (text: string) => text.replaceAll('\\"', "")],
+    [
+      "without the PowerShell tool (#647)",
+      (text: string) => text.replaceAll('\\"', "").replace("|PowerShell", ""),
+    ],
+  ])(
+    "[state-diff] an older installation %s is updated, and removed completely",
+    async (_version, older) => {
+      const platform = new ClaudePlatform();
+      await platform.installHooks(repoDir);
+      const hooksJson = path.join(repoDir, ".claude", "hooks", "hooks.json");
+      const current = await fs.readFile(hooksJson, "utf-8");
+      const settings = await fs.readFile(settingsPath(), "utf-8");
+      expect((await readSettings()).hooks.PreToolUse[0].matcher).toContain(
+        "PowerShell",
+      );
+      const makeOlder = async () => {
+        await fs.writeFile(hooksJson, older(current));
+        await fs.writeFile(settingsPath(), older(settings));
+      };
+
+      await makeOlder();
+      await platform.installHooks(repoDir);
+      expect(await fs.readFile(hooksJson, "utf-8")).toBe(current);
+      expect(await fs.readFile(settingsPath(), "utf-8")).toBe(settings);
+
+      await makeOlder();
+      await platform.uninstallHooks(repoDir);
+      await expect(fs.access(hooksJson)).rejects.toThrow();
+      await expect(fs.access(settingsPath())).rejects.toThrow();
+    },
+  );
+
+  // TDD-SOURCE: issue #769 a hook file that could not be deleted was reported as removed
+  it("[error-handling] names a hook file that cannot be removed, and still removes the rest", async () => {
     const platform = new ClaudePlatform();
     await platform.installHooks(repoDir);
-    const hooksJson = path.join(repoDir, ".claude", "hooks", "hooks.json");
-    const current = await fs.readFile(hooksJson, "utf-8");
-    const settings = await fs.readFile(settingsPath(), "utf-8");
-    expect((await readSettings()).hooks.PreToolUse[0].matcher).toContain(
-      "PowerShell",
+    const hookFile = path.join(repoDir, ".claude", "hooks", "docuvia-hook.js");
+    // `unlink` fails for a folder on every system, like for a file that is locked on Windows.
+    await fs.rm(hookFile);
+    await fs.mkdir(hookFile);
+
+    await expect(platform.uninstallHooks(repoDir)).rejects.toThrow(
+      "docuvia-hook.js",
     );
-    const older = (text: string) => text.replace("|PowerShell", "");
-    const makeOlder = async () => {
-      await fs.writeFile(hooksJson, older(current));
-      await fs.writeFile(settingsPath(), older(settings));
-    };
-
-    await makeOlder();
-    await platform.installHooks(repoDir);
-    expect(await fs.readFile(hooksJson, "utf-8")).toBe(current);
-    expect(await fs.readFile(settingsPath(), "utf-8")).toBe(settings);
-
-    await makeOlder();
-    await platform.uninstallHooks(repoDir);
-    await expect(fs.access(hooksJson)).rejects.toThrow();
     await expect(fs.access(settingsPath())).rejects.toThrow();
+  });
+
+  it("[error-handling] says that the hook stays in a settings.json that is not valid JSON", async () => {
+    const platform = new ClaudePlatform();
+    await platform.installHooks(repoDir);
+    const broken = `${await fs.readFile(settingsPath(), "utf-8")},`;
+    await fs.writeFile(settingsPath(), broken);
+
+    await expect(platform.uninstallHooks(repoDir)).rejects.toThrow(
+      "not valid JSON",
+    );
+    expect(await fs.readFile(settingsPath(), "utf-8")).toBe(broken);
   });
 
   it("[boundary] keeps a matcher that the user changed (#647)", async () => {

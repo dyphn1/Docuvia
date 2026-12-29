@@ -20,8 +20,10 @@ export interface KnowledgeBranchSyncResult {
    * and pushed.
    */
   status: KnowledgeBranchSyncStatus;
-  /** The branch's resulting tip sha. Undefined only for `no-remote`. */
+  /** The branch's resulting tip sha. Undefined when there is no branch, or for `no-remote`. */
   branchTipSha?: string;
+  /** Why the remote did not take the branch. The local one is complete in that case. */
+  pushError?: string;
 }
 
 /** `isLeft`: Docuvia's lines are still in the hook, because they were edited or cannot be written. */

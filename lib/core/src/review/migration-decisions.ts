@@ -8,8 +8,13 @@ import { DecisionBriefMessages as Messages } from "./decision-brief-messages.js"
 import type { NamedDecision } from "./request.js";
 
 const DESTRUCTIVE =
-  /\b(?:drop\s+(?:table|column|database|schema)|truncate|delete\s+from|update\s+\S+\s+set|rename\s+(?:to|column))\b/i;
+  /\b(?:drop\s+(?:table|column|database|schema)|truncate|delete\s+from|update\s+\S+\s+set|rename\s+(?:to|column))\b/gi;
 const COMMENT_LINE = /^\s*(?:--|\/\/|\/?\*|#)/;
+
+/** A string or a comment of SQL. Not a string that is run as SQL, a string over several statements,
+ *  which is rather a quote that was read wrongly, or a comment that MySQL runs. */
+const SQL_TEXT =
+  /(?<!\b(?:exec|execute|immediate|from|format|sp_executesql)[\s(]*N?)'(?:[^';\n]|'')*'|--[^\n]*|^[ \t]*#[^\n]*|\/\*(?!!)[\s\S]*?\*\//gim;
 
 const isStatement = (line: string) =>
   line.trim() !== "" && !COMMENT_LINE.test(line);
@@ -21,6 +26,35 @@ function statements(content: string): string {
     .filter(isStatement)
     .map((line) => line.trim())
     .join("\n");
+}
+
+/** `content` with blanks for what is not run, so that every position stays the same. Other
+ *  languages have their SQL in strings, so only comment lines go there. */
+function withoutText(file: string, content: string): string {
+  const blank = (text: string) => text.replace(/[^\n]/g, " ");
+  return file.toLowerCase().endsWith(".sql")
+    ? content.replace(SQL_TEXT, blank)
+    : content.replace(/^.*$/gm, (line) =>
+        COMMENT_LINE.test(line) ? blank(line) : line,
+      );
+}
+
+/** The statements that destroy data, which can go over several lines, each at its first line. */
+function destructiveStatements(sides: FileSides, head: string) {
+  const lines = head.split("\n");
+  const lineOf = (index: number) => head.slice(0, index).split("\n").length - 1;
+  const textAt = new Map<number, string>();
+  for (const { 0: match, index } of withoutText(sides.file, head).matchAll(
+    DESTRUCTIVE,
+  )) {
+    const first = lineOf(index);
+    if (textAt.has(first)) continue;
+    const statement = lines.slice(first, lineOf(index + match.length) + 1);
+    textAt.set(first, statement.map((line) => line.trim()).join(" "));
+  }
+  return quoteLines(sides, "head", (_line, index) => textAt.has(index)).map(
+    (quoted) => ({ ...quoted, text: textAt.get(quoted.line - 1)! }),
+  );
 }
 
 function decision(
@@ -51,11 +85,7 @@ function migrationDecision(sides: FileSides): NamedDecision[] {
     );
   }
   if (base === undefined) {
-    const destructive = quoteLines(
-      sides,
-      "head",
-      (line) => isStatement(line) && DESTRUCTIVE.test(line),
-    );
+    const destructive = destructiveStatements(sides, head);
     return destructive.length > 0
       ? decision(
           Messages.destructiveMigration(file),

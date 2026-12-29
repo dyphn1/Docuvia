@@ -323,6 +323,44 @@ describe("DecisionBriefService.buildBrief()", () => {
       });
     });
 
+    // TDD-SOURCE: issue #765 a statement over two lines was not seen as destructive
+    it("[boundary] quotes a destructive statement that goes over several lines", () => {
+      const [decision] = only(
+        undefined,
+        "CREATE TABLE users (id INT);\nDELETE\n  FROM sessions WHERE 1=1;\r\nALTER TABLE users DROP\n  COLUMN email;",
+      );
+      expect(decision.question).toContain("Delete or rewrite existing data");
+      expect(decision.evidence).toEqual([
+        expect.objectContaining({
+          line: 2,
+          text: "DELETE FROM sessions WHERE 1=1;",
+        }),
+        expect.objectContaining({
+          line: 4,
+          text: "ALTER TABLE users DROP COLUMN email;",
+        }),
+      ]);
+    });
+
+    it.each([
+      ["a comment over several lines", "/* once:\nDROP TABLE b;\n*/"],
+      ["a comment after a statement", "SELECT 1; -- DROP TABLE b"],
+      ["a string", "INSERT INTO log VALUES ('it''s: drop table b');"],
+    ])("[boundary] does not take %s for a deletion", (_case, sql) => {
+      expect(only(undefined, `CREATE TABLE a(x);\n${sql}`)[0].question).toBe(
+        "Change every existing database with db/migrations/2.sql?",
+      );
+    });
+
+    it.each([
+      ["a string that is run", "EXECUTE 'DROP TABLE b';"],
+      ["a comment that MySQL runs", "/*!40000 DROP TABLE b */;"],
+      ["the line of a comment", "/* why */ DROP TABLE b;"],
+      ["an escaped quote", "INSERT INTO a VALUES ('it\\'s'); DROP TABLE b;"],
+    ])("[boundary] sees a deletion in %s", (_case, sql) => {
+      expect(only(undefined, sql)[0].question).toContain("Delete or rewrite");
+    });
+
     it("[happy] asks about an additive migration without calling it destructive", () => {
       expect(only(undefined, "-- note\nCREATE TABLE a(x);")[0]).toMatchObject({
         question: "Change every existing database with db/migrations/2.sql?",

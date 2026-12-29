@@ -10,10 +10,16 @@ import {
   OLD_HOOK_MATCHER,
 } from "../../../src/constants/init-templates.js";
 
+const missing = () => Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+
 function stockHooksJson(matcher: string): string {
-  return HOOKS_JSON.replace(/\$\{HOOKS_DIR\}/g, "${CURSOR_PLUGIN_ROOT}/hooks")
-    .replace(".js", ".cjs")
-    .replace(HOOK_MATCHER, matcher);
+  const current = HOOKS_JSON.replace(
+    /\$\{HOOKS_DIR\}/g,
+    "${CURSOR_PLUGIN_ROOT}/hooks",
+  ).replace(".js", ".cjs");
+  return matcher === OLD_HOOK_MATCHER
+    ? current.replaceAll('\\"', "").replace(HOOK_MATCHER, matcher)
+    : current.replace(HOOK_MATCHER, matcher);
 }
 
 vi.mock("fs/promises");
@@ -91,7 +97,7 @@ describe("CursorPlatform", () => {
     });
 
     it("handles missing MCP config file by creating it", async () => {
-      vi.mocked(fs.readFile).mockRejectedValue(new Error("ENOENT"));
+      vi.mocked(fs.readFile).mockRejectedValue(missing());
       vi.mocked(fs.mkdir).mockResolvedValue(undefined);
       vi.mocked(fs.writeFile).mockResolvedValue(undefined);
 
@@ -107,8 +113,22 @@ describe("CursorPlatform", () => {
       );
     });
 
+    it("[data-consistency] never replaces an mcp.json that is not valid JSON (#785)", async () => {
+      vi.mocked(fs.readFile).mockResolvedValue(
+        '{ "mcpServers": { "mine": {} }, }',
+      );
+
+      await platform.installHooks("/workspace");
+
+      expect(fs.writeFile).not.toHaveBeenCalledWith(
+        path.join("/workspace", ".cursor", "mcp.json"),
+        expect.anything(),
+      );
+      expect(ui.warn).toHaveBeenCalled();
+    });
+
     it("warns if MCP configuration fails entirely", async () => {
-      vi.mocked(fs.readFile).mockRejectedValue(new Error("ENOENT"));
+      vi.mocked(fs.readFile).mockRejectedValue(missing());
       vi.mocked(fs.mkdir).mockResolvedValue(undefined);
       vi.mocked(fs.writeFile).mockImplementation((filePath) => {
         if (filePath.toString().includes("mcp.json")) {
@@ -128,7 +148,7 @@ describe("CursorPlatform", () => {
   describe("uninstallHooks", () => {
     it("removes hook files", async () => {
       vi.mocked(fs.unlink).mockResolvedValue(undefined);
-      vi.mocked(fs.readFile).mockRejectedValue(new Error("not found"));
+      vi.mocked(fs.readFile).mockRejectedValue(missing());
 
       await platform.uninstallHooks("/workspace");
 
@@ -186,7 +206,17 @@ describe("CursorPlatform", () => {
       expect(fs.rmdir).toHaveBeenCalled();
     });
 
+    it("[error-handling] names every file that cannot be removed (#769)", async () => {
+      vi.mocked(fs.unlink).mockRejectedValue(new Error("EPERM: hook"));
+      vi.mocked(fs.readFile).mockRejectedValue(new Error("EACCES: config"));
+
+      await expect(platform.uninstallHooks("/workspace")).rejects.toThrow(
+        /EPERM: hook.*EACCES: config/,
+      );
+    });
+
     it("skips hooks.json removal if content mismatches", async () => {
+      vi.mocked(fs.unlink).mockResolvedValue(undefined);
       vi.mocked(fs.readFile).mockResolvedValue("different content");
       await platform.uninstallHooks("/workspace");
       expect(fs.rmdir).not.toHaveBeenCalled();
@@ -204,7 +234,7 @@ describe("CursorPlatform", () => {
         if (filePath.toString().includes("mcp.json")) {
           return mcpContent;
         }
-        throw new Error("not found");
+        throw missing();
       });
       vi.mocked(fs.writeFile).mockResolvedValue(undefined);
       vi.mocked(fs.unlink).mockResolvedValue(undefined);

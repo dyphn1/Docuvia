@@ -3,6 +3,7 @@ import * as path from "path";
 import { ERRNO_ENOENT, UTF8_ENCODING } from "@workspace/contracts";
 import { ui } from "../ui/wizard.js";
 import { UI_MESSAGES } from "../constants/ui-messages.js";
+import { resolveErrorMessage } from "./resolve-error-message.js";
 
 export async function writeOrAppend(
   filePath: string,
@@ -45,6 +46,56 @@ export async function writeHookScript(
   ui.success(UI_MESSAGES.FS_WRITTEN + filePath);
 }
 
+/** Waits for `work` on a file; `undefined` when that file is not there. */
+export async function ignoreMissing<T>(
+  work: Promise<T>,
+): Promise<T | undefined> {
+  try {
+    return await work;
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    if (code === ERRNO_ENOENT || code === "ENOTDIR") return undefined;
+    throw error;
+  }
+}
+
+/** False when there was no such file. */
+export async function removeFile(filePath: string): Promise<boolean> {
+  const removed = await ignoreMissing(fs.unlink(filePath).then(() => true));
+  return removed ?? false;
+}
+
+/** The JSON in a file from which something of Docuvia is to go; `undefined` when the file is not
+ *  there, or is no valid JSON and does not mention `ours`. */
+export async function readJsonToPrune(
+  filePath: string,
+  ours: string,
+): Promise<any> {
+  const content = await ignoreMissing(fs.readFile(filePath, UTF8_ENCODING));
+  if (content === undefined) return undefined;
+  try {
+    return JSON.parse(content);
+  } catch {
+    if (!content.includes(ours)) return undefined;
+    throw new Error(UI_MESSAGES.UNINSTALL_NOT_JSON(filePath, ours));
+  }
+}
+
+/** Runs all steps, also after one failed, and then throws what went wrong. */
+export async function runEveryStep(
+  steps: (() => Promise<unknown>)[],
+): Promise<void> {
+  const failures: string[] = [];
+  for (const step of steps) {
+    try {
+      await step();
+    } catch (error) {
+      failures.push(resolveErrorMessage(error));
+    }
+  }
+  if (failures.length > 0) throw new Error(failures.join("; "));
+}
+
 export async function createBackup(filePath: string): Promise<string | null> {
   try {
     const existing = await fs.readFile(filePath, UTF8_ENCODING);
@@ -56,29 +107,27 @@ export async function createBackup(filePath: string): Promise<string | null> {
   }
 }
 
+/** False when the file or the block is not there; throws when the block cannot be removed. */
 export async function removeBlock(
   filePath: string,
   startMarker: string,
   endMarker: string,
 ): Promise<boolean> {
-  try {
-    const existing = await fs.readFile(filePath, UTF8_ENCODING);
-    const startIndex = existing.indexOf(startMarker);
-    if (startIndex === -1) return false;
+  const existing = await ignoreMissing(fs.readFile(filePath, UTF8_ENCODING));
+  if (existing === undefined) return false;
+  const startIndex = existing.indexOf(startMarker);
+  if (startIndex === -1) return false;
 
-    const endIndex = existing.indexOf(endMarker, startIndex);
-    if (endIndex === -1) return false;
+  const endIndex = existing.indexOf(endMarker, startIndex);
+  if (endIndex === -1) return false;
 
-    await createBackup(filePath);
+  await createBackup(filePath);
 
-    const before = existing.slice(0, startIndex);
-    const after = existing.slice(endIndex + endMarker.length);
-    await fs.writeFile(filePath, (before + after).trim() + "\n", UTF8_ENCODING);
-    ui.success(
-      `${UI_MESSAGES.FS_BLOCK_REMOVED_PREFIX}${filePath}${UI_MESSAGES.FS_BLOCK_REMOVED_SUFFIX}`,
-    );
-    return true;
-  } catch {
-    return false;
-  }
+  const before = existing.slice(0, startIndex);
+  const after = existing.slice(endIndex + endMarker.length);
+  await fs.writeFile(filePath, (before + after).trim() + "\n", UTF8_ENCODING);
+  ui.success(
+    `${UI_MESSAGES.FS_BLOCK_REMOVED_PREFIX}${filePath}${UI_MESSAGES.FS_BLOCK_REMOVED_SUFFIX}`,
+  );
+  return true;
 }

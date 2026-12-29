@@ -57,11 +57,15 @@ function resolveHumanL3ProvenanceParts(
 ): string[] {
   const parts: string[] = [];
   if (l3.source) parts.push(`source=${l3.source}`);
+  if (l3.originalSource) parts.push(`authored-by=${l3.originalSource}`);
+  if (l3.confidence !== undefined && l3.confidence !== null)
+    parts.push(`confidence=${l3.confidence}`);
   if (l3.commitHash)
     parts.push(
       `commit=${l3.commitHash.slice(0, FORMAT_MARKERS.SHORT_SHA_LENGTH)}`,
     );
   if (l3.validityStatus) parts.push(`validity=${l3.validityStatus}`);
+  if (l3.isFileGone) parts.push(UI_MESSAGES.QUERY_L3_FILE_GONE);
   return parts;
 }
 

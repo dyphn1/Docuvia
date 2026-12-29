@@ -59,6 +59,66 @@ describe("a decision stays linked to its file (#620)", () => {
   }, SUBPROCESS_TEST_TIMEOUT_MS);
   afterEach(() => sandbox.teardown(), SUBPROCESS_TEST_TIMEOUT_MS);
 
+  // TDD-SOURCE: issue #780 a restored decision did not say who wrote it, when and how sure
+  it(
+    "[state-transition] a decision from the knowledge branch says who wrote it",
+    async () => {
+      await record("src/target.ts", "Always one");
+      const { stdout: head } = await sandbox.runGit(["rev-parse", "HEAD"]);
+      await sandbox.runCli(["snapshot"]);
+      const restore = async () => {
+        await sandbox.runCli(["clean"]);
+        await sandbox.runCli(["hydrate"]);
+        const { stdout, stderr } = await sandbox.runCli([
+          "query",
+          "Always one",
+        ]);
+        const { stdout: prompt } = await sandbox.runCli([
+          "query",
+          "Always one",
+          "--format=prompt",
+        ]);
+        return { text: stdout + stderr, prompt };
+      };
+      const expected = `source=git-import, authored-by=agent-authored, confidence=0.9, commit=${head.slice(0, 7)}`;
+      const { text, prompt } = await restore();
+      expect(text).toContain(expected);
+      expect(prompt).toContain(
+        'source="git-import" authored_by="agent-authored"',
+      );
+
+      // Shared again by somebody who only imported it, it still says so.
+      await sandbox.runCli(["snapshot"]);
+      expect((await restore()).text).toContain(expected);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  // TDD-SOURCE: issue #767 a decision about a deleted file looked like any other
+  it(
+    "[state-diff] query and doctor name a decision whose file was deleted, and doctor does not fail for it",
+    async () => {
+      await record("src/target.ts", "Always one");
+      expect(
+        (await sandbox.runCli(["query", "Always one"])).stdout,
+      ).not.toContain("no longer in the graph");
+      await sandbox.runGit(["rm", "-q", "src/target.ts"]);
+      await sandbox.runGit(["commit", "-qm", "remove", "--no-verify"]);
+      await sandbox.runCli(["analyze"]);
+
+      const { stdout, stderr } = await sandbox.runCli(["query", "Always one"]);
+      expect(stdout + stderr).toContain("its file is no longer in the graph");
+      const report = await sandbox.runCli(
+        ["doctor", "--skip-lsp", "--skip-llm"],
+        { reject: false },
+      );
+      expect(report.stdout + report.stderr).toMatch(
+        /detached_decisions[^\n]*PASS[\s\S]{0,1500}Always[\s│]+one/,
+      );
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
   // TDD-SOURCE: issue #783 a caller that was read again got another kind of hash than from `init`
   it.each([false, true])(
     "[data-consistency] an update stores the same file hashes as a new graph (caller staged: %s)",

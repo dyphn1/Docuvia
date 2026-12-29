@@ -53,6 +53,9 @@ Derive L3 validity from git truth — a deterministic `git blame` judgment run a
 ## Consequences
 
 - A wrong/stale "why" loses its authority automatically, deterministically, zero LLM, bounded cost — it propagates to no future agent by default.
+- An imported decision keeps `source=git-import` and says next to it who wrote it (`authored_by`), at
+  which commit and with what confidence (#780, 2026-12-29). Cards from before that say nothing, and
+  neither does the output.
 - Provenance reaches every consumer, letting agents weigh agent-authored self-reports differently from git-imported facts.
 - Known limitations, documented rather than hidden: v1 blame does not track renames (a moved file can mis-judge); NULL-anchor rows fall back to being skipped; boundary commits report real shas; `--flush-staged-l3` warnings land in the post-commit log because the flush runs backgrounded.
 - Future work: rename-aware blame; a file-level fallback policy for unanchored legacy rows; ramp measurement of how fast L3 density becomes useful on an existing codebase now that provenance flows end-to-end.

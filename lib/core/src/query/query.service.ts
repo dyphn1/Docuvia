@@ -428,12 +428,15 @@ export class QueryService implements IQueryService {
   ): LocalQueryResultL3Entry {
     const row = store.l3.getById(result.id);
     if (!row) return { title: result.title, content: result.content };
+    const isFileGone = !!store.l3.listWithoutFile?.(row.id).length;
     return {
       title: result.title,
       content: result.content,
       id: row.id,
       nodeType: row.node_type,
       source: row.source,
+      ...(row.original_source ? { originalSource: row.original_source } : {}),
+      ...(isFileGone ? { isFileGone } : {}),
       confidence: row.confidence,
       commitHash: row.commit_hash,
       validityStatus: row.validity_status,

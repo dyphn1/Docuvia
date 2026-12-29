@@ -87,6 +87,7 @@ const EXPECTED_TABLES: Record<string, string[]> = {
     "created_at",
     "last_verified_at",
     "occurrence_count",
+    "original_source",
     "introduced_in_commit",
     "verified_until_commit",
     "validity_status",
@@ -364,6 +365,7 @@ describe("applyMigrations", () => {
       "0017_verified_call_site_targets.sql",
       "0018_call_site_rule_quarantine_recertification.sql",
       "0019_l2_nodes_path_patterns_idx.sql",
+      "0020_l3_original_source.sql",
     ]);
   });
 
@@ -426,7 +428,7 @@ describe("applyMigrations", () => {
     const migrationRows = db
       .prepare("SELECT filename FROM schema_migrations")
       .all();
-    expect(migrationRows).toHaveLength(19);
+    expect(migrationRows).toHaveLength(20);
 
     const projectRows = db.prepare("SELECT * FROM projects").all();
     expect(projectRows).toHaveLength(1);

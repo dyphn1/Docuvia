@@ -160,6 +160,8 @@ export async function importL3CardsFromKnowledgeBranch(
       extractionModel: card.extraction_model,
       sourceFiles: card.source_files,
       createdAt: card.created_at,
+      originalSource: card.authored_by,
+      confidence: card.confidence,
     });
     if (result.imported) imported++;
   }

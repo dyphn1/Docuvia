@@ -2,6 +2,16 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+# [1.40.0](https://github.com/dyphn1/Docuvia/compare/v1.39.11...v1.40.0) (2026-12-29)
+
+### Bug Fixes
+
+- ask for one decision at a time, and say that a file may be renamed ([85e2a0e](https://github.com/dyphn1/Docuvia/commit/85e2a0e29088994db1708c98451c80fa9cc419be))
+
+### Features
+
+- say who wrote an imported decision, and which lost their file ([05055df](https://github.com/dyphn1/Docuvia/commit/05055dffaca3f17432e4bd6f2e6e9001d18b4474)), closes [#780](https://github.com/dyphn1/Docuvia/issues/780) [#767](https://github.com/dyphn1/Docuvia/issues/767) [#771](https://github.com/dyphn1/Docuvia/issues/771)
+
 ## [1.39.11](https://github.com/dyphn1/Docuvia/compare/v1.39.10...v1.39.11) (2026-12-29)
 
 ### Bug Fixes

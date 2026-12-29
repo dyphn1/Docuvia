@@ -398,10 +398,14 @@ function computeInteractivity(firstArg: string | undefined, parser: ArgParser) {
   return { wantsInteractive, interactiveEligible };
 }
 
-/** Somebody who asked for questions must not lose data because nobody could be asked. */
+/** Who asked for questions gets nothing deleted or set up when nobody could be asked. */
 function reportCannotAsk(command: CliCommand): void {
   if (command === CLI_COMMANDS.CLEAN || command === CLI_COMMANDS.UNINSTALL) {
     ui.error(UI_MESSAGES.CLI_CANNOT_ASK_BEFORE_DELETING(command));
+    process.exit(1);
+  }
+  if (command === CLI_COMMANDS.INIT) {
+    ui.error(UI_MESSAGES.CLI_CANNOT_ASK_BEFORE_INIT);
     process.exit(1);
   }
   ui.warn(UI_MESSAGES.CLI_INTERACTIVE_UNAVAILABLE);

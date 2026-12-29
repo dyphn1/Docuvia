@@ -104,4 +104,24 @@ describe("decisions of a Git worktree (#790)", () => {
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );
+
+  it(
+    "[stress] new worktrees that write at the same time lose nothing",
+    async () => {
+      const names = ["Quartz", "Sapphire", "Topaz", "Garnet"];
+      for (const name of names) {
+        const folder = `wt/${name}`;
+        await sandbox.runGit(["worktree", "add", "-q", "--detach", folder]);
+      }
+      await Promise.all(
+        names.map((name) =>
+          record(`${name} stays`, { cwd: resolve(worktree, name) }),
+        ),
+      );
+      for (const name of names) {
+        expect(await query(name)).toContain(`${name} stays`);
+      }
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
 });

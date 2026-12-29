@@ -381,8 +381,9 @@ export interface IL3NodesRepo {
   reattachDetached?(): number;
   /** How many decisions `reattachDetached` would repair. */
   countReattachable?(): number;
-  /** Valid decisions of which no source file is in the graph any more (#767). */
-  listWithoutFile?(): { id: number; title: string }[];
+  /** Valid decisions of which no source file is in the graph any more (#767); with `id`, only that
+   *  one if it is among them. */
+  listWithoutFile?(id?: number): { id: number; title: string }[];
   /** Stores a decision. Same type, title and text as an existing one: counts it, adds the
    *  commit, and keeps who wrote it first. Otherwise a new row. */
   upsertDecision(input: {

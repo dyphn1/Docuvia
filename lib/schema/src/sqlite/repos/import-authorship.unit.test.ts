@@ -68,6 +68,16 @@ describe("L3NodesRepo.importCard() authorship", () => {
     ]);
   });
 
+  it("[boundary] finds the decisions without a file, all or one of them", () => {
+    const { id } = repo.importCard(card);
+    expect(repo.listWithoutFile()).toEqual([]);
+    db.pragma("foreign_keys = OFF");
+    db.exec("DELETE FROM l2_nodes");
+    expect(repo.listWithoutFile()).toEqual([{ id, title: card.title }]);
+    expect(repo.listWithoutFile(id)).toHaveLength(1);
+    expect(repo.listWithoutFile(id + 1)).toEqual([]);
+  });
+
   it("[invalid-input] a card without commits has no commit", () => {
     repo.importCard({ ...card, sourceCommits: [] });
     expect(authorship()).toMatchObject([{ commit_hash: null }]);

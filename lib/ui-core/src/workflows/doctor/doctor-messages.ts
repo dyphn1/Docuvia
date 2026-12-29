@@ -289,7 +289,7 @@ export const DOCTOR_MESSAGES = {
   DECISIONS_WITHOUT_FILE: (titles: readonly string[]) =>
     titles.length === 0
       ? ""
-      : ` ${titles.length} decision(s) belong to files that are no longer in the graph: ${titles.slice(0, 5).join("; ")}${titles.length > 5 ? "; …" : ""}.`,
+      : ` ${titles.length} decision(s) belong to files that are no longer in the graph (deleted, renamed or left out): ${titles.slice(0, 5).join("; ")}${titles.length > 5 ? "; …" : ""}.`,
   DETACHED_DECISIONS_SUGGESTION:
     "Run `docuvia analyze --force` to link them again",
 

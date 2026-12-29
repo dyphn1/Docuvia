@@ -201,7 +201,7 @@ export class L3NodesRepo implements IL3NodesRepo {
     }
   }
 
-  listWithoutFile(): { id: number; title: string }[] {
+  listWithoutFile(id?: number): { id: number; title: string }[] {
     try {
       return this.db
         .prepare(
@@ -214,9 +214,13 @@ export class L3NodesRepo implements IL3NodesRepo {
                JOIN ${SchemaTables.L2_NODES} n ON n.id = a.${SchemaColumns.L2_NODE_ID}
                WHERE a.${SchemaColumns.CONTENT_HASH} = d.${SchemaColumns.CONTENT_HASH}
              )
+           ${id === undefined ? "" : "AND d.id = ?"}
            ORDER BY d.id`,
         )
-        .all() as { id: number; title: string }[];
+        .all(...(id === undefined ? [] : [id])) as {
+        id: number;
+        title: string;
+      }[];
     } catch (err) {
       throw DocuviaError.wrap(
         ErrorCodes.DB_QUERY_FAILED,

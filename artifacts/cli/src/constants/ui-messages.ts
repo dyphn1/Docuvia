@@ -472,7 +472,8 @@ export const UI_MESSAGES = {
    *  (issue #68, provenance axis) — tells a human reading the default output who authored a
    *  decision and whether it is still considered valid. Rendered only when the entry carries
    *  provenance; omitted entirely otherwise. */
-  QUERY_L3_FILE_GONE: "its file is no longer in the graph",
+  QUERY_L3_FILE_GONE:
+    "its file is no longer in the graph: deleted, renamed or left out",
   QUERY_L3_PROVENANCE: (parts: string[]) => ` (${parts.join(", ")})`,
   QUERY_UNKNOWN_STATUS: "unknown",
   QUERY_INCOMING_HEADER: "Incoming (callers/dependents)",

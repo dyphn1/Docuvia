@@ -239,6 +239,7 @@ export {
   L3NodeTypes,
   ValidityStatuses,
   L3DecisionSources,
+  L3_IMPORT_SOURCE,
   CallSiteResolutionClasses,
   CallSiteVerificationStatuses,
   CallSiteResolutionObservationSources,

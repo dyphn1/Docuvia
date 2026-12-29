@@ -1410,15 +1410,21 @@ export class DoctorWorkflow {
       });
       const count = store.l3.countReattachable?.();
       if (count === undefined) return true;
+      const titles = (store.l3.listWithoutFile?.() ?? []).map(
+        ({ title }) => title,
+      );
+      // Listed, but no failure: deleting a file is normal work (#767).
+      const withoutFile = DOCTOR_MESSAGES.DECISIONS_WITHOUT_FILE(titles);
       diagnostics[DOCTOR_DIAGNOSTIC_KEYS.DETACHED_DECISIONS] =
         count === 0
           ? {
               status: DiagnosticStatus.PASS,
-              message: DOCTOR_MESSAGES.DETACHED_DECISIONS_OK,
+              message: DOCTOR_MESSAGES.DETACHED_DECISIONS_OK + withoutFile,
             }
           : {
               status: DiagnosticStatus.FAIL,
-              message: DOCTOR_MESSAGES.DETACHED_DECISIONS_FOUND(count),
+              message:
+                DOCTOR_MESSAGES.DETACHED_DECISIONS_FOUND(count) + withoutFile,
               suggestion: DOCTOR_MESSAGES.DETACHED_DECISIONS_SUGGESTION,
             };
       return count === 0;

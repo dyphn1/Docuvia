@@ -42,7 +42,7 @@ describe("a snapshot of a newer version", () => {
   const source = async () =>
     `future\n\nDocuvia-Source: ${await git("rev-parse", "HEAD")}`;
   const decide = async (title: string) => {
-    const file = join(shared, "decisions.json");
+    const file = join(shared, `${title}.json`);
     const decision = {
       title,
       content: `Because of ${title}`,
@@ -187,6 +187,32 @@ describe("a snapshot of a newer version", () => {
         ).toBe(3);
       }
       expect(await titles()).toContain("Mine");
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[stress][state-diff] saving at the same time loses no decision and not the newer graph",
+    async () => {
+      await git(
+        "branch",
+        "-f",
+        BRANCH,
+        await writeFuture(BRANCH, await source()),
+      );
+      await Promise.all([
+        decide("One"),
+        decide("Two"),
+        run("snapshot"),
+        decide("Three"),
+        run("snapshot"),
+      ]);
+      const saved = await titles();
+      for (const title of ["One", "Two", "Three"])
+        expect(saved).toContain(title);
+      expect(
+        (await versions(BRANCH)).capabilities.callResolutions.version,
+      ).toBe(3);
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );

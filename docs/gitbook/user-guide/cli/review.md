@@ -2,6 +2,8 @@
 
 The `review` command reads a Git diff and tells the reviewer what they have to decide, what the change can affect, and what was not verified.
 
+The terminal prints the decisions first, then one impact summary with the reason for the risk level, then any gaps. One confirmed dependent can give a change a MEDIUM rating. Changing more than 10 files also gives it at least MEDIUM.
+
 ## What it asks you to decide
 
 | Kind               | Reported when                                                                                                                                                                                     |

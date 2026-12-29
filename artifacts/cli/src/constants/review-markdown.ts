@@ -11,6 +11,10 @@ export const REVIEW_MARKDOWN = {
   ASKED: UI_MESSAGES.REVIEW_ASKED_HEADER,
   ASKED_NOTE: UI_MESSAGES.REVIEW_ASKED_NOTE,
   IMPACT: "What it can affect",
+  confirmed: (count: number) =>
+    `The risk level comes from ${count} confirmed dependent${count === 1 ? "" : "s"}.`,
+  LARGE_DIFF:
+    "More than 10 files changed, so the risk level is at least MEDIUM.",
   NO_IMPACT:
     "No dependents found for the changed files. That does not prove there are none.",
   MAP_LEGEND:

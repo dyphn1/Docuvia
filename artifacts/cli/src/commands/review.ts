@@ -21,6 +21,8 @@ import { wireSpinnerLogs } from "../utils/wire-spinner-logs.js";
 import { resolveErrorMessage } from "../utils/resolve-error-message.js";
 import { visibleText } from "../utils/visible-text.js";
 import { renderReviewMarkdown } from "../utils/render-review-markdown.js";
+import { REVIEW_MARKDOWN as TEXT } from "../constants/review-markdown.js";
+import { isGuess } from "../utils/review-impact-map.js";
 import { renderReviewHtml } from "../utils/render-review-html.js";
 
 /** Surfaces each impacted node's L3 "why" data, if any — mirrors query.ts's L3 display convention. */
@@ -91,21 +93,27 @@ function printAsked(asked: string[]): void {
     ui.log(FORMAT_MARKERS.INDENT_TWO + visibleText(item));
 }
 
-/** What the reviewer has to decide, with the quoted lines, and what was not verified. */
-function printBrief({
-  decisions,
-  unverified,
-  asked,
-}: ReviewResult["brief"]): void {
-  const indent = FORMAT_MARKERS.INDENT_TWO;
+/** What the reviewer has to decide, with the quoted lines. */
+function printBrief({ decisions, asked }: ReviewResult["brief"]): void {
   ui.section(UI_MESSAGES.REVIEW_DECISIONS_HEADER);
   if (decisions.length === 0) ui.log(UI_MESSAGES.REVIEW_NO_DECISIONS);
   decisions.forEach(printDecision);
   printAsked(asked ?? []);
-  if (unverified.length > 0) {
-    ui.section(UI_MESSAGES.REVIEW_UNVERIFIED_HEADER);
-    for (const gap of unverified) ui.log(indent + gap);
+}
+
+/** The summary, with the reason for the risk level, and why the dependents exist. */
+function printImpact(result: ReviewResult): void {
+  ui.section(TEXT.IMPACT);
+  const confirmed = result.affectedNodes
+    .flatMap((node) => node.impactedBy)
+    .filter((entry) => !isGuess(entry)).length;
+  ui.log(result.analysis);
+  if (confirmed > 0) {
+    ui.log(TEXT.confirmed(confirmed));
+  } else if (result.riskLevel === RiskLevels.MEDIUM) {
+    ui.log(TEXT.LARGE_DIFF);
   }
+  printWhy(result.affectedNodes);
 }
 
 /** Human-mode success rendering -- separated from `reviewCommand` to keep its cyclomatic
@@ -126,21 +134,12 @@ function printHumanResult(
     ui.log("");
     ui.log(UI_MESSAGES.REVIEW_WITHOUT_DECISION);
   }
-  ui.log("");
-  ui.log(UI_MESSAGES.REVIEW_FILES_CHANGED + result.filesChanged.length);
-
-  const riskLine = UI_MESSAGES.REVIEW_RISK_PREFIX + result.riskLevel;
-  if (result.riskLevel === RiskLevels.CRITICAL) {
-    ui.error(riskLine);
-  } else if (result.riskLevel === RiskLevels.HIGH) {
-    ui.warn(riskLine);
-  } else {
-    ui.log(riskLine);
+  printImpact(result);
+  if (result.brief.unverified.length > 0) {
+    ui.section(UI_MESSAGES.REVIEW_UNVERIFIED_HEADER);
+    for (const gap of result.brief.unverified)
+      ui.log(FORMAT_MARKERS.INDENT_TWO + gap);
   }
-
-  ui.log("");
-  ui.log(result.analysis);
-  printWhy(result.affectedNodes);
 }
 
 /** Formats printed alone on stdout, without banner or spinner. */

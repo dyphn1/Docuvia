@@ -12,6 +12,7 @@ import { appendAnalyzeLogLine } from "./analyze-log-writer.js";
 import { collectSourceFiles } from "./decision-extraction.js";
 import { persistDecisions } from "./persist-l3-decisions.js";
 import { stagePendingDecisions } from "./pending-l3-decisions-store.js";
+import { ensureHydrated } from "../../utils/ensure-hydrated.js";
 import {
   AnalyzeResultKind,
   type AnalyzeResult,
@@ -122,6 +123,10 @@ export async function runAgentAuthoredWrite(deps: {
       ANALYZE_MESSAGES.AGENT_AUTHORED_ANCHOR_UNRESOLVABLE(targetPath),
     );
   }
+
+  // A new worktree or clone has no graph of its own yet. The knowledge branch has one, and without
+  // it the decision would only wait in a folder that goes away with the worktree (#790).
+  await ensureHydrated(workspaceRoot, logger);
 
   const { persisted, deduped, notAttachedReason, isOnlyLocal } =
     await persistDecisions({

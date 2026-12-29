@@ -73,6 +73,15 @@ function findCardNode(
   return undefined;
 }
 
+/** Every card takes a call of git, so a command that only reads leaves out the ones it has. */
+function withoutKnown(cards: string[], store: IGraphStore): string[] {
+  const known = new Set([
+    ...store.l3.getAllExportable().map((row) => row.content_hash),
+    ...(store.l3.getGarbageHashes?.() ?? []),
+  ]);
+  return cards.filter((card) => !known.has(path.posix.basename(card, ".md")));
+}
+
 /**
  * L3DIST-007: reads `knowledge/_l3/` off `knowledgeSha` and upserts newly-discovered cards into
  * local `l3_nodes` — the git -> local.db half of the union (a developer's own decisions are
@@ -92,12 +101,14 @@ export async function importL3CardsFromKnowledgeBranch(
   knowledgeSha: string,
   store: IGraphStore,
   logger: ILogger = createNoopLogger(),
+  onlyMissing?: boolean,
 ): Promise<L3ImportResult> {
   const l3DirPath = path.posix.join(
     GitConstants.KNOWLEDGE_DIR_NAME,
     GitConstants.L3_DIR_NAME,
   );
-  const cardPaths = await git.listFilesAtRef(cwd, knowledgeSha, l3DirPath);
+  const allCards = await git.listFilesAtRef(cwd, knowledgeSha, l3DirPath);
+  const cardPaths = onlyMissing ? withoutKnown(allCards, store) : allCards;
   if (cardPaths.length === 0) {
     return { cardsFound: 0, imported: 0 };
   }

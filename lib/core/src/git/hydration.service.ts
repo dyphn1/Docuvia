@@ -1097,6 +1097,37 @@ export class HydrationService implements IHydrationService {
       ),
     );
   }
+
+  /** Only decisions that belong to the version that is checked out, as for `hydrate`. */
+  public async loadNewDecisions(
+    cwd: string,
+    store: IGraphStore,
+  ): Promise<void> {
+    const branchName = GitConstants.KNOWLEDGE_ROOT;
+    const key = GitConstants.META_KEY_DECISIONS_LOADED_FROM;
+    // Every query comes here, and usually nothing has moved since the last one.
+    const state = (
+      await Promise.all([
+        this.git.getBranchTipSha(cwd, branchName),
+        this.git.getHeadSha(cwd),
+      ])
+    ).join(" ");
+    if (store.meta.get(key) === state) return;
+    const snapshotSha = await this.resolveHydrationCommit(cwd, branchName);
+    if (!snapshotSha) return;
+    const sha = await this.withSavedDecisions(cwd, branchName, snapshotSha);
+    await store.withWriteLock(async () => {
+      await importL3CardsFromKnowledgeBranch(
+        this.git,
+        cwd,
+        sha,
+        store,
+        this.logger,
+        true,
+      );
+      store.meta.set(key, state);
+    });
+  }
 }
 
 /** Decisions saved on top of a snapshot leave its graph as it is. */

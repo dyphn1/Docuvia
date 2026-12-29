@@ -116,6 +116,9 @@ export const GitConstants = {
   /** `<knowledge sha> <its source sha>` of a snapshot whose graph `hydrate()` did not load because
    *  local.db was not older (#650). */
   META_KEY_SKIPPED_SNAPSHOT: "skipped_snapshot",
+  /** The tip of the knowledge branch and `HEAD` when decisions were loaded last. All worktrees share the
+   *  branch, so another one can have added some (#790). */
+  META_KEY_DECISIONS_LOADED_FROM: "decisionsLoadedFrom",
   /** The source commit the graph describes. `analyze` has nothing to do when it is `HEAD`, and
    *  otherwise reads what changed since. */
   META_KEY_LAST_INGESTED_SOURCE_SHA: "lastIngestedSourceSha",

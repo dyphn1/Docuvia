@@ -156,6 +156,9 @@ const oneDecision: ExtractedDecision[] = [
   },
 ];
 
+/** A graph that needs nothing from the knowledge branch. */
+const upToDate = { isStale: async () => false };
+
 describe("runAgentAuthoredWrite", () => {
   let tmpDir: string;
 
@@ -172,6 +175,7 @@ describe("runAgentAuthoredWrite", () => {
   });
 
   it("throws FS_READ_FAILED when the target path does not exist", async () => {
+    docuviaFactory.register(TOKENS.HydrationService, () => upToDate as never);
     docuviaFactory.lock();
 
     await expect(
@@ -186,6 +190,7 @@ describe("runAgentAuthoredWrite", () => {
 
   it("throws INVALID_INPUT for a single non-source file that can never anchor (roadmap item 37)", async () => {
     fs.writeFileSync(path.join(tmpDir, "notes.md"), "# a note\n");
+    docuviaFactory.register(TOKENS.HydrationService, () => upToDate as never);
     docuviaFactory.lock();
 
     await expect(
@@ -203,6 +208,7 @@ describe("runAgentAuthoredWrite", () => {
     const openStoreSpy = vi.fn();
     docuviaFactory.register(TOKENS.GraphStoreOpener, () => openStoreSpy);
     docuviaFactory.register(TOKENS.GitProvider, () => makeMockGitProvider());
+    docuviaFactory.register(TOKENS.HydrationService, () => upToDate as never);
     docuviaFactory.lock();
 
     const result = await runAgentAuthoredWrite({
@@ -231,6 +237,7 @@ describe("runAgentAuthoredWrite", () => {
       nodeKey === "sample.ts" ? 42 : undefined,
     );
     registerPersistenceMocks(store);
+    docuviaFactory.register(TOKENS.HydrationService, () => upToDate as never);
     docuviaFactory.lock();
 
     const result = await runAgentAuthoredWrite({
@@ -265,6 +272,7 @@ describe("runAgentAuthoredWrite", () => {
       nodeKey === "src/a.ts" ? 99 : undefined,
     );
     registerPersistenceMocks(store);
+    docuviaFactory.register(TOKENS.HydrationService, () => upToDate as never);
     docuviaFactory.lock();
 
     const result = await runAgentAuthoredWrite({
@@ -285,6 +293,7 @@ describe("runAgentAuthoredWrite", () => {
     const store = makeMockStore();
     // findNodeIdByNodeKey always undefined -- a new, not-yet-ingested file has no anchor.
     registerPersistenceMocks(store);
+    docuviaFactory.register(TOKENS.HydrationService, () => upToDate as never);
     docuviaFactory.lock();
 
     const logger = createMockLogger();
@@ -319,6 +328,7 @@ describe("runAgentAuthoredWrite", () => {
       undefined,
     );
     registerPersistenceMocks(store);
+    docuviaFactory.register(TOKENS.HydrationService, () => upToDate as never);
     docuviaFactory.lock();
 
     const logger = createMockLogger();
@@ -347,6 +357,7 @@ describe("runAgentAuthoredWrite", () => {
       .mockReturnValueOnce({ id: 1, deduped: false })
       .mockReturnValueOnce({ id: 2, deduped: true });
     registerPersistenceMocks(store);
+    docuviaFactory.register(TOKENS.HydrationService, () => upToDate as never);
     docuviaFactory.lock();
 
     const twoDecisions: ExtractedDecision[] = [

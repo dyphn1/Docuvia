@@ -1,3 +1,4 @@
+import { isCFile } from "../graph/language-import-paths.js";
 import { PackageCallResolver } from "../graph/package-call-resolver.js";
 import type {
   BlastRadiusEntry,
@@ -116,6 +117,10 @@ function getCallResolutionsByCallerId(
 }
 
 const MAX_ADDED_UNCONFIRMED_CALLERS = 20;
+
+function limitPackageCallers(entries: BlastRadiusEntry[]) {
+  return entries.length > MAX_ADDED_UNCONFIRMED_CALLERS ? [] : entries;
+}
 
 /**
  * Blast-radius resolution + risk scoring — the "calculating blast radius"/"risk scoring" example
@@ -286,7 +291,8 @@ export class ImpactService implements IImpactService {
     if (
       !node ||
       this.isFileNode(node) ||
-      this.hasStaticCallerEdge(store, node.id)
+      (this.hasStaticCallerEdge(store, node.id) &&
+        !(node.filePath && isCFile(node.filePath)))
     ) {
       return undefined;
     }
@@ -474,7 +480,10 @@ export class ImpactService implements IImpactService {
     if (!this.hasStaticCallerEdge(store, node.id)) {
       return this.resolveCallSiteFallback(store, node, known);
     }
-    if (!node.filePath || !PackageCallResolver.supports(node.filePath)) {
+    if (
+      !node.filePath ||
+      (!PackageCallResolver.supports(node.filePath) && !isCFile(node.filePath))
+    ) {
       return [];
     }
     for (const { id } of store.graph.getIncomingRelations(node.id)) {
@@ -484,7 +493,7 @@ export class ImpactService implements IImpactService {
     const entries = this.resolveCallSiteFallback(store, node, known);
     // shortcut: a name this common says nothing about the target, so its files are left out; rank
     // them by receiver type when that is recorded.
-    return entries.length > MAX_ADDED_UNCONFIRMED_CALLERS ? [] : entries;
+    return isCFile(node.filePath) ? entries : limitPackageCallers(entries);
   }
 
   /** Issue #217: reverse-reads `ast_call_sites` for call sites naming the target symbol and

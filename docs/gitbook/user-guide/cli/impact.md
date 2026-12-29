@@ -43,6 +43,14 @@ Each call has a `certainty`: `found in the code`, `verified by a language server
 
 A corrected call counts as verified. The language server found a different target and Docuvia now points to it. JSON keeps `verificationStatus: "corrected"`. A refuted target with no confirmed replacement is `contradicted` and counts as possible.
 
+## C and C++ calls through headers
+
+Docuvia indexes functions that return pointers, including multiple levels of pointers, and C++ functions that return references. A bare call such as `helper()` can link to a definition in another file when a directly included project header declares the function and the project has one matching external definition. This includes declarations in C++ `extern "C"` blocks. A function whose body is in the header itself, such as `static inline`, links to the header.
+
+When several definitions share the name, `impact` lists unresolved callers as **possible**, even when it already found a local caller. A file-local `static` definition cannot serve as a target in another file. If the project has only a declaration, the call site can still appear as a possible caller of an undefined name. Only headers that a file includes itself count; a call through a header that another header includes stays possible. The lookup uses source declarations and names. It cannot determine the active build configuration or select among overloads.
+
+The first `docuvia analyze` after an upgrade, or after loading a graph from the knowledge branch, analyzes a project with C or C++ files once as a whole. Later updates read only what changed.
+
 ## The call-site fallback (`edgeSource: "lsp-fallback"`, issue #217)
 
 When a target has **no real caller edge** — nothing pointing at it except its own file's `contains` link — the static edge graph alone is exactly where ScopeResolver's blind spots live (receiver calls on untyped values, dynamically-loaded modules). On that path, `impact` additionally reverse-reads the raw `ast_call_sites` seed table for call sites naming the target symbol, and maps each calling file back to its module node:
@@ -59,7 +67,7 @@ When a target has **no real caller edge** — nothing pointing at it except its 
 When you run `docuvia impact`:
 
 1. **SQL Single-Hop Blast Radius**: The query layer performs a fast 1-hop SQL JOIN across the `node_links` table in SQLite (`getIncomingEdges` to find incoming dependents).
-2. **Call-site fallback** (issue #217): only when step 1 found no real caller edges, a reverse read of `ast_call_sites` recovers dependents whose resolution failed at ingestion time, each labeled `edgeSource: "lsp-fallback"`.
+2. **Call-site fallback** (issue #217): when step 1 found no real caller edges, a reverse read of `ast_call_sites` recovers dependents whose resolution failed at ingestion time, each labeled `edgeSource: "lsp-fallback"`. For C, C++, Go and Rust, this check can also find possible callers alongside confirmed ones.
 3. **Risk Scoring**: Based on the number of confirmed dependents, scaled to the size of the graph, it assigns a risk level (e.g., `LOW`, `MEDIUM`, `HIGH`, `CRITICAL`).
 4. **Format Output**: The wizard UI formats the output into a color-coded table.
 5. **Command Logging**: A structured JSONL log is written to `.docuvia/logs/impact.log`.

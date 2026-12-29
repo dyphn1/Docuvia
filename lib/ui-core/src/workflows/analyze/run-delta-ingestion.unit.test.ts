@@ -1836,6 +1836,32 @@ describe("runDeltaIngestion()", () => {
     ).toBe(true);
   });
 
+  it("[state-diff] analyzes everything once when a C graph has no record of its declarations (#766)", async () => {
+    vi.mocked(store.files.getAllHashes).mockReturnValue([
+      { filePath: "src/a.c", contentHash: "hash" },
+    ]);
+    const git = makeMockGitProvider({
+      getChangedFilesSince: vi.fn().mockResolvedValue([]),
+    });
+    const update = () =>
+      runDeltaIngestion({
+        workspaceRoot: tmpDir,
+        logger: createMockLogger(),
+        store,
+        git,
+        knowledgeGit: makeMockKnowledgeGit(),
+        projectId: 1,
+        fromSha: FROM_SHA,
+        headSha: HEAD_SHA,
+      });
+
+    expect((await update()).kind).toBe("autoFullIngestion");
+
+    store.meta.set(GitConstants.META_KEY_C_BINDINGS_PREFIX + 1, "[]");
+    expect((await update()).kind).toBe("autoDelta");
+    expect(runFullIngestion).toHaveBeenCalledTimes(1);
+  });
+
   it("falls back to runFullIngestion instead of delta-ingesting when headSha is not a descendant of fromSha (e.g. git reset --soft)", async () => {
     const git = makeMockGitProvider({
       isAncestor: vi.fn().mockResolvedValue(false),

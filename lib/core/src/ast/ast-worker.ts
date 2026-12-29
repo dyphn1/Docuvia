@@ -1,3 +1,4 @@
+import { cBindings, type CBindings } from "../graph/c-header-calls.js";
 import { parentPort } from "worker_threads";
 import { ReceiverTypes } from "./receiver-types.js";
 import { Parser, Language, type Node, type Tree } from "web-tree-sitter";
@@ -74,7 +75,7 @@ export interface AstParseResponse {
   taskId: string;
   success: boolean;
   error?: string;
-  data?: {
+  data?: CBindings & {
     imports: ImportDescriptor[];
     exports: AstExportDescriptor[];
     reexports?: AstReexportDescriptor[];
@@ -362,13 +363,15 @@ function collectCallEdges(
   const receiverTypes = ReceiverTypes.for(tree.rootNode, language);
   const maxCalls = maxCallsOf(tree.rootNode);
   const functionIds = new Set(functionNodes.map((n) => n.id));
+  // C/C++ names can require a descendant walk over the function body.
+  const names = new Map<number, string>();
   const callNodes = provider.extractCalls(tree.rootNode);
   for (const node of callNodes) {
     if (calls.length >= maxCalls) break;
     const position = getCallSitePosition(node);
     const evidence = getCalleeEvidence(node);
     calls.push({
-      sourceFunction: findEnclosingContainerName(node, functionIds),
+      sourceFunction: findEnclosingContainerName(node, functionIds, names),
       targetFunction: evidence.targetFunction,
       startLine: position.row,
       startColumn: position.column,
@@ -779,6 +782,12 @@ function parseAndExtract(
 
   const tree = parser.parse(code);
   const data = extractAstData(tree, provider, language);
+  if (
+    tree &&
+    (language === SUPPORTED_LANGUAGES.C || language === SUPPORTED_LANGUAGES.CPP)
+  ) {
+    data.cBindings = cBindings(tree.rootNode);
+  }
   const declaredTypeLanguage = getDeclaredTypeLanguage(language, filePath);
   const result =
     tree && declaredTypeLanguage

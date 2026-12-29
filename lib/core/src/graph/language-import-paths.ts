@@ -18,7 +18,7 @@ const hasExtension = (file: string, extensions: readonly string[]) =>
 
 export const isPythonFile = (file: string) =>
   hasExtension(file, PYTHON_EXTENSIONS);
-const isCFile = (file: string) =>
+export const isCFile = (file: string) =>
   hasExtension(file, C_EXTENSIONS) || hasExtension(file, CPP_EXTENSIONS);
 
 /** Languages whose imports do not follow the rules of JavaScript (#678). */

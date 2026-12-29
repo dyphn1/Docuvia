@@ -9,6 +9,7 @@ import {
   type ParsedAstFileResult,
 } from "@workspace/contracts";
 import { GraphPersisterService as BaseGraphPersisterService } from "./persist-ast-graph.js";
+import { isCFile } from "./language-import-paths.js";
 import { ScopeResolver } from "./scope-resolver.js";
 import { registerIndexedFiles, StoredNames } from "./stored-names.js";
 import { symbolNamesOf } from "./symbol-names.js";
@@ -143,6 +144,7 @@ export class GraphPersisterService implements IGraphPersister {
     resolver: ScopeResolver,
     result: ParsedAstFileResult,
   ): void {
+    if (isCFile(result.file)) return;
     const sourceId = store.graph.findNodeIdByName(result.file, result.file);
     if (!sourceId) return;
 

@@ -139,7 +139,7 @@ function makeMockGraphStore(overrides: Partial<IGraphStore> = {}): IGraphStore {
       updateValidityStatus: vi.fn(),
     },
     fts: { searchL2Nodes: vi.fn(), searchL3Nodes: vi.fn() },
-    meta: { get: vi.fn(), set: vi.fn() },
+    meta: { get: vi.fn(), set: vi.fn(), delete: vi.fn() },
     callSites: {
       deleteForFile: vi.fn(),
       insertMany: vi.fn(),
@@ -324,6 +324,11 @@ describe("HydrationService.hydrate()", () => {
     expect(store.meta.set).toHaveBeenCalledWith(
       GitConstants.META_KEY_KNOWLEDGE_TIP_SHA,
       "know-1",
+    );
+    // What the replaced graph knew about C files does not describe the new one (#766).
+    expect(store.meta.delete).toHaveBeenCalledWith(
+      GitConstants.META_KEY_C_BINDINGS_PREFIX +
+        GitConstants.DEFAULT_LOCAL_PROJECT_ID,
     );
     expect(invalidation).toHaveBeenCalledWith(
       GitConstants.DEFAULT_LOCAL_PROJECT_ID,

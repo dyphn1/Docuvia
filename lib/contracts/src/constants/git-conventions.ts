@@ -128,6 +128,9 @@ export const GitConstants = {
   /** Version of the format of node keys (GRPH-006). An update of an older graph is refused,
    *  because it would mix two formats. */
   META_KEY_NODE_KEY_FORMAT_VERSION: "nodeKeyFormatVersion",
+  /** Prefix, followed by the project id: what each C and C++ file declares and defines. Only in
+   *  local.db; without it an update cannot tell which calls a change affects (#766). */
+  META_KEY_C_BINDINGS_PREFIX: "c-header-bindings-v3:",
   /** JSON array of `{file, commitSha}`: files that wait for the language server. */
   META_KEY_TIER_B_QUEUE: "tierBQueue",
   /** `os.tmpdir()` prefix for `ensureKnowledgeBranch`'s scratch dir used to pack the empty initial snapshot. */

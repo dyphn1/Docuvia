@@ -42,7 +42,7 @@ export const detectChangesTool: McpTool = {
         baseRef: {
           type: "string",
           description:
-            "Git ref to diff against (branch name, tag, or SHA). Defaults to HEAD for a working-tree review.",
+            "Git ref to diff against (branch name, tag, or SHA). Without it, the tool reviews the working tree, new files included.",
         },
       },
     },

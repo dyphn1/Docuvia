@@ -10,27 +10,39 @@ const HOOK_TIMEOUT_MS = 180000;
 // Each snapshot is a set of pid, parent pid, current bytes, peak bytes and whether the command line
 // names the folder of this measurement. A Git hook starts its analysis in the background and ends
 // before anybody sees it, so parents alone lose the analysis; its command line has the folder.
+// `tree` gets only processes that certainly descend from the command: those may be stopped. The folder
+// is good enough to count a process, not to stop it, as any other command line can name it too.
 export function sample(tree, rows) {
   const children = new Map();
-  for (const row of rows) {
-    const [pid, parent] = row;
+  for (const [pid, parent] of rows) {
     if (!children.has(parent)) children.set(parent, []);
     children.get(parent).push(pid);
   }
+  const withDescendants = (pids) => {
+    for (const pid of pids)
+      for (const child of children.get(pid) ?? []) pids.add(child);
+    return pids;
+  };
   const active = new Set(rows.map(([pid]) => pid));
-  for (const [pid, , , , isMarked] of rows) if (isMarked) tree.add(pid);
-  for (const pid of tree) {
-    for (const child of children.get(pid) ?? []) tree.add(child);
+  for (const pid of withDescendants(tree)) {
     if (!active.has(pid)) tree.delete(pid);
   }
+  const marked = rows.filter(([, , , , isMarked]) => isMarked);
+  const counted = withDescendants(
+    new Set([...tree, ...marked.map(([pid]) => pid)]),
+  );
   let all = 0;
   let one = 0;
   for (const [pid, , bytes, peak] of rows) {
-    if (!tree.has(pid)) continue;
+    if (!counted.has(pid)) continue;
     all += bytes;
     one = Math.max(one, peak);
   }
-  return { all: Math.round(all / MB), one: Math.round(one / MB) };
+  return {
+    all: Math.round(all / MB),
+    one: Math.round(one / MB),
+    running: counted.size,
+  };
 }
 
 const WINDOWS_WATCH = `
@@ -73,14 +85,30 @@ async function* snapshots(watcher) {
   throw new Error("Memory watcher stopped");
 }
 
+function stop(pids) {
+  for (const pid of pids) {
+    try {
+      process.kill(pid);
+    } catch (error) {
+      if (error.code !== "ESRCH") console.error(`still running: ${pid}`);
+    }
+  }
+}
+
 /** `folder`: a name that only the processes of this measurement have in their command line. */
 export async function measureTree(program, args, options, background, folder) {
   // In the environment, or the watcher would find itself.
-  const env = { ...process.env, MEASURED_FOLDER: folder };
+  const watch = {
+    env: { ...process.env, MEASURED_FOLDER: folder },
+    // A pipe that nobody reads would stop the watcher when it is full.
+    stdio: ["ignore", "pipe", "inherit"],
+  };
   const watcher = windows
-    ? spawn("powershell", ["-NoProfile", "-Command", WINDOWS_WATCH], { env })
-    : spawn("perl", ["-MTime::HiRes=sleep", "-e", UNIX_WATCH], { env });
+    ? spawn("powershell", ["-NoProfile", "-Command", WINDOWS_WATCH], watch)
+    : spawn("perl", ["-MTime::HiRes=sleep", "-e", UNIX_WATCH], watch);
   const stream = snapshots(watcher);
+  const tree = new Set();
+  let hasSucceeded = false;
   try {
     await once(watcher, "spawn");
     await stream.next();
@@ -89,7 +117,7 @@ export async function measureTree(program, args, options, background, folder) {
       ...options,
       stdio: ["ignore", "ignore", "pipe"],
     });
-    const tree = new Set([child.pid]);
+    tree.add(child.pid);
     let stderr = "";
     child.stderr.on("data", (chunk) => {
       stderr = (stderr + chunk).slice(-400);
@@ -101,22 +129,26 @@ export async function measureTree(program, args, options, background, folder) {
     while (true) {
       const { value } = await stream.next();
       const ended = child.exitCode !== null || child.signalCode !== null;
+      // A snapshot from before it started does not have it yet.
+      if (!ended) tree.add(child.pid);
       const current = sample(tree, value);
       all = Math.max(all, current.all);
       one = Math.max(one, current.one);
-      if (tree.size || !ended) to = Date.now();
+      if (current.running || !ended) to = Date.now();
       if (ended && (!background || Date.now() - to > IDLE_MS)) break;
       if (background && Date.now() - from > HOOK_TIMEOUT_MS)
         throw new Error("Hook measurement timed out");
     }
     if (!all && child.exitCode === 0)
       throw new Error("No memory sample for command");
+    hasSucceeded = child.exitCode === 0;
     return {
       status: child.exitCode,
       stderr,
       row: { all, one, seconds: (to - from) / 1000 },
     };
   } finally {
+    if (!hasSucceeded) stop(tree);
     watcher.kill();
     await stream.return();
   }

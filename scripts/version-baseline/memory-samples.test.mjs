@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compareMemory, sample } from "./memory-samples.mjs";
+import { compareMemory, measureTree, sample } from "./memory-samples.mjs";
 
 const MB = 1024 ** 2;
 const median = (values) => values[0];
@@ -33,14 +33,14 @@ test("[happy] counts only the command and descendants, even after reparenting", 
       [10, 1, MB, MB],
       [20, 10, 2 * MB, 2 * MB],
     ]),
-    { all: 7, one: 6 },
+    { all: 7, one: 6, running: 3 },
   );
   assert.deepEqual(
     sample(tree, [
       [30, 1, 4 * MB, 6 * MB],
       [41, 40, MB, MB],
     ]),
-    { all: 4, one: 6 },
+    { all: 4, one: 6, running: 1 },
   );
 });
 
@@ -48,6 +48,7 @@ test("[invalid-input] an unrelated process alone cannot supply a sample", () => 
   assert.deepEqual(sample(new Set([10]), [[20, 1, MB, MB]]), {
     all: 0,
     one: 0,
+    running: 0,
   });
 });
 
@@ -69,5 +70,25 @@ test("a background process is found by its folder when its parent is gone", () =
     [31, 30, 5 * MB, 5 * MB, false],
     [40, 1, 900 * MB, 900 * MB, false],
   ];
-  assert.deepEqual(sample(tree, rows), { all: 106, one: 120 });
+  assert.deepEqual(sample(tree, rows), { all: 106, one: 120, running: 3 });
+  // It is counted, but a name in a command line is no reason to stop a process.
+  assert.deepEqual([...tree], [10]);
+});
+
+test("[error-handling] a failed command leaves nothing running", async () => {
+  const script = `
+    const { spawn } = require("node:child_process");
+    const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"]);
+    console.error(child.pid);
+    setTimeout(() => process.exit(3), 1500);`;
+  const { status, stderr } = await measureTree(
+    process.execPath,
+    ["-e", script],
+    {},
+    false,
+    `no-such-folder-${process.pid}`,
+  );
+  assert.equal(status, 3);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.throws(() => process.kill(Number(stderr), 0), { code: "ESRCH" });
 });

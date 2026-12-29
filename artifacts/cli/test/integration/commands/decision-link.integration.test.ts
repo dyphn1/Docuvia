@@ -71,6 +71,8 @@ describe("a decision stays linked to its file (#620)", () => {
             )
             .all(),
         );
+      // Where docuvia is on the PATH, the hook would do the update before this test does.
+      await rm(resolve(sandbox.dir, ".git/hooks/post-commit"));
       await commitEdit("src/target.ts");
       if (isStaged) {
         await appendFile(resolve(sandbox.dir, "src/caller.ts"), "// staged\n");

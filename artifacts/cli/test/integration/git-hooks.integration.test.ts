@@ -19,6 +19,11 @@ describe("the installed Git hooks", () => {
       `#!/bin/sh\necho "$*" >> "$DOCUVIA_TEST_CALLS"\ncase "$*" in\n  ${failing}) exit 1 ;;\nesac\n`,
       { mode: 0o755 },
     );
+  /** A real docuvia on the PATH, as on the Windows machines of CI, goes before `npx`. */
+  const withoutDocuvia = (list: string) =>
+    list
+      .split(path.delimiter)
+      .filter((dir) => !fs.existsSync(path.join(dir, "docuvia")));
   const calls = () =>
     fs
       .readFileSync(path.join(bin, "calls"), "utf8")
@@ -30,7 +35,9 @@ describe("the installed Git hooks", () => {
     return execa("git", args, {
       cwd: sandbox.dir,
       env: {
-        [PATH]: `${bin}${path.delimiter}${process.env[PATH]}`,
+        [PATH]: [bin, ...withoutDocuvia(process.env[PATH]!)].join(
+          path.delimiter,
+        ),
         DOCUVIA_TEST_CALLS: path.join(bin, "calls").replaceAll("\\", "/"),
       },
     });

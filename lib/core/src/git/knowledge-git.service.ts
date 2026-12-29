@@ -18,6 +18,7 @@ import {
 import {
   GitConstants,
   hasDuplicatePostCommitBlock,
+  hasHookBlock,
   parseSourceTrailer,
 } from "@workspace/contracts";
 import { GitMessages, isDecisionsCommit } from "./git-constants.js";
@@ -65,9 +66,6 @@ function withoutBlocks(hook: string, versions: readonly string[]): string {
 
 const withFinalNewline = (hook: string) =>
   hook === "" || hook.endsWith("\n") ? hook : `${hook}\n`;
-
-/** Whether a block of Docuvia is left that no version wrote like this, so somebody edited it. */
-const hasEditedBlock = (rest: string) => /^# Docuvia .*Hook/m.test(rest);
 
 /** True for a block of an earlier version, with CRLF, or twice. One that somebody edited stays. */
 const hasOutdatedBlock = (
@@ -164,7 +162,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     versions: readonly string[],
   ): string | undefined {
     const rest = withoutBlocks(hook ?? "", versions);
-    if (!hasEditedBlock(rest)) return withFinalNewline(rest);
+    if (!hasHookBlock(rest)) return withFinalNewline(rest);
     this.logger.warn(GitMessages.HOOK_EDITED_BY_HAND(hookName));
     return undefined;
   }
@@ -479,7 +477,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
           this.logger.warn(GitMessages.HOOK_EDITED_BY_HAND(hookName));
           return { repaired: false };
         }
-        const repaired = hasEditedBlock(rest)
+        const repaired = hasHookBlock(rest)
           ? rest
           : withFinalNewline(rest) + GitConstants.POST_COMMIT_HOOK_CONTENT;
         await this.git.writeHookFile(cwd, hookName, repaired);

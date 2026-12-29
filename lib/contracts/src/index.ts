@@ -505,6 +505,7 @@ export {
   hasCrlfHookBlock,
   hasDuplicatePostCommitBlock,
   hasDuplicatePrePushBlock,
+  hasHookBlock,
 } from "./utils/git-hooks.js";
 export { resolveTierBCoverageHint } from "./utils/tier-b-coverage.js";
 export {

@@ -18,5 +18,17 @@ export function hasDuplicatePrePushBlock(hook: string): boolean {
 
 /** Whether Docuvia's block has Windows line endings, with which `sh` cannot run it. */
 export function hasCrlfHookBlock(hook: string): boolean {
-  return /^# Docuvia [^\r\n]*Hook[^\r\n]*\r\n/m.test(hook);
+  return headerLines(hook).some((line) => line.endsWith("\r"));
+}
+
+/** Whether there is a block of Docuvia, also one that somebody edited. */
+export function hasHookBlock(hook: string): boolean {
+  return headerLines(hook).length > 0;
+}
+
+/** The first line of every block, without its line feed. */
+function headerLines(hook: string): string[] {
+  return hook
+    .split("\n")
+    .filter((line) => line.startsWith("# Docuvia ") && line.includes("Hook"));
 }

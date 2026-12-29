@@ -34,7 +34,8 @@ export const queryTool: McpTool = {
         },
         limit: {
           type: "number",
-          description: "Maximum number of L3 decisions to return.",
+          description:
+            "Maximum number of results, callers and callees to return in each list.",
         },
         explainResolution: {
           type: "boolean",

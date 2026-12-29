@@ -13,7 +13,7 @@ import {
   MemoryKeys,
   LogLevels,
 } from "@workspace/contracts";
-import { docuviaApi } from "@workspace/ui-core";
+import { docuviaApi, isPathWithinWorkspace } from "@workspace/ui-core";
 import "../registration.js";
 import { renderTopologyHtml } from "./topology-html-template.js";
 import { ui } from "../ui/wizard.js";
@@ -40,14 +40,12 @@ export interface ExportTopologyOptions {
 export function resolveOutDir(
   out: string | undefined,
   workspaceRoot: string,
+  paths = path,
 ): string {
   const outDir = out
-    ? path.resolve(workspaceRoot, out)
-    : path.join(workspaceRoot, DOCUVIA_DIR_NAME);
-  if (
-    !outDir.startsWith(workspaceRoot + path.sep) &&
-    outDir !== workspaceRoot
-  ) {
+    ? paths.resolve(workspaceRoot, out)
+    : paths.join(workspaceRoot, DOCUVIA_DIR_NAME);
+  if (!isPathWithinWorkspace(outDir, workspaceRoot, paths)) {
     throw new DocuviaError(
       ErrorCodes.FS_PATH_TRAVERSAL,
       `Resolved output directory "${outDir}" escapes workspace root "${workspaceRoot}" — possible path traversal via --out`,
@@ -68,7 +66,7 @@ function assertNoLinkOutside(target: string, workspaceRoot: string): void {
   const root = realpathSync(workspaceRoot);
   // Throws for a link to something that does not exist, which writing would create.
   const real = realpathSync(existing);
-  if (real !== root && !real.startsWith(root + path.sep)) {
+  if (!isPathWithinWorkspace(real, root)) {
     throw new DocuviaError(
       ErrorCodes.FS_PATH_TRAVERSAL,
       `"${target}" leads through a link to "${real}", outside the workspace root "${root}"`,
@@ -116,10 +114,15 @@ export async function exportTopologyCommand(
   try {
     // Validate --out before doing any work so an escaping path fails fast (issue #179 review).
     outDir = resolveOutDir(options.out, path.resolve(cwd));
-    if (options.out) {
-      for (const name of [TOPOLOGY_JSON_FILENAME, TOPOLOGY_HTML_FILENAME]) {
-        assertNoLinkOutside(path.join(outDir, name), path.resolve(cwd));
-      }
+    assertNoLinkOutside(
+      path.join(outDir, TOPOLOGY_JSON_FILENAME),
+      path.resolve(cwd),
+    );
+    if (!options.jsonOnly) {
+      assertNoLinkOutside(
+        path.join(outDir, TOPOLOGY_HTML_FILENAME),
+        path.resolve(cwd),
+      );
     }
     graph = await docuviaApi.exportTopology(scopeId, logger);
 

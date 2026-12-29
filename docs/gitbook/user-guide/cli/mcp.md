@@ -12,6 +12,12 @@ docuvia mcp
 
 _(This command does not accept any options, arguments, or flags.)_
 
+## Tool inputs
+
+- `docuvia_init` sets up the graph and Git hooks. Run `docuvia init` in the project to install platform integrations.
+- `docuvia_query` applies `limit` separately to results, callers and callees.
+- `docuvia_detect_changes` accepts `baseRef`, `head` and `intent`. With `head`, supply a base ref and use the checked-out commit as the head. The tool reviews committed changes since the merge base. Without it, the tool reviews the working tree. Set `intent` to the path of a text file containing the issue or plan, as with `review --intent`. Relative paths start at the project root.
+
 ## Under the Hood
 
 When you run `docuvia mcp`:

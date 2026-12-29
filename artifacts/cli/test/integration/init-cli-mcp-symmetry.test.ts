@@ -11,6 +11,7 @@ import {
   INIT_COMMAND_LOCK_FILE_NAME,
 } from "@workspace/contracts";
 import { initCommand } from "../../src/commands/init.js";
+import { detectChangesTool } from "../../src/mcp/tools/detect-changes.js";
 import { initTool } from "../../src/mcp/tools/init.js";
 import {
   REAL_SUBPROCESS_TEST_TIMEOUT_MS,
@@ -94,6 +95,31 @@ describe("CLI `docuvia init` and MCP `docuvia_init` produce equivalent local.db 
     });
   }, REAL_SUBPROCESS_TEST_TIMEOUT_MS);
 
+  it(
+    "[happy] reviews the committed range and reads the workspace checklist",
+    async () => {
+      vi.spyOn(process, "cwd").mockReturnValue(workspaceB);
+      await initTool.handler({});
+      fs.writeFileSync(
+        path.join(workspaceB, "request.md"),
+        "- [ ] Check the output",
+      );
+      const result = await detectChangesTool.handler({
+        baseRef: "main",
+        head: "HEAD",
+        intent: "request.md",
+      });
+      expect(result.isError).toBeUndefined();
+      expect(JSON.parse(result.content[0].text).brief.asked).toEqual([
+        "Check the output",
+      ]);
+      const invalid = await detectChangesTool.handler({ head: "HEAD" });
+      expect(invalid.isError).toBe(true);
+      expect(invalid.content[0].text).toContain("requires a base ref");
+    },
+    REAL_SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
   afterEach(() => {
     vi.restoreAllMocks();
     Object.defineProperty(process.stdin, "isTTY", {
@@ -119,6 +145,9 @@ describe("CLI `docuvia init` and MCP `docuvia_init` produce equivalent local.db 
       // read, no need for a real stdio transport either.
       vi.spyOn(process, "cwd").mockReturnValue(workspaceB);
       const mcpResult = await initTool.handler({});
+      expect(mcpResult.content[0].text).toMatch(
+        /no platform integration.*docuvia init/i,
+      );
       expect(mcpResult.isError).toBeUndefined();
 
       const dbPathA = path.join(workspaceA, ".docuvia", "local.db");

@@ -21,3 +21,4 @@ export type {
   ConflictQuote,
   DocumentConflict,
 } from "./workflows/doctor/document-conflicts.js";
+export { isPathWithinWorkspace } from "./utils/is-path-within-workspace.js";

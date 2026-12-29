@@ -100,8 +100,6 @@ export interface IKnowledgeGitService {
     branchName?: string,
     sourceSha?: string,
     allowOutsideWorkspace?: boolean,
-    /** Decisions that must not be taken over from the snapshot before. */
-    obsoleteHashes?: readonly string[],
   ): Promise<void>;
   /**
    * Adds the decisions that the branch does not have yet, without rendering the graph again (#730).

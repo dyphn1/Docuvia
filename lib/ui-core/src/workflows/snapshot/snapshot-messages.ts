@@ -1,6 +1,8 @@
 /** Progress/result messages for the `snapshot` workflow. */
 export const SNAPSHOT_MESSAGES = {
   SNAPSHOTTING: "Packing knowledge graph snapshot...",
+  DECISIONS_NOT_JUDGED:
+    "Could not check whether the decisions still describe the code; packing them as they are",
   DB_NOT_FOUND: 'Local database not found. Please run "docuvia init".',
 } as const;
 

@@ -1,4 +1,7 @@
 import {
+  wholeFile,
+  DECISIONS_JUDGED_UP_TO,
+  L3_IMPORT_SOURCE,
   ValidityStatuses,
   type ChangedFileEntry,
   type IAstProcessor,
@@ -14,8 +17,6 @@ import {
 } from "../../utils/function-signatures.js";
 import { lineFingerprints } from "../../utils/line-fingerprints.js";
 
-/** `docuvia_meta` key for the validity pass's cursor: the source HEAD sha last judged. */
-const VALIDITY_JUDGED_SHA_KEY = "l3ValidityJudgedSha";
 const HEAD_REF = "HEAD";
 /** Below this share of its original lines, the code a decision describes counts as rewritten.
  *  shortcut: one flat share, tune it when real decisions are judged wrongly. */
@@ -48,10 +49,7 @@ function parseArray<T>(json: string | null): T[] {
 /** Compares what a decision described with what HEAD contains (#587, #612): neither a rewritten
  *  commit sha nor a shifted line number changes the answer. */
 class SurvivalJudge {
-  private readonly headContents = new Map<
-    string,
-    Promise<string | undefined>
-  >();
+  private readonly contents = new Map<string, Promise<string | undefined>>();
   private readonly renames: Map<string, string>;
 
   constructor(
@@ -78,7 +76,9 @@ class SurvivalJudge {
       const original = await this.originalLines(row, anchor);
       const head = await this.headContent(anchor.path);
       if (!original || head === undefined) return null;
-      const current = new Set(lineFingerprints(head.split(/\r?\n/)));
+      const current = new Set(
+        lineFingerprints(head.split(/\r?\n/), !anchor.lines),
+      );
       total += original.length;
       found += original.filter((line) => current.has(line)).length;
     }
@@ -109,13 +109,16 @@ class SurvivalJudge {
   /** Rows written before fingerprints were stored are read back from their own commit. */
   private async originalLines(
     row: L3NodeRow,
-    { path, startRow, endRow, lines }: L3AnchorRange,
+    { path, originalPath, startRow, endRow, lines }: L3AnchorRange,
   ): Promise<string[] | null> {
     if (lines) return lines;
-    const content = await this.originalContent(row, path);
+    const content = await this.originalContent(row, originalPath ?? path);
     return content === undefined
       ? null
-      : lineFingerprints(content.split(/\r?\n/).slice(startRow, endRow + 1));
+      : lineFingerprints(
+          content.split(/\r?\n/).slice(startRow, endRow + 1),
+          true,
+        );
   }
 
   private async originalFunctions(
@@ -123,7 +126,10 @@ class SurvivalJudge {
     anchor: L3AnchorRange,
   ): Promise<string[] | null> {
     if (anchor.functions) return anchor.functions;
-    const content = await this.originalContent(row, anchor.path);
+    const content = await this.originalContent(
+      row,
+      anchor.originalPath ?? anchor.path,
+    );
     if (content === undefined) return null;
     const functions = await this.parse(anchor.path, content);
     return functions && signaturesTouching(functions, anchor);
@@ -139,27 +145,25 @@ class SurvivalJudge {
       ...parseArray<string>(row.initial_source_commits),
     ]);
     for (const commit of commits) {
-      const content = await this.git.readFileAtRef(
-        this.workspaceRoot,
-        commit,
-        path,
-      );
+      const content = await this.contentAt(commit, path);
       if (content !== undefined) return content;
     }
     return undefined;
   }
 
-  private headContent(path: string): Promise<string | undefined> {
-    let content = this.headContents.get(path);
+  /** Many decisions share a file and a commit. */
+  private contentAt(commit: string, path: string): Promise<string | undefined> {
+    const name = `${commit}:${path}`;
+    let content = this.contents.get(name);
     if (!content) {
-      content = this.git.readFileAtRef(
-        this.workspaceRoot,
-        HEAD_REF,
-        this.renames.get(path) ?? path,
-      );
-      this.headContents.set(path, content);
+      content = this.git.readFileAtRef(this.workspaceRoot, commit, path);
+      this.contents.set(name, content);
     }
     return content;
+  }
+
+  private headContent(path: string): Promise<string | undefined> {
+    return this.contentAt(HEAD_REF, this.renames.get(path) ?? path);
   }
 
   private parse(path: string, content: string) {
@@ -184,6 +188,22 @@ function nextStatus(
   return survives ? ValidityStatuses.ACTIVE : ValidityStatuses.GARBAGE;
 }
 
+/** Written in another clone or worktree, and not yet compared with the code that is here. */
+function isUnjudgedImport(row: L3NodeRow): boolean {
+  const isOpen =
+    row.validity_status === ValidityStatuses.PENDING ||
+    row.validity_status === ValidityStatuses.GARBAGE;
+  return isOpen && row.source === L3_IMPORT_SOURCE;
+}
+
+/** The code a decision is about. One that was recorded without a commit of its own has no region;
+ *  then it is about its files as they were (owner decision, 2026-12-29). */
+function anchorsOf(row: L3NodeRow): L3AnchorRange[] {
+  const regions = parseArray<L3AnchorRange>(row.anchor_ranges);
+  if (regions.length > 0) return regions;
+  return parseArray<string>(row.source_files).map(wholeFile);
+}
+
 /** The status a row should have, or `undefined` when this pass has nothing to say about it. */
 async function judgeRow(
   row: L3NodeRow,
@@ -192,8 +212,9 @@ async function judgeRow(
 ): Promise<ValidityStatus | undefined> {
   // `draft` rows belong to their author's in-progress editing flow, not this pass.
   if (row.validity_status === ValidityStatuses.DRAFT) return undefined;
-  const anchors = parseArray<L3AnchorRange>(row.anchor_ranges);
+  const anchors = anchorsOf(row);
   const isDue =
+    isUnjudgedImport(row) ||
     row.validity_status === ValidityStatuses.GARBAGE ||
     anchors.some(({ path }) => changedPaths.has(path));
   if (anchors.length === 0 || !isDue) return undefined;
@@ -210,7 +231,8 @@ async function judgeRow(
  * Cursor semantics (`docuvia_meta['l3ValidityJudgedSha']`): the first-ever run stamps the
  * baseline without judging anything (pre-existing rows were written by commits already in
  * history; there is no meaningful "since" to diff), and every later run judges the live rows
- * whose files changed in `cursor..HEAD`, then advances the cursor. `garbage` rows are looked at
+ * whose files changed in `cursor..HEAD`, then advances the cursor. Decisions of other clones are
+ * judged once when they are new here, because the code can have changed since they were written. `garbage` rows are looked at
  * every time, because earlier versions discarded decisions whose code never changed.
  */
 export async function runL3ValidityPass(deps: {
@@ -229,19 +251,21 @@ export async function runL3ValidityPass(deps: {
   };
   if (!headSha) return result;
 
-  const previousSha = store.meta.get(VALIDITY_JUDGED_SHA_KEY);
-  if (previousSha === headSha) return result;
+  const previousSha = store.meta.get(DECISIONS_JUDGED_UP_TO);
   if (!previousSha) {
-    store.meta.set(VALIDITY_JUDGED_SHA_KEY, headSha);
+    store.meta.set(DECISIONS_JUDGED_UP_TO, headSha);
     result.baseline = true;
     return result;
   }
+  const isMoved = previousSha !== headSha;
+  const rows = store.l3
+    .getAllAnchored()
+    .filter((row) => isMoved || isUnjudgedImport(row));
+  if (rows.length === 0 && !isMoved) return result;
 
-  const changes = await git.getChangedFilesSince(
-    workspaceRoot,
-    previousSha,
-    HEAD_REF,
-  );
+  const changes = isMoved
+    ? await git.getChangedFilesSince(workspaceRoot, previousSha, HEAD_REF)
+    : [];
   const changedPaths = new Set(
     changes.flatMap(({ file, oldFile }) =>
       oldFile ? [file, oldFile] : [file],
@@ -249,7 +273,7 @@ export async function runL3ValidityPass(deps: {
   );
   const judge = new SurvivalJudge(workspaceRoot, git, parser, changes);
 
-  for (const row of store.l3.getAllAnchored()) {
+  for (const row of rows) {
     const status = await judgeRow(row, changedPaths, judge);
     if (status === undefined || status === row.validity_status) continue;
     store.l3.updateValidityStatus(row.id, status);
@@ -257,6 +281,6 @@ export async function runL3ValidityPass(deps: {
     else result.superseded++;
   }
 
-  store.meta.set(VALIDITY_JUDGED_SHA_KEY, headSha);
+  store.meta.set(DECISIONS_JUDGED_UP_TO, headSha);
   return result;
 }

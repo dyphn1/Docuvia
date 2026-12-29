@@ -187,6 +187,8 @@ export interface L3NodeRow {
 export interface L3AnchorRange {
   /** Workspace-relative file path (node_key form, forward slashes). */
   path: string;
+  /** The name at the commit of the decision, when the file was renamed since. */
+  originalPath?: string;
   startRow: number;
   endRow: number;
   /** Fingerprints of the lines at write time (#587); absent on rows written before that. */
@@ -370,9 +372,10 @@ export interface IL3NodesRepo {
   getById(id: number): L3NodeRow | undefined;
   /** All decisions except the obsolete ones. */
   getAllExportable(): L3NodeRow[];
-  /** The `content_hash` of every decision that was judged obsolete (`garbage`). */
-  getGarbageHashes?(): string[];
-  /** Decisions whose code region is known, whatever their status, for the validity pass. */
+  /** Every decision that was judged obsolete (`garbage`). */
+  getAllObsolete?(): L3NodeRow[];
+  /** Decisions of which the code is known, a region or whole files, whatever their status, for the
+   *  validity pass. */
   getAllAnchored(): L3NodeRow[];
   /** The decisions of one node. */
   getByL2NodeId(l2NodeId: number): L3NodeRow[];
@@ -381,8 +384,9 @@ export interface IL3NodesRepo {
   reattachDetached?(): number;
   /** How many decisions `reattachDetached` would repair. */
   countReattachable?(): number;
-  /** After a file was renamed, its decisions belong to the new name (#788). */
-  renameSourceFile?(oldPath: string, newPath: string): void;
+  /** After files were renamed, their decisions belong to the new names (#788). All at once, because
+   *  two files can trade their names. `reattachDetached` links them. */
+  renameSourceFiles?(newPathByOldPath: ReadonlyMap<string, string>): void;
   /** Valid decisions of which no source file is in the graph any more (#767); with `id`, only that
    *  one if it is among them. */
   listWithoutFile?(id?: number): { id: number; title: string }[];
@@ -421,6 +425,10 @@ export interface IL3NodesRepo {
     /** `source` and `confidence` where it was written; not on cards from before #780. */
     originalSource?: string;
     confidence?: number;
+    /** The code it was written about, by which this clone can judge it itself (#747). */
+    anchorRanges?: L3AnchorRange[];
+    /** Judged obsolete where the card was written. */
+    isObsolete?: boolean;
   }): { id: number; imported: boolean };
   /** `active` while the lines still belong to a commit of the decision, `garbage` when they do
    *  not (#68). */

@@ -14,6 +14,7 @@ import {
   SnapshotCallResolutionAvailabilityStates,
   type IGitProvider,
   type IGraphStore,
+  type L3NodeRow,
   type IHydrationService,
   type IKnowledgeGitService,
   type CallsProjectionCallerPolicy,
@@ -143,6 +144,14 @@ export async function takeOverDecisions(
   if (tip) await hydrationService.importL3Cards(workspaceRoot, tip, store);
 }
 
+/** Outdated ones too: the card says so, and in another clone or version the code can still be there. */
+function allDecisions(store: IGraphStore): L3NodeRow[] {
+  const live = store.l3.getAllExportable();
+  const hashes = new Set(live.map((row) => row.content_hash));
+  const obsolete = store.l3.getAllObsolete?.() ?? [];
+  return [...live, ...obsolete.filter((row) => !hashes.has(row.content_hash))];
+}
+
 /**
  * The shared "render the current graph -> temp dir -> pack onto the knowledge branch" core, used
  * both by the standalone `snapshot` command (`SnapshotWorkflow`, which additionally does
@@ -203,7 +212,7 @@ export async function packCurrentGraphOntoKnowledgeBranch(
       linkRows,
       ...(callSites !== undefined ? { callSites } : {}),
       ...(callResolutions !== undefined ? { callResolutions } : {}),
-      l3Rows: store.l3.getAllExportable(),
+      l3Rows: allDecisions(store),
       metadata: {
         project: project
           ? { name: project.name, repoUrl: project.repo_url }
@@ -224,8 +233,6 @@ export async function packCurrentGraphOntoKnowledgeBranch(
       tempDir,
       undefined,
       sourceSha,
-      undefined,
-      store.l3.getGarbageHashes?.(),
     );
 
     await store.withWriteLock(() => {

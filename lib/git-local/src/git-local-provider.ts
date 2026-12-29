@@ -270,8 +270,8 @@ const GIT_PROVIDER_ERROR_MESSAGES = {
  * failure is caught and wrapped as `DocuviaError`. All shell-outs use `execFile` with argument
  * arrays (no shell string interpolation).
  */
-/** Room for over a million commits. */
-const UNMERGED_MAX_BUFFER = 64 * 1024 * 1024;
+/** Room for a list of over a million commits. */
+const LONG_LIST_MAX_BUFFER = 64 * 1024 * 1024;
 
 export class GitLocalProvider implements IGitProvider {
   private readonly hostEnvironment: HostEnvironmentSnapshot;
@@ -659,7 +659,7 @@ export class GitLocalProvider implements IGitProvider {
         "--not",
         GIT_HEAD_REF,
       ],
-      { cwd, maxBuffer: UNMERGED_MAX_BUFFER },
+      { cwd, maxBuffer: LONG_LIST_MAX_BUFFER },
     );
     return stdout.split("\n").filter(Boolean);
   }
@@ -685,14 +685,16 @@ export class GitLocalProvider implements IGitProvider {
     filePaths: readonly string[],
   ): Promise<Map<string, string>> {
     const files = new Map<string, string>();
-    if (filePaths.length === 0) return files;
+    const ids = await this.blobIds(cwd, ref, filePaths);
+    const found = filePaths.filter((file) => ids.has(file));
+    if (found.length === 0) return files;
     const output = await this.catFileBatch(
       cwd,
-      filePaths.map((file) => `${ref}:${file}\n`).join(""),
+      found.map((file) => `${ids.get(file)}\n`).join(""),
     );
     // For every file `<sha> blob <bytes>`, its content and a line feed, or `<name> missing`.
     let position = 0;
-    for (const file of filePaths) {
+    for (const file of found) {
       const end = output.indexOf("\n", position);
       if (end === -1) break;
       const header = output.toString(UTF8_ENCODING, position, end);
@@ -706,6 +708,36 @@ export class GitLocalProvider implements IGitProvider {
       position += Number(size) + 1;
     }
     return files;
+  }
+
+  /** Asked for `<ref>:<path>`, Git reads the whole folder again for each file: four seconds for 5,000
+   *  files of one folder. */
+  private async blobIds(
+    cwd: string,
+    ref: string,
+    filePaths: readonly string[],
+  ): Promise<Map<string, string>> {
+    const folders = new Set(filePaths.map((file) => path.posix.dirname(file)));
+    const ids = new Map<string, string>();
+    for (const folder of folders) {
+      const { stdout } = await this.execFileAsync(
+        GIT_BIN,
+        [
+          GIT_SUBCOMMAND.LS_TREE,
+          "-z",
+          "--full-tree",
+          ref,
+          ...(folder === "." ? [] : [GIT_ARG.PATHSPEC_SEPARATOR, `${folder}/`]),
+        ],
+        { cwd, maxBuffer: LONG_LIST_MAX_BUFFER },
+      ).catch(() => ({ stdout: "" }));
+      for (const [, id, file] of stdout.matchAll(
+        /\d+ blob ([0-9a-f]+)\t([^\0]+)\0/g,
+      )) {
+        ids.set(file, id);
+      }
+    }
+    return ids;
   }
 
   private catFileBatch(cwd: string, names: string): Promise<Buffer> {

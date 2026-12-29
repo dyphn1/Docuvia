@@ -1134,7 +1134,7 @@ export class HydrationService implements IHydrationService {
     const cards = await readNewDecisions(this.git, cwd, tip, store);
     // Does not wait for another command that writes: the next query tries again.
     store.tryTransaction?.(() => {
-      importNewDecisions(store, cards);
+      importNewDecisions(store, cards, headSha);
       store.meta.set(key, state);
     });
   }

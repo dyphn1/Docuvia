@@ -23,6 +23,8 @@ export const GitConstants = {
   POST_COMMIT_HOOK_NAME: "post-commit",
   /** In every hook that updates the graph. */
   POST_COMMIT_HOOK_MARKER: "docuvia analyze",
+  /** In the hooks that also find a `docuvia` on the PATH, and not only through `npx`. */
+  HOOK_LOOKS_ON_PATH_MARKER: "command -v docuvia",
   /** Only in hooks that also write the decisions that waited for the commit (#42). */
   POST_COMMIT_FLUSH_L3_MARKER: "docuvia analyze --flush-staged-l3",
   /** Only in the hook that ran both steps at once in the background (#58). */
@@ -40,6 +42,16 @@ export const GitConstants = {
    *  --no-install` it looks in the project, then on the PATH; `npx` stays for a global folder
    *  that is not on the PATH. */
   POST_COMMIT_HOOK_CONTENT:
+    `#!/bin/bash\n# Docuvia Knowledge Graph Evolver Hook\n` +
+    `# Non-intrusively extracts AST deltas in the background\n` +
+    `if [ -e node_modules/.bin/docuvia ] || command -v docuvia > /dev/null 2>&1 || command -v npx > /dev/null 2>&1; then\n` +
+    `  mkdir -p .docuvia/logs\n` +
+    `  # In the background, so that the commit does not wait, and one after the other, so that only one\n` +
+    `  # process needs memory. The second step writes the decisions that waited for this commit.\n` +
+    `  nohup sh -c 'PATH="$PWD/node_modules/.bin:$PATH"; command -v docuvia > /dev/null || docuvia() { npx --no-install docuvia "$@"; }; docuvia analyze; docuvia analyze --flush-staged-l3' >> .docuvia/logs/post-commit-hook.log 2>&1 &\n` +
+    `fi\n`,
+  /** Earlier hook: it did nothing when only the project had `docuvia` (#758). */
+  PATH_ONLY_POST_COMMIT_HOOK_CONTENT:
     `#!/bin/bash\n# Docuvia Knowledge Graph Evolver Hook\n` +
     `# Non-intrusively extracts AST deltas in the background\n` +
     `if command -v docuvia > /dev/null 2>&1 || command -v npx > /dev/null 2>&1; then\n` +
@@ -178,9 +190,26 @@ export const GitConstants = {
   /** Missing in hooks that said nothing when a step failed (#196). */
   PRE_PUSH_FAILURE_HINT_MARKER: "tier-b/sync failed",
   /** Runs on a push and not on a commit, so that the remote is asked once per push. Ends with 0
-   *  in every case: a push is never blocked (PLAT-007). The braces keep the hint for failures
-   *  only; a disabled hook prints nothing. */
+   *  in every case: a push is never blocked (PLAT-007). A disabled hook prints nothing. It finds
+   *  `docuvia` like the hook after a commit. */
   PRE_PUSH_HOOK_CONTENT:
+    `#!/bin/bash\n# Docuvia Tier B Batch Hook (LSP escalation + snapshot + knowledge sync)\n` +
+    `# Runs synchronously (generous timeout) so pushed code carries corrected knowledge -- see\n` +
+    `# docs/gitbook/analysis/phase1-decision-integration.md §8h and\n` +
+    `# docs/gitbook/analysis/phase2-sync-knowledge-scheduling.md.\n` +
+    `PATH="$PWD/node_modules/.bin:$PATH"\n` +
+    `command -v docuvia > /dev/null 2>&1 || docuvia() { npx --no-install docuvia "$@"; }\n` +
+    `if docuvia hooks check tier-b-c-prepush 2> /dev/null; then\n` +
+    `  { docuvia analyze --escalate-to-lsp --fallback-ast && docuvia snapshot && docuvia sync-knowledge; } || echo "docuvia: tier-b/sync failed for this push -- run 'docuvia doctor' for details"\n` +
+    `elif grep -q '"tier-b-c-prepush": *true' .docuvia/hooks-config.json 2> /dev/null; then\n` +
+    `  echo "docuvia: this push did not share the graph, because docuvia was not found or did not start -- run 'docuvia doctor' for details"\n` +
+    `fi\n` +
+    `# Never blocks the push on a Tier B/sync-knowledge failure -- PLAT-007's reliability\n` +
+    `# requirement (failures surface as a one-line push-time hint plus JSONL logs / doctor,\n` +
+    `# never as a blocked push).\n` +
+    `exit 0\n`,
+  /** Earlier hook: it knew only `npx`, and said nothing without it (#778). */
+  NPX_ONLY_PRE_PUSH_HOOK_CONTENT:
     `#!/bin/bash\n# Docuvia Tier B Batch Hook (LSP escalation + snapshot + knowledge sync)\n` +
     `# Runs synchronously (generous timeout) so pushed code carries corrected knowledge -- see\n` +
     `# docs/gitbook/analysis/phase1-decision-integration.md §8h and\n` +

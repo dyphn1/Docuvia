@@ -71,11 +71,13 @@ export function buildInitResult(input: {
 /** Result for `execute()`'s light "already initialized" path (roadmap item 35 / issue #43) --
  *  no discovery/parse/persist ran, so every file-count field is 0 (see `skippedExistingGraph`'s
  *  own doc comment for why that's not the same as an empty-repo full ingestion). */
-export function buildSkippedInitResult(): InitResult {
+export function buildSkippedInitResult(uncommittedCount: number): InitResult {
   return {
     success: true,
     partialFailure: false,
-    message: INIT_MESSAGES.ALREADY_INITIALIZED,
+    message:
+      INIT_MESSAGES.ALREADY_INITIALIZED +
+      (uncommittedCount > 0 ? INIT_MESSAGES.UNCOMMITTED(uncommittedCount) : ""),
     filesRequested: 0,
     filesParsed: 0,
     filesFailed: 0,

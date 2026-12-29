@@ -48,6 +48,11 @@ export async function syncKnowledgeCommand(cwd: string = process.cwd()) {
       spinner.warn(STATUS_MESSAGES[result.status]);
       return;
     }
+    if (result.pushError !== undefined) {
+      spinner.fail(UI_MESSAGES.SYNC_KNOWLEDGE_PUSH_FAIL + result.pushError);
+      process.exitCode = 1;
+      return;
+    }
     spinner.succeed(STATUS_MESSAGES[result.status]);
   } catch (error: unknown) {
     const message =

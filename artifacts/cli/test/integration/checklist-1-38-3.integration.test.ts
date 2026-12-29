@@ -44,6 +44,22 @@ describe("what a check of the feature list found in 1.38.3", () => {
     SUBPROCESS_TEST_TIMEOUT_MS,
   );
 
+  // TDD-SOURCE: issue #784 only the first init said so
+  it(
+    "[state-diff] init on an existing graph counts the source files that are not committed",
+    async () => {
+      expect((await run("init", "--platform=")).text).not.toContain(
+        "uncommitted",
+      );
+      await writeFile(at("lib.rs"), "pub fn hello() { }\n");
+      await writeFile(at("notes.txt"), "no source file\n");
+      const { text, exitCode } = await run("init", "--platform=");
+      expect(text).toContain("1 source file has uncommitted changes");
+      expect(exitCode).toBe(0);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
   it(
     "[state-diff] an empty graph is neither shared nor taken for an up-to-date one",
     async () => {

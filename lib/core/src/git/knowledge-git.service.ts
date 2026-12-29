@@ -15,7 +15,12 @@ import {
   ErrorCodes,
   KnowledgeBranchSyncStatuses,
 } from "@workspace/contracts";
-import { GitConstants, parseSourceTrailer } from "@workspace/contracts";
+import {
+  GitConstants,
+  hasDuplicatePostCommitBlock,
+  hasHookBlock,
+  parseSourceTrailer,
+} from "@workspace/contracts";
 import { GitMessages, isDecisionsCommit } from "./git-constants.js";
 import { toDecisionCard } from "./l3-card-renderer.js";
 import { withKnowledgeBranchLock } from "./knowledge-branch-lock.js";
@@ -29,12 +34,13 @@ function escapeRegExpLiteral(text: string): string {
  *  before it, to the next line that is only `fi`. A file with two blocks has two `#!` lines, so
  *  both have to go. */
 const DOCUVIA_HOOK_BLOCK_PATTERN = new RegExp(
-  `(?:^#!.*\\n)?${escapeRegExpLiteral(GitConstants.DOCUVIA_HOOK_HEADER_COMMENT)}[\\s\\S]*?^fi$\\n?`,
+  `(?:^#!.*\\r?\\n)?${escapeRegExpLiteral(GitConstants.DOCUVIA_HOOK_HEADER_COMMENT)}[\\s\\S]*?^fi$\\r?\\n?`,
   "gm",
 );
 
 const POST_COMMIT_VERSIONS = [
   GitConstants.POST_COMMIT_HOOK_CONTENT,
+  GitConstants.PATH_ONLY_POST_COMMIT_HOOK_CONTENT,
   GitConstants.PARALLEL_POST_COMMIT_HOOK_CONTENT,
   GitConstants.PRE_NOHUP_POST_COMMIT_HOOK_CONTENT,
   GitConstants.PRE_FLUSH_L3_POST_COMMIT_HOOK_CONTENT,
@@ -42,6 +48,7 @@ const POST_COMMIT_VERSIONS = [
 ];
 const PRE_PUSH_VERSIONS = [
   GitConstants.PRE_PUSH_HOOK_CONTENT,
+  GitConstants.NPX_ONLY_PRE_PUSH_HOOK_CONTENT,
   GitConstants.HOOKS_CHECK_PRE_PUSH_HOOK_CONTENT,
   GitConstants.ENV_GATE_PRE_PUSH_HOOK_CONTENT,
   GitConstants.SYNC_KNOWLEDGE_PRE_PUSH_HOOK_CONTENT,
@@ -57,8 +64,18 @@ function withoutBlocks(hook: string, versions: readonly string[]): string {
     .reduce((rest, block) => rest.split(block).join(""), hook);
 }
 
-const hasCrlfBlock = (hook: string, versions: readonly string[]) =>
-  versions.some((block) => hook.includes(withCrlf(block)));
+const withFinalNewline = (hook: string) =>
+  hook === "" || hook.endsWith("\n") ? hook : `${hook}\n`;
+
+/** True for a block of an earlier version, with CRLF, or twice. One that somebody edited stays. */
+const hasOutdatedBlock = (
+  hook: string,
+  [current, ...earlier]: readonly string[],
+) =>
+  hook.split(current).length > 2 ||
+  [withCrlf(current), ...earlier, ...earlier.map(withCrlf)].some((block) =>
+    hook.includes(block),
+  );
 
 /** The knowledge branch and the hooks, on top of `IGitProvider`. */
 export class KnowledgeGitService implements IKnowledgeGitService {
@@ -137,13 +154,26 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     return { deleted: true };
   }
 
+  /** What stays when a new block is written; `undefined` when a block was edited, which stays as it
+   *  is instead of getting a second one next to it. */
+  private linesOfUser(
+    hookName: string,
+    hook: string | undefined,
+    versions: readonly string[],
+  ): string | undefined {
+    const rest = withoutBlocks(hook ?? "", versions);
+    if (!hasHookBlock(rest)) return withFinalNewline(rest);
+    this.logger.warn(GitMessages.HOOK_EDITED_BY_HAND(hookName));
+    return undefined;
+  }
+
   /** Whether the hook has everything the current version has. */
   private hasCurrentPostCommitHook(hook: string | undefined): boolean {
     return (
       !!hook?.includes(GitConstants.POST_COMMIT_HOOK_MARKER) &&
       !!hook?.includes(GitConstants.POST_COMMIT_FLUSH_L3_MARKER) &&
       !!hook?.includes(GitConstants.POST_COMMIT_SEQUENTIAL_MARKER) &&
-      !hasCrlfBlock(hook, POST_COMMIT_VERSIONS)
+      !hasOutdatedBlock(hook, POST_COMMIT_VERSIONS)
     );
   }
 
@@ -158,6 +188,9 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     if (hook?.includes(GitConstants.POST_COMMIT_HOOK_MARKER)) {
       if (!hook.includes(GitConstants.POST_COMMIT_FLUSH_L3_MARKER)) {
         return GitConstants.PRE_FLUSH_L3_POST_COMMIT_HOOK_CONTENT;
+      }
+      if (hook.includes(GitConstants.POST_COMMIT_SEQUENTIAL_MARKER)) {
+        return GitConstants.PATH_ONLY_POST_COMMIT_HOOK_CONTENT;
       }
       return hook.includes(GitConstants.POST_COMMIT_NOHUP_MARKER)
         ? GitConstants.PARALLEL_POST_COMMIT_HOOK_CONTENT
@@ -193,12 +226,16 @@ export class KnowledgeGitService implements IKnowledgeGitService {
       }
 
       const upgradeFrom = this.resolvePostCommitUpgradeSource(recheckHook);
+      const rest = this.linesOfUser(
+        hookName,
+        recheckHook,
+        POST_COMMIT_VERSIONS,
+      );
+      if (rest === undefined) return { installed: false };
 
       try {
         if (upgradeFrom) {
-          const upgradedHook =
-            withoutBlocks(recheckHook!, POST_COMMIT_VERSIONS) +
-            GitConstants.POST_COMMIT_HOOK_CONTENT;
+          const upgradedHook = rest + GitConstants.POST_COMMIT_HOOK_CONTENT;
           await this.git.writeHookFile(cwd, hookName, upgradedHook);
         } else {
           await this.git.appendHookFile(
@@ -256,12 +293,12 @@ export class KnowledgeGitService implements IKnowledgeGitService {
       }
 
       const upgradeFrom = this.resolvePrePushUpgradeSource(recheckHook);
+      const rest = this.linesOfUser(hookName, recheckHook, PRE_PUSH_VERSIONS);
+      if (rest === undefined) return { installed: false };
 
       try {
         if (upgradeFrom) {
-          const upgradedHook =
-            withoutBlocks(recheckHook!, PRE_PUSH_VERSIONS) +
-            GitConstants.PRE_PUSH_HOOK_CONTENT;
+          const upgradedHook = rest + GitConstants.PRE_PUSH_HOOK_CONTENT;
           await this.git.writeHookFile(cwd, hookName, upgradedHook);
         } else {
           await this.git.appendHookFile(
@@ -297,7 +334,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
         GitConstants.PRE_PUSH_HOOKS_CHECK_MARKER,
         GitConstants.PRE_PUSH_FAILURE_HINT_MARKER,
       ].every((marker) => hook.includes(marker)) &&
-      !hasCrlfBlock(hook, PRE_PUSH_VERSIONS)
+      !hasOutdatedBlock(hook, PRE_PUSH_VERSIONS)
     );
   }
 
@@ -316,7 +353,9 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     if (!hook.includes(GitConstants.PRE_PUSH_HOOKS_CHECK_MARKER)) {
       return GitConstants.ENV_GATE_PRE_PUSH_HOOK_CONTENT;
     }
-    return GitConstants.HOOKS_CHECK_PRE_PUSH_HOOK_CONTENT;
+    return hook.includes(GitConstants.PRE_PUSH_FAILURE_HINT_MARKER)
+      ? GitConstants.NPX_ONLY_PRE_PUSH_HOOK_CONTENT
+      : GitConstants.HOOKS_CHECK_PRE_PUSH_HOOK_CONTENT;
   }
 
   /** Removes every version of the hook and keeps what the user added; deletes a file that is
@@ -414,8 +453,9 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     });
   }
 
-  /** Removes all blocks, also edited ones, and installs the current one. Checks under the lock
-   *  that there still are two, so a healthy hook is never changed. */
+  /** Leaves one block: an edited one if there is one, otherwise the current version. Only when the
+   *  step of an old version is left next to a newer one, edited blocks go too. Checks under the
+   *  lock that there still are two, so a healthy hook is never changed. */
   public async repairDuplicatePostCommitHook(
     cwd: string,
   ): Promise<{ repaired: boolean }> {
@@ -423,17 +463,23 @@ export class KnowledgeGitService implements IKnowledgeGitService {
 
     return withKnowledgeBranchLock(this.git, cwd, async () => {
       const recheckHook = await this.git.readHookFile(cwd, hookName);
-      const hasBothMarkers =
-        recheckHook?.includes(GitConstants.POST_COMMIT_HOOK_MARKER) &&
-        recheckHook?.includes(GitConstants.LEGACY_POST_COMMIT_HOOK_MARKER);
-      if (!recheckHook || !hasBothMarkers) {
+      if (!recheckHook || !hasDuplicatePostCommitBlock(recheckHook)) {
         this.logger.debug(GitMessages.NOTHING_TO_REPAIR);
         return { repaired: false };
       }
 
       try {
-        const stripped = recheckHook.replace(DOCUVIA_HOOK_BLOCK_PATTERN, "");
-        const repaired = stripped + GitConstants.POST_COMMIT_HOOK_CONTENT;
+        let rest = withoutBlocks(recheckHook, POST_COMMIT_VERSIONS);
+        if (rest.includes(GitConstants.LEGACY_POST_COMMIT_HOOK_MARKER)) {
+          rest = rest.replace(DOCUVIA_HOOK_BLOCK_PATTERN, "");
+        }
+        if (hasDuplicatePostCommitBlock(rest)) {
+          this.logger.warn(GitMessages.HOOK_EDITED_BY_HAND(hookName));
+          return { repaired: false };
+        }
+        const repaired = hasHookBlock(rest)
+          ? rest
+          : withFinalNewline(rest) + GitConstants.POST_COMMIT_HOOK_CONTENT;
         await this.git.writeHookFile(cwd, hookName, repaired);
       } catch (err) {
         this.logger.warn(GitMessages.FAILED_TO_INSTALL_HOOK, {
@@ -622,12 +668,18 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     }
 
     const fetched = await this.tryFetchRemoteBranch(cwd, branchName, remote);
-    if (!fetched) return { status: KnowledgeBranchSyncStatuses.NO_REMOTE };
+    if (fetched === "unreachable") {
+      return { status: KnowledgeBranchSyncStatuses.NO_REMOTE };
+    }
 
-    const remoteSha = await this.git.getRefSha(
-      cwd,
-      `${GitConstants.REMOTE_REF_PREFIX}${remote}/${branchName}`,
-    );
+    // The local copy of the remote's branch can be from an earlier `origin` (#762).
+    const remoteSha =
+      fetched === "no-branch"
+        ? undefined
+        : await this.git.getRefSha(
+            cwd,
+            `${GitConstants.REMOTE_REF_PREFIX}${remote}/${branchName}`,
+          );
     const localSha = await this.git.getBranchTipSha(cwd, branchName);
 
     return this.resolveBranchSyncOutcome(
@@ -639,13 +691,13 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     );
   }
 
-  /** `false` when the remote cannot be reached, so that work goes on offline. A remote without
-   *  the branch is fine: this is the first one to share it. */
+  /** `unreachable` lets work go on offline. `no-branch` is fine: this is the first one to share
+   *  it. */
   private async tryFetchRemoteBranch(
     cwd: string,
     branchName: string,
     remote: string,
-  ): Promise<boolean> {
+  ): Promise<"fetched" | "no-branch" | "unreachable"> {
     try {
       await this.git.fetchRef(
         cwd,
@@ -653,20 +705,20 @@ export class KnowledgeGitService implements IKnowledgeGitService {
         branchName,
         this.gitNetworkTimeoutMs,
       );
-      return true;
+      return "fetched";
     } catch (err) {
       if (this.isRemoteRefMissingError(err)) {
         this.logger.info(
           GitMessages.REMOTE_KNOWLEDGE_BRANCH_NOT_YET_ON_REMOTE,
           { branchName },
         );
-        return true;
+        return "no-branch";
       }
       this.logger.warn(GitMessages.FAILED_TO_FETCH_CONTINUING_OFFLINE, {
         branchName,
         error: err instanceof Error ? err.message : String(err),
       });
-      return false;
+      return "unreachable";
     }
   }
 
@@ -732,11 +784,14 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     | { localSha: string; remoteSha: string }
   > {
     if (!remoteSha) {
-      if (localSha) await this.pushQuietly(cwd, remote, branchName);
+      if (!localSha) {
+        return { resolved: { status: KnowledgeBranchSyncStatuses.UP_TO_DATE } };
+      }
       return {
         resolved: {
           status: KnowledgeBranchSyncStatuses.PUSHED_LOCAL,
           branchTipSha: localSha,
+          pushError: await this.tryPush(cwd, remote, branchName),
         },
       };
     }
@@ -773,10 +828,10 @@ export class KnowledgeGitService implements IKnowledgeGitService {
       };
     }
     if (await this.git.isAncestor(cwd, remoteSha, localSha)) {
-      await this.pushQuietly(cwd, remote, branchName);
       return {
         status: KnowledgeBranchSyncStatuses.PUSHED_LOCAL,
         branchTipSha: localSha,
+        pushError: await this.tryPush(cwd, remote, branchName),
       };
     }
     return undefined;
@@ -808,7 +863,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
       winnerSha,
       winnerSha === localSha ? remoteSha : localSha,
     );
-    await this.pushQuietly(cwd, remote, branchName);
+    const pushError = await this.tryPush(cwd, remote, branchName);
 
     this.logger.info(GitMessages.MERGED_DIVERGED_BRANCH, {
       branchName,
@@ -821,21 +876,26 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     return {
       status: KnowledgeBranchSyncStatuses.MERGED,
       branchTipSha: tipSha,
+      pushError,
     };
   }
 
-  private async pushQuietly(
+  /** Returns why the push failed. It does not throw, because the local branch is still good. */
+  private async tryPush(
     cwd: string,
     remote: string,
     branchName: string,
-  ): Promise<void> {
+  ): Promise<string | undefined> {
     try {
       await this.git.pushRef(cwd, remote, branchName, this.gitNetworkTimeoutMs);
+      return undefined;
     } catch (err) {
+      const error = err instanceof Error ? err.message : String(err);
       this.logger.warn(GitMessages.FAILED_TO_PUSH_WILL_RETRY, {
         branchName,
-        error: err instanceof Error ? err.message : String(err),
+        error,
       });
+      return error;
     }
   }
 

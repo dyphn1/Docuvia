@@ -383,6 +383,8 @@ export const UI_MESSAGES = {
   UNINSTALL_INVALID_WORKSPACE_ROOT: "Workspace root must not be empty.",
   UNINSTALL_PLATFORM_FAIL: "Failed to uninstall hooks for ",
   UNINSTALL_PLATFORM_FAIL_MID: ": ",
+  UNINSTALL_NOT_JSON: (file: string, ours: string) =>
+    `${file} is not valid JSON, so ${ours} was left in it; remove it by hand`,
   UNINSTALL_PARTIAL: "Uninstall completed with failures: ",
   UNINSTALL_DB_CLEANUP_FAILURE_NAME: "local database cleanup",
   UNINSTALL_HOOKS_FAIL_LOG: "uninstallHooks failed for platform ",
@@ -551,6 +553,8 @@ export const UI_MESSAGES = {
   SYNC_KNOWLEDGE_MERGED:
     "Merged the diverged knowledge branch and pushed the result.",
   SYNC_KNOWLEDGE_FAIL: "Knowledge branch sync failed: ",
+  SYNC_KNOWLEDGE_PUSH_FAIL:
+    "The knowledge branch was not pushed, so nobody else has it yet. Nothing is lost here; run `docuvia sync-knowledge` again when the remote accepts it. ",
 
   // Hooks Command (issue #42 §7.4) -- docuvia hooks list/enable/disable/check
   HOOKS_HEADER: "Docuvia Hooks",

@@ -11,7 +11,7 @@ import {
   PLATFORM_NAME_CONTINUE,
   PLATFORM_SLUG_CONTINUE,
 } from "../constants/init-templates.js";
-import { writeOrAppend } from "../utils/fs-utils.js";
+import { removeFile, writeOrAppend } from "../utils/fs-utils.js";
 
 /** Continue auto-loads every markdown file under `.continue/rules/` as a rule
  *  (docs.continue.dev/customize/deep-dives/rules) — unlike the other platforms, Docuvia is the
@@ -39,15 +39,10 @@ export class ContinuePlatform extends BasePlatform {
   }
 
   async uninstallHooks(cwd: string): Promise<void> {
-    try {
-      await fs.unlink(this.rulesFilePath(cwd));
-      ui.success(
-        `${UI_MESSAGES.UNINSTALL_REMOVED_FILE_PREFIX}${CONTINUE_RULES_FILENAME}`,
-      );
-    } catch {
-      // Best-effort removal — file may not exist.
-      return;
-    }
+    if (!(await removeFile(this.rulesFilePath(cwd)))) return;
+    ui.success(
+      `${UI_MESSAGES.UNINSTALL_REMOVED_FILE_PREFIX}${CONTINUE_RULES_FILENAME}`,
+    );
 
     try {
       await fs.rmdir(this.rulesDir(cwd));

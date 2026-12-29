@@ -49,6 +49,7 @@ interface PendingTierBBatch {
  *  right after a run that produced zero edges. Tagged only on the genuinely bad outcomes below
  *  (degraded / per-file failure), not the routine start/empty-queue/summary-of-a-clean-run lines. */
 const JSONL_LOG_LEVEL_ERROR = 50;
+const JSONL_LOG_LEVEL_WARN = 40;
 
 /** Tier B's own result shape, before the wrapper merges in Tier C's drain summary (§9d) --
  *  `runTierBBatchCore`/`emptyResult`/`finalizeBatch` only ever know about Tier B's own fields. */
@@ -86,6 +87,9 @@ export interface TierBBatchDeps {
   /** `analyze --escalate-to-lsp --full` (typescript-cli-benchmark.md §5.3/§5.7 item 1) --
    *  pre-populates `tierBQueue` with every currently-tracked file before the batch drains it. */
   full?: boolean;
+  /** `--fallback-ast`: a missing language server is then no error in the log, so `doctor` does not
+   *  fail for it on top of its own check (#770). */
+  fallbackAst?: boolean;
   /** Unseen-certified signatures may keep non-canary sites on their strict result; all other
    *  sites remain on Tier B. Omit to preserve the legacy all-sites Tier B behavior. */
   callResolutionCanary?: CallResolutionTierBCanaryPolicy;
@@ -165,6 +169,9 @@ function resolveCertificationStatus(
   if (decision.status === "rejected") return "rejected";
   return isCertificationDecisionTrusted(decision) ? "trusted" : "rejected";
 }
+
+const degradedLogLevel = ({ fallbackAst }: TierBBatchDeps) =>
+  fallbackAst ? JSONL_LOG_LEVEL_WARN : JSONL_LOG_LEVEL_ERROR;
 
 /**
  * Tier B's own batch logic (D1-D6), unchanged by Slice 4 apart from its name and the one-line
@@ -246,7 +253,7 @@ async function runTierBBatchCore(
   if (outcome.unavailableReason) {
     await appendAnalyzeLogLine(workspaceRoot, {
       event: ANALYZE_EVENTS.TIER_B_DEGRADED,
-      level: JSONL_LOG_LEVEL_ERROR,
+      level: degradedLogLevel(deps),
       reason: outcome.unavailableReason,
       degradedLanguages: outcome.degradedLanguages,
     });
@@ -842,7 +849,7 @@ async function finalizeBatch(
   // edges were just applied above by `applyResolvedEdges`, so the reported count must match.
   await appendAnalyzeLogLine(workspaceRoot, {
     event: ANALYZE_EVENTS.TIER_B_SUMMARY,
-    ...(outcome.unavailableReason ? { level: JSONL_LOG_LEVEL_ERROR } : {}),
+    ...(outcome.unavailableReason ? { level: degradedLogLevel(deps) } : {}),
     headSha,
     filesQueued: args.queued,
     filesDroppedDeleted: args.droppedDeleted,

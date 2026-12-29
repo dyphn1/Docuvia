@@ -160,7 +160,7 @@ const GIT_ARG = {
    *  `resolveHooksDir`'s doc comment for why this matters). */
   GIT_PATH_FLAG: "--git-path",
   /** `push --no-verify` — skips the local `pre-push` hook. `pushRef` is used by
-   *  `KnowledgeGitService.pushQuietly` to push the `knowledge` branch from *inside* a hook
+   *  `KnowledgeGitService.tryPush` to push the `knowledge` branch from *inside* a hook
    *  invocation (`.husky/pre-push`'s Tier B batch runs `sync-knowledge`, which can call
    *  `pushRef`); without this flag that nested push re-triggers `.husky/pre-push`, which runs
    *  `sync-knowledge` again, which pushes again, recursing until the knowledge lock
@@ -1178,11 +1178,17 @@ export class GitLocalProvider implements IGitProvider {
     ref: string,
     timeoutMs?: number,
   ): Promise<void> {
+    // Written out, because a `remote.<name>.fetch` for other branches leaves the local copy as it was.
+    const refspec = `+refs/heads/${ref}:refs/remotes/${remote}/${ref}`;
     try {
-      await this.execFileAsync(GIT_BIN, [GIT_SUBCOMMAND.FETCH, remote, ref], {
-        cwd,
-        ...(timeoutMs !== undefined ? { timeout: timeoutMs } : {}),
-      });
+      await this.execFileAsync(
+        GIT_BIN,
+        [GIT_SUBCOMMAND.FETCH, remote, refspec],
+        {
+          cwd,
+          ...(timeoutMs !== undefined ? { timeout: timeoutMs } : {}),
+        },
+      );
     } catch (err) {
       throw this.wrapNetworkOperationError(
         err,

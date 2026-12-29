@@ -192,8 +192,7 @@ function handleSkillInstallation(cwd: string): void {
       );
     }
   } catch (error) {
-    ui.warn(
-      `Skill installation failed: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    ui.error(`Skill installation failed: ${resolveErrorMessage(error)}`);
+    process.exitCode = 1;
   }
 }

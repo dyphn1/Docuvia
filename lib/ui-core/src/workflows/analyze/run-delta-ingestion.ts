@@ -272,6 +272,18 @@ async function collectChangedDependencyHashes(
   };
 }
 
+/** False when something else is staged: the index then has another version than the commit. */
+function isBlobOf(blobHash: string, content: string): boolean {
+  const bytes = Buffer.from(content, UTF8_ENCODING);
+  return (
+    crypto
+      .createHash(blobHash.length === 64 ? HASH_ALGO_SHA256 : "sha1")
+      .update(`blob ${bytes.length}\0`)
+      .update(bytes)
+      .digest(ENCODING_HEX) === blobHash
+  );
+}
+
 function hashContent(content: string): string {
   return crypto
     .createHash(HASH_ALGO_SHA256)
@@ -286,22 +298,31 @@ async function collectDependentCallerFiles(
   filesToParse: DiscoveredFile[],
 ): Promise<DiscoveredFile[]> {
   const existingPaths = new Set(filesToParse.map(({ file }) => file));
+  const wanted = affectedFilePaths.filter(
+    (file) =>
+      !existingPaths.has(file) &&
+      !pathsToRetire.has(file) &&
+      isDiscoverableSourceFile(file),
+  );
+  if (wanted.length === 0) return [];
+  // The hash that `init` stores too; with another one the file counts as changed later (#783).
+  const blobHashes = await deps.git.listTrackedFilesWithBlobHash(
+    deps.workspaceRoot,
+  );
   const additionalFiles: DiscoveredFile[] = [];
-  for (const file of affectedFilePaths) {
-    if (
-      existingPaths.has(file) ||
-      pathsToRetire.has(file) ||
-      !isDiscoverableSourceFile(file)
-    ) {
-      continue;
-    }
+  for (const file of wanted) {
     const code = await deps.git.readFileAtRef(
       deps.workspaceRoot,
       deps.headSha,
       file,
     );
     if (code === undefined) continue;
-    additionalFiles.push({ file, hash: hashContent(code), code });
+    const blobHash = blobHashes.get(file);
+    const hash =
+      blobHash !== undefined && isBlobOf(blobHash, code)
+        ? blobHash
+        : hashContent(code);
+    additionalFiles.push({ file, hash, code });
   }
   return additionalFiles;
 }
@@ -395,9 +416,7 @@ async function collectFilesToParse(
     // Prefer the git blob sha (matches `FileDiscoveryService`'s own hashing scheme for tracked,
     // clean files); fall back to a content sha256 (mirrors that same service's manual-hash path)
     // for the rare case a just-changed file isn't yet reflected in `listTrackedFilesWithBlobHash`.
-    const hash =
-      blobHashes.get(entry.file) ??
-      crypto.createHash(HASH_ALGO_SHA256).update(content).digest(ENCODING_HEX);
+    const hash = blobHashes.get(entry.file) ?? hashContent(content);
     filesToParse.push({ file: entry.file, hash, code: content });
     changedBytes += sizeBytes;
 

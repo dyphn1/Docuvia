@@ -92,6 +92,8 @@ export class AnalyzeWorkflow {
        *  pre-populates `tierBQueue` with every currently-tracked file before the batch drains it.
        *  Ignored outside `escalateToLsp`. */
       full?: boolean;
+      /** `--fallback-ast`. Ignored outside `escalateToLsp`. */
+      fallbackAst?: boolean;
       force?: boolean;
       /** Tier C's §9f throttling overrides -- folded into the same `--escalate-to-lsp` run
        *  (phase1-decision-integration.md §9d). `llmBaseUrl`/`llmApiKey`/`llmModel` above double as
@@ -669,6 +671,7 @@ function buildTierBOnlyDeps(
   | "llmApiKey"
   | "llmModel"
   | "full"
+  | "fallbackAst"
 > {
   return {
     providerConfig: options?.lspProviderConfig,
@@ -677,6 +680,7 @@ function buildTierBOnlyDeps(
     llmApiKey: options?.llmApiKey,
     llmModel: options?.llmModel,
     full: options?.full,
+    fallbackAst: options?.fallbackAst,
   };
 }
 

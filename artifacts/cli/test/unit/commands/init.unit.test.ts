@@ -1,4 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import fs from "fs";
+import os from "os";
+import path from "path";
 import process from "process";
 import { DEFAULT_HOOKS_CONFIG, docuviaMemory } from "@workspace/contracts";
 import { docuviaApi, probeDocuviaResolvable } from "@workspace/ui-core";
@@ -136,6 +139,24 @@ describe("initCommand", () => {
       expect(said).toContain(command);
     },
   );
+
+  // TDD-SOURCE: issue #774 a skill installation that failed still ended with exit code 0
+  it("[error-handling] fails when the skills cannot be installed", async () => {
+    mockInit.mockResolvedValue({ message: "ok" } as never);
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-init-skills-"));
+    fs.mkdirSync(path.join(cwd, ".claude"));
+    fs.writeFileSync(path.join(cwd, ".claude", "skills"), "a file");
+    try {
+      await initCommand(cwd, "", false, true);
+    } finally {
+      fs.rmSync(cwd, { recursive: true, force: true });
+    }
+    expect(vi.mocked(ui.error).mock.calls.flat().join()).toContain(
+      "Skill installation failed",
+    );
+    expect(process.exitCode).toBe(1);
+    process.exitCode = undefined;
+  });
 
   it("should initialize docuvia non-interactively via docuviaApi.init, scoping memory to a fresh UUID and cleaning it up afterwards", async () => {
     mockInit.mockImplementation(async (scopeId) => {

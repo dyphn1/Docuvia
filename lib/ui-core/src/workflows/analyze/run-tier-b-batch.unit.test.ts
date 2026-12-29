@@ -2283,6 +2283,44 @@ describe("runTierBBatch() -- edge application, pending finalize staging (ยง8d, ย
     fs.rmSync(workspaceRoot, { recursive: true, force: true });
   });
 
+  // TDD-SOURCE: issue #770 `doctor` failed for good after a run with `--fallback-ast`
+  it("[state-diff] logs a missing language server as a warning when --fallback-ast allows it", async () => {
+    const workspaceRoot = await makeWorkspace();
+    const { store } = makeStore(["a.ts#foo"]);
+    appendTierBQueueEntries(store, [{ file: "a.ts", commitSha: HEAD_SHA }]);
+    registerProvider(
+      makeProvider(
+        async () => ({ available: false, reason: "binary not resolvable" }),
+        async () => ({
+          edges: [],
+          filesProcessed: [],
+          filesFailed: [],
+          unavailableReason: "binary not resolvable",
+        }),
+      ),
+    );
+
+    const result = await runTierBBatch({
+      workspaceRoot,
+      logger: createMockLogger(),
+      store,
+      git: makeGit(),
+      knowledgeGit: makeKnowledgeGit(),
+      fallbackAst: true,
+    });
+
+    expect(result.degraded).toBe(true);
+    const fs = await import("node:fs");
+    const levels = fs
+      .readFileSync(`${workspaceRoot}/.docuvia/logs/analyze.log`, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line).level)
+      .filter((level) => level !== undefined);
+    expect(levels).toEqual([40, 40]);
+    fs.rmSync(workspaceRoot, { recursive: true, force: true });
+  });
+
   it("degrades honestly when the provider is unavailable: no edges applied, whole toProcess set stays queued", async () => {
     const workspaceRoot = await makeWorkspace();
     const { store, fake } = makeStore(["a.ts#foo"]);

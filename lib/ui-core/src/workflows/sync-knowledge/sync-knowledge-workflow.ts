@@ -83,6 +83,7 @@ export class SyncKnowledgeWorkflow {
       event: SYNC_KNOWLEDGE_EVENTS.SUMMARY,
       status: result.status,
       branchTipSha: result.branchTipSha ?? null,
+      pushError: result.pushError,
     });
 
     return result;

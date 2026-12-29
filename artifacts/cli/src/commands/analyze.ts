@@ -412,6 +412,7 @@ function setupAnalyzeMemory(
   lspProcesses?: number,
   full?: boolean,
   tierCAll?: boolean,
+  fallbackAst?: boolean,
 ): void {
   docuviaMemory.createScope(scopeId);
   docuviaMemory.set(scopeId, MemoryKeys.WORKSPACE_ROOT, cwd);
@@ -426,6 +427,9 @@ function setupAnalyzeMemory(
     docuviaMemory.set(scopeId, MemoryKeys.ESCALATE_TO_LSP, true);
     if (full) {
       docuviaMemory.set(scopeId, MemoryKeys.TIER_B_FULL_RESYNC, true);
+    }
+    if (fallbackAst) {
+      docuviaMemory.set(scopeId, MemoryKeys.TIER_B_FALLBACK_AST, true);
     }
     if (tierCAll) {
       docuviaMemory.set(scopeId, MemoryKeys.TIER_C_DRAIN_ALL, true);
@@ -803,6 +807,7 @@ async function runStandardAnalyze(
     options.lspProcesses,
     options.full,
     options.tierCAll,
+    options.fallbackAst,
   );
 
   try {

@@ -7,6 +7,7 @@ import {
   TOKENS,
   DocuviaError,
   ErrorCodes,
+  isDiscoverableSourceFile,
   type IGraphStore,
   type ILogger,
 } from "@workspace/contracts";
@@ -28,6 +29,7 @@ import {
   type InitResult,
 } from "./init-result.js";
 import { resolveDbPath } from "../../utils/resolve-db-path.js";
+import { listDirtyFiles } from "../../utils/resolve-dirty-worktree.js";
 import { listMissingSubmodules } from "../../utils/list-missing-submodules.js";
 import {
   packCurrentGraphOntoKnowledgeBranch,
@@ -146,7 +148,10 @@ export class InitWorkflow {
           event: INIT_EVENTS.ALREADY_INITIALIZED,
           workspaceRoot,
         });
-        return buildSkippedInitResult();
+        const dirtyFiles = await listDirtyFiles(workspaceRoot);
+        return buildSkippedInitResult(
+          dirtyFiles.filter(isDiscoverableSourceFile).length,
+        );
       }
 
       // 2. Idempotent project-row seed (schema readiness already guaranteed by openStore()).

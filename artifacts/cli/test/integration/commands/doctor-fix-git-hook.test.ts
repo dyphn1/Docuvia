@@ -115,4 +115,63 @@ describe("Command: docuvia doctor --fix repairs a duplicate-block post-commit ho
     expect(doctorAfterOutput).not.toContain("Duplicate hook blocks detected");
     expect(doctorAfterOutput).not.toContain("legacy `docuvia snapshot`");
   }, 90000);
+
+  it("[data-consistency] keeps the lines of the user, inside and after a block", async () => {
+    const prePush = hookPath.replace(/post-commit$/, "pre-push");
+    const edited = GitConstants.POST_COMMIT_HOOK_CONTENT.replace(
+      "  mkdir -p",
+      "  echo extra\n  mkdir -p",
+    );
+    writeFileSync(hookPath, edited + GitConstants.POST_COMMIT_HOOK_CONTENT);
+    writeFileSync(
+      prePush,
+      GitConstants.NPX_ONLY_PRE_PUSH_HOOK_CONTENT.repeat(2) + "echo mine",
+    );
+    await sandbox.runCli(["doctor", "--fix"], { reject: false });
+    expect(readFileSync(hookPath, "utf8")).toBe(edited);
+    expect(readFileSync(prePush, "utf8")).toBe(
+      `echo mine\n${GitConstants.PRE_PUSH_HOOK_CONTENT}`,
+    );
+
+    // An edited block is not doubled either.
+    const other = edited.replace(
+      "docuvia analyze; ",
+      "docuvia analyze; echo x; ",
+    );
+    writeFileSync(hookPath, other);
+    writeFileSync(prePush, GitConstants.PRE_PUSH_HOOK_CONTENT.repeat(2));
+    await sandbox.runCli(["init", "--platform="]);
+    expect(readFileSync(hookPath, "utf8")).toBe(other);
+    expect(readFileSync(prePush, "utf8")).toBe(
+      GitConstants.PRE_PUSH_HOOK_CONTENT,
+    );
+  }, 90000);
+
+  // TDD-SOURCE: issue #773 a doubled hook with Windows line endings was reported as healthy
+  it.each([
+    ["Duplicate hook blocks", 2],
+    ["Windows line endings", 1],
+  ])(
+    "[state-transition] finds and repairs a CRLF hook: %s",
+    async (message, times) => {
+      const crlf = GitConstants.POST_COMMIT_HOOK_CONTENT.replaceAll(
+        "\n",
+        "\r\n",
+      );
+      writeFileSync(hookPath, crlf.repeat(times));
+      const doctor = async (...args: string[]) => {
+        const { stdout, stderr } = await sandbox.runCli(["doctor", ...args], {
+          reject: false,
+        });
+        return stdout + stderr;
+      };
+
+      expect(await doctor("--fix")).toContain(message);
+      expect(readFileSync(hookPath, "utf8")).toBe(
+        GitConstants.POST_COMMIT_HOOK_CONTENT,
+      );
+      expect(await doctor()).not.toContain(message);
+    },
+    90000,
+  );
 });

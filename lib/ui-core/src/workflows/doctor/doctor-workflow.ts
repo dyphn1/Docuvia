@@ -18,6 +18,9 @@ import {
 } from "@workspace/contracts";
 import {
   GitConstants,
+  hasCrlfHookBlock,
+  hasDuplicatePostCommitBlock,
+  hasDuplicatePrePushBlock,
   CLAUDE_HOOKS_DIR,
   CURSOR_HOOKS_DIR,
   DOCUVIA_HOOK_JS_FILENAME,
@@ -112,6 +115,12 @@ async function realFolder(folder: string): Promise<string> {
     return path.resolve(folder);
   }
 }
+
+const CRLF_HOOK_RESULT: DiagnosticResult = {
+  status: DiagnosticStatus.FAIL,
+  message: DOCTOR_MESSAGES.HOOK_CRLF,
+  suggestion: DOCTOR_MESSAGES.GIT_HOOK_LEGACY_ONLY_SUGGESTION,
+};
 
 export class DoctorWorkflow {
   constructor(
@@ -350,22 +359,24 @@ export class DoctorWorkflow {
 
     try {
       const git = docuviaFactory.resolve(TOKENS.GitProvider);
-      const hook = await git.readHookFile(
-        this.workspaceRoot,
-        GitConstants.POST_COMMIT_HOOK_NAME,
-      );
-      const hasCurrent = !!hook?.includes(GitConstants.POST_COMMIT_HOOK_MARKER);
-      const hasLegacy = !!hook?.includes(
+      const hook =
+        (await git.readHookFile(
+          this.workspaceRoot,
+          GitConstants.POST_COMMIT_HOOK_NAME,
+        )) ?? "";
+      const hasCurrent = hook.includes(GitConstants.POST_COMMIT_HOOK_MARKER);
+      const hasLegacy = hook.includes(
         GitConstants.LEGACY_POST_COMMIT_HOOK_MARKER,
       );
       // Issue #48: a hook that already runs `docuvia analyze` but predates the `--flush-staged-l3`
       // step (#42's commit-l3-write) would silently never flush staged agent-authored L3 decisions.
-      const hasFlushMarker = !!hook?.includes(
+      const hasFlushMarker = hook.includes(
         GitConstants.POST_COMMIT_FLUSH_L3_MARKER,
       );
 
       let result = await this.classifyGitHookState(
         git,
+        hook,
         hasCurrent,
         hasLegacy,
         hasFlushMarker,
@@ -373,8 +384,7 @@ export class DoctorWorkflow {
       result = await this.repairGitHookIfRequested(
         fix,
         result,
-        hasCurrent,
-        hasLegacy,
+        hook,
         hasFlushMarker,
       );
 
@@ -427,15 +437,15 @@ export class DoctorWorkflow {
   private async repairGitHookIfRequested(
     fix: boolean,
     result: DiagnosticResult,
-    hasCurrent: boolean,
-    hasLegacy: boolean,
+    hook: string,
     hasFlushMarker: boolean,
   ): Promise<DiagnosticResult> {
     if (!fix) return result;
-    if (hasCurrent && hasLegacy) {
+    if (hasDuplicatePostCommitBlock(hook)) {
       return this.repairDuplicateGitHookIfRequested(result);
     }
-    if (result.status === DiagnosticStatus.FAIL && !hasFlushMarker) {
+    const isStale = !hasFlushMarker || hasCrlfHookBlock(hook);
+    if (result.status === DiagnosticStatus.FAIL && isStale) {
       return this.repairStaleGitHookIfRequested(result);
     }
     return result;
@@ -466,6 +476,7 @@ export class DoctorWorkflow {
    *  the ESLint complexity budget. */
   private async classifyGitHookState(
     git: IGitProvider,
+    hook: string,
     hasCurrent: boolean,
     hasLegacy: boolean,
     hasFlushMarker: boolean,
@@ -476,7 +487,7 @@ export class DoctorWorkflow {
         message: DOCTOR_MESSAGES.GIT_HOOK_NOT_INSTALLED,
       };
     }
-    if (hasCurrent && hasLegacy) {
+    if (hasDuplicatePostCommitBlock(hook)) {
       return {
         status: DiagnosticStatus.FAIL,
         message: DOCTOR_MESSAGES.GIT_HOOK_DUPLICATE,
@@ -500,8 +511,9 @@ export class DoctorWorkflow {
       };
     }
 
-    const resolvable = await probeDocuviaResolvable(this.workspaceRoot);
-    if (!resolvable) {
+    if (hasCrlfHookBlock(hook)) return CRLF_HOOK_RESULT;
+
+    if (!(await this.canHookFindDocuvia(hook))) {
       return {
         status: DiagnosticStatus.FAIL,
         message: DOCTOR_MESSAGES.GIT_HOOK_NOT_RESOLVABLE,
@@ -516,6 +528,13 @@ export class DoctorWorkflow {
         path.join(hooksDir, GitConstants.POST_COMMIT_HOOK_NAME),
       ),
     };
+  }
+
+  /** Hooks of earlier versions only look where `npx` does. */
+  private canHookFindDocuvia(hook: string): Promise<boolean> {
+    return probeDocuviaResolvable(this.workspaceRoot, {
+      onPath: hook.includes(GitConstants.HOOK_LOOKS_ON_PATH_MARKER),
+    });
   }
 
   /** The result stays a failure with a note, because it was one when it was checked. */
@@ -547,31 +566,31 @@ export class DoctorWorkflow {
 
     try {
       const git = docuviaFactory.resolve(TOKENS.GitProvider);
-      const hook = await git.readHookFile(
-        this.workspaceRoot,
-        GitConstants.PRE_PUSH_HOOK_NAME,
-      );
-      const hasCurrent = !!hook?.includes(GitConstants.PRE_PUSH_HOOK_MARKER);
-      const hasSyncKnowledge = !!hook?.includes(
+      const hook =
+        (await git.readHookFile(
+          this.workspaceRoot,
+          GitConstants.PRE_PUSH_HOOK_NAME,
+        )) ?? "";
+      const hasCurrent = hook.includes(GitConstants.PRE_PUSH_HOOK_MARKER);
+      const hasSyncKnowledge = hook.includes(
         GitConstants.PRE_PUSH_SYNC_KNOWLEDGE_MARKER,
       );
-      const hasEnvGate = !!hook?.includes(
-        GitConstants.PRE_PUSH_ENV_GATE_MARKER,
-      );
+      const hasEnvGate = hook.includes(GitConstants.PRE_PUSH_ENV_GATE_MARKER);
       // Issue #48: a hook that already has the sync-knowledge + env-gate steps but predates the
       // `hooks check` gate (#42's tier-b-c-prepush toggle) would run the whole Tier B/snapshot/
       // sync-knowledge chain even when the user disabled it via `docuvia hooks disable`.
-      const hasHooksCheck = !!hook?.includes(
+      const hasHooksCheck = hook.includes(
         GitConstants.PRE_PUSH_HOOKS_CHECK_MARKER,
       );
       // Issue #196: a hook with the `hooks check` gate but without the failure
       // hint swallows Tier B/C failures with zero push-time visibility.
-      const hasFailureHint = !!hook?.includes(
+      const hasFailureHint = hook.includes(
         GitConstants.PRE_PUSH_FAILURE_HINT_MARKER,
       );
 
       let result = await this.classifyPrePushHookState(
         git,
+        hook,
         hasCurrent,
         hasSyncKnowledge,
         hasEnvGate,
@@ -585,7 +604,9 @@ export class DoctorWorkflow {
         hasSyncKnowledge,
         hasEnvGate,
         hasHooksCheck,
-        hasFailureHint,
+        hasFailureHint &&
+          !hasCrlfHookBlock(hook) &&
+          !hasDuplicatePrePushBlock(hook),
       );
 
       result = await this.requireExecutable(
@@ -610,10 +631,10 @@ export class DoctorWorkflow {
     hasSyncKnowledge: boolean,
     hasEnvGate: boolean,
     hasHooksCheck: boolean,
-    hasFailureHint: boolean,
+    hasLatestSteps: boolean,
   ): Promise<DiagnosticResult> {
     if (!fix || !hasCurrent) return result;
-    if (hasSyncKnowledge && hasEnvGate && hasHooksCheck && hasFailureHint)
+    if (hasSyncKnowledge && hasEnvGate && hasHooksCheck && hasLatestSteps)
       return result;
     return this.repairStalePrePushHookIfRequested(result);
   }
@@ -645,6 +666,7 @@ export class DoctorWorkflow {
    *  under the ESLint complexity budget, mirroring `classifyGitHookState` for post-commit. */
   private async classifyPrePushHookState(
     git: IGitProvider,
+    hook: string,
     hasCurrent: boolean,
     hasSyncKnowledge: boolean,
     hasEnvGate: boolean,
@@ -655,6 +677,13 @@ export class DoctorWorkflow {
       return {
         status: DiagnosticStatus.PASS,
         message: DOCTOR_MESSAGES.PRE_PUSH_HOOK_NOT_INSTALLED,
+      };
+    }
+    if (hasDuplicatePrePushBlock(hook)) {
+      return {
+        status: DiagnosticStatus.FAIL,
+        message: DOCTOR_MESSAGES.PRE_PUSH_HOOK_DUPLICATE,
+        suggestion: DOCTOR_MESSAGES.PRE_PUSH_HOOK_STALE_SUGGESTION,
       };
     }
     if (!hasSyncKnowledge) {
@@ -690,8 +719,9 @@ export class DoctorWorkflow {
       };
     }
 
-    const resolvable = await probeDocuviaResolvable(this.workspaceRoot);
-    if (!resolvable) {
+    if (hasCrlfHookBlock(hook)) return CRLF_HOOK_RESULT;
+
+    if (!(await this.canHookFindDocuvia(hook))) {
       return {
         status: DiagnosticStatus.FAIL,
         message: DOCTOR_MESSAGES.PRE_PUSH_HOOK_NOT_RESOLVABLE,

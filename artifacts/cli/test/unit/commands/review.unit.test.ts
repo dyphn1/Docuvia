@@ -65,10 +65,9 @@ describe("reviewCommand", () => {
 
     expect(mockReview).toHaveBeenCalled();
     expect(spinnerSucceed).toHaveBeenCalled();
-    // Closes docs/cli-test-analysis/review.md #1 — "Files changed: N" was previously unasserted.
-    expect(ui.log).toHaveBeenCalledWith(
-      expect.stringContaining("Files changed: 1"),
-    );
+    const output = vi.mocked(ui.log).mock.calls.flat().join("\n");
+    expect(output.match(/Files changed: 1/g)).toHaveLength(1);
+    expect(output.match(/Risk level: LOW/g)).toHaveLength(1);
   });
 
   it("prints L3 'why' data for an impacted node that carries it", async () => {
@@ -76,7 +75,7 @@ describe("reviewCommand", () => {
       baseRef: "main",
       filesChanged: [{ file: "src/a.ts", status: "modified" }],
       unconfirmedCount: 0,
-      brief: EMPTY_BRIEF,
+      brief: { ...EMPTY_BRIEF, unverified: ["graph is old"] },
       affectedNodes: [
         {
           file: "src/a.ts",
@@ -95,6 +94,11 @@ describe("reviewCommand", () => {
 
     await reviewCommand("main");
 
+    const output = vi.mocked(ui.log).mock.calls.flat().join("\n");
+    expect(output).toMatch(/MEDIUM[\s\S]*1 confirmed dependent/);
+    expect(output.indexOf("graph is old")).toBeGreaterThan(
+      output.indexOf("because reasons"),
+    );
     expect(ui.log).toHaveBeenCalledWith(
       expect.stringContaining("why caller exists"),
     );
@@ -133,7 +137,7 @@ describe("reviewCommand", () => {
       unconfirmedCount: 0,
       affectedNodes: [],
       riskLevel: "LOW",
-      analysis: "",
+      analysis: "Base: main\nFiles changed: 0\nRisk level: LOW",
       brief: {
         ...EMPTY_BRIEF,
         asked: [`Keep it ${clear}`],
@@ -190,7 +194,7 @@ describe("reviewCommand", () => {
       unconfirmedCount: 0,
       affectedNodes: [],
       riskLevel: "LOW",
-      analysis: "",
+      analysis: "Base: main\nFiles changed: 0\nRisk level: LOW",
       brief: {
         ...EMPTY_BRIEF,
         decisions: [
@@ -213,15 +217,14 @@ describe("reviewCommand", () => {
     await reviewCommand("main");
 
     const printed = vi.mocked(ui.log).mock.calls.map(([line]) => line);
-    expect(printed.slice(1, printed.indexOf("Files changed: 0") + 2)).toEqual([
+    expect(printed.slice(1, 5)).toEqual([
       "Stop supporting Node 20?",
       "  Node 20 users",
       "  package.json:3 (head) >=22",
       "  Still says otherwise: README.md:9 Node 20+",
-      "  the graph is old",
-      "",
-      "Files changed: 0",
-      "Risk level: LOW",
     ]);
+    expect(printed.join("\n")).toMatch(
+      /Risk level: LOW[\s\S]*the graph is old/,
+    );
   });
 });

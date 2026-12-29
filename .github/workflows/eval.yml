@@ -77,8 +77,8 @@ jobs:
           fi
 
       # Posting is informational; the preceding eval step is the blocking correctness gate.
-      # A fresh comment is used rather than --edit-last because other jobs also comment as
-      # github-actions[bot], and editing "the last one" could clobber an unrelated review.
+      # The earlier comment is found by its marker, not with --edit-last, because other jobs
+      # also comment as github-actions[bot].
       - name: Post summary to PR
         if: always() && github.event_name == 'pull_request'
         continue-on-error: true
@@ -96,4 +96,13 @@ jobs:
             exit 0
           fi
           echo "Posting $summary to PR #$PR_NUMBER"
-          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$summary"
+          marker='<!-- docuvia:impact-honesty -->'
+          { echo "$marker"; cat "$summary"; } > "$RUNNER_TEMP/comment.md"
+          previous="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | sed -n 1p)"
+          if [ -n "$previous" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$previous" \
+              -F "body=@$RUNNER_TEMP/comment.md" --silent
+          else
+            gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/comment.md"
+          fi

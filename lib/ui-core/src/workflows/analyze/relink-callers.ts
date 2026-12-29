@@ -67,17 +67,17 @@ export function rememberCallers(
  * has no nodes for them; store what each answer depends on when that shows up.
  */
 export function rememberDeclarations(
-  {
-    store,
-    projectId,
-    readVersions,
-  }: Pick<RelinkOptions, "store" | "projectId" | "readVersions">,
+  { store, projectId, readVersions, isInterrupted }: RelinkOptions,
   files: readonly string[],
 ): () => Promise<void> {
   const { graph } = store;
   if (!graph.forgetLspCalls) return async () => {};
+  // After an interrupted update the graph may have the new functions already.
   const before = new Map(
-    files.map((file) => [file, declarationsOf(store, file)]),
+    files.map((file) => [
+      file,
+      isInterrupted ? new Map() : declarationsOf(store, file),
+    ]),
   );
   const callers = new Set(files.flatMap((file) => usersOf(store, file)));
   return async () => {
@@ -139,15 +139,28 @@ function usersOf(store: IGraphStore, file: string): string[] {
   );
 }
 
-/** The types, variables and imports of a Go file. gofmt ends a function with `}` in column 0; text
- *  that it did not format can only make a change look larger than it is. */
+const GO_DECLARATION = /^(func|type|var|const|import)\b/;
+
+/**
+ * The types, variables and imports of a Go file, without its functions and comments. Relies on
+ * gofmt, which puts the end of a function in column 0. A new declaration in column 0 also ends one,
+ * so other text can only make a change look larger than it is.
+ */
 export function outsideOfGoFunctions(text: string): string {
-  return text
-    .replaceAll("\r\n", "\n")
-    .replace(/^func [^\n]*\}$|^func [\s\S]*?^\}/gm, "")
-    .replace(/^\s*\/\/.*$/gm, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  const outside: string[] = [];
+  let isInFunction = false;
+  for (const line of text.split(/\r?\n/)) {
+    const code = line.replace(/\/\/.*$/, "").trimEnd();
+    if (isInFunction && !GO_DECLARATION.test(code)) {
+      // `) int {` ends a signature over several lines, and the body follows.
+      isInFunction = !/^[})]/.test(code) || code.endsWith("{");
+      continue;
+    }
+    // Without `{`, `(` or `,` at its end, the function is complete on this line.
+    isInFunction = code.startsWith("func ") && /[{(,]$/.test(code);
+    if (!code.startsWith("func ") && code !== "") outside.push(code);
+  }
+  return outside.join("\n");
 }
 
 function goPackagesOf(store: IGraphStore, files: readonly string[]): string[] {

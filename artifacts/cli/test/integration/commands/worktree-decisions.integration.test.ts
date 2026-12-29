@@ -1,5 +1,6 @@
 import { appendFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SUBPROCESS_TEST_TIMEOUT_MS } from "@workspace/contracts/testing/timeouts";
 import { TestSandbox } from "../../support/sandbox.js";
@@ -90,6 +91,38 @@ describe("decisions of a Git worktree (#790)", () => {
       await sandbox.runCli(["analyze"], inWorktree);
       await sandbox.runCli(["analyze", "--flush-staged-l3"], inWorktree);
       expect(await query("Topaz", inWorktree)).toContain("Topaz waits");
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[boundary] a decision of a branch that is not merged shows up with the merge, not before",
+    async () => {
+      await writeFile(resolve(worktree, "src/b.ts"), "export const b = 1;\n");
+      await sandbox.runGit(["-C", "wt", "add", "-A"]);
+      await sandbox.runGit(["-C", "wt", "commit", "-qm", "b", "--no-verify"]);
+      await record("Violet newer", inWorktree);
+      expect(await query("Violet", inWorktree)).toContain("Violet newer");
+      expect(await query("Violet")).not.toContain("Violet newer");
+      await sandbox.runGit(["merge", "-q", "--no-verify", "feature"]);
+      expect(await query("Violet")).toContain("Violet newer");
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[error-handling] a query does not wait for another command that writes",
+    async () => {
+      await record("Quartz stays");
+      await record("Sapphire goes", inWorktree);
+      const db = new Database(resolve(sandbox.dir, ".docuvia/local.db"));
+      db.exec("BEGIN IMMEDIATE");
+      const start = Date.now();
+      expect(await query("Quartz")).toContain("Quartz stays");
+      expect(Date.now() - start).toBeLessThan(8_000);
+      db.exec("ROLLBACK");
+      db.close();
+      expect(await query("Sapphire")).toContain("Sapphire goes");
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );

@@ -139,6 +139,12 @@ export interface IGitProvider {
     ref: string,
     filePath: string,
   ): Promise<string | undefined>;
+  /** The same for many files with one call of git; those that do not exist are left out. */
+  readFilesAtRef?(
+    cwd: string,
+    ref: string,
+    filePaths: readonly string[],
+  ): Promise<Map<string, string>>;
   /**
    * Names of the files directly inside `dirPath` at `ref` (`git ls-tree --name-only <ref> --
    * <dirPath>/`, full repo-relative posix paths, not basenames), or `[]` if `ref`/`dirPath`

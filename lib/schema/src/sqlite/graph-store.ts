@@ -302,6 +302,22 @@ export class GraphStore implements IGraphStore {
     return this.db.transaction(fn).immediate();
   }
 
+  tryTransaction(fn: () => void): boolean {
+    const setTimeout = (ms: number) =>
+      this.db.pragma(`${SqlitePragmaNames.BUSY_TIMEOUT} = ${ms}`);
+    setTimeout(0);
+    try {
+      this.db.transaction(fn).immediate();
+      return true;
+    } catch (err) {
+      if (String((err as { code?: unknown }).code).startsWith("SQLITE_BUSY"))
+        return false;
+      throw err;
+    } finally {
+      setTimeout(SQLiteConstants.BUSY_TIMEOUT_MS);
+    }
+  }
+
   /**
    * Surgically removes `project_files`/`l2_nodes` (and their `node_links`/`l2_node_l1_tags`) for
    * files no longer present in `activeFiles`, in a single transaction (see `IGraphStore`'s doc

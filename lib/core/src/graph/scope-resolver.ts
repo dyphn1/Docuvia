@@ -4,8 +4,11 @@ import {
 } from "./package-call-resolver.js";
 import {
   hasOwnImportRules,
+  isCFile,
   LanguageImportPaths,
 } from "./language-import-paths.js";
+import { headerTargets } from "./c-header-calls.js";
+import type { ParsedAstFileResult } from "@workspace/contracts";
 import * as path from "path";
 import * as fs from "fs";
 import type { ILogger } from "@workspace/contracts";
@@ -231,6 +234,17 @@ export class ScopeResolver {
     }
   }
 
+  private cTargets = new Map<string, Map<string, string>>();
+
+  public registerHeaderCalls(
+    files: Map<string, ParsedAstFileResult>,
+    index: Parameters<typeof headerTargets>[1],
+  ) {
+    this.cTargets = headerTargets(files, index, (file, include) =>
+      this.resolveModulePath(file, include),
+    );
+  }
+
   public resolveCall(
     sourceFilePath: string,
     callName: string,
@@ -246,6 +260,10 @@ export class ScopeResolver {
       return { targetFile: normalizedSource, targetSymbol: callName };
     }
 
+    if (isCFile(normalizedSource)) {
+      const targetFile = this.cTargets.get(normalizedSource)?.get(callName);
+      if (targetFile) return { targetFile, targetSymbol: callName };
+    }
     return this.resolveImport(normalizedSource, callName);
   }
 

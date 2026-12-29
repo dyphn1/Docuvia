@@ -18,6 +18,8 @@ export const ANALYZE_MESSAGES = {
    *  instead (`isNodeKeyFormatStale`). */
   NODE_KEY_FORMAT_STALE:
     "Knowledge graph predates the current node_key format -- running a full re-ingestion instead of a delta to avoid mixing old and new formats...",
+  C_BINDINGS_MISSING:
+    "Analyzing the whole project once, so that calls between C and C++ files are complete...",
   /** Delta-ingestion's ancestry guard: printed instead of `AUTO_DELTA_INGESTION` when `headSha` is
    *  not a descendant of (nor equal to) `fromSha` in the commit graph -- e.g. `git reset --soft`,
    *  an undone `commit --amend`, or a rebase aborted after `analyze` already ran mid-rebase. Trusting
@@ -172,6 +174,7 @@ export const ANALYZE_EVENTS = {
    *  when a stale/missing `node_key` format stamp forces a full re-ingestion in place of the
    *  delta this run would otherwise have performed. */
   DELTA_NODE_KEY_FORMAT_STALE: "analyze.delta.node_key_format_stale",
+  DELTA_C_BINDINGS_MISSING: "analyze.delta.c_bindings_missing",
   /** Delta-ingestion's ancestry guard (`isAncestor`) -- logged instead of `DELTA_START` when
    *  `headSha` is not a descendant of `fromSha`, forcing a full re-ingestion in place of the delta
    *  this run would otherwise have performed (see `ANALYZE_MESSAGES.HEAD_NOT_DESCENDANT_OF_LAST_INGESTED`). */

@@ -26,7 +26,11 @@ describe("GraphPersisterService", () => {
         findNodeByName: vi.fn(),
         withFtsSyncSuspended: vi.fn().mockImplementation((fn: any) => fn()),
       },
-      files: { upsertFile: vi.fn() },
+      files: {
+        upsertFile: vi.fn(),
+        getAllHashes: vi.fn().mockReturnValue([]),
+      },
+      meta: { get: vi.fn(), set: vi.fn() },
       // Issue #11 plan A, Slice 3: persistFileAndSymbolNodes' delete-then-reinsert step for
       // ast_call_sites now runs alongside deleteNodesForPath for every persisted file.
       callSites: {

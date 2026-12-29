@@ -784,6 +784,8 @@ export class HydrationService implements IHydrationService {
       snapshot.sourceSha,
     );
     store.callSiteResolutions?.invalidateAll(projectId);
+    // It describes the graph that this snapshot replaces.
+    store.meta.delete?.(GitConstants.META_KEY_C_BINDINGS_PREFIX + projectId);
     this.restoreSnapshotCallSites(store, projectId, metadata, callSites);
     const loaded = store.graph.bulkLoadGraph({ projectId, nodes, edges });
     this.restoreSnapshotCallResolutions(

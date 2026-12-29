@@ -105,7 +105,21 @@ function getNodeName(node: Node): string {
 }
 
 function resolveDeclaratorNestedName(node: Node): Node | null | undefined {
-  return node.childForFieldName("declarator")?.childForFieldName("declarator");
+  // GRPH-006: free functions use identifier, inline methods field_identifier,
+  // and out-of-line methods qualified_identifier. Return pointers and references
+  // can wrap all three, so the query captures definitions before checking names.
+  let declarator = node.childForFieldName("declarator");
+  if (node.type === LanguageNodeTypes.FUNCTION_DEFINITION) {
+    while (
+      declarator &&
+      declarator.type !== LanguageNodeTypes.FUNCTION_DECLARATOR
+    ) {
+      declarator =
+        declarator.childForFieldName("declarator") ??
+        declarator.firstNamedChild;
+    }
+  }
+  return declarator?.childForFieldName("declarator");
 }
 
 function callableNameFromDeclaration(node: Node): CallableName | undefined {
@@ -163,10 +177,17 @@ export function resolveCallableName(node: Node): string {
 export function findEnclosingContainerName(
   node: Node,
   containerIds: ReadonlySet<number>,
+  names?: Map<number, string>,
 ): string {
   let current = node.parent;
   while (current) {
-    if (containerIds.has(current.id)) return getNodeName(current);
+    if (containerIds.has(current.id)) {
+      const cached = names?.get(current.id);
+      if (cached !== undefined) return cached;
+      const name = getNodeName(current);
+      names?.set(current.id, name);
+      return name;
+    }
     current = current.parent;
   }
   return AstMessages.ANONYMOUS_NAME;
@@ -212,8 +233,7 @@ function resolveGoReceiverContainerName(node: Node): string | undefined {
  * use the innermost scope, matching the index's single-level containment rule.
  */
 function resolveCppQualifiedContainerName(node: Node): string | undefined {
-  const declarator = node.childForFieldName("declarator");
-  const inner = declarator?.childForFieldName("declarator");
+  const inner = resolveDeclaratorNestedName(node);
   if (inner?.type !== AstNodeTypes.QUALIFIED_IDENTIFIER) return undefined;
   const scope = inner.childForFieldName("scope");
   if (!scope) return undefined;
@@ -297,8 +317,17 @@ export function collectFunctionNodes(
   classNodes: Node[],
 ): Node[] {
   const classIds = new Set(classNodes.map((node) => node.id));
-  const functionNodes = provider.extractFunctions(tree.rootNode);
-  for (const node of functionNodes) {
+  const functionNodes: Node[] = [];
+  for (const node of provider.extractFunctions(tree.rootNode)) {
+    const { name, nameNode } = callableName(node);
+    // The C grammar can read a C++ namespace or class in a .h as a function
+    // definition with no function declarator. Keep anonymous callbacks elsewhere.
+    if (
+      node.type === LanguageNodeTypes.FUNCTION_DEFINITION &&
+      (!nameNode || nameNode.isMissing || !name)
+    )
+      continue;
+    functionNodes.push(node);
     const container = findEnclosingContainerName(node, classIds);
     // The anonymous sentinel means top-level here. Persisting it as a real container would
     // incorrectly qualify every top-level function as `file#anonymous.name`.
@@ -307,7 +336,7 @@ export function collectFunctionNodes(
         ? resolveDeferredLanguageContainerName(node)
         : container;
     functions.push({
-      name: callableName(node).name,
+      name,
       startLine: node.startPosition.row,
       endLine: node.endPosition.row,
       declarationSpan: { start: node.startIndex, end: node.endIndex },

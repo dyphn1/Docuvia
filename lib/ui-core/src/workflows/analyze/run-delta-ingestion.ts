@@ -38,7 +38,10 @@ import { runParseAndPersist } from "../init/run-parse-and-persist.js";
 import { appendAnalyzeLogLine } from "./analyze-log-writer.js";
 import { mergeDeltaCallResolution } from "./call-resolution-stats.js";
 import { ANALYZE_EVENTS, ANALYZE_MESSAGES } from "./analyze-messages.js";
-import { isNodeKeyFormatStale } from "./node-key-format-guard.js";
+import {
+  isNodeKeyFormatStale,
+  lacksCBindings,
+} from "./node-key-format-guard.js";
 import { retirePath } from "./path-retirement.js";
 import { runFullIngestion } from "./run-full-ingestion.js";
 import {
@@ -97,6 +100,13 @@ export async function runDeltaIngestion(deps: {
     logger.info(ANALYZE_MESSAGES.NODE_KEY_FORMAT_STALE);
     await appendAnalyzeLogLine(workspaceRoot, {
       event: ANALYZE_EVENTS.DELTA_NODE_KEY_FORMAT_STALE,
+    });
+    return runFullIngestion({ workspaceRoot, logger, store, git });
+  }
+  if (lacksCBindings(store, projectId)) {
+    logger.info(ANALYZE_MESSAGES.C_BINDINGS_MISSING);
+    await appendAnalyzeLogLine(workspaceRoot, {
+      event: ANALYZE_EVENTS.DELTA_C_BINDINGS_MISSING,
     });
     return runFullIngestion({ workspaceRoot, logger, store, git });
   }

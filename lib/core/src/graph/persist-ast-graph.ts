@@ -1,3 +1,4 @@
+import { refreshCCallers, applyCallChanges, BARE } from "./c-header-calls.js";
 import * as path from "path";
 import { PackageCallResolver } from "./package-call-resolver.js";
 import {
@@ -20,7 +21,7 @@ import {
   isSameLanguage,
 } from "@workspace/contracts";
 import { ScopeResolver } from "./scope-resolver.js";
-import { isPythonFile } from "./language-import-paths.js";
+import { isCFile, isPythonFile } from "./language-import-paths.js";
 import { registerIndexedFiles, StoredNames } from "./stored-names.js";
 import { indexSymbolNodes, symbolNamesOf } from "./symbol-names.js";
 import { ANONYMOUS_SYMBOL_NAME } from "../constants/symbols.js";
@@ -138,16 +139,23 @@ export class GraphPersisterService implements IGraphPersister {
       sourceIndexComplete,
     } = input;
 
-    return store.withWriteLock(() =>
-      this.persistLocked(
+    return store.withWriteLock(() => {
+      const batch = refreshCCallers(
+        store,
+        projectId,
+        parsedResults,
+        sourceIndexComplete === true,
+      );
+      return this.persistLocked(
         store,
         workspaceRoot,
         projectId,
         parsedResults,
         tags,
         sourceIndexComplete === true,
-      ),
-    );
+        batch,
+      );
+    });
   }
 
   /**
@@ -165,6 +173,7 @@ export class GraphPersisterService implements IGraphPersister {
     parsedResults: ParsedAstFileResult[],
     tags: string[],
     sourceIndexComplete: boolean,
+    headerFiles: ReturnType<typeof refreshCCallers>,
   ): {
     updatedCount: number;
     callResolution?: CallResolutionStats;
@@ -179,6 +188,8 @@ export class GraphPersisterService implements IGraphPersister {
         sourceIndexComplete ? undefined : this.storedNames,
       );
       this.registerResolverFiles(resolver, parsedResults);
+      resolver.registerHeaderCalls(headerFiles.files, headerFiles.index);
+
       if (!sourceIndexComplete) {
         registerIndexedFiles(store, resolver, parsedResults);
       }
@@ -220,6 +231,7 @@ export class GraphPersisterService implements IGraphPersister {
       });
       // Before linking, which follows what unchanged files pass on from the changed ones (#680).
       this.reattachExternalIncomingLinks(store, externalIncoming);
+      applyCallChanges(store, headerFiles.changes);
       const updatedCount = this.linkParsedResults(
         store,
         resolver,
@@ -230,7 +242,9 @@ export class GraphPersisterService implements IGraphPersister {
         functionNodeRefsByFile,
         this.callsProjectionCallerPolicy,
         callResolutionByFile,
+        headerFiles.index,
       );
+      headerFiles.save?.();
       const strictCallProofExclusions = this.persistStrictCallSiteProofs(
         store,
         projectId,
@@ -601,6 +615,7 @@ export class GraphPersisterService implements IGraphPersister {
     functionNodeRefsByFile: Map<string, FunctionNodeReference[]>,
     callerPolicy: CallsProjectionCallerPolicy,
     callResolutionByFile: Record<string, CallResolutionStats>,
+    evidence: ReturnType<typeof refreshCCallers>["index"],
   ): number {
     let updatedCount = 0;
 
@@ -618,6 +633,7 @@ export class GraphPersisterService implements IGraphPersister {
         functionNodeRefsByFile.get(result.file) ?? [],
         callerPolicy,
         counters,
+        evidence.get(result.file)?.callers,
       );
       if (counters.total > 0) {
         callResolutionByFile[result.file] =
@@ -872,9 +888,15 @@ export class GraphPersisterService implements IGraphPersister {
     functionNodes: readonly FunctionNodeReference[],
     callerPolicy: CallsProjectionCallerPolicy,
     counters: CallResolutionCounters,
+    callers?: [string, string][],
   ): void {
     const sourceSymbols = symbolIdMap.get(result.file);
-
+    const record = recordCCallers(
+      result.file,
+      resolver,
+      functionNodes,
+      callers,
+    );
     for (const call of result.data.calls ?? []) {
       const projectionCaller = this.resolveCallsProjectionCaller(
         callerPolicy,
@@ -884,6 +906,7 @@ export class GraphPersisterService implements IGraphPersister {
         sourceSymbols,
         sourceFileId,
       );
+      record?.(call, projectionCaller.nodeId);
       this.linkSymbolReference(
         store,
         resolver,
@@ -1013,7 +1036,7 @@ export class GraphPersisterService implements IGraphPersister {
     symbolIdMap: Map<string, Map<string, number>>,
   ): void {
     for (const imp of result.data.imports ?? []) {
-      if (!imp.viaReexport) continue;
+      if (!imp.viaReexport && !isCFile(result.file)) continue;
       this.linkReexport(
         store,
         resolver,
@@ -1022,6 +1045,7 @@ export class GraphPersisterService implements IGraphPersister {
         fileIdMap,
         symbolIdMap,
         imp.localName,
+        imp.viaReexport ? LinkTypes.DEPENDS_ON : LinkTypes.IMPORTS,
       );
     }
   }
@@ -1034,8 +1058,12 @@ export class GraphPersisterService implements IGraphPersister {
     fileIdMap: Map<string, number>,
     symbolIdMap: Map<string, Map<string, number>>,
     localName: string,
+    linkType: string,
   ): void {
-    const resolved = resolver.resolveCall(sourceFile, localName);
+    const resolved =
+      linkType === LinkTypes.IMPORTS
+        ? resolver.resolveImport(sourceFile.replace(/\\/g, "/"), localName)
+        : resolver.resolveCall(sourceFile, localName);
     if (!resolved) return;
     const targetNodeId = this.resolveTargetNodeId(
       store,
@@ -1048,7 +1076,7 @@ export class GraphPersisterService implements IGraphPersister {
     store.graph.insertLink({
       sourceNodeId: sourceFileId,
       targetNodeId,
-      linkType: LinkTypes.DEPENDS_ON,
+      linkType,
     });
   }
 
@@ -1440,6 +1468,29 @@ function mayGuessBaseType(
   return (
     !IMPORTS_NAME_A_FILE.test(file) || !resolver.isExternalBinding(file, name)
   );
+}
+
+function recordCCallers(
+  file: string,
+  resolver: ScopeResolver,
+  functions: readonly FunctionNodeReference[],
+  callers?: [string, string][],
+) {
+  if (!callers) return undefined;
+  const keys = new Map(functions.map((fn) => [fn.graphNodeId, fn.nodeKey]));
+  const recorded = new Set<string>();
+  return (call: ParsedAstFileResult["data"]["calls"][number], id: number) => {
+    if (
+      call.calleeKind !== BARE ||
+      resolver.declaresLocal(file, call.targetFunction)
+    )
+      return;
+    const source = keys.get(id) ?? file;
+    const key = JSON.stringify([call.targetFunction, source]);
+    if (recorded.has(key)) return;
+    callers.push([call.targetFunction, source]);
+    recorded.add(key);
+  };
 }
 
 /** Of several functions with the recorded name, the innermost one around the call. */

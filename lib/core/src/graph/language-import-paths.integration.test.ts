@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -18,6 +20,7 @@ import { GraphStore } from "@workspace/schema";
 import { AstWorkerPool } from "../ast/ast-worker-pool.js";
 import { buildParseResponse } from "../ast/ast-worker.js";
 import { CallResolutionHypothesisService } from "../semantic/call-resolution-hypothesis.service.js";
+import { ImpactService } from "../impact/impact.service.js";
 import { LanguageImportPaths } from "./language-import-paths.js";
 import { GraphPersisterService } from "./phase393-graph-persister.js";
 import { ScopeResolver } from "./scope-resolver.js";
@@ -234,21 +237,24 @@ describe("imports of Python, C and C++ (#678)", () => {
 describe("links of imports in the graph (#678)", () => {
   let root: string;
   let store: GraphStore;
-  let projectId: number;
 
   beforeEach(async () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-import-graph-"));
     store = await GraphStore.open({
       dbPath: path.join(root, ".docuvia", "local.db"),
     });
-    projectId = store.projects.insert({ name: "x", repoUrl: "file:///x" }).id;
+    store.projects.insert({ name: "x", repoUrl: "file:///x" });
   });
   afterEach(async () => {
     await store.close();
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  async function persist(sources: Record<string, string>, complete: boolean) {
+  async function persist(
+    sources: Record<string, string>,
+    complete: boolean,
+    graph = store,
+  ) {
     const results: ParsedAstFileResult[] = [];
     for (const [file, code] of Object.entries(sources)) {
       fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
@@ -260,25 +266,26 @@ describe("links of imports in the graph (#678)", () => {
         language: detectLanguageForFile(file)!,
       });
       if (!data) throw new Error(error ?? `no parse data for ${file}`);
-      results.push({ file, hash: `${file}:${code.length}`, data });
+      const hash = createHash("sha256").update(code).digest("hex");
+      results.push({ file, hash, data });
     }
     await new GraphPersisterService(
       new CallResolutionHypothesisService(),
     ).persist({
-      store,
+      store: graph,
       workspaceRoot: root,
-      projectId,
+      projectId: graph.projects.getFirst()!.id,
       parsedResults: results,
       sourceIndexComplete: complete,
       tags: [],
     });
   }
 
-  function links(): string[] {
+  function links(graph = store): string[] {
     const keys = new Map(
-      store.graph.getAllNodes().map(({ id, node_key }) => [id, node_key]),
+      graph.graph.getAllNodes().map(({ id, node_key }) => [id, node_key]),
     );
-    return store.graph
+    return graph.graph
       .getAllLinks()
       .filter(({ link_type: type }) => type !== "contains")
       .map(
@@ -287,6 +294,197 @@ describe("links of imports in the graph (#678)", () => {
       )
       .sort();
   }
+
+  it.each([
+    ["c", "h"],
+    ["cpp", "hpp"],
+  ])("#766 links %s calls through a header", async (ext, header) => {
+    const include = '#include "a.' + header + '"\n';
+    const declaration =
+      ext === "cpp"
+        ? 'extern "C" { int *helper(int x); }'
+        : "int *helper(int x);";
+    await persist(
+      {
+        ["a." + header]: declaration,
+        ["a." + ext]:
+          include +
+          "int *helper(int x){return 0;}\nint other(){return *helper(1);}",
+        ["b." + ext]: include + "int use_it(){return *helper(2);}",
+      },
+      true,
+    );
+    expect(links()).toEqual(
+      expect.arrayContaining([
+        `calls a.${ext}#other -> a.${ext}#helper`,
+        `calls b.${ext}#use_it -> a.${ext}#helper`,
+      ]),
+    );
+  });
+
+  it.each(["static ", ""])(
+    "#766 leaves duplicate %sdefinitions possible",
+    async (prefix) => {
+      const include = '#include "a.h"\n';
+      const definition = prefix + "int helper(void){return 1;}";
+      await persist(
+        {
+          "a.h": "int helper(void);",
+          "a.c": definition + "\nint other(){return helper();}",
+          "d.c": definition,
+          "b.c": include + "int use_it(){return helper();}",
+        },
+        true,
+      );
+      expect(links()).not.toContain("calls b.c#use_it -> a.c#helper");
+      expect(links()).not.toContain("calls b.c#use_it -> d.c#helper");
+      expect(new ImpactService().getBlastRadius(store, "helper")).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: "b.c", edgeSource: "lsp-fallback" }),
+        ]),
+      );
+    },
+  );
+
+  it.each(["b.c", "a.h", "a.c"])(
+    "#766 matches a fresh graph after committing only %s",
+    async (file) => {
+      const include = '#include "a.h"\n';
+      const sources: Record<string, string> = {
+        "a.h": "int helper(void);",
+        "a.c":
+          include +
+          "int helper(void){return 1;}\nint other(){return helper();}",
+        "b.c": include + "int use_it(void){return helper();}",
+      };
+      const git = (...args: string[]) =>
+        execFileSync("git", args, { cwd: root, encoding: "utf8" });
+      git("init", "-q");
+      function commit(changes: Record<string, string>) {
+        for (const [name, text] of Object.entries(changes))
+          fs.writeFileSync(path.join(root, name), text);
+        git("add", "--", ...Object.keys(changes));
+        git(
+          "-c",
+          "user.name=Fixture",
+          "-c",
+          "user.email=fixture@example.com",
+          "-c",
+          "commit.gpgsign=false",
+          "-c",
+          "core.hooksPath=empty-hooks",
+          "commit",
+          "-qm",
+          "fixture",
+        );
+      }
+      commit(sources);
+      await persist(sources, true);
+      expect(links()).toContain("calls b.c#use_it -> a.c#helper");
+      if (file !== "b.c") {
+        const before = links();
+        const caller = store.graph.findNodeIdByNodeKey("b.c#use_it");
+        sources[file] += "\n/* comment */";
+        commit({ [file]: sources[file]! });
+        await persist({ [file]: sources[file]! }, false);
+        expect(links()).toEqual(before);
+        expect(store.graph.findNodeIdByNodeKey("b.c#use_it")).toBe(caller);
+      }
+      sources[file] =
+        file === "a.h"
+          ? "int missing(void);"
+          : file === "a.c"
+            ? include + "int replacement(void){return 1;}"
+            : include + "int changed(void){return helper();}";
+      commit({ [file]: sources[file]! });
+      expect(git("diff", "--name-only", "HEAD^", "HEAD").trim()).toBe(file);
+      await persist({ [file]: sources[file]! }, false);
+      const fresh = await GraphStore.open({
+        dbPath: path.join(root, "fresh.db"),
+      });
+      try {
+        fresh.projects.insert({ name: "fresh", repoUrl: "file:///fresh" });
+        await persist(sources, true, fresh);
+        expect(links()).toEqual(links(fresh));
+        expect(links().filter((line) => line.startsWith("calls "))).toEqual(
+          file === "b.c"
+            ? [
+                "calls a.c#other -> a.c#helper",
+                "calls b.c#changed -> a.c#helper",
+              ]
+            : file === "a.h"
+              ? ["calls a.c#other -> a.c#helper"]
+              : [],
+        );
+      } finally {
+        await fresh.close();
+      }
+    },
+  );
+
+  it("#766 updates header calls without replacing the caller or its other links", async () => {
+    const source =
+      '#include "a.h"\nint local(){return 1;} int use_it(){return local()+helper();}';
+    await persist(
+      {
+        "a.h": "int helper(void);",
+        "a.c": "int helper(void){return 1;}",
+        "b.c": source,
+      },
+      true,
+    );
+    const caller = store.graph.findNodeIdByNodeKey("b.c#use_it");
+    const original = links();
+    expect(original).toContain("calls b.c#use_it -> a.c#helper");
+    await persist({ "a.h": "/* removed */" }, false);
+    expect(links()).toEqual(
+      original.filter((link) => !link.endsWith("a.c#helper")),
+    );
+    expect(store.graph.findNodeIdByNodeKey("b.c#use_it")).toBe(caller);
+    await persist({ "a.h": "int helper(void);" }, false);
+    expect(links()).toEqual(original);
+    await persist({ "a.c": "static int helper(void){return 1;}" }, false);
+    expect(links()).toEqual(
+      original.filter((link) => !link.endsWith("a.c#helper")),
+    );
+    expect(store.graph.findNodeIdByNodeKey("b.c#use_it")).toBe(caller);
+  });
+
+  it("#766 never exports a file-local static function", async () => {
+    await persist(
+      {
+        "a.h": "int helper(void);",
+        "a.c": "static int helper(void){return 1;}",
+        "b.c": '#include "a.h"\nint run(void){return helper();}',
+      },
+      true,
+    );
+    expect(links()).not.toContain("calls b.c#run -> a.c#helper");
+    expect(new ImpactService().getBlastRadius(store, "helper")).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "b.c", edgeSource: "lsp-fallback" }),
+      ]),
+    );
+  });
+
+  it("#766 skips missing definitions, unrelated headers and C++ methods", async () => {
+    await persist(
+      {
+        "a.hpp": 'extern "C" { int missing(); }',
+        "a.cpp": "int helper(){return 1;} int *Foo::method(){return nullptr;}",
+        "b.cpp": '#include "a.hpp"\nint run(){return helper()+missing();}',
+      },
+      true,
+    );
+    expect(links().filter((link) => link.startsWith("calls "))).toEqual([]);
+    expect(
+      new ImpactService().getCallersOfUndefinedName(store, "missing"),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "b.cpp", edgeSource: "lsp-fallback" }),
+      ]),
+    );
+  });
 
   it("[state-diff] keeps calls through a Python package when only the caller is parsed again", async () => {
     const caller =

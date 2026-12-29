@@ -906,3 +906,33 @@ describe("typescript fixture: callee evidence decomposition (issue #192)", () =>
     });
   });
 });
+
+it.each([
+  ["c", "namespace detail {} int *run() {}", ["run"]],
+  [
+    "c",
+    "int normal(int a){return a;} int *run(int a){} int **deep(void){}",
+    ["normal", "run", "deep"],
+  ],
+  [
+    "cpp",
+    'extern "C" int *run(int a){} int &ref(){} int **Foo::deep(){}',
+    ["run", "ref", "Foo.deep"],
+  ],
+] as const)(
+  "#614 indexes %s return declarators",
+  async (language, code, expected) => {
+    const result = await buildParseResponse({
+      taskId: language,
+      filePath: "a." + language,
+      language,
+      code,
+    });
+    expect(result.error).toBeUndefined();
+    expect(
+      result.data?.functions?.map((f) =>
+        [f.containerName, f.name].filter(Boolean).join("."),
+      ),
+    ).toEqual(expected);
+  },
+);

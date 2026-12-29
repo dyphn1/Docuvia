@@ -1,6 +1,8 @@
 import {
   CURRENT_NODE_KEY_FORMAT_VERSION,
+  detectLanguageForFile,
   GitConstants,
+  SUPPORTED_LANGUAGES,
 } from "@workspace/contracts";
 import type { IGraphStore } from "@workspace/contracts";
 
@@ -13,4 +15,17 @@ import type { IGraphStore } from "@workspace/contracts";
 export function isNodeKeyFormatStale(store: IGraphStore): boolean {
   const stamped = store.meta.get(GitConstants.META_KEY_NODE_KEY_FORMAT_VERSION);
   return stamped !== CURRENT_NODE_KEY_FORMAT_VERSION;
+}
+
+/** True for a graph with C or C++ files from an older version or from a snapshot: what the files
+ *  declare is not recorded, so an update would leave the calls between them half old (#766). */
+export function lacksCBindings(store: IGraphStore, projectId: number): boolean {
+  const key = GitConstants.META_KEY_C_BINDINGS_PREFIX + projectId;
+  if (store.meta.get(key) !== undefined) return false;
+  return store.files.getAllHashes().some(({ filePath }) => {
+    const language = detectLanguageForFile(filePath);
+    return (
+      language === SUPPORTED_LANGUAGES.C || language === SUPPORTED_LANGUAGES.CPP
+    );
+  });
 }

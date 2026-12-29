@@ -33,7 +33,10 @@ import {
   DOCTOR_MESSAGES,
   LOG_FILE_EXTENSION,
 } from "./doctor-messages.js";
-import { isTierBCommitCapExceeded } from "../analyze/tier-b-commit-cap.js";
+import {
+  isTierBCommitCapExceeded,
+  readTierBChangedBytes,
+} from "../analyze/tier-b-commit-cap.js";
 import { resolveQueuedLanguages } from "../analyze/tier-b-gate.js";
 import { readTierCQueue } from "../analyze/tier-c-queue.js";
 import { readPendingDecisions } from "../analyze/pending-l3-decisions-store.js";
@@ -913,13 +916,15 @@ export class DoctorWorkflow {
         readonly: true,
       });
 
-      const exceeded = isTierBCommitCapExceeded(store, commitCap);
+      const cap = commitCap ?? GitConstants.DEFAULT_TIER_B_COMMIT_CAP_BYTES;
+      const changed = readTierBChangedBytes(store);
+      const exceeded = isTierBCommitCapExceeded(store, cap);
 
       diagnostics[DOCTOR_DIAGNOSTIC_KEYS.TIER_B_COMMIT_CAP] = {
         status: DiagnosticStatus.PASS,
         message: exceeded
-          ? DOCTOR_MESSAGES.TIER_B_CAP_EXCEEDED
-          : DOCTOR_MESSAGES.TIER_B_CAP_OK,
+          ? DOCTOR_MESSAGES.TIER_B_CAP_EXCEEDED(changed, cap)
+          : DOCTOR_MESSAGES.TIER_B_CAP_OK(changed, cap),
       };
     } catch {
       // db not found/unopenable (already covered by db_found's own FAIL) or a git-command

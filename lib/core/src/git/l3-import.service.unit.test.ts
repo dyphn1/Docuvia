@@ -40,6 +40,7 @@ function makeGitProvider(overrides: Partial<IGitProvider> = {}): IGitProvider {
   return {
     listFilesAtRef: vi.fn().mockResolvedValue([]),
     readFileAtRef: vi.fn().mockResolvedValue(undefined),
+    getHeadSha: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   } as unknown as IGitProvider;
 }
@@ -124,12 +125,12 @@ describe("importL3CardsFromKnowledgeBranch", () => {
     expect(result).toEqual({ cardsFound: 1, imported: 1 });
   });
 
-  it("skips a card whose l2_path doesn't resolve to any known node (the L2 node doesn't exist locally yet)", async () => {
+  it("loads a card without a link when its l2_path doesn't resolve to any known node (#789)", async () => {
     const cardRaw = renderL3Card(
       makeL3Row(),
       "knowledge/src/does-not-exist.ts.md",
     );
-    const importCard = vi.fn();
+    const importCard = vi.fn().mockReturnValue({ id: 1, imported: true });
     const git = makeGitProvider({
       listFilesAtRef: vi.fn().mockResolvedValue(["knowledge/_l3/card-hash.md"]),
       readFileAtRef: vi.fn().mockImplementation((_cwd, _ref, filePath) => {
@@ -152,8 +153,10 @@ describe("importL3CardsFromKnowledgeBranch", () => {
       store,
     );
 
-    expect(importCard).not.toHaveBeenCalled();
-    expect(result).toEqual({ cardsFound: 1, imported: 0 });
+    expect(importCard).toHaveBeenCalledWith(
+      expect.objectContaining({ l2NodeId: null }),
+    );
+    expect(result).toEqual({ cardsFound: 1, imported: 1 });
 
     // The file came back after that snapshot: the decision names it itself.
     findNodeIdByNodeKey.mockReturnValue(7);
@@ -164,9 +167,9 @@ describe("importL3CardsFromKnowledgeBranch", () => {
     );
   });
 
-  it("skips a card whose resolved nodeKey has no matching local l2_node_id yet", async () => {
+  it("loads a card without a link when its nodeKey has no local l2_node_id (#789)", async () => {
     const cardRaw = renderL3Card(makeL3Row(), "knowledge/src/a.ts.md");
-    const importCard = vi.fn();
+    const importCard = vi.fn().mockReturnValue({ id: 1, imported: true });
     const git = makeGitProvider({
       listFilesAtRef: vi.fn().mockResolvedValue(["knowledge/_l3/card-hash.md"]),
       readFileAtRef: vi.fn().mockImplementation((_cwd, _ref, filePath) => {
@@ -191,8 +194,10 @@ describe("importL3CardsFromKnowledgeBranch", () => {
       store,
     );
 
-    expect(importCard).not.toHaveBeenCalled();
-    expect(result).toEqual({ cardsFound: 1, imported: 0 });
+    expect(importCard).toHaveBeenCalledWith(
+      expect.objectContaining({ l2NodeId: null }),
+    );
+    expect(result).toEqual({ cardsFound: 1, imported: 1 });
   });
 
   it("skips a card that fails to parse (malformed content), without throwing", async () => {

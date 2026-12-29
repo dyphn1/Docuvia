@@ -14,7 +14,7 @@ _(This command does not accept any options, arguments, or flags.)_
 
 ## Under the Hood
 
-Nothing is written when the graph is empty, or when the branch already holds the graph of the current commit.
+Nothing is written when the graph is empty, or when the branch already holds the graph of the current commit and the language server analysis has run for that commit. Without that analysis, every run adds a commit, even when its content is the same.
 
 When you run `docuvia snapshot`:
 

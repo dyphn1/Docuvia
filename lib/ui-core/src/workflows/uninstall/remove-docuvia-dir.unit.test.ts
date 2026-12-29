@@ -49,7 +49,7 @@ describe("removeDocuviaDataDir()", () => {
     ];
     fs.mkdirSync(path.join(docuviaDir, "logs"), { recursive: true });
     fs.mkdirSync(path.join(docuviaDir, "tmp"));
-    for (const file of [...own, ...users]) {
+    for (const file of [...own, ...users, ".gitignore"]) {
       fs.writeFileSync(path.join(docuviaDir, file), file);
     }
 
@@ -63,6 +63,8 @@ describe("removeDocuviaDataDir()", () => {
     for (const file of own) {
       expect(fs.existsSync(path.join(docuviaDir, file))).toBe(false);
     }
+    // Or Git offers what stays for a commit.
+    expect(fs.existsSync(path.join(docuviaDir, ".gitignore"))).toBe(true);
   });
 
   // TDD-SOURCE: issue #768 the names are listed, so a new log must not be left behind

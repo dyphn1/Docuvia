@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import fsPromises from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import DatabaseConstructor from "better-sqlite3";
 import type Database from "better-sqlite3";
@@ -75,6 +76,37 @@ function assertValidDbPath(dbPath: string): void {
     );
   }
 }
+function connect({ dbPath, readonly }: GraphStoreOpenOptions): {
+  db: Database.Database;
+  copyDir: string;
+} {
+  if (!readonly) return { db: new DatabaseConstructor(dbPath), copyDir: "" };
+  const copyDir = copyIfFolderIsReadOnly(dbPath);
+  const file = copyDir ? path.join(copyDir, "local.db") : dbPath;
+  const db = new DatabaseConstructor(file, {
+    readonly: true,
+    fileMustExist: true,
+  });
+  return { db, copyDir };
+}
+
+/** SQLite writes next to a database even to read it. Where it cannot, a copy is read (#794). */
+function copyIfFolderIsReadOnly(dbPath: string): string {
+  try {
+    fs.accessSync(path.dirname(dbPath), fs.constants.W_OK);
+    return "";
+  } catch {
+    const copyDir = fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-read-"));
+    for (const suffix of ["", "-wal"]) {
+      if (!fs.existsSync(dbPath + suffix)) continue;
+      const copy = path.join(copyDir, `local.db${suffix}`);
+      fs.copyFileSync(dbPath + suffix, copy);
+      fs.chmodSync(copy, 0o600);
+    }
+    return copyDir;
+  }
+}
+
 /**
  * Cross-process mutex around a fresh database's first bootstrap (WAL-mode switch + migrations)
  * — same shape as git-local-provider.ts's `acquireKnowledgeLock`/`releaseKnowledgeLock`. Needed
@@ -153,7 +185,11 @@ export class GraphStore implements IGraphStore {
   private readonly callSitesRepo: CallSitesRepo;
   private readonly callSiteResolutionsRepo: CallSiteResolutionsRepo;
 
-  private constructor(private readonly db: Database.Database) {
+  private constructor(
+    private readonly db: Database.Database,
+    /** The copy that is read instead, removed on `close()`. */
+    private readonly copyDir = "",
+  ) {
     this.projectsRepo = new ProjectsRepo(db);
     this.filesRepo = new ProjectFilesRepo(db);
     this.tagsRepo = new TagsRepo(db);
@@ -196,12 +232,7 @@ export class GraphStore implements IGraphStore {
         });
 
     try {
-      const db = opts.readonly
-        ? new DatabaseConstructor(opts.dbPath, {
-            readonly: true,
-            fileMustExist: true,
-          })
-        : new DatabaseConstructor(opts.dbPath);
+      const { db, copyDir } = connect(opts);
 
       // WAL pragmas (ADR-032): permit concurrent readers with a single writer.
       // busy_timeout is a connection-level runtime pragma and safe to set even on a readonly
@@ -228,7 +259,7 @@ export class GraphStore implements IGraphStore {
         }
       }
 
-      return new GraphStore(db);
+      return new GraphStore(db, copyDir);
     } catch (err) {
       throw DocuviaError.wrap(
         ErrorCodes.DB_OPEN_FAILED,
@@ -242,6 +273,7 @@ export class GraphStore implements IGraphStore {
 
   async close(): Promise<void> {
     this.db.close();
+    if (this.copyDir) fs.rmSync(this.copyDir, { recursive: true, force: true });
   }
 
   async copyTo(dbPath: string): Promise<void> {

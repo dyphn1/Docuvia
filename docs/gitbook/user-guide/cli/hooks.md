@@ -44,7 +44,7 @@ List every hook and its current status:
 docuvia hooks list
 ```
 
-Opt out of the Tier C agent-authored backfill:
+Turn off the post-commit step that writes staged agent-authored decisions:
 
 ```bash
 docuvia hooks disable commit-l3-write

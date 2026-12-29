@@ -3,6 +3,7 @@ import { promisify } from "util";
 import fs from "fs/promises";
 import path from "path";
 import {
+  GitConstants,
   ChangedFileStatuses,
   DocuviaError,
   ErrorCodes,
@@ -269,6 +270,9 @@ const GIT_PROVIDER_ERROR_MESSAGES = {
  * failure is caught and wrapped as `DocuviaError`. All shell-outs use `execFile` with argument
  * arrays (no shell string interpolation).
  */
+/** Room for over a million commits. */
+const UNMERGED_MAX_BUFFER = 64 * 1024 * 1024;
+
 export class GitLocalProvider implements IGitProvider {
   private readonly hostEnvironment: HostEnvironmentSnapshot;
 
@@ -641,6 +645,38 @@ export class GitLocalProvider implements IGitProvider {
       // branch that hasn't been snapshotted yet), not a fatal error.
       return undefined;
     }
+  }
+
+  public async listUnmergedCommits(cwd: string): Promise<string[]> {
+    const knowledge = GitConstants.KNOWLEDGE_ROOT;
+    const { stdout } = await this.execFileAsync(
+      GIT_BIN,
+      [
+        "rev-list",
+        `--exclude=refs/heads/${knowledge}`,
+        `--exclude=refs/remotes/*/${knowledge}`,
+        "--all",
+        "--not",
+        GIT_HEAD_REF,
+      ],
+      { cwd, maxBuffer: UNMERGED_MAX_BUFFER },
+    );
+    return stdout.split("\n").filter(Boolean);
+  }
+
+  public async listRefsContaining(cwd: string, sha: string): Promise<string[]> {
+    const { stdout } = await this.execFileAsync(
+      GIT_BIN,
+      [
+        "for-each-ref",
+        `--contains=${sha}`,
+        "--format=%(objectname)",
+        "refs/heads",
+        "refs/remotes",
+      ],
+      { cwd },
+    );
+    return stdout.split("\n").filter(Boolean);
   }
 
   public async readFilesAtRef(

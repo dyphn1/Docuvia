@@ -111,7 +111,8 @@ export async function removeDocuviaDataDir(
   );
   const kept = [...foreign, ...staged.map(({ name }) => name)];
   if (kept.length > 0) {
-    await removeAllBut(dirPath, entries, kept);
+    // Without its ignore file, Git would offer what stays for a commit.
+    await removeAllBut(dirPath, entries, [...kept, ".gitignore"]);
     return { removed: false, foreign };
   }
 

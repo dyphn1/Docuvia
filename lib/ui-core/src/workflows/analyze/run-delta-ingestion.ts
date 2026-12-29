@@ -196,6 +196,11 @@ export async function runDeltaIngestion(deps: {
       tierBEntries,
       tierCEntries,
       changedBytes,
+      renames: changedEntries.flatMap(({ status, file, oldFile }) =>
+        status === ChangedFileStatuses.RENAMED && oldFile
+          ? [{ file, oldFile }]
+          : [],
+      ),
     });
     failures = persisted.failures;
     filesParsed = persisted.filesParsed;
@@ -506,6 +511,7 @@ async function persistDelta(
     tierBEntries: TierBQueueEntry[];
     tierCEntries: TierCQueueEntry[];
     changedBytes: number;
+    renames: { file: string; oldFile: string }[];
   },
 ): Promise<{ failures: AstParseFailure[]; filesParsed: number }> {
   const filesToPersist = await prepareDeltaFiles(deps, work);
@@ -520,6 +526,9 @@ async function persistDelta(
     ...work.pathsToRetire,
     ...filesToPersist.map(({ file }) => file),
   ]);
+  for (const { oldFile, file } of work.renames) {
+    deps.store.l3?.renameSourceFile?.(oldFile, file);
+  }
   await retireDeltaPaths(deps, work.pathsToRetire);
   const { failures, callResolutionByFile = {} } = await parseDeltaFiles(
     deps,

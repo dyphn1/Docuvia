@@ -13,6 +13,7 @@ import {
   collectBriefInput,
   type BriefComparison,
 } from "./collect-brief-input.js";
+import { missingDecision } from "./find-recorded-decision.js";
 import { resolveDbPath } from "../../utils/resolve-db-path.js";
 import { ensureHydrated } from "../../utils/ensure-hydrated.js";
 
@@ -177,7 +178,11 @@ export class ReviewWorkflow {
         decisions: brief.decisions.length,
       });
 
-      return { ...result, brief };
+      return {
+        ...result,
+        brief,
+        ...(await missingDecision(git, workspaceRoot, store, comparison)),
+      };
     } finally {
       await store.close();
     }

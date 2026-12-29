@@ -2,6 +2,7 @@ import path from "node:path";
 import type { IGitProvider, IGraphStore, ILogger } from "@workspace/contracts";
 import { createNoopLogger } from "@workspace/contracts";
 import { GitConstants } from "@workspace/contracts";
+import { createDecisionReach } from "./decision-reach.js";
 import { GitMessages } from "./git-constants.js";
 import {
   computeL2GitPathsByNodeKey,
@@ -73,15 +74,14 @@ function findCardNode(
   return undefined;
 }
 
-/** False when it was here already, or belongs to a file that is not in this checkout; then the next
- *  snapshot keeps the card. */
+/** False when it was here already. */
 function importCard(
   store: IGraphStore,
   card: ParsedL3Card,
   nodeKeyByL2Path: ReadonlyMap<string, string>,
 ): boolean {
-  const l2NodeId = findCardNode(store, card, nodeKeyByL2Path);
-  if (!l2NodeId) return false;
+  // Without a node it still can be found by its words, and is linked when its file comes back.
+  const l2NodeId = findCardNode(store, card, nodeKeyByL2Path) ?? null;
   return store.l3.importCard({
     l2NodeId,
     contentHash: card.content_hash,
@@ -114,14 +114,13 @@ async function readCards(
 }
 
 /**
- * The decisions at `knowledgeSha` that local.db does not have and that were made on `headSha` or
- * before it. One of a branch that is not merged stays out, because the branch is shared (#790).
+ * The decisions at `knowledgeSha` that local.db does not have and that were belong to this
+ * version. One of a branch that is not merged stays out, because all worktrees share them (#790).
  */
 export async function readNewDecisions(
   git: IGitProvider,
   cwd: string,
   knowledgeSha: string,
-  headSha: string,
   store: IGraphStore,
 ): Promise<ParsedL3Card[]> {
   const known = new Set([
@@ -140,18 +139,25 @@ export async function readNewDecisions(
   const texts = await readCards(git, cwd, knowledgeSha, missing);
   const cards = [...texts.values()].flatMap((raw) => parseL3Card(raw) ?? []);
 
-  const isReached = new Map<string, boolean>();
-  for (const [commit] of cards.map((card) => card.source_commits)) {
-    if (!commit || isReached.has(commit)) continue;
-    isReached.set(
-      commit,
-      // Git does not know a commit of another clone that was never fetched.
-      await git.isAncestor(cwd, commit, headSha).catch(() => false),
+  return reachedOnly(cards, await createDecisionReach(git, cwd));
+}
+
+const REACH_BATCH = 8;
+
+async function reachedOnly(
+  cards: readonly ParsedL3Card[],
+  isReached: Awaited<ReturnType<typeof createDecisionReach>>,
+): Promise<ParsedL3Card[]> {
+  const reached: ParsedL3Card[] = [];
+  // A few at a time: each unmerged branch takes some calls of Git.
+  for (let i = 0; i < cards.length; i += REACH_BATCH) {
+    const batch = cards.slice(i, i + REACH_BATCH);
+    const answers = await Promise.all(
+      batch.map((card) => isReached(card.source_commits?.[0])),
     );
+    reached.push(...batch.filter((_, index) => answers[index]));
   }
-  return cards.filter(
-    ({ source_commits: [commit] }) => !commit || isReached.get(commit),
-  );
+  return reached;
 }
 
 /** Decisions belong to files, so the graph of the snapshot is not needed to find their place. */
@@ -217,13 +223,12 @@ export async function importL3CardsFromKnowledgeBranch(
     nodeKeyByL2Path.set(l2Path, nodeKey);
   }
 
-  let imported = 0;
-  for (const raw of (
-    await readCards(git, cwd, knowledgeSha, cardPaths)
-  ).values()) {
-    const card = parseL3Card(raw);
-    if (card && importCard(store, card, nodeKeyByL2Path)) imported++;
-  }
+  const texts = await readCards(git, cwd, knowledgeSha, cardPaths);
+  const cards = [...texts.values()].flatMap((raw) => parseL3Card(raw) ?? []);
+  const reached = await reachedOnly(cards, await createDecisionReach(git, cwd));
+  const imported = reached.filter((card) =>
+    importCard(store, card, nodeKeyByL2Path),
+  ).length;
 
   logger.info(GitMessages.IMPORTED_L3_CARDS, {
     cardsFound: cardPaths.length,

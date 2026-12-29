@@ -87,6 +87,16 @@ function projectFile(file) {
     : relative.split(path.sep).join('/');
 }
 
+/** A search in one folder that finds a file of another one, as with a generated copy of the code,
+ *  would mislead: both have the same name, and the graph answers with one of them. */
+function isOutsideSearch(input, found) {
+  const args = input.tool_input || {};
+  const folder = input.tool_name === 'Grep' ? projectFile(args.path) : undefined;
+  if (!folder) return false;
+  const file = (/^<docuvia_context>\s*<l2_module [^>]*\bfile="([^"]*)"/.exec(found) || [])[1];
+  return file !== undefined && file !== folder && !file.startsWith(folder + '/');
+}
+
 function targetOf(input) {
   const args = input.tool_input || {};
   switch (input.tool_name) {
@@ -181,7 +191,7 @@ if (target && !target.startsWith('-') && isEnabled()) {
     // Similar names are a guess, and the search itself finds those better.
     // Only the first element counts: decision texts can contain anything.
     const isMatch = /^<docuvia_context>\s*<l2_module [^>]*match_type="exact"/.test(found);
-    if (isMatch && /<(?:l3_decision|caller) /.test(found) && isNews(input, found)) {
+    if (isMatch && !isOutsideSearch(input, found) && /<(?:l3_decision|caller) /.test(found) && isNews(input, found)) {
       const context =
         found.length > MAX_CONTEXT_LENGTH
           ? found.slice(0, MAX_CONTEXT_LENGTH) + '\n[cut; run docuvia query for the rest]'

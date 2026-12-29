@@ -237,6 +237,27 @@ describe("QueryService", () => {
         ...row,
         projectionCallerNodeKey: callerNodeKey,
       });
+      store.callSiteResolutions.replaceForFile(
+        projectId,
+        row.filePath,
+        [
+          {
+            ...row,
+            resolutionClass: "proven",
+            confidence: null,
+            verificationStatus: "corrected",
+            verifiedTargetNodeKey: targetNodeKey,
+          },
+        ],
+        [{ callSiteKey: row.callSiteKey, callerNodeKey }],
+      );
+      expect(
+        queryService.getContext(store, "run")?.incoming[0]
+          ?.callResolutions?.[0],
+      ).toMatchObject({
+        certainty: "verified by a language server",
+        verificationStatus: "corrected",
+      });
       expect(store.graph.findNodeByName("caller")?.id).toBe(callerId);
     });
 

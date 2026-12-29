@@ -2,6 +2,8 @@
 
 Manage workspace-local quarantines for strict Tier B call-resolution rules. A quarantine suppresses the rule's fast path after a valid Tier B contradiction. Clearing it restores the ordinary path, including the canary; a new contradiction can quarantine the signature again.
 
+When a language server corrects a proven target, the call points to the confirmed replacement and the rule enters quarantine. The original target stays in the evidence.
+
 ## Usage
 
 ```bash

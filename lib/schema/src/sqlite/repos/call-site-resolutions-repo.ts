@@ -1174,7 +1174,7 @@ function quarantineTierBSignature(
      WHERE project_id = ? AND call_site_key = ?`,
   ).run(
     result.targetNodeKey,
-    CallSiteVerificationStatuses.CONTRADICTED,
+    CallSiteVerificationStatuses.CORRECTED,
     result.targetNodeKey,
     projectId,
     current.call_site_key,
@@ -1406,7 +1406,7 @@ function rebuildCallsProjection(
     projectId,
     filePath,
     CallSiteVerificationStatuses.VERIFIED,
-    CallSiteVerificationStatuses.CONTRADICTED,
+    CallSiteVerificationStatuses.CORRECTED,
   );
 }
 
@@ -1457,6 +1457,13 @@ function validateSelectionAndConfidence(
   validateResolutionConfidence(resolution);
 }
 
+function isConfirmedStatus(status: CallSiteVerificationStatus): boolean {
+  return (
+    status === CallSiteVerificationStatuses.VERIFIED ||
+    status === CallSiteVerificationStatuses.CORRECTED
+  );
+}
+
 function validateSelectedTarget(resolution: CallSiteResolutionRecord): void {
   const hasSelectedTarget =
     resolution.selectedTargetNodeKey !== null &&
@@ -1464,8 +1471,9 @@ function validateSelectedTarget(resolution: CallSiteResolutionRecord): void {
   const classRequiresSelection =
     resolution.resolutionClass === CallSiteResolutionClasses.PROVEN ||
     resolution.resolutionClass === CallSiteResolutionClasses.LIKELY;
+  const confirmed = isConfirmedStatus(resolution.verificationStatus);
   const hasVerifiedSelection =
-    resolution.verificationStatus === CallSiteVerificationStatuses.VERIFIED &&
+    confirmed &&
     hasSelectedTarget &&
     resolution.selectedTargetNodeKey === resolution.verifiedTargetNodeKey;
   if (
@@ -1501,7 +1509,17 @@ function validateVerification(resolution: CallSiteResolutionRecord): void {
     Object.values(CallSiteVerificationStatuses),
     "verification status",
   );
-  if (resolution.verificationStatus === "unverified") {
+  if (
+    resolution.verificationStatus === CallSiteVerificationStatuses.CORRECTED &&
+    resolution.selectedTargetNodeKey !== resolution.verifiedTargetNodeKey
+  ) {
+    throw invalidInput(
+      "Corrected calls require matching selected and verified targets",
+    );
+  }
+  if (
+    resolution.verificationStatus === CallSiteVerificationStatuses.UNVERIFIED
+  ) {
     if (resolution.verifiedTargetNodeKey !== null) {
       throw invalidInput(
         "Unverified resolutions cannot have a verified target",

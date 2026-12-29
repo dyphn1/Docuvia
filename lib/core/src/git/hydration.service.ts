@@ -216,6 +216,11 @@ function isValidResolutionVerification(
   ) {
     return false;
   }
+  if (
+    value.verificationStatus === CallSiteVerificationStatuses.CORRECTED &&
+    value.selectedTargetNodeKey !== value.verifiedTargetNodeKey
+  )
+    return false;
   return value.verificationStatus === CallSiteVerificationStatuses.UNVERIFIED
     ? value.verifiedTargetNodeKey === null
     : isNonEmptyString(value.verifiedTargetNodeKey);
@@ -238,7 +243,8 @@ function isValidResolutionSelection(value: Record<string, unknown>): boolean {
   }
   return (
     !hasSelectedTarget ||
-    (value.verificationStatus === CallSiteVerificationStatuses.VERIFIED &&
+    ((value.verificationStatus === CallSiteVerificationStatuses.VERIFIED ||
+      value.verificationStatus === CallSiteVerificationStatuses.CORRECTED) &&
       value.selectedTargetNodeKey === value.verifiedTargetNodeKey)
   );
 }
@@ -366,7 +372,13 @@ function parseCallResolutionsJsonl(
     return undefined;
   }
   if (!rows.every(isSnapshotCallResolutionRow)) return undefined;
-  const typedRows = rows as SnapshotCallResolutionRow[];
+  const typedRows = (rows as SnapshotCallResolutionRow[]).map((row) =>
+    row.verificationStatus === CallSiteVerificationStatuses.CONTRADICTED &&
+    row.selectedTargetNodeKey !== null &&
+    row.selectedTargetNodeKey === row.verifiedTargetNodeKey
+      ? { ...row, verificationStatus: CallSiteVerificationStatuses.CORRECTED }
+      : row,
+  );
   return new Set(typedRows.map((row) => row.callSiteKey)).size ===
     typedRows.length
     ? typedRows

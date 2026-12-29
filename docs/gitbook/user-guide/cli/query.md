@@ -32,6 +32,8 @@ When you run `docuvia query`:
    Each call edge says how sure it is: `found in the code`, `verified by a language server`, or `possible`. Use `--explain-resolution` when the full source and dependency evidence is needed; MCP query accepts the equivalent `explainResolution: true` detail parameter.
 3. **Command Logging**: A structured JSONL log is written to `.docuvia/logs/query.log`.
 
+A language server can confirm the original target (`verified`) or replace a wrong target (`corrected`). Both appear as `verified by a language server`. JSON and prompt output keep the status. A refuted target with no confirmed replacement (`contradicted`) appears as `possible`. An `unverified` call keeps the label for its resolution class.
+
 ## Examples
 
 Find context regarding authentication (human readable):

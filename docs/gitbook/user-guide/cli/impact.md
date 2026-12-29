@@ -41,6 +41,8 @@ A non-empty blast radius at full Tier B coverage, with no target-relevant runtim
 
 Each call has a `certainty`: `found in the code`, `verified by a language server`, or `possible`. `callResolutionBreakdown` counts them as `foundInCode`, `verified` and `possible`. Each blast-radius entry retains its per-site `callResolutions`. Existing `edgeSource` values continue to describe edge origin, such as `lsp-fallback` and `dynamic-candidate`; certainty remains explicit in the call-resolution summary and the separate counts. `riskLevel` counts confirmed dependents only: an entry with an `edgeSource` is a guess, stays listed, and never raises the risk. When only guesses are found, the risk is `UNKNOWN`. `lowerBoundReasons` lists every reason a result is incomplete as `{ code, message }`; `riskNote` is the first one.
 
+A corrected call counts as verified. The language server found a different target and Docuvia now points to it. JSON keeps `verificationStatus: "corrected"`. A refuted target with no confirmed replacement is `contradicted` and counts as possible.
+
 ## The call-site fallback (`edgeSource: "lsp-fallback"`, issue #217)
 
 When a target has **no real caller edge** — nothing pointing at it except its own file's `contains` link — the static edge graph alone is exactly where ScopeResolver's blind spots live (receiver calls on untyped values, dynamically-loaded modules). On that path, `impact` additionally reverse-reads the raw `ast_call_sites` seed table for call sites naming the target symbol, and maps each calling file back to its module node:

@@ -86,7 +86,7 @@ Daniel decided to add `corrected` because `contradicted` was too wide. A languag
 
 A server that finds nothing has refuted nothing. No current writer sets `contradicted`. A correction keeps the original class, observation and rule quarantine. Stale calls remain possible.
 
-Version 1 snapshots use `contradicted` for a correction because older readers discard all call resolutions on an unknown status. Only a proven call can be corrected, so readers recover `corrected` from a proven call whose two target keys are equal.
+Version 1 snapshots used `contradicted` for a correction. Readers recover `corrected` from a proven call whose selected and verified target keys match. Since the 2026-12-30 decision in [STOR-006](../storage/STOR-006-snapshot-version-compatibility.md), call-resolution version 2 writes `corrected` directly. The snapshot and call-site versions stay at 1.
 
 ## Certification gate
 

@@ -27,6 +27,10 @@ export async function snapshotCommand(cwd: string = process.cwd()) {
 
   try {
     const result = await docuviaApi.snapshot(scopeId, logger);
+    if (result.decisionsOnly) {
+      spinner.succeed(UI_MESSAGES.SNAPSHOT_DECISIONS_ONLY);
+      return;
+    }
     if (result.isEmptyGraph) {
       spinner.warn(UI_MESSAGES.SNAPSHOT_EMPTY_GRAPH);
       return;

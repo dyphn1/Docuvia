@@ -581,7 +581,7 @@ describe("SnapshotRendererService.render()", () => {
       snapshotVersion: 1,
       capabilities: {
         callSites: { version: 1 },
-        callResolutions: { version: 1 },
+        callResolutions: { version: 2 },
       },
     };
 
@@ -602,7 +602,7 @@ describe("SnapshotRendererService.render()", () => {
     const resolutionBytes = fs.readFileSync(resolutionsPath, "utf8");
     const expectedResolution = {
       ...callResolutions[0],
-      verificationStatus: "contradicted",
+      verificationStatus: "corrected",
       candidates: [
         {
           targetNodeKey: "src/target.ts#open",

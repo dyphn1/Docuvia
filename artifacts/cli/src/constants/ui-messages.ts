@@ -522,6 +522,7 @@ export const UI_MESSAGES = {
   // Snapshot Command
   SNAPSHOT_HEADER: "Snapshot Knowledge Graph",
   SNAPSHOT_START: "Packing knowledge graph snapshot...",
+  SNAPSHOT_DECISIONS_ONLY: "Kept the newer graph and saved any new decisions.",
   SNAPSHOT_SUCCESS: "Snapshot packed onto the knowledge branch.",
   SNAPSHOT_FAIL: "Snapshot failed: ",
   QUERY_OMITTED: (count: number) =>

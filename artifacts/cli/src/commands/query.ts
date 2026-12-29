@@ -1,3 +1,4 @@
+import { versionedJson } from "../logging/version-warnings.js";
 import { formatCallResolution } from "../utils/format-call-resolution.js";
 import process from "process";
 import crypto from "node:crypto";
@@ -324,7 +325,7 @@ export async function queryCommand(
   if (!result) return;
 
   if (options.format === CLI_OUTPUT_FORMATS.JSON) {
-    ui.log(JSON.stringify(result, null, 2));
+    ui.log(versionedJson(result));
   } else if (options.format === CLI_OUTPUT_FORMATS.PROMPT) {
     ui.log(formatPromptOutput(result));
   } else {

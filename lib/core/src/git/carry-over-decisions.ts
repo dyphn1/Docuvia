@@ -20,16 +20,11 @@ const OWNER_ONLY = 0o600;
  * nowhere else, so they are copied from the last snapshot.
  */
 export async function carryOverDecisions(
-  git: Pick<
-    IGitProvider,
-    "getBranchTipSha" | "listFilesAtRef" | "readFileAtRef"
-  >,
+  git: Pick<IGitProvider, "listFilesAtRef" | "readFileAtRef">,
   cwd: string,
-  branchName: string,
+  tip: string,
   snapshotDir: string,
 ): Promise<void> {
-  const tip = await git.getBranchTipSha(cwd, branchName);
-  if (!tip) return;
   const cards = await git.listFilesAtRef(
     cwd,
     tip,

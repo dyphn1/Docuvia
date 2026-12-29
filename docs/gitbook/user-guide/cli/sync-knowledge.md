@@ -2,6 +2,8 @@
 
 Fetches, merges, and pushes the knowledge branch (`docuvia-knowledge`) across clones to enable team sharing.
 
+If the knowledge branch has a newer snapshot, Docuvia warns you about the sections it skips. Update Docuvia to read them.
+
 ## Usage
 
 ```bash

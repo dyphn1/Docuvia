@@ -1,3 +1,4 @@
+import { versionedJson } from "../logging/version-warnings.js";
 import { formatCallResolution } from "../utils/format-call-resolution.js";
 import process from "process";
 import crypto from "node:crypto";
@@ -293,7 +294,7 @@ export async function impactCommand(
     if (spinner) {
       printHumanResult(result, target, spinner);
     } else {
-      ui.log(JSON.stringify(result, null, 2));
+      ui.log(versionedJson(result));
     }
   } catch (error: unknown) {
     const message = resolveErrorMessage(error);

@@ -4,6 +4,7 @@ import process from "process";
 import pc from "picocolors";
 
 import "./registration.js";
+import { withVersionWarnings } from "./logging/version-warnings.js";
 import { initCommand } from "./commands/init.js";
 import { cleanCommand } from "./commands/clean.js";
 import { statusCommand } from "./commands/status.js";
@@ -452,11 +453,9 @@ async function runCommand(
 
   if (wantsInteractive && !interactiveEligible) reportCannotAsk(command);
 
-  await handler({
-    parser,
-    isInteractive: interactiveEligible,
-    workspaceRoot,
-  });
+  await withVersionWarnings(command, parser, workspaceRoot, () =>
+    handler({ parser, isInteractive: interactiveEligible, workspaceRoot }),
+  );
 }
 
 /** Without what every object inherits, so that `docuvia toString` is an unknown command. */

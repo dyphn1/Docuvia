@@ -145,7 +145,8 @@ export async function measureTree(program, args, options, background, folder) {
     return {
       status: child.exitCode,
       stderr,
-      row: { all, one, seconds: (to - from) / 1000 },
+      // Windows remembers the peak of a process that the samples missed; together is never less.
+      row: { all: Math.max(all, one), one, seconds: (to - from) / 1000 },
     };
   } finally {
     if (!hasSucceeded) stop(tree);

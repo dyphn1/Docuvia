@@ -559,8 +559,8 @@ describe("SnapshotRendererService.render()", () => {
         dependencies: [
           { filePath: "src/target.ts", contentHash: "target-hash" },
         ],
-        verificationStatus: "unverified",
-        verifiedTargetNodeKey: null,
+        verificationStatus: "corrected",
+        verifiedTargetNodeKey: "src/target.ts#open",
         isStale: false,
         candidates: [
           {
@@ -602,6 +602,7 @@ describe("SnapshotRendererService.render()", () => {
     const resolutionBytes = fs.readFileSync(resolutionsPath, "utf8");
     const expectedResolution = {
       ...callResolutions[0],
+      verificationStatus: "contradicted",
       candidates: [
         {
           targetNodeKey: "src/target.ts#open",

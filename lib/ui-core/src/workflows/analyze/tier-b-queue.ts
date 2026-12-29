@@ -1,5 +1,11 @@
-import { GitConstants } from "@workspace/contracts";
-import type { IGraphStore } from "@workspace/contracts";
+import {
+  GitConstants,
+  CallSiteVerificationStatuses,
+} from "@workspace/contracts";
+import type {
+  IGraphStore,
+  CallSiteResolutionRecord,
+} from "@workspace/contracts";
 
 export interface TierBQueueEntry {
   file: string;
@@ -14,6 +20,16 @@ const CALL_RESOLUTION_TIER_B_PRIORITY: Readonly<Record<string, number>> = {
   likely: 1,
   proven: 2,
 };
+
+function callPriority(row: CallSiteResolutionRecord): number {
+  if (
+    row.isStale ||
+    row.verificationStatus === CallSiteVerificationStatuses.CONTRADICTED ||
+    row.verificationStatus === CallSiteVerificationStatuses.CORRECTED
+  )
+    return 0;
+  return CALL_RESOLUTION_TIER_B_PRIORITY[row.resolutionClass] ?? 0;
+}
 
 function isTierBQueueEntry(entry: unknown): entry is TierBQueueEntry {
   if (!entry || typeof entry !== "object") return false;
@@ -58,24 +74,14 @@ export function prioritizeTierBQueueByCallResolution(
       const priority =
         rows.length === 0
           ? 0
-          : rows.reduce((best, row) => {
-              if (row.isStale || row.verificationStatus === "contradicted")
-                return 0;
-              return Math.min(
-                best,
-                CALL_RESOLUTION_TIER_B_PRIORITY[row.resolutionClass] ?? 0,
-              );
-            }, Number.POSITIVE_INFINITY);
+          : rows.reduce(
+              (best, row) => Math.min(best, callPriority(row)),
+              Number.POSITIVE_INFINITY,
+            );
       const signatureKey = [
         ...new Set(
           rows
-            .filter(
-              (row) =>
-                (row.isStale || row.verificationStatus === "contradicted"
-                  ? 0
-                  : (CALL_RESOLUTION_TIER_B_PRIORITY[row.resolutionClass] ??
-                    0)) === priority,
-            )
+            .filter((row) => callPriority(row) === priority)
             .map((row) => row.ruleSignature),
         ),
       ]

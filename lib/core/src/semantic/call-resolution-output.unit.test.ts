@@ -120,6 +120,33 @@ describe("call-resolution output summaries", () => {
     });
   });
 
+  it("[state-diff] trusts only the matching current correction", () => {
+    const row = makeResolution({
+      resolutionClass: "proven",
+      confidence: null,
+      verificationStatus: "corrected",
+      verifiedTargetNodeKey: "src/target.ts#open",
+    });
+    expect(toCallResolutionSummary(row, false)).toMatchObject({
+      certainty: "verified by a language server",
+      verificationStatus: "corrected",
+      evidenceLabel: "tier-b-verified",
+    });
+    expect(
+      toCallResolutionSummary({ ...row, isStale: true }, false).certainty,
+    ).toBe("possible");
+    expect(
+      toCallResolutionSummary({ ...row, verifiedTargetNodeKey: "other" }, false)
+        .certainty,
+    ).toBe("possible");
+    expect(
+      toCallResolutionSummary(
+        { ...row, verificationStatus: "contradicted" },
+        false,
+      ).certainty,
+    ).toBe("possible");
+  });
+
   it("[positive] labels a matching Tier B target as verified", () => {
     expect(
       toCallResolutionSummary(

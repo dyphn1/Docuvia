@@ -32,7 +32,7 @@ This ADR accepts the architecture and engineering defaults below. It does not ce
 4. Ordered candidate alternatives live in a normalized per-site candidate table, not solely in an aggregate edge or an opaque JSON field. Resolution observations are append-only so later LSP evidence cannot erase earlier ScopeResolver, proof or ranking evidence.
 5. Keep resolution class separate from verification status:
    - Class: proven, likely, ambiguous, unresolved, external or unsupported.
-   - Verification: unverified, verified or contradicted.
+   - Verification: unverified, verified, corrected or contradicted. See the amendment below.
    - A verified result records its unique local target separately. It does not rename the original class to verified.
 6. A dependency fingerprint covers the caller and every consulted config, import/re-export, declaration and index input. Any change invalidates dependent sites before stale proven output can be served.
 
@@ -72,6 +72,21 @@ Per-call-site selected resolutions are authoritative. node_links with calls type
 Snapshots keep call-sites.jsonl as raw AST evidence and add a versioned call-resolutions.jsonl capability for class, selected target, confidence, resolver/signature, verification state and target, dependency fingerprint and ordered alternatives. Hydration without that capability reports certainty as unavailable or recomputes it from source. It never fabricates proven from a legacy aggregate edge.
 
 query, impact and MCP label each returned resolution. Since 2026-12-27 the label is one of three words that every output shares: `found in the code` (a static link, proven or without a further check), `verified by a language server`, and `possible` (likely, ambiguous, contradicted or stale). Class and verification stay in the JSON and prompt output of a call site that has a current resolution of its own. likely returns its top target, confidence and up to two alternatives; ambiguous returns at most three ordered candidates. An explicit explain-resolution option exposes full evidence. Impact marks heuristic/provisional contributions separately from verified blast-radius counts.
+
+## Verification status amendment (2026-12-30)
+
+Daniel decided to add `corrected` because `contradicted` was too wide. A language server can disprove the original target and confirm a replacement in the same response.
+
+| Status         | Meaning                                                                                   | Shown as                        |
+| -------------- | ----------------------------------------------------------------------------------------- | ------------------------------- |
+| `unverified`   | No language server has confirmed the target.                                              | By resolution class, as before  |
+| `verified`     | The language server confirmed the target.                                                 | `verified by a language server` |
+| `corrected`    | The proven target was wrong. The call now points to the target the language server found. | `verified by a language server` |
+| `contradicted` | The target was refuted and there is no confirmed replacement.                             | `possible`                      |
+
+A server that finds nothing has refuted nothing. No current writer sets `contradicted`. A correction keeps the original class, observation and rule quarantine. Stale calls remain possible.
+
+Version 1 snapshots use `contradicted` for a correction because older readers discard all call resolutions on an unknown status. Only a proven call can be corrected, so readers recover `corrected` from a proven call whose two target keys are equal.
 
 ## Certification gate
 

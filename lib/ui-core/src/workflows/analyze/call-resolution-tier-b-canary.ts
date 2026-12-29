@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   CALL_SITE_VERIFICATION_POLICY_VERSION,
+  CallSiteVerificationStatuses,
   type CallSiteResolutionRecord,
 } from "@workspace/contracts";
 import {
@@ -96,7 +97,10 @@ function hasProvenTarget(resolution: CallSiteResolutionRecord): boolean {
 
 function hasCurrentVerification(resolution: CallSiteResolutionRecord): boolean {
   return (
-    !resolution.isStale && resolution.verificationStatus !== "contradicted"
+    !resolution.isStale &&
+    resolution.verificationStatus !==
+      CallSiteVerificationStatuses.CONTRADICTED &&
+    resolution.verificationStatus !== CallSiteVerificationStatuses.CORRECTED
   );
 }
 

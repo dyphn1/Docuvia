@@ -49,6 +49,8 @@ When several definitions share the name, `impact` lists unresolved callers as **
 
 The first `docuvia analyze` after an upgrade, or after loading a graph from the knowledge branch, analyzes a project with C or C++ files once as a whole. Later updates read only what changed.
 
+A corrected call counts as verified. The language server found a different target and Docuvia now points to it. JSON keeps `verificationStatus: "corrected"`. A refuted target with no confirmed replacement is `contradicted` and counts as possible.
+
 ## The call-site fallback (`edgeSource: "lsp-fallback"`, issue #217)
 
 When a target has **no real caller edge** — nothing pointing at it except its own file's `contains` link — the static edge graph alone is exactly where ScopeResolver's blind spots live (receiver calls on untyped values, dynamically-loaded modules). On that path, `impact` additionally reverse-reads the raw `ast_call_sites` seed table for call sites naming the target symbol, and maps each calling file back to its module node:

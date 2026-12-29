@@ -137,6 +137,24 @@ describe("Tier B call-resolution canary selection", () => {
     ).toBe(false);
   });
 
+  it("[state-diff] a corrected proof cannot skip Tier B", () => {
+    const resolution = provenResolution();
+    expect(
+      isCertifiedNonCanaryCallSite(
+        {
+          ...resolution,
+          verificationStatus: "corrected",
+          verifiedTargetNodeKey: resolution.selectedTargetNodeKey,
+        },
+        resolution.sourceContentHash,
+        {
+          certification: createTestCertificationDecision(["rule-A"]),
+          canaryRate: 0,
+        },
+      ),
+    ).toBe(false);
+  });
+
   it("[state-diff] a locally quarantined signature loses its certified skip permission", () => {
     const resolution = provenResolution();
     const certification = createTestCertificationDecision(["rule-A"]);

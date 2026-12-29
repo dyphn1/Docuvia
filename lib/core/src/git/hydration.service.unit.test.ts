@@ -548,7 +548,7 @@ describe("HydrationService.hydrate()", () => {
       ruleSignature: "q1:named-import:v1",
       dependencyFingerprint: hash,
       dependencies: [{ filePath: "src/target.ts", contentHash: hash }],
-      verificationStatus: "verified",
+      verificationStatus: "contradicted",
       verifiedTargetNodeKey: "src/target.ts#open",
       isStale: false,
       candidates: [
@@ -582,7 +582,23 @@ describe("HydrationService.hydrate()", () => {
             return Promise.resolve(metadataJson);
           if (filePath === "graph/call-sites.jsonl") return Promise.resolve("");
           if (filePath === "graph/call-resolutions.jsonl") {
-            return Promise.resolve(`${JSON.stringify(resolution)}\n`);
+            return Promise.resolve(
+              [
+                resolution,
+                {
+                  ...resolution,
+                  callSiteKey: `call-site:v1:${"c".repeat(64)}`,
+                  verifiedTargetNodeKey: "other",
+                },
+                {
+                  ...resolution,
+                  callSiteKey: `call-site:v1:${"d".repeat(64)}`,
+                  verificationStatus: "verified",
+                },
+              ]
+                .map((item) => JSON.stringify(item))
+                .join("\n"),
+            );
           }
           return Promise.resolve(undefined);
         }),
@@ -614,7 +630,19 @@ describe("HydrationService.hydrate()", () => {
     await new HydrationService(git).hydrate("/workspace", store);
 
     expect(invalidateAll).toHaveBeenCalledWith(42);
-    expect(replaceForProject).toHaveBeenCalledWith(42, [resolution]);
+    expect(replaceForProject).toHaveBeenCalledWith(42, [
+      { ...resolution, verificationStatus: "corrected" },
+      {
+        ...resolution,
+        callSiteKey: `call-site:v1:${"c".repeat(64)}`,
+        verifiedTargetNodeKey: "other",
+      },
+      {
+        ...resolution,
+        callSiteKey: `call-site:v1:${"d".repeat(64)}`,
+        verificationStatus: "verified",
+      },
+    ]);
     expect(
       meta.values.get(
         `${SNAPSHOT_CALL_RESOLUTIONS_AVAILABILITY_META_KEY_PREFIX}42`,

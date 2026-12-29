@@ -349,7 +349,7 @@ describe("CallSiteResolutionsRepo (SQLite persistence)", () => {
       {
         resolutionClass: "proven",
         selectedTargetNodeKey: "src/observed.ts#run",
-        verificationStatus: "contradicted",
+        verificationStatus: "corrected",
         verifiedTargetNodeKey: "src/observed.ts#run",
       },
     ]);
@@ -1552,7 +1552,7 @@ describe("CallSiteResolutionsRepo (SQLite persistence)", () => {
         // exposes it as ambiguous to scheduling while the selected target follows unique LSP.
         resolutionClass: "proven",
         selectedTargetNodeKey: "src/alternate.ts#run",
-        verificationStatus: "contradicted",
+        verificationStatus: "corrected",
       },
     ]);
     expect(

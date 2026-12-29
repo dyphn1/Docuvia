@@ -1174,7 +1174,7 @@ function quarantineTierBSignature(
      WHERE project_id = ? AND call_site_key = ?`,
   ).run(
     result.targetNodeKey,
-    CallSiteVerificationStatuses.CONTRADICTED,
+    CallSiteVerificationStatuses.CORRECTED,
     result.targetNodeKey,
     projectId,
     current.call_site_key,
@@ -1406,7 +1406,7 @@ function rebuildCallsProjection(
     projectId,
     filePath,
     CallSiteVerificationStatuses.VERIFIED,
-    CallSiteVerificationStatuses.CONTRADICTED,
+    CallSiteVerificationStatuses.CORRECTED,
   );
 }
 
@@ -1501,7 +1501,18 @@ function validateVerification(resolution: CallSiteResolutionRecord): void {
     Object.values(CallSiteVerificationStatuses),
     "verification status",
   );
-  if (resolution.verificationStatus === "unverified") {
+  if (
+    resolution.verificationStatus === CallSiteVerificationStatuses.CORRECTED &&
+    (resolution.resolutionClass !== CallSiteResolutionClasses.PROVEN ||
+      resolution.selectedTargetNodeKey !== resolution.verifiedTargetNodeKey)
+  ) {
+    throw invalidInput(
+      "Corrected calls are proven calls with matching selected and verified targets",
+    );
+  }
+  if (
+    resolution.verificationStatus === CallSiteVerificationStatuses.UNVERIFIED
+  ) {
     if (resolution.verifiedTargetNodeKey !== null) {
       throw invalidInput(
         "Unverified resolutions cannot have a verified target",

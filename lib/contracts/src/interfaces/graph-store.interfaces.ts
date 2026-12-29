@@ -635,6 +635,7 @@ export interface CallSiteVerificationApplyResult {
 export const CallSiteVerificationStatuses = {
   UNVERIFIED: "unverified",
   VERIFIED: "verified",
+  CORRECTED: "corrected",
   CONTRADICTED: "contradicted",
 } as const;
 export type CallSiteVerificationStatus =
@@ -689,7 +690,7 @@ export interface CallSiteResolutionRecord {
   dependencyFingerprint: string;
   dependencies: CallSiteResolutionDependency[];
   verificationStatus: CallSiteVerificationStatus;
-  /** Unique local target observed by Tier B when status is verified or contradicted. */
+  /** Unique local target observed by Tier B for verified or corrected calls. Legacy contradictions may retain a different target. */
   verifiedTargetNodeKey: string | null;
   isStale: boolean;
   candidates: CallSiteResolutionCandidate[];

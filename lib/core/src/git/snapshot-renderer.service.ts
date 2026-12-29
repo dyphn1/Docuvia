@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import {
+  CallSiteVerificationStatuses,
   type ISnapshotRenderer,
   type SnapshotRenderInput,
   type SnapshotRenderResult,
@@ -400,7 +401,12 @@ export class SnapshotRendererService implements ISnapshotRenderer {
             filePath: dependency.filePath,
             contentHash: dependency.contentHash,
           })),
-        verificationStatus: row.verificationStatus,
+        // Docuvia 1.39.10 rejects the entire resolution set on an unknown status.
+        // Version 1 readers recover corrections from the matching target keys.
+        verificationStatus:
+          row.verificationStatus === CallSiteVerificationStatuses.CORRECTED
+            ? CallSiteVerificationStatuses.CONTRADICTED
+            : row.verificationStatus,
         verifiedTargetNodeKey: row.verifiedTargetNodeKey,
         isStale: row.isStale,
         candidates: [...row.candidates]

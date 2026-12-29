@@ -1,4 +1,4 @@
-import { appendFile, rm } from "node:fs/promises";
+import { appendFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SUBPROCESS_TEST_TIMEOUT_MS } from "@workspace/contracts/testing/timeouts";
@@ -9,8 +9,12 @@ describe("decisions of a Git worktree (#790)", () => {
   let sandbox: TestSandbox;
   let worktree: string;
   const inWorktree = { cwd: "" };
-  const record = (title: string, options: { cwd?: string } = {}) =>
-    sandbox.runCli(["analyze", "src/a.ts", "--agent-authored"], {
+  const record = (
+    title: string,
+    options: { cwd?: string } = {},
+    file = "src/a.ts",
+  ) =>
+    sandbox.runCli(["analyze", file, "--agent-authored"], {
       ...options,
       input: JSON.stringify({
         decisions: [
@@ -43,7 +47,7 @@ describe("decisions of a Git worktree (#790)", () => {
   afterEach(() => sandbox.teardown(), SUBPROCESS_TEST_TIMEOUT_MS);
 
   it(
-    "[state-transition] outlives the worktree, and the other folders find it",
+    "[happy][state-diff] outlives the worktree, and the other folders find it",
     async () => {
       const { stdout, stderr } = await record("Quartz stays", inWorktree);
       expect(stdout + stderr).toContain("1 persisted");
@@ -65,6 +69,38 @@ describe("decisions of a Git worktree (#790)", () => {
         expect(await query("Quartz", options)).toContain("Quartz stays");
         expect(await query("Sapphire", options)).toContain("Sapphire goes");
       }
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[invalid-input][state-transition] a file that is not committed yet: written after the commit",
+    async () => {
+      await writeFile(resolve(worktree, "src/new.ts"), "export const n = 1;\n");
+      const { stdout, stderr } = await record(
+        "Topaz waits",
+        inWorktree,
+        "src/new.ts",
+      );
+      expect(stdout + stderr).toContain("staged, not written");
+
+      await sandbox.runGit(["-C", "wt", "add", "-A"]);
+      await sandbox.runGit(["-C", "wt", "commit", "-qm", "new", "--no-verify"]);
+      // What the hook runs after a commit.
+      await sandbox.runCli(["analyze"], inWorktree);
+      await sandbox.runCli(["analyze", "--flush-staged-l3"], inWorktree);
+      expect(await query("Topaz", inWorktree)).toContain("Topaz waits");
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[error-handling] says that nothing was written when there is no graph anywhere",
+    async () => {
+      await sandbox.runGit(["branch", "-D", "docuvia-knowledge"]);
+      const { stdout, stderr } = await record("Quartz stays", inWorktree);
+      expect(stdout + stderr).toContain("there is no knowledge graph yet");
+      expect(stdout + stderr).toContain("0 persisted");
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );

@@ -2,6 +2,13 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.40.2](https://github.com/dyphn1/Docuvia/compare/v1.40.1...v1.40.2) (2026-12-29)
+
+### Bug Fixes
+
+- close the gaps in which recorded decisions got lost or stayed hidden ([8704389](https://github.com/dyphn1/Docuvia/commit/87043892d705884657e5b02f5e5138e6a6652d44)), closes [#788](https://github.com/dyphn1/Docuvia/issues/788) [#789](https://github.com/dyphn1/Docuvia/issues/789) [#792](https://github.com/dyphn1/Docuvia/issues/792) [#793](https://github.com/dyphn1/Docuvia/issues/793) [#794](https://github.com/dyphn1/Docuvia/issues/794)
+- show a decision when its branch is gone, and four smaller gaps ([a923a3f](https://github.com/dyphn1/Docuvia/commit/a923a3f661a95a886ed241a14c9e23d5bb16aba9)), closes [#781](https://github.com/dyphn1/Docuvia/issues/781) [#781](https://github.com/dyphn1/Docuvia/issues/781)
+
 ## [1.40.1](https://github.com/dyphn1/Docuvia/compare/v1.40.0...v1.40.1) (2026-12-29)
 
 ### Bug Fixes

@@ -6,7 +6,8 @@ import { docuviaApi } from "@workspace/ui-core";
 import { exportTopologyCommand } from "../../../src/commands/export-topology.js";
 import { ui } from "../../../src/ui/wizard.js";
 
-vi.mock("@workspace/ui-core", () => ({
+vi.mock("@workspace/ui-core", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@workspace/ui-core")>()),
   docuviaApi: { exportTopology: vi.fn() },
 }));
 
@@ -75,6 +76,24 @@ describe("exportTopologyCommand", () => {
     expect(ui.info).toHaveBeenCalledWith(
       expect.stringContaining("HTML viewer"),
     );
+  });
+
+  it("[boundary] refuses a linked default output folder", async () => {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-other-"));
+    try {
+      fs.symlinkSync(
+        outside,
+        path.join(tmpDir, ".docuvia"),
+        process.platform === "win32" ? "junction" : "dir",
+      );
+      mockExportTopology.mockResolvedValue(sampleGraph);
+      await exportTopologyCommand({}, tmpDir);
+      expect(spinnerFail).toHaveBeenCalled();
+      expect(fs.readdirSync(outside)).toEqual([]);
+    } finally {
+      process.exitCode = undefined;
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
   });
 
   // Windows needs a special right to create links to files.

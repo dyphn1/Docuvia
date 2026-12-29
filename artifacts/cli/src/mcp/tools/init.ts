@@ -14,8 +14,9 @@ import { withInitCommandLock } from "../../utils/init-command-lock.js";
 const InitToolInputSchema = z.object({}).strict();
 
 const DOCUVIA_INIT_TOOL_NAME = "docuvia_init";
-const DOCUVIA_INIT_TOOL_DESCRIPTION =
-  "Initialize the local Docuvia SQLite database in the current workspace.";
+const PLATFORM_NOTICE =
+  "No platform integration is installed by this tool. Run docuvia init to install integrations.";
+const DOCUVIA_INIT_TOOL_DESCRIPTION = `Initialize the local graph and Git hooks. ${PLATFORM_NOTICE}`;
 const JSON_SCHEMA_TYPE_OBJECT = "object";
 
 export const initTool: McpTool = {
@@ -43,7 +44,12 @@ export const initTool: McpTool = {
           docuviaApi.init(scopeId, logger),
         );
         return {
-          content: [{ type: MCP_CONTENT_TYPE_TEXT, text: result.message }],
+          content: [
+            {
+              type: MCP_CONTENT_TYPE_TEXT,
+              text: `${result.message}\n${PLATFORM_NOTICE}`,
+            },
+          ],
         };
       } finally {
         docuviaMemory.deleteScope(scopeId);

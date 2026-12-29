@@ -140,3 +140,9 @@ describe("docuvia_query MCP tool", () => {
     expect(extraField.isError).toBe(true);
   });
 });
+
+it("[happy] describes the three query limits", () => {
+  expect(queryTool.definition.inputSchema.properties?.limit).toMatchObject({
+    description: expect.stringMatching(/results, callers and callees/),
+  });
+});

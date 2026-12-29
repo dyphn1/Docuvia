@@ -1,3 +1,5 @@
+import { runInNewContext } from "node:vm";
+import { renderTopologyHtml } from "./topology-html-template.js";
 import os from "node:os";
 import path from "node:path";
 import fs from "node:fs";
@@ -22,6 +24,20 @@ afterEach(async () => {
 });
 
 describe("resolveOutDir()", () => {
+  it("[boundary] compares Windows drives and rejects siblings and other drives", () => {
+    const root = "D:\\work\\repo";
+    const out = "d:\\work\\repo\\out";
+    expect(resolveOutDir(out, root, path.win32)).toBe(out);
+    expect(resolveOutDir("out", root, path.win32)).toBe(
+      path.win32.join(root, "out"),
+    );
+    for (const outside of ["d:\\work\\repo2", "E:\\work\\repo"]) {
+      expect(() => resolveOutDir(outside, root, path.win32)).toThrow(
+        /escapes workspace root/,
+      );
+    }
+  });
+
   it("resolves a normal relative --out against the workspace root", () => {
     const root = makeWorkspaceRoot();
 
@@ -48,4 +64,48 @@ describe("resolveOutDir()", () => {
       resolveOutDir(path.join(os.tmpdir(), "outside"), root),
     ).toThrowError(/escapes workspace root/);
   });
+});
+
+it("[boundary] reports the number of hidden neighbours and matches", () => {
+  const html = renderTopologyHtml({
+    topologyVersion: 1,
+    generatedAt: "",
+    workspaceRoot: "",
+    collapsed: false,
+    nodes: [],
+    links: [],
+    groups: [],
+    stats: { nodeCount: 0, linkCount: 0, groupCount: 0, foldedLinkCount: 0 },
+  });
+  const element = () => ({
+    appendChild() {},
+    addEventListener() {},
+    append: (text: string) => {
+      notices.push(text);
+    },
+  });
+  const notices: string[] = [];
+  const nodes = Array.from({ length: 28 }, (_, id) => ({ id, label: "match" }));
+  const panels = html.slice(
+    html.indexOf("function renderInfo()"),
+    html.indexOf("var legendItems"),
+  );
+  runInNewContext(panels + "\nrenderInfo();", {
+    selected: nodes[0],
+    nodes,
+    nodeById: nodes,
+    GRAPH: { groups: [] },
+    blast: null,
+    incoming: {},
+    outgoing: { 0: nodes.map(({ id }) => ({ target: id })) },
+    document: {
+      createElement: element,
+      getElementById: () => ({
+        ...element(),
+        value: "match",
+        addEventListener: (_: string, callback: () => void) => callback(),
+      }),
+    },
+  });
+  expect(notices).toEqual(["8 more results", "3 more neighbours"]);
 });

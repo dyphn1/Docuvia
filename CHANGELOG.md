@@ -2,6 +2,17 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.39.11](https://github.com/dyphn1/Docuvia/compare/v1.39.10...v1.39.11) (2026-12-29)
+
+### Bug Fixes
+
+- **cli:** say when a push, a removal or an installation failed ([f3b3199](https://github.com/dyphn1/Docuvia/commit/f3b3199c2a0c512d3e5be894732c9e191c14228f)), closes [#762](https://github.com/dyphn1/Docuvia/issues/762) [#768](https://github.com/dyphn1/Docuvia/issues/768) [#769](https://github.com/dyphn1/Docuvia/issues/769) [#772](https://github.com/dyphn1/Docuvia/issues/772) [#774](https://github.com/dyphn1/Docuvia/issues/774) [#765](https://github.com/dyphn1/Docuvia/issues/765) [#785](https://github.com/dyphn1/Docuvia/issues/785)
+- **hooks:** find docuvia the same way everywhere, and repair CRLF hooks ([a502053](https://github.com/dyphn1/Docuvia/commit/a5020532eaecba820bc7725201b3ad1ce8dce4a9)), closes [#758](https://github.com/dyphn1/Docuvia/issues/758) [#778](https://github.com/dyphn1/Docuvia/issues/778) [#764](https://github.com/dyphn1/Docuvia/issues/764) [#773](https://github.com/dyphn1/Docuvia/issues/773) [#770](https://github.com/dyphn1/Docuvia/issues/770)
+- keep the file hash of init on an update, and name uncommitted files ([07afbba](https://github.com/dyphn1/Docuvia/commit/07afbba43bfca94697b79331afaa7c77726ae52e)), closes [#783](https://github.com/dyphn1/Docuvia/issues/783) [#784](https://github.com/dyphn1/Docuvia/issues/784)
+- never hide a deletion below a quote, and keep edited hooks ([93ecd5e](https://github.com/dyphn1/Docuvia/commit/93ecd5ed24db6cfa3ddc37b3330d6bbea8cb6024)), closes [#765](https://github.com/dyphn1/Docuvia/issues/765) [#773](https://github.com/dyphn1/Docuvia/issues/773) [#764](https://github.com/dyphn1/Docuvia/issues/764) [#783](https://github.com/dyphn1/Docuvia/issues/783)
+- read hook headers line by line, and test with docuvia on the PATH ([5b70e3c](https://github.com/dyphn1/Docuvia/commit/5b70e3c7fbb48ea7cf144ea72e94852a6b472ccc))
+- read SQL text piece by piece, and keep the user's hooks ([1315225](https://github.com/dyphn1/Docuvia/commit/13152256339d0824b7e2581d5e24ae23dc9e0137)), closes [#765](https://github.com/dyphn1/Docuvia/issues/765) [#769](https://github.com/dyphn1/Docuvia/issues/769) [#762](https://github.com/dyphn1/Docuvia/issues/762)
+
 ## [1.39.10](https://github.com/dyphn1/Docuvia/compare/v1.39.9...v1.39.10) (2026-12-27)
 
 ### Bug Fixes

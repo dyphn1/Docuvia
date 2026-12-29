@@ -146,3 +146,84 @@ for (const { server, files } of fixtures) {
     120000,
   );
 }
+
+const [typescript] = fixtures;
+
+/** A committed project with a graph, and the JSON result of a batch over all files. */
+async function runBatch(
+  files: Record<string, string>,
+  env: Record<string, string>,
+  check: (
+    batch: { complete: boolean; languages: { reason?: string }[] },
+    impact: (symbol: string) => Promise<{ verified: number }>,
+  ) => Promise<void>,
+) {
+  const cwd = await mkdtemp(resolve(tmpdir(), "docuvia-verified-"));
+  const cli = async (...args: string[]) =>
+    JSON.parse(
+      (
+        await execa(
+          process.execPath,
+          [resolve("artifacts/cli/dist/cli.js"), ...args, "--format=json"],
+          { cwd, env },
+        )
+      ).stdout,
+    );
+  try {
+    for (const [name, content] of Object.entries(files))
+      await writeFile(resolve(cwd, name), content);
+    const git = (...args: string[]) => execa("git", args, { cwd });
+    await git("init");
+    await git("add", "-A");
+    const user = ["-c", "user.name=Test", "-c", "user.email=t@example.com"];
+    await git(...user, "commit", "-m", "fixture");
+    await execa(
+      process.execPath,
+      [resolve("artifacts/cli/dist/cli.js"), "init", "--platform="],
+      { cwd },
+    );
+    const batch = await cli(
+      "analyze",
+      "--escalate-to-lsp",
+      "--full",
+      "--fallback-ast",
+      "--lsp-timeout=30000",
+    );
+    await check(
+      batch,
+      async (symbol) => (await cli("impact", symbol)).callResolutionBreakdown,
+    );
+  } finally {
+    await rm(cwd, { recursive: true, force: true, maxRetries: 3 });
+  }
+}
+
+const typescriptServer = resolve(
+  "node_modules/.bin",
+  "typescript-language-server" + (process.platform === "win32" ? ".cmd" : ""),
+);
+
+it("[error-handling] says incomplete and verifies nothing without a server", async () => {
+  await runBatch(
+    typescript.files,
+    { DOCUVIA_LSP_BINARY: resolve("no-such-language-server") },
+    async (batch, impact) => {
+      expect(batch.complete).toBe(false);
+      expect(batch.languages).toMatchObject([
+        { languageId: "typescript", filesProcessed: 0 },
+      ]);
+      expect(batch.languages[0].reason).toBeTruthy();
+      expect((await impact("make")).verified).toBe(0);
+    },
+  );
+}, 120000);
+
+it("[invalid-input] a file that does not parse leaves the other calls verified", async () => {
+  await runBatch(
+    { ...typescript.files, "broken.ts": "export function (((\n" },
+    { DOCUVIA_LSP_BINARY: typescriptServer },
+    async (_batch, impact) => {
+      expect((await impact("make")).verified).toBe(1);
+    },
+  );
+}, 120000);

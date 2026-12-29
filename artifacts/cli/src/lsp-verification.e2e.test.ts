@@ -155,7 +155,9 @@ async function runBatch(
   env: Record<string, string>,
   check: (
     batch: { complete: boolean; languages: { reason?: string }[] },
-    impact: (symbol: string) => Promise<{ verified: number; possible: number }>,
+    impact: (
+      symbol: string,
+    ) => Promise<{ verified: number; foundInCode: number; possible: number }>,
     /** Commits this change and updates the graph. */
     change: (files: Record<string, string>) => Promise<void>,
   ) => Promise<void>,
@@ -175,8 +177,10 @@ async function runBatch(
   try {
     const git = (...args: string[]) => execa("git", args, { cwd });
     const commit = async (changed: Record<string, string>) => {
-      for (const [name, content] of Object.entries(changed))
+      for (const [name, content] of Object.entries(changed)) {
+        await mkdir(dirname(resolve(cwd, name)), { recursive: true });
         await writeFile(resolve(cwd, name), content);
+      }
       await git("add", "-A");
       const user = ["-c", "user.name=Test", "-c", "user.email=t@example.com"];
       const noHooks = ["-c", "core.hooksPath=no-hooks"];
@@ -262,9 +266,18 @@ it("[boundary] verifies calls in files with CRLF that Git stores with LF", async
   );
 }, 120000);
 
-it("[state-diff] a changed file between the caller and the target ends the evidence", async () => {
-  await runBatch(
-    {
+const inBetween: {
+  name: string;
+  isMissing: boolean;
+  target: string;
+  files: Record<string, string>;
+  change: Record<string, string>;
+}[] = [
+  {
+    name: "a TypeScript function",
+    isMissing: false,
+    target: "run",
+    files: {
       ...typescript.files,
       "x.ts": "export class T { run(){ return 1 } }",
       "make.ts":
@@ -272,16 +285,66 @@ it("[state-diff] a changed file between the caller and the target ends the evide
       "m.ts":
         'import { make } from "./make.js";\nexport function main(){ const v = make(); return v.run(); }',
     },
-    { DOCUVIA_LSP_BINARY: typescriptServer },
-    async (_batch, impact, change) => {
-      expect((await impact("run")).verified).toBe(1);
-      await change({
-        "make.ts": "export function make(){ return { run: () => 2 }; }",
-      });
-      expect((await impact("run")).verified).toBe(0);
+    change: {
+      "make.ts": "export function make(){ return { run: () => 2 }; }",
     },
+  },
+  {
+    name: "a TypeScript value",
+    isMissing: false,
+    target: "run",
+    files: {
+      ...typescript.files,
+      "x.ts": "export class T { run(){ return 1 } }",
+      "make.ts": 'import { T } from "./x.js";\nexport const v = new T();',
+      "m.ts":
+        'import { v } from "./make.js";\nexport function main(){ return v.run(); }',
+    },
+    change: { "make.ts": "export const v = JSON.parse('{}');" },
+  },
+  {
+    name: "a function of another Go package",
+    isMissing: spawnSync("gopls", ["version"]).status !== 0,
+    target: "Run",
+    files: {
+      "go.mod": "module example.com/test\n\ngo 1.21\n",
+      "x/x.go":
+        "package x\n\ntype T struct{}\n\nfunc (T) Run() {}\n\ntype U struct{}\n\nfunc (U) Run() {}\n",
+      "pkg/make.go":
+        'package pkg\n\nimport "example.com/test/x"\n\nfunc Make() x.T { return x.T{} }\n',
+      "main.go":
+        'package main\n\nimport "example.com/test/pkg"\n\nfunc main() {\n\tv := pkg.Make()\n\tv.Run()\n}\n',
+    },
+    change: {
+      "pkg/make.go":
+        'package pkg\n\nimport "example.com/test/x"\n\nfunc Make() x.U { return x.U{} }\n',
+    },
+  },
+];
+
+for (const { name, isMissing, target, files, change: changed } of inBetween) {
+  it.skipIf(isMissing)(
+    `[state-diff] a change of ${name} between caller and target ends the evidence`,
+    async () => {
+      await runBatch(
+        files,
+        name.includes("TypeScript")
+          ? { DOCUVIA_LSP_BINARY: typescriptServer }
+          : {},
+        async (_batch, impact, change) => {
+          expect((await impact(target)).verified).toBe(1);
+          await change(changed);
+          const { verified, foundInCode } = await impact(target);
+          expect({ verified, foundInCode }).toEqual({
+            verified: 0,
+            foundInCode: 0,
+          });
+        },
+      );
+    },
+    120000,
   );
-}, 120000);
+}
 
 it.skipIf(spawnSync("gopls", ["version"]).status !== 0)(
   "[boundary] a call through an interface is not verified, even with one implementation",

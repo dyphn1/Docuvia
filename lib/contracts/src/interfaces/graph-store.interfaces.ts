@@ -324,7 +324,9 @@ export interface IGraphNodesRepo {
   ): void;
   findNodeIdByName(filePath: string, name: string): number | undefined;
   /** The nodes of one file and its symbols, oldest first. */
-  getSymbolNodes?(filePath: string): Array<{ id: number; nodeKey: string }>;
+  getSymbolNodes?(
+    filePath: string,
+  ): Array<{ id: number; nodeKey: string; contentHash?: string | null }>;
   /** Row counts of `l2_nodes`/`l3_nodes` — used by `status`. */
   count(): { l2Nodes: number; l3Nodes: number };
   /** The nodes of the changed files with their decisions. */

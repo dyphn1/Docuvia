@@ -59,7 +59,7 @@ import {
 } from "./tier-c-candidates.js";
 import { AnalyzeResultKind, type AutoModeResult } from "./analyze-result.js";
 import {
-  forgetCallsBehind,
+  rememberDeclarations,
   rememberCallers,
   type RelinkOptions,
 } from "./relink-callers.js";
@@ -555,7 +555,7 @@ async function persistDelta(
     ...filesToPersist.map(({ file }) => file),
   ];
   let affectedCallers = rememberCallers(relink, changed);
-  await forgetCallsBehind(deps.store, changed);
+  const forgetCallsBehind = rememberDeclarations(relink, changed);
   const deleted = readDeclarations(
     deps.store.graph,
     [...work.pathsToRetire].filter((file) => !work.moves.has(file)),
@@ -589,6 +589,7 @@ async function persistDelta(
     filesToPersist.push(...callers);
     Object.assign(callResolutionByFile, relinked.callResolutionByFile);
   }
+  await forgetCallsBehind();
   await recordDeltaCallResolution(
     deps,
     work.pathsToRetire,

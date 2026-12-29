@@ -58,34 +58,107 @@ export function rememberCallers(
 }
 
 /**
- * In `const v = make(); v.run()`, the file of `make` decides which `run` it is. So a changed file
- * ends what a language server said about the files that import it, or that share its Go package.
- * shortcut: a type that comes through a second file is not followed; store what each answer
- * depends on when that shows up.
+ * In `const v = make(); v.run()`, `make` decides which `run` it is. So a changed function ends what a
+ * language server said about the files that call one of that name; a changed file ends it for those
+ * that import it or something from it, and
+ * for its Go package when more than functions changed. Call it before the update, and the
+ * result afterwards.
+ * shortcut: a changed field or variable of another Go or Rust package is not followed, as the graph
+ * has no nodes for them; store what each answer depends on when that shows up.
  */
-export async function forgetCallsBehind(
-  store: IGraphStore,
-  changed: readonly string[],
-): Promise<void> {
+export function rememberDeclarations(
+  {
+    store,
+    projectId,
+    readVersions,
+  }: Pick<RelinkOptions, "store" | "projectId" | "readVersions">,
+  files: readonly string[],
+): () => Promise<void> {
   const { graph } = store;
-  if (!graph.forgetLspCalls) return;
-  const callers = new Set<string>();
-  for (const file of changed) {
-    const id = graph.findNodeIdByName(file, file);
-    if (id === undefined) continue;
-    for (const importer of importersOf(store, id)) callers.add(importer);
-  }
-  const packages = new Set(
-    changed.filter((file) => file.endsWith(GO_EXTENSION)).map(folderOf),
+  if (!graph.forgetLspCalls) return async () => {};
+  const before = new Map(
+    files.map((file) => [file, declarationsOf(store, file)]),
   );
-  if (packages.size > 0) {
-    for (const { filePath } of store.files.getAllHashes()) {
-      if (filePath.endsWith(GO_EXTENSION) && packages.has(folderOf(filePath)))
-        callers.add(filePath);
+  const callers = new Set(files.flatMap((file) => usersOf(store, file)));
+  return async () => {
+    const names = new Set<string>();
+    for (const [file, old] of before) {
+      for (const name of changedNames(old, declarationsOf(store, file)))
+        names.add(name);
     }
+    const sites = store.callSites.getByTargetFunctions(projectId, [...names]);
+    for (const file of sites.keys()) callers.add(file);
+    const reshaped = await reshapedGoFiles(files, readVersions);
+    for (const file of goPackagesOf(store, reshaped)) callers.add(file);
+    if (callers.size === 0) return;
+    await store.withWriteLock(() => graph.forgetLspCalls?.([...callers]));
+  };
+}
+
+function changedNames(
+  old: ReturnType<typeof declarationsOf>,
+  now: ReturnType<typeof declarationsOf>,
+): string[] {
+  return [...new Set([...old.keys(), ...now.keys()])]
+    .filter((nodeKey) => old.get(nodeKey) !== now.get(nodeKey))
+    .map((nodeKey) => lastName(splitNodeKey(nodeKey).symbol ?? ""));
+}
+
+async function reshapedGoFiles(
+  files: readonly string[],
+  readVersions: RelinkOptions["readVersions"],
+): Promise<string[]> {
+  const reshaped = [];
+  for (const file of files.filter((each) => each.endsWith(GO_EXTENSION))) {
+    const outlines = (await readVersions(file)).map(outsideOfGoFunctions);
+    // One version alone: the file is new or gone.
+    if (outlines.length !== 2 || outlines[0] !== outlines[1])
+      reshaped.push(file);
   }
-  if (callers.size === 0) return;
-  await store.withWriteLock(() => graph.forgetLspCalls?.([...callers]));
+  return reshaped;
+}
+
+/** Node key -> hash of its text. */
+function declarationsOf(store: IGraphStore, file: string) {
+  const nodes = store.graph.getSymbolNodes?.(file) ?? [];
+  return new Map(
+    nodes.map(({ nodeKey, contentHash }) => [nodeKey, contentHash]),
+  );
+}
+
+/** The files that import the file, or a symbol of it. */
+function usersOf(store: IGraphStore, file: string): string[] {
+  const { graph } = store;
+  const id = graph.findNodeIdByName(file, file);
+  if (id === undefined) return [];
+  const symbols = graph
+    .getOutgoingRelations(id)
+    .filter(({ linkType }) => linkType === LinkTypes.CONTAINS);
+  return [id, ...symbols.map((symbol) => symbol.id)].flatMap((nodeId) =>
+    importersOf(store, nodeId),
+  );
+}
+
+/** The types, variables and imports of a Go file. gofmt ends a function with `}` in column 0; text
+ *  that it did not format can only make a change look larger than it is. */
+export function outsideOfGoFunctions(text: string): string {
+  return text
+    .replaceAll("\r\n", "\n")
+    .replace(/^func [^\n]*\}$|^func [\s\S]*?^\}/gm, "")
+    .replace(/^\s*\/\/.*$/gm, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function goPackagesOf(store: IGraphStore, files: readonly string[]): string[] {
+  const packages = new Set(files.map(folderOf));
+  if (packages.size === 0) return [];
+  return store.files
+    .getAllHashes()
+    .map(({ filePath }) => filePath)
+    .filter(
+      (file) => file.endsWith(GO_EXTENSION) && packages.has(folderOf(file)),
+    );
 }
 
 const folderOf = (file: string) => file.slice(0, file.lastIndexOf("/") + 1);

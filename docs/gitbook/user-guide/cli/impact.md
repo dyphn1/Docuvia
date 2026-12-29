@@ -43,7 +43,7 @@ Each call has a `certainty`: `found in the code`, `verified by a language server
 
 A corrected call counts as verified. The language server found a different target and Docuvia now points to it. JSON keeps `verificationStatus: "corrected"`. A refuted target with no confirmed replacement is `contradicted` and counts as possible.
 
-For TypeScript, Go and Rust, a server can confirm a call even when the graph has no prior resolution for it. Docuvia checks the call position and both files. A reference to a function as a value is insufficient. This additional evidence stays in the local graph. A call through an interface or a trait stays possible, also when the project has only one implementation. A change of either file, of a file that the caller imports, or of its Go package clears the evidence, and so does replacing the graph. Run `docuvia analyze --escalate-to-lsp --full` to check the calls again.
+For TypeScript, Go and Rust, a server can confirm a call even when the graph has no prior resolution for it. Docuvia checks the call position and both files. A reference to a function as a value is insufficient. This additional evidence stays in the local graph. A call through an interface or a trait stays possible, also when the project has only one implementation. The evidence ends when either file changes, a file that the caller imports, a function that it calls, or a type or variable of its Go package, and when the graph is replaced. Run `docuvia analyze --escalate-to-lsp --full` to check the calls again.
 
 ## C and C++ calls through headers
 

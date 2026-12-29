@@ -46,37 +46,52 @@ export async function writeHookScript(
   ui.success(UI_MESSAGES.FS_WRITTEN + filePath);
 }
 
-/** Waits for `work` on a file; `undefined` when that file is not there. */
-export async function ignoreMissing<T>(
+async function ignoreErrors<T>(
+  codes: readonly string[],
   work: Promise<T>,
 ): Promise<T | undefined> {
   try {
     return await work;
   } catch (error) {
     const { code } = error as NodeJS.ErrnoException;
-    if (code === ERRNO_ENOENT || code === "ENOTDIR") return undefined;
+    if (code !== undefined && codes.includes(code)) return undefined;
     throw error;
   }
 }
 
+/** The text of a file; `undefined` when there is none, or a folder in its place. */
+export function readIfPresent(filePath: string): Promise<string | undefined> {
+  return ignoreErrors(
+    [ERRNO_ENOENT, "ENOTDIR", "EISDIR"],
+    fs.readFile(filePath, UTF8_ENCODING),
+  );
+}
+
 /** False when there was no such file. */
 export async function removeFile(filePath: string): Promise<boolean> {
-  const removed = await ignoreMissing(fs.unlink(filePath).then(() => true));
+  const removed = await ignoreErrors(
+    [ERRNO_ENOENT, "ENOTDIR"],
+    fs.unlink(filePath).then(() => true),
+  );
   return removed ?? false;
 }
 
 /** The JSON in a file from which something of Docuvia is to go; `undefined` when the file is not
- *  there, or is no valid JSON and does not mention `ours`. */
+ *  there, or is no valid JSON and mentions `ours` at most in a comment. */
 export async function readJsonToPrune(
   filePath: string,
   ours: string,
 ): Promise<any> {
-  const content = await ignoreMissing(fs.readFile(filePath, UTF8_ENCODING));
+  const content = await readIfPresent(filePath);
   if (content === undefined) return undefined;
   try {
     return JSON.parse(content);
   } catch {
-    if (!content.includes(ours)) return undefined;
+    const withoutComments = content.replace(
+      /("(?:[^"\\\n]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
+      "$1",
+    );
+    if (!withoutComments.includes(ours)) return undefined;
     throw new Error(UI_MESSAGES.UNINSTALL_NOT_JSON(filePath, ours));
   }
 }
@@ -113,7 +128,7 @@ export async function removeBlock(
   startMarker: string,
   endMarker: string,
 ): Promise<boolean> {
-  const existing = await ignoreMissing(fs.readFile(filePath, UTF8_ENCODING));
+  const existing = await readIfPresent(filePath);
   if (existing === undefined) return false;
   const startIndex = existing.indexOf(startMarker);
   if (startIndex === -1) return false;

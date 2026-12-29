@@ -345,6 +345,8 @@ describe("DecisionBriefService.buildBrief()", () => {
     it.each([
       ["a comment over several lines", "/* once:\nDROP TABLE b;\n*/"],
       ["a comment after a statement", "SELECT 1; -- DROP TABLE b"],
+      ["a string with a statement", "SELECT 'DROP TABLE b;';"],
+      ["a string over two lines", "SELECT 'hello\nDROP TABLE b\nworld';"],
       ["a string", "INSERT INTO log VALUES ('it''s: drop table b');"],
     ])("[boundary] does not take %s for a deletion", (_case, sql) => {
       expect(only(undefined, `CREATE TABLE a(x);\n${sql}`)[0].question).toBe(
@@ -356,6 +358,27 @@ describe("DecisionBriefService.buildBrief()", () => {
       ["a string that is run", "EXECUTE 'DROP TABLE b';"],
       ["a comment that MySQL runs", "/*!40000 DROP TABLE b */;"],
       ["the line of a comment", "/* why */ DROP TABLE b;"],
+      ["a line after a string with --", "SELECT 'a;--'; DROP TABLE b;"],
+      ["a line after a name with --", 'SELECT "--"; DROP TABLE b;'],
+      ["a table with -- in its name", 'UPDATE "a--b" SET x=1;'],
+      [
+        "a line between strings with /*",
+        "SELECT '/*';\nDROP TABLE b;\nSELECT '*/';",
+      ],
+      ["a line after a backslash", "SELECT 'C:\\'; DROP TABLE b; SELECT 'x';"],
+      ["the body of a function", "DO $$ BEGIN\nDROP TABLE b; END $$;"],
+      [
+        "a line after a text in $$",
+        "SELECT $$it's$$; DROP TABLE b; SELECT 'x';",
+      ],
+      [
+        "a string that is prepared",
+        "SET @s = 'DROP TABLE b';\nPREPARE q FROM @s;",
+      ],
+      [
+        "a line after a minus of a negative number",
+        "SELECT 5--3; DROP TABLE b;",
+      ],
       ["an escaped quote", "INSERT INTO a VALUES ('it\\'s'); DROP TABLE b;"],
     ])("[boundary] sees a deletion in %s", (_case, sql) => {
       expect(only(undefined, sql)[0].question).toContain("Delete or rewrite");

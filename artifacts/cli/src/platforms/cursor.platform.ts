@@ -24,7 +24,7 @@ import {
 } from "../constants/init-templates.js";
 import { UTF8_ENCODING } from "@workspace/contracts";
 import {
-  ignoreMissing,
+  readIfPresent,
   readJsonToPrune,
   removeBlock,
   removeFile,
@@ -76,9 +76,7 @@ export class CursorPlatform extends BasePlatform {
     const cursorMcpPath = path.join(cwd, CURSOR_MCP_CONFIG_PATH);
     try {
       // Never replaces a file that cannot be read: it holds the other servers of the user.
-      const existing = await ignoreMissing(
-        fs.readFile(cursorMcpPath, UTF8_ENCODING),
-      );
+      const existing = await readIfPresent(cursorMcpPath);
       const cursorMcp: any = existing?.trim() ? JSON.parse(existing) : {};
       await fs.mkdir(path.dirname(cursorMcpPath), { recursive: true });
       cursorMcp.mcpServers = cursorMcp.mcpServers || {};
@@ -122,9 +120,7 @@ export class CursorPlatform extends BasePlatform {
   /** Only what this or an earlier version wrote, unchanged by the user. */
   private async removeHooksConfig(cursorHooksPath: string): Promise<void> {
     const hooksJsonPath = path.join(cursorHooksPath, HOOKS_CONFIG_FILENAME);
-    const content = await ignoreMissing(
-      fs.readFile(hooksJsonPath, UTF8_ENCODING),
-    );
+    const content = await readIfPresent(hooksJsonPath);
     const stock = [STOCK_HOOKS_JSON, ...OUTDATED_STOCK_HOOKS_JSONS];
     if (content === undefined || !stock.includes(content.trim())) return;
     await removeFile(hooksJsonPath);

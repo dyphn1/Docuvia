@@ -1178,11 +1178,17 @@ export class GitLocalProvider implements IGitProvider {
     ref: string,
     timeoutMs?: number,
   ): Promise<void> {
+    // Written out, because a `remote.<name>.fetch` for other branches leaves the local copy as it was.
+    const refspec = `+refs/heads/${ref}:refs/remotes/${remote}/${ref}`;
     try {
-      await this.execFileAsync(GIT_BIN, [GIT_SUBCOMMAND.FETCH, remote, ref], {
-        cwd,
-        ...(timeoutMs !== undefined ? { timeout: timeoutMs } : {}),
-      });
+      await this.execFileAsync(
+        GIT_BIN,
+        [GIT_SUBCOMMAND.FETCH, remote, refspec],
+        {
+          cwd,
+          ...(timeoutMs !== undefined ? { timeout: timeoutMs } : {}),
+        },
+      );
     } catch (err) {
       throw this.wrapNetworkOperationError(
         err,

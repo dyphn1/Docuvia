@@ -29,7 +29,7 @@ import {
 } from "../constants/init-templates.js";
 import { ERRNO_ENOENT, UTF8_ENCODING } from "@workspace/contracts";
 import {
-  ignoreMissing,
+  readIfPresent,
   readJsonToPrune,
   removeFile,
   runEveryStep,
@@ -69,9 +69,7 @@ async function removeClaudeHooksConfig(
   claudeHooksPath: string,
 ): Promise<boolean> {
   const hooksJsonPath = path.join(claudeHooksPath, HOOKS_CONFIG_FILENAME);
-  const content = await ignoreMissing(
-    fs.readFile(hooksJsonPath, UTF8_ENCODING),
-  );
+  const content = await readIfPresent(hooksJsonPath);
   return (
     content !== undefined &&
     isStockHooksJson(content) &&
@@ -225,11 +223,16 @@ async function pruneDocuviaHookFromProjectSettings(
   const preToolUse = settings?.hooks?.[HOOK_EVENT_PRE_TOOL_USE];
   if (!Array.isArray(preToolUse)) return;
 
-  const filtered = preToolUse.filter(
-    (entry: Record<string, unknown>) =>
-      docuviaHooksOf(entry, command).length === 0,
-  );
-  if (filtered.length === preToolUse.length) return;
+  // An entry can also have hooks of the user, which stay.
+  const filtered = preToolUse.flatMap((entry: Record<string, unknown>) => {
+    const ours = docuviaHooksOf(entry, command);
+    if (ours.length === 0) return [entry];
+    const hooks = (entry.hooks as Record<string, unknown>[]).filter(
+      (hook) => !ours.includes(hook),
+    );
+    return hooks.length > 0 ? [{ ...entry, hooks }] : [];
+  });
+  if (JSON.stringify(filtered) === JSON.stringify(preToolUse)) return;
 
   if (filtered.length === 0) {
     delete settings.hooks[HOOK_EVENT_PRE_TOOL_USE];

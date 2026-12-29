@@ -170,6 +170,31 @@ describe("ClaudePlatform — project-level .claude/settings.json hook (roadmap i
     await expect(fs.access(settingsPath())).rejects.toThrow();
   });
 
+  it("[data-consistency] keeps a hook that the user put next to Docuvia's", async () => {
+    const platform = new ClaudePlatform();
+    await platform.installHooks(repoDir);
+    const settings = await readSettings();
+    const mine = { type: "command", command: "echo mine" };
+    settings.hooks.PreToolUse[0].hooks.unshift(mine);
+    await fs.writeFile(settingsPath(), JSON.stringify(settings));
+
+    await platform.uninstallHooks(repoDir);
+
+    const [entry, ...others] = (await readSettings()).hooks.PreToolUse;
+    expect(entry.hooks).toEqual([mine]);
+    expect(others).toEqual([]);
+  });
+
+  it("[boundary] a comment that names the hook is no hook", async () => {
+    const text = '{ "hooks": {} } // docuvia-hook.js was here\n';
+    await fs.mkdir(path.dirname(settingsPath()), { recursive: true });
+    await fs.writeFile(settingsPath(), text);
+
+    await new ClaudePlatform().uninstallHooks(repoDir);
+
+    expect(await fs.readFile(settingsPath(), "utf-8")).toBe(text);
+  });
+
   it("[error-handling] says that the hook stays in a settings.json that is not valid JSON", async () => {
     const platform = new ClaudePlatform();
     await platform.installHooks(repoDir);

@@ -11,10 +11,27 @@ const DESTRUCTIVE =
   /\b(?:drop\s+(?:table|column|database|schema)|truncate|delete\s+from|update\s+\S+\s+set|rename\s+(?:to|column))\b/gi;
 const COMMENT_LINE = /^\s*(?:--|\/\/|\/?\*|#)/;
 
-/** A string or a comment of SQL. Not a string that is run as SQL, a string over several statements,
- *  which is rather a quote that was read wrongly, or a comment that MySQL runs. */
-const SQL_TEXT =
-  /(?<!\b(?:exec|execute|immediate|from|format|sp_executesql)[\s(]*N?)'(?:[^';\n]|'')*'|--[^\n]*|^[ \t]*#[^\n]*|\/\*(?!!)[\s\S]*?\*\//gim;
+/** What can hide SQL or look like it, each read as one piece, so that a quote inside a comment opens
+ *  no string: a body in `$$`, names in quotes, strings and comments. MySQL runs a `/*!` comment. */
+const sqlPieces = (string: string) =>
+  new RegExp(
+    [
+      String.raw`(?<tag>\$\w*\$)(?<body>[\s\S]*?)\k<tag>`,
+      '(?<name>"[^"]*"|`[^`]*`)',
+      `(?<string>${string})`,
+      String.raw`(?<!\d)--[^\n]*|--(?=\s)[^\n]*|^[ \t]*#[^\n]*|\/\*(?!!)[\s\S]*?\*\/`,
+    ].join("|"),
+    "gm",
+  );
+/** Only MySQL reads a backslash before a quote as part of the string. */
+const SQL_DIALECTS = [
+  sqlPieces("'(?:[^']|'')*'"),
+  sqlPieces(String.raw`'(?:[^'\\]|\\[\s\S]|'')*'`),
+];
+/** SQL that runs a string. */
+const RUNS_STRINGS = /\b(?:exec|execute|prepare|sp_executesql)\b/i;
+
+const blank = (text: string) => text.replace(/[^\n]/g, " ");
 
 const isStatement = (line: string) =>
   line.trim() !== "" && !COMMENT_LINE.test(line);
@@ -28,29 +45,45 @@ function statements(content: string): string {
     .join("\n");
 }
 
-/** `content` with blanks for what is not run, so that every position stays the same. Other
- *  languages have their SQL in strings, so only comment lines go there. */
-function withoutText(file: string, content: string): string {
-  const blank = (text: string) => text.replace(/[^\n]/g, " ");
+/** `sql` with blanks for comments and strings, so that every position stays the same. */
+function withoutText(sql: string, pieces: RegExp): string {
+  const keepsStrings = RUNS_STRINGS.test(sql);
+  return sql.replace(pieces, (piece, ...rest) => {
+    const { tag, body, name, string } = rest.at(-1) as Record<
+      string,
+      string | undefined
+    >;
+    if (tag !== undefined) return tag + withoutText(body ?? "", pieces) + tag;
+    return name || (string && keepsStrings) ? piece : blank(piece);
+  });
+}
+
+/** What of a migration can run, once per way to read it. Where these differ, a deletion in any of
+ *  them counts. Other languages have their SQL in strings, so only comment lines go there. */
+function runnableTexts(file: string, content: string): string[] {
   return file.toLowerCase().endsWith(".sql")
-    ? content.replace(SQL_TEXT, blank)
-    : content.replace(/^.*$/gm, (line) =>
-        COMMENT_LINE.test(line) ? blank(line) : line,
-      );
+    ? SQL_DIALECTS.map((pieces) => withoutText(content, pieces))
+    : [
+        content.replace(/^.*$/gm, (line) =>
+          COMMENT_LINE.test(line) ? blank(line) : line,
+        ),
+      ];
 }
 
 /** The statements that destroy data, which can go over several lines, each at its first line. */
 function destructiveStatements(sides: FileSides, head: string) {
   const lines = head.split("\n");
-  const lineOf = (index: number) => head.slice(0, index).split("\n").length - 1;
+  const newlinesIn = (text: string) => text.split("\n").length - 1;
   const textAt = new Map<number, string>();
-  for (const { 0: match, index } of withoutText(sides.file, head).matchAll(
-    DESTRUCTIVE,
-  )) {
-    const first = lineOf(index);
-    if (textAt.has(first)) continue;
-    const statement = lines.slice(first, lineOf(index + match.length) + 1);
-    textAt.set(first, statement.map((line) => line.trim()).join(" "));
+  for (const text of runnableTexts(sides.file, head)) {
+    let line = 0;
+    let position = 0;
+    for (const { 0: match, index } of text.matchAll(DESTRUCTIVE)) {
+      line += newlinesIn(text.slice(position, index));
+      position = index;
+      const statement = lines.slice(line, line + newlinesIn(match) + 1);
+      textAt.set(line, statement.map((each) => each.trim()).join(" "));
+    }
   }
   return quoteLines(sides, "head", (_line, index) => textAt.has(index)).map(
     (quoted) => ({ ...quoted, text: textAt.get(quoted.line - 1)! }),

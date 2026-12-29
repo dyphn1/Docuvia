@@ -381,6 +381,8 @@ export interface IL3NodesRepo {
   reattachDetached?(): number;
   /** How many decisions `reattachDetached` would repair. */
   countReattachable?(): number;
+  /** After a file was renamed, its decisions belong to the new name (#788). */
+  renameSourceFile?(oldPath: string, newPath: string): void;
   /** Valid decisions of which no source file is in the graph any more (#767); with `id`, only that
    *  one if it is among them. */
   listWithoutFile?(id?: number): { id: number; title: string }[];
@@ -406,7 +408,8 @@ export interface IL3NodesRepo {
   /** Stores a decision from a card of the knowledge branch, with the dates and commits of the
    *  card. One that exists here stays as it is, because it knows more (`imported: false`). */
   importCard(input: {
-    l2NodeId: number;
+    /** Null when no file of the decision is in the graph. */
+    l2NodeId: number | null;
     contentHash: string;
     title: string;
     content: string;

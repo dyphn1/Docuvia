@@ -122,6 +122,10 @@ function printHumanResult(
   );
   ui.log("");
   printBrief(result.brief);
+  if (result.isWithoutDecision) {
+    ui.log("");
+    ui.log(UI_MESSAGES.REVIEW_WITHOUT_DECISION);
+  }
   ui.log("");
   ui.log(UI_MESSAGES.REVIEW_FILES_CHANGED + result.filesChanged.length);
 

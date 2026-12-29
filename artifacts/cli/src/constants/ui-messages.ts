@@ -327,6 +327,8 @@ export const UI_MESSAGES = {
   REVIEW_ASKED_NOTE:
     "Copied from the request. Whether each point is met was not checked; please confirm.",
   REVIEW_UNVERIFIED_HEADER: "Not verified",
+  REVIEW_WITHOUT_DECISION:
+    "No decision is recorded for this change. If one is behind it, record why now: docuvia analyze <file> --agent-authored",
   REVIEW_FILES_CHANGED: "Files changed: ",
   REVIEW_RISK_PREFIX: "Risk level: ",
   REVIEW_WHY_HEADER: "Why (L3 decisions/context)",

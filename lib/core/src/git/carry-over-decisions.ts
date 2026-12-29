@@ -16,8 +16,8 @@ const OWNER_ONLY = 0o600;
 
 /**
  * A new snapshot replaces the whole branch, and it only has decisions about files of this checkout.
- * Those about other files (deleted here, or on a branch of a colleague) exist nowhere else, so they
- * are copied from the last snapshot. Where the graph has the file, the graph decides.
+ * All others (about a file that was deleted here, or made on a branch that is not merged) exist
+ * nowhere else, so they are copied from the last snapshot. Only outdated ones are left out.
  */
 export async function carryOverDecisions(
   git: Pick<
@@ -50,7 +50,7 @@ export async function carryOverDecisions(
     }
     const card = parseL3Card(raw);
     if (card && obsolete.has(card.content_hash)) continue;
-    if (!card || (await exists(path.join(snapshotDir, card.l2_path)))) continue;
+    if (!card) continue;
     await fs.mkdir(path.dirname(target), { recursive: true });
     await fs.writeFile(target, raw, {
       encoding: UTF8_ENCODING,

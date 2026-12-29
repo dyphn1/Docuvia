@@ -211,6 +211,8 @@ export interface IGitProvider {
   ): Promise<void>;
   /** Full 40-char sha `ref` resolves to (`git rev-parse --verify --quiet <ref>`), or `undefined` if it doesn't exist. Unlike `getBranchTipSha`, `ref` may be any ref form (e.g. `refs/remotes/origin/docuvia-knowledge`), not just `refs/heads/<name>`. */
   getRefSha(cwd: string, ref: string): Promise<string | undefined>;
+  /** The tips of the local and remote branches that have `sha` in their history. */
+  listRefsContaining?(cwd: string, sha: string): Promise<string[]>;
   /** Full 40-char sha of the best common ancestor of two refs (`git merge-base <firstRef> <secondRef>`). */
   getMergeBase(
     cwd: string,

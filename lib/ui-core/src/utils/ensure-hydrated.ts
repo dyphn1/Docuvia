@@ -1,3 +1,6 @@
+import { constants, existsSync } from "node:fs";
+import { access } from "node:fs/promises";
+import path from "node:path";
 import { docuviaFactory, TOKENS, type ILogger } from "@workspace/contracts";
 import { resolveDbPath } from "./resolve-db-path.js";
 
@@ -6,6 +9,9 @@ const ENSURE_HYDRATED_REFUSED_MESSAGE =
 
 const ENSURE_HYDRATED_BUSY_MESSAGE =
   "Another command is updating local.db, so a newer snapshot was not loaded yet; using the current graph";
+
+const ENSURE_HYDRATED_FAILED_MESSAGE =
+  "The graph on the knowledge branch cannot be read; using the one of this folder";
 
 const SQLITE_BUSY = "SQLITE_BUSY";
 
@@ -16,6 +22,15 @@ function isDatabaseBusy(error: unknown): boolean {
     if (typeof code === "string" && code.startsWith(SQLITE_BUSY)) return true;
   }
   return false;
+}
+
+/** Nothing can be loaded into it, and waiting for its lock file takes ten seconds (#794). */
+async function isInReadOnlyFolder(dbPath: string): Promise<boolean> {
+  if (!existsSync(dbPath)) return false;
+  return access(path.dirname(dbPath), constants.W_OK).then(
+    () => false,
+    () => true,
+  );
 }
 
 /**
@@ -37,11 +52,13 @@ export async function ensureHydrated(
   logger: ILogger,
 ): Promise<void> {
   const openStore = docuviaFactory.resolve(TOKENS.GraphStoreOpener);
+  const dbPath = resolveDbPath(workspaceRoot);
+  if (await isInReadOnlyFolder(dbPath)) return;
 
   let store;
   try {
     store = await openStore({
-      dbPath: resolveDbPath(workspaceRoot),
+      dbPath,
       readonly: false,
     });
   } catch {
@@ -62,9 +79,14 @@ export async function ensureHydrated(
     }
     await hydrationService.loadNewDecisions?.(workspaceRoot, store);
   } catch (error: unknown) {
-    if (!isDatabaseBusy(error)) throw error;
     // Usually the analysis that follows a commit. The next command tries again (#634).
-    logger.warn(ENSURE_HYDRATED_BUSY_MESSAGE);
+    if (isDatabaseBusy(error)) logger.warn(ENSURE_HYDRATED_BUSY_MESSAGE);
+    // The shared graph cannot be read; the one that is here still answers (#794).
+    else if (store.projects.getFirst()) {
+      logger.warn(ENSURE_HYDRATED_FAILED_MESSAGE, {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    } else throw error;
   } finally {
     await store.close();
   }

@@ -574,7 +574,7 @@ export class HydrationService implements IHydrationService {
     cwd: string,
     branchName: string = GitConstants.KNOWLEDGE_ROOT,
   ): Promise<string | undefined> {
-    const tip = await this.git.getBranchTipSha(cwd, branchName);
+    const tip = await this.knowledgeTip(cwd, branchName);
     if (!tip) return undefined;
 
     const log = await this.git.getCommitLog(
@@ -602,6 +602,21 @@ export class HydrationService implements IHydrationService {
       if (match) return match;
     }
     return newest;
+  }
+
+  /** `git clone` brings the branch, but only as the one of the remote (#793). */
+  private async knowledgeTip(
+    cwd: string,
+    branchName: string,
+  ): Promise<string | undefined> {
+    const tip = await this.git.getBranchTipSha(cwd, branchName);
+    if (tip) return tip;
+    const sha = await this.git.getRefSha(
+      cwd,
+      `${GitConstants.REMOTE_REF_PREFIX}${GitConstants.DEFAULT_REMOTE_NAME}/${branchName}`,
+    );
+    if (sha) await this.git.updateBranchRef(cwd, branchName, sha);
+    return sha;
   }
 
   /**
@@ -1115,11 +1130,8 @@ export class HydrationService implements IHydrationService {
     ]);
     // Every query comes here, and usually nothing has moved since the last one.
     const state = `${tip} ${headSha}`;
-    if (!headSha || store.meta.get(key) === state) return;
-    const snapshotSha = await this.resolveHydrationCommit(cwd, branchName);
-    if (!snapshotSha) return;
-    const sha = await this.withSavedDecisions(cwd, branchName, snapshotSha);
-    const cards = await readNewDecisions(this.git, cwd, sha, headSha, store);
+    if (!tip || !headSha || store.meta.get(key) === state) return;
+    const cards = await readNewDecisions(this.git, cwd, tip, store);
     // Does not wait for another command that writes: the next query tries again.
     store.tryTransaction?.(() => {
       importNewDecisions(store, cards);

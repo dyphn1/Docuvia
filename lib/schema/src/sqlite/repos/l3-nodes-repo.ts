@@ -16,6 +16,9 @@ import {
 } from "@workspace/contracts";
 import { SchemaTables, SchemaColumns } from "../constants.js";
 
+/** No node has it, so a decision with it counts as detached. */
+const NO_NODE_ID = 0;
+
 const L3_NODES_ERROR_MESSAGES = {
   GET_BY_ID_FAILED: (id: number) => `Failed to get l3 node by id ${id}`,
   GET_ALL_EXPORTABLE_FAILED: "Failed to get all exportable l3 nodes",
@@ -368,6 +371,80 @@ export class L3NodesRepo implements IL3NodesRepo {
       ) as { id: number } | undefined;
   }
 
+  private insertCard(
+    input: Omit<Parameters<IL3NodesRepo["importCard"]>[0], "l2NodeId">,
+    l2NodeId: number,
+  ): { id: number; imported: boolean } {
+    const sourceCommitsJson = JSON.stringify(input.sourceCommits);
+    const result = this.db
+      .prepare(
+        `INSERT INTO ${SchemaTables.L3_NODES}
+           (${SchemaColumns.L2_NODE_ID}, title, content, node_type, source_commits,
+            initial_source_commits, ai_generated, source, ${SchemaColumns.CONTENT_HASH},
+            extraction_model, source_files, created_at, commit_hash,
+            original_source, confidence)
+         VALUES (?, ?, ?, ?, ?, ?, 1, '${L3_IMPORT_SOURCE}', ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        l2NodeId,
+        input.title,
+        input.content,
+        input.nodeType,
+        sourceCommitsJson,
+        sourceCommitsJson,
+        input.contentHash,
+        input.extractionModel,
+        JSON.stringify(input.sourceFiles),
+        input.createdAt,
+        input.sourceCommits[0] ?? null,
+        input.originalSource ?? null,
+        input.confidence ?? null,
+      );
+    // Mirrors `upsertDecision`'s identical write: signals `snapshot`'s `shouldSkipSnapshot`
+    // (SnapshotWorkflow) that `l3_nodes` gained content this run, so a subsequent snapshot
+    // isn't wrongly skipped by its headSha-already-stamped heuristic -- `hasSourceCommitInHistory`
+    // scans the *whole* knowledge-branch ancestry, so it can find this developer's own older
+    // stamped commit even when the current tip (e.g. after a tree-adoption merge) doesn't yet
+    // reflect a just-imported teammate's card (L3DIST-005/006/007's self-healing dance).
+    this.db
+      .prepare(
+        `INSERT INTO ${SchemaTables.DOCUVIA_META} (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+      )
+      .run("tierCProcessedThisRun", "true");
+    return { id: Number(result.lastInsertRowid), imported: true };
+  }
+
+  renameSourceFile(oldPath: string, newPath: string): void {
+    const rows = this.db
+      .prepare(
+        `SELECT id, source_files, anchor_ranges FROM ${SchemaTables.L3_NODES}
+         WHERE json_valid(source_files)
+           AND EXISTS (SELECT 1 FROM json_each(source_files) WHERE value = ?)`,
+      )
+      .all(oldPath) as Pick<
+      L3NodeRow,
+      "id" | "source_files" | "anchor_ranges"
+    >[];
+    const update = this.db.prepare(
+      `UPDATE ${SchemaTables.L3_NODES} SET source_files = ?, anchor_ranges = ? WHERE id = ?`,
+    );
+    const renamed = (file: string) => (file === oldPath ? newPath : file);
+    for (const row of rows) {
+      const files = JSON.parse(row.source_files!) as string[];
+      const ranges = row.anchor_ranges
+        ? (JSON.parse(row.anchor_ranges) as L3AnchorRange[]).map((range) => ({
+            ...range,
+            path: renamed(range.path),
+          }))
+        : null;
+      update.run(
+        JSON.stringify(files.map(renamed)),
+        ranges && JSON.stringify(ranges),
+        row.id,
+      );
+    }
+  }
+
   /** Completes a decision that was imported before its card said who wrote it (#780). */
   private addAuthorship(
     row: L3NodeRow,
@@ -395,7 +472,7 @@ export class L3NodesRepo implements IL3NodesRepo {
 
   /** See `IL3NodesRepo.importCard`'s doc comment for the full dedup contract. */
   importCard(input: {
-    l2NodeId: number;
+    l2NodeId: number | null;
     contentHash: string;
     title: string;
     content: string;
@@ -409,6 +486,19 @@ export class L3NodesRepo implements IL3NodesRepo {
   }): { id: number; imported: boolean } {
     try {
       const run = this.db.transaction(() => {
+        if (input.l2NodeId === null) {
+          const copy = this.db
+            .prepare(
+              `SELECT * FROM ${SchemaTables.L3_NODES} WHERE ${SchemaColumns.CONTENT_HASH} = ? LIMIT 1`,
+            )
+            .get(input.contentHash) as L3NodeRow | undefined;
+          if (copy) {
+            this.addAuthorship(copy, input);
+            return { id: copy.id, imported: false };
+          }
+          return this.insertCard(input, NO_NODE_ID);
+        }
+        const { l2NodeId } = input;
         const existing = this.db
           .prepare(
             `SELECT l3.* FROM ${SchemaTables.L3_NODES} l3
@@ -418,52 +508,16 @@ export class L3NodesRepo implements IL3NodesRepo {
              ) AND l3.${SchemaColumns.CONTENT_HASH} = ?
              LIMIT 1`,
           )
-          .get(input.l2NodeId, input.contentHash) as L3NodeRow | undefined;
+          .get(l2NodeId, input.contentHash) as L3NodeRow | undefined;
 
         if (existing) {
           this.addAuthorship(existing, input);
           return { id: existing.id, imported: false };
         }
-        const detached = this.reattachCard(input);
+        const detached = this.reattachCard({ ...input, l2NodeId });
         if (detached) return { id: detached.id, imported: false };
 
-        const sourceCommitsJson = JSON.stringify(input.sourceCommits);
-        const result = this.db
-          .prepare(
-            `INSERT INTO ${SchemaTables.L3_NODES}
-               (${SchemaColumns.L2_NODE_ID}, title, content, node_type, source_commits,
-                initial_source_commits, ai_generated, source, ${SchemaColumns.CONTENT_HASH},
-                extraction_model, source_files, created_at, commit_hash,
-                original_source, confidence)
-             VALUES (?, ?, ?, ?, ?, ?, 1, '${L3_IMPORT_SOURCE}', ?, ?, ?, ?, ?, ?, ?)`,
-          )
-          .run(
-            input.l2NodeId,
-            input.title,
-            input.content,
-            input.nodeType,
-            sourceCommitsJson,
-            sourceCommitsJson,
-            input.contentHash,
-            input.extractionModel,
-            JSON.stringify(input.sourceFiles),
-            input.createdAt,
-            input.sourceCommits[0] ?? null,
-            input.originalSource ?? null,
-            input.confidence ?? null,
-          );
-        // Mirrors `upsertDecision`'s identical write: signals `snapshot`'s `shouldSkipSnapshot`
-        // (SnapshotWorkflow) that `l3_nodes` gained content this run, so a subsequent snapshot
-        // isn't wrongly skipped by its headSha-already-stamped heuristic -- `hasSourceCommitInHistory`
-        // scans the *whole* knowledge-branch ancestry, so it can find this developer's own older
-        // stamped commit even when the current tip (e.g. after a tree-adoption merge) doesn't yet
-        // reflect a just-imported teammate's card (L3DIST-005/006/007's self-healing dance).
-        this.db
-          .prepare(
-            `INSERT INTO ${SchemaTables.DOCUVIA_META} (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-          )
-          .run("tierCProcessedThisRun", "true");
-        return { id: Number(result.lastInsertRowid), imported: true };
+        return this.insertCard(input, l2NodeId);
       });
 
       // Dedup SELECT then INSERT/UPDATE: IMMEDIATE so a concurrent writer can't invalidate the

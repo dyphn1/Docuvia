@@ -79,3 +79,7 @@ Review the committed Pull Request range in CI:
 ```bash
 docuvia review origin/main --head HEAD --format=json
 ```
+
+## Recorded decisions
+
+When source files changed and nobody has recorded a decision about one of them since the base, the text output ends the brief with one line that says how to record one. It is a reminder: many changes have no decision behind them, and the exit code does not depend on it. `--format=json` has it as `isWithoutDecision`.

@@ -643,6 +643,21 @@ export class GitLocalProvider implements IGitProvider {
     }
   }
 
+  public async listRefsContaining(cwd: string, sha: string): Promise<string[]> {
+    const { stdout } = await this.execFileAsync(
+      GIT_BIN,
+      [
+        "for-each-ref",
+        `--contains=${sha}`,
+        "--format=%(objectname)",
+        "refs/heads",
+        "refs/remotes",
+      ],
+      { cwd },
+    );
+    return stdout.split("\n").filter(Boolean);
+  }
+
   public async readFilesAtRef(
     cwd: string,
     ref: string,

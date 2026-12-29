@@ -1270,7 +1270,7 @@ describe("KnowledgeGitService.packSnapshotToKnowledgeBranch()", () => {
     );
   });
 
-  it("[state-diff] keeps decisions of files the graph lacks, but no obsolete ones", async () => {
+  it("[state-diff] keeps every decision that the graph lacks, but no obsolete ones", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "carry-over-"));
     try {
       fs.mkdirSync(path.join(dir, "knowledge"));
@@ -1305,6 +1305,7 @@ describe("KnowledgeGitService.packSnapshotToKnowledgeBranch()", () => {
 
       expect(fs.readdirSync(path.join(dir, "knowledge/_l3"))).toEqual([
         "gone.md",
+        "here.md",
       ]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });

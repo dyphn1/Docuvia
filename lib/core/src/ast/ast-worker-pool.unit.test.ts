@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { Worker } from "worker_threads";
+import { existsSync, writeFileSync } from "fs";
 import * as path from "path";
 import { fileURLToPath } from "url";
 import { createMockLogger } from "@workspace/contracts";
@@ -60,6 +61,21 @@ describe("AstWorkerPool CALL edge extraction", () => {
           targetFunction: "helper",
         }),
       );
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[state-diff] leaves no bundle that hides the source from the tests",
+    async () => {
+      const hidesSource = fileURLToPath(
+        new URL("./ast-worker.js", import.meta.url),
+      );
+      // Harmless for tests that run at the same time in another package.
+      writeFileSync(hidesSource, 'export * from "./ast-worker.ts";');
+      pool = new AstWorkerPool();
+      await pool.initialize(1);
+      expect(existsSync(hidesSource)).toBe(false);
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );

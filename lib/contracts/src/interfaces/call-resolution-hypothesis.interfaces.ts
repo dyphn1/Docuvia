@@ -83,8 +83,11 @@ export interface CallResolutionHypothesisWorkspaceInput {
   readonly sourceFingerprint: string;
   /** True only when the caller supplied every source file in the workspace index. */
   readonly sourceIndexComplete: boolean;
-  /** Partial proof input. The graph supplies global name checks at projection time. */
+  /** Partial proof input. Global name checks use the full source inventory. */
   readonly proofPaths?: readonly string[];
+  /** Program-level names and completeness from the full index, updated per file. */
+  readonly proofNamedCounts?: ReadonlyMap<string, number>;
+  readonly proofNamedComplete?: boolean;
   /** Upper bound on candidate counts across indexed files for delta proofs. */
   readonly proofCandidateCounts?: ReadonlyMap<string, number>;
   readonly sourceFiles: readonly CallResolutionHypothesisSourceFile[];

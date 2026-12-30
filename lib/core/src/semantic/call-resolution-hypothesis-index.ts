@@ -42,6 +42,7 @@ const Q1_SOURCE_EXTENSIONS = new Set([
 
 export interface IndexedWorkspace {
   readonly proofPaths?: readonly string[];
+  readonly proofNamedCounts?: ReadonlyMap<string, number>;
   readonly proofCandidateCounts?: ReadonlyMap<string, number>;
   readonly handle: CallResolutionHypothesisWorkspaceIndex;
   readonly complete: boolean;
@@ -462,7 +463,7 @@ function normalizedWorkspacePath(filePath: string): string {
   return path.posix.normalize(filePath.replace(/\\/g, "/"));
 }
 
-function hasQ1SourceFactsExtension(filePath: string): boolean {
+export function hasQ1SourceFactsExtension(filePath: string): boolean {
   return Q1_SOURCE_EXTENSIONS.has(path.posix.extname(filePath).toLowerCase());
 }
 
@@ -1352,12 +1353,52 @@ function hasUniqueDirectExport(
   return matches?.length === 1;
 }
 
-function workspaceBuilder(
-  input: CallResolutionHypothesisWorkspaceInput,
-): WorkspaceBuilder {
-  const canCheck =
-    (input.sourceIndexComplete || input.proofPaths !== undefined) &&
-    input.sourceFiles.length > 0;
+function isNamedCandidate(candidate: CandidateWithoutRank | MutableCandidate) {
+  return (
+    candidate.owner.kind === "program" &&
+    candidate.declarations.some(({ name }) => name === candidate.memberName)
+  );
+}
+
+export function hasUniqueNamedImportCandidate(
+  workspace: IndexedWorkspace,
+  name: string,
+  targetPath: string,
+  targetKey: string,
+) {
+  if (workspace.proofNamedCounts && workspace.proofNamedCounts.get(name) !== 1)
+    return false;
+  const matches = (workspace.candidatesByMember.get(name) ?? []).filter(
+    isNamedCandidate,
+  );
+  const match = matches[0];
+  return (
+    matches.length === 1 &&
+    match?.filePath === targetPath &&
+    match.targetKey === targetKey &&
+    match.inventoryComplete
+  );
+}
+
+/** Use the same candidate identities and completeness rules as the full index. */
+export function fileProofInventory(
+  source: CallResolutionHypothesisWorkspaceInput["sourceFiles"][number],
+) {
+  const builder = workspaceBuilder(true);
+  indexSourceFile(builder, source);
+  const names: string[] = [];
+  const named: string[] = [];
+  for (const candidate of builder.candidates.values()) {
+    names.push(candidate.memberName);
+    if (candidate.owner.kind !== "program") continue;
+    if (!candidate.inventoryComplete)
+      builder.namedFunctionInventoryComplete = false;
+    if (isNamedCandidate(candidate)) named.push(candidate.memberName);
+  }
+  return { names, named, complete: builder.namedFunctionInventoryComplete };
+}
+
+function workspaceBuilder(canCheck: boolean): WorkspaceBuilder {
   return {
     complete: canCheck,
     namedFunctionInventoryComplete: canCheck,
@@ -1434,7 +1475,12 @@ export function createIndexedWorkspace(
     sourceFiles,
     configuredPathAliases,
   );
-  const builder = workspaceBuilder(input);
+  const builder = workspaceBuilder(
+    (input.sourceIndexComplete || input.proofPaths !== undefined) &&
+      input.sourceFiles.length > 0,
+  );
+  if (input.proofNamedComplete === false)
+    builder.namedFunctionInventoryComplete = false;
   for (const source of sourceFiles) indexSourceFile(builder, source);
   const candidates = sortedCandidates(builder);
   const candidatesByMember = candidateMemberMap(candidates);
@@ -1466,6 +1512,7 @@ export function createIndexedWorkspace(
     handle,
     proofPaths: input.proofPaths,
     proofCandidateCounts: input.proofCandidateCounts,
+    proofNamedCounts: input.proofNamedCounts,
     complete: builder.complete,
     namedFunctionInventoryComplete: builder.namedFunctionInventoryComplete,
     candidatesByMember,

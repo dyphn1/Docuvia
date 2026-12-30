@@ -53,6 +53,9 @@ export class GraphPersisterService implements IGraphPersister {
     );
   }
 
+  readonly proofInventoryKeyPrefix =
+    Phase6GraphPersisterService.proofInventoryKeyPrefix;
+
   public proofDependencies(
     result: ParsedAstFileResult,
     paths: readonly string[],

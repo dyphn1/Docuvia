@@ -114,10 +114,13 @@ function expectImpactShowsProvenCaller(
   ).toBe(true);
 }
 
-async function commitCallerDelta(sandbox: TestSandbox): Promise<void> {
+async function commitCallerDelta(
+  sandbox: TestSandbox,
+  call: string,
+): Promise<void> {
   const changedHost = methodHostSource.replace(
     "renderer.evalRenderMethod();",
-    "renderer.evalRenderMethod(); // delta reparse",
+    call,
   );
   const fs = await import("node:fs/promises");
   await fs.writeFile(
@@ -161,9 +164,7 @@ async function expectExistingProofRemainsProven(
   }
 }
 
-async function expectDeltaDidNotReproveCaller(
-  workspaceRoot: string,
-): Promise<void> {
+async function expectNoProof(workspaceRoot: string): Promise<void> {
   const store = await openGraphStore(workspaceRoot);
   try {
     const project = store.projects.getFirst();
@@ -234,7 +235,7 @@ describe("CLI full-ingestion call-site proofs", () => {
     await sandbox.teardown();
   });
 
-  it("[happy][state-diff] proves the imported new receiver during real init and keeps delta conservative", async () => {
+  it("[happy][state-diff] proves the imported new receiver during init and after an update, and drops it with the call", async () => {
     const logger = createNoopLogger();
     await docuviaApi.init(scopeId, logger);
     const hostBlobHash = (
@@ -251,10 +252,17 @@ describe("CLI full-ingestion call-site proofs", () => {
     await expectExistingProofRemainsProven(sandbox.dir);
     expectImpactShowsProvenCaller(await docuviaApi.impact(scopeId, logger));
 
-    await commitCallerDelta(sandbox);
+    // The caller changed but not the call: an update proves it again, like a new init (#702).
+    await commitCallerDelta(sandbox, "renderer.evalRenderMethod(); // changed");
+    const changed = await docuviaApi.analyze(scopeId, logger);
+    expect(changed.kind).toBe(AnalyzeResultKind.AUTO_DELTA);
+    await expectExistingProofRemainsProven(sandbox.dir);
+    expectImpactShowsProvenCaller(await docuviaApi.impact(scopeId, logger));
+
+    await commitCallerDelta(sandbox, "void renderer;");
     const deltaResult = await docuviaApi.analyze(scopeId, logger);
     expect(deltaResult.kind).toBe(AnalyzeResultKind.AUTO_DELTA);
-    await expectDeltaDidNotReproveCaller(sandbox.dir);
+    await expectNoProof(sandbox.dir);
     await expectStaleProjectedCallEdgeRemoved(sandbox.dir);
 
     const impactAfterDelta = await docuviaApi.impact(scopeId, logger);

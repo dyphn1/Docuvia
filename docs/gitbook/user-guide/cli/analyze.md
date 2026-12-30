@@ -60,7 +60,11 @@ Auto mode picks one of three outcomes, in this order:
 For TypeScript and JavaScript, a delta checks affected calls again using the callers and their
 imports, re-exports and receiver types. Each batch can use up to 128 files and 1 MiB of additional
 source text. If the inputs exceed either limit or cannot be read or parsed, the batch drops the old
-proofs and logs `analyze.delta.proofs_skipped_unproven`. Run `docuvia analyze --force` for a full check.
+proofs and logs `analyze.delta.proofs_skipped_unproven`.
+
+An older graph or one loaded from the knowledge branch may lack the full list of candidate names.
+In that case, updates leave affected calls unproven and log the same event with the reason
+`missing_full_inventory`. Run `docuvia analyze --force` to rebuild the list and check the calls.
 
 Every run — no-op, full, or delta — writes a structured JSONL log to `.docuvia/logs/analyze.log`.
 

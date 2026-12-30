@@ -11,6 +11,7 @@ import {
   resolveDirectConfiguredImportPath,
   resolveDirectRelativeImportPath,
   type IndexedWorkspace,
+  hasUniqueNamedImportCandidate,
   hasOneIndexedCallSite,
   workspaceFilePaths,
 } from "./call-resolution-hypothesis-index.js";
@@ -367,29 +368,6 @@ function getUniqueDirectNamedFunctionDeclaration(
   if (declarations.length !== 1 || !declarations[0])
     return { status: "abstained", reason: "no-unique-owner-candidate" };
   return { status: "ready", declaration: declarations[0] };
-}
-
-function hasUniqueNamedImportCandidate(
-  workspace: IndexedWorkspace,
-  name: string,
-  targetPath: string,
-  targetKey: string,
-): boolean {
-  const sameNameFunctions = (
-    workspace.candidatesByMember.get(name) ?? []
-  ).filter(
-    (candidate) =>
-      candidate.owner.kind === "program" &&
-      candidate.declarations.some(
-        ({ name: declarationName }) => declarationName === name,
-      ),
-  );
-  return (
-    sameNameFunctions.length === 1 &&
-    sameNameFunctions[0]?.filePath === targetPath &&
-    sameNameFunctions[0]?.targetKey === targetKey &&
-    sameNameFunctions[0]?.inventoryComplete === true
-  );
 }
 
 function namedImportDependencies(

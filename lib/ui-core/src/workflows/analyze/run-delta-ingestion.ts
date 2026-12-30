@@ -669,8 +669,14 @@ async function parseDeltaFiles(
 }
 
 // Bound both the number of retained syntax trees and the text sent to workers.
+const MISSING_PROOF_INVENTORY = "missing_full_inventory";
 const MAX_PROOF_FILES = 128;
 const MAX_PROOF_BYTES = 1024 * 1024;
+
+function hasProofInventory(deps: DeltaDeps, persister: IGraphPersister) {
+  const prefix = persister.proofInventoryKeyPrefix;
+  return !prefix || Boolean(deps.store.meta.get(prefix + deps.projectId));
+}
 
 async function collectProofInputs(
   deps: DeltaDeps,
@@ -679,20 +685,16 @@ async function collectProofInputs(
   callers: ParsedAstFileResult[],
 ) {
   const scripts = callers.filter(({ file }) => isScript(file));
+  if (!scripts.length) return {};
   const repo = deps.store.callSiteResolutions;
-  if (!repo || !persister.proofDependencies || !scripts.length) return {};
-  const paths = new Set(
-    deps.store.files.getAllHashes().map(({ filePath }) => filePath),
-  );
-  for (const { file } of callers) paths.add(file);
-  const proofPaths = [...paths];
+  const dependencies = persister.proofDependencies;
+  if (!repo || !dependencies) return {};
   const seen = new Set(callers.map(({ file }) => file));
-  const proofInputs: ParsedAstFileResult[] = [];
-  let pending = scripts;
   let bytes = 0;
-  const skipped = async () => {
+  const skipped = async (reason?: string) => {
     await appendAnalyzeLogLine(deps.workspaceRoot, {
       event: ANALYZE_EVENTS.DELTA_PROOFS_SKIPPED,
+      reason,
       files: seen.size,
       bytes,
       maxFiles: MAX_PROOF_FILES,
@@ -700,6 +702,17 @@ async function collectProofInputs(
     });
     return {};
   };
+  if (!hasProofInventory(deps, persister))
+    return skipped(MISSING_PROOF_INVENTORY);
+  const paths = new Set(
+    deps.store.files
+      .getAllHashes()
+      .map(({ filePath }) => filePath)
+      .concat([...seen]),
+  );
+  const proofPaths = [...paths];
+  const proofInputs: ParsedAstFileResult[] = [];
+  let pending = scripts;
   const recorded = scripts.flatMap(({ file }) =>
     repo
       .getForFile(deps.projectId, file)
@@ -709,7 +722,7 @@ async function collectProofInputs(
     const files = proofFiles(
       pending,
       recorded.splice(0),
-      persister.proofDependencies,
+      dependencies,
       proofPaths,
       paths,
       seen,

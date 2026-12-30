@@ -53,6 +53,8 @@ import type { ParsedAstFileResult } from "./ast.interfaces.js";
  * construction logic (Domain Core), built entirely on `IGraphStore`'s repo interfaces.
  */
 export interface IGraphPersister {
+  /** Full source inventory required before gathering delta proof inputs. */
+  readonly proofInventoryKeyPrefix?: string;
   /** Direct syntax inputs for strict proofs, resolved against all indexed paths. */
   proofDependencies?(
     result: ParsedAstFileResult,

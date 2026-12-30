@@ -58,6 +58,8 @@ function escapeRegExp(value: string): string {
  * guessing them would trade an honest false negative for a false positive.
  */
 export class GraphPersisterService implements IGraphPersister {
+  static readonly proofInventoryKeyPrefix =
+    BaseGraphPersisterService.proofInventoryKeyPrefix;
   private readonly base: BaseGraphPersisterService;
 
   constructor(

@@ -9,9 +9,6 @@ import {
   type IGraphStore,
   type ParsedAstFileResult,
   type CallResolutionStats,
-  CALL_RESOLUTION_Q1_NAMED_IMPORT_RULE_SIGNATURE,
-  CALL_RESOLUTION_Q2_REEXPORT_RULE_SIGNATURE,
-  splitNodeKey,
   aggregateCallResolution,
   L2NodeTypes,
   LinkTypes,
@@ -24,7 +21,10 @@ import {
   isSameLanguage,
 } from "@workspace/contracts";
 import { ScopeResolver } from "./scope-resolver.js";
-import { candidateTargetKeyForDeclaration } from "../semantic/call-resolution-hypothesis-index.js";
+import {
+  fileProofInventory,
+  hasQ1SourceFactsExtension,
+} from "../semantic/call-resolution-hypothesis-index.js";
 import { isCFile, isPythonFile } from "./language-import-paths.js";
 import { registerIndexedFiles, StoredNames } from "./stored-names.js";
 import { indexSymbolNodes, symbolNamesOf } from "./symbol-names.js";
@@ -113,6 +113,8 @@ interface SymbolNode {
  * practically-infinite operation (docs/cli-test-analysis/typescript-cli-benchmark.md).
  */
 export class GraphPersisterService implements IGraphPersister {
+  /** Names of all TypeScript and JavaScript files, which an update needs to prove a call. */
+  static readonly proofInventoryKeyPrefix = "proof_inventory_v2:";
   /** Set for the run that holds the write lock. */
   private storedNames: StoredNames | undefined;
 
@@ -675,18 +677,18 @@ export class GraphPersisterService implements IGraphPersister {
   ): StrictCallProofExclusion[] {
     const repo = store.callSiteResolutions;
     const service = this.hypothesisService;
-    const counts = updateProofCounts(
+    const inventory = updateProofCounts(
       store,
       projectId,
       parsedResults,
       sourceIndexComplete,
     );
+    if (!inventory) return [];
     const sources = parsedResults.concat(proofInputs || []);
     if (
       !repo ||
       !service ||
       (!sourceIndexComplete && !proofInputs) ||
-      parsedResults.length === 0 ||
       sources.some((result) => !isSha256(sourceContentHashForProof(result)))
     ) {
       return [];
@@ -699,7 +701,7 @@ export class GraphPersisterService implements IGraphPersister {
       sourceIndexComplete,
       proofInputs,
       proofPaths,
-      counts,
+      inventory,
     );
     for (const result of sources.slice(parsedResults.length)) {
       functionNodeRefsByFile.set(
@@ -728,7 +730,6 @@ export class GraphPersisterService implements IGraphPersister {
           nodeKeyById,
           resolver,
           callerPolicy,
-          !sourceIndexComplete,
         ),
       );
     }
@@ -750,7 +751,6 @@ export class GraphPersisterService implements IGraphPersister {
     nodeKeyById: ReadonlyMap<number, string>,
     resolver: ScopeResolver,
     callerPolicy: CallsProjectionCallerPolicy,
-    partial: boolean,
   ): StrictCallProofExclusion[] {
     const collection = collectStrictCallSiteProofs({
       service,
@@ -759,22 +759,7 @@ export class GraphPersisterService implements IGraphPersister {
       functionNodes: functionNodeRefsByFile.get(result.file) ?? [],
       functionNodesByFile: functionNodeRefsByFile,
     });
-    const proofs = partial
-      ? collection.proofs.filter(({ resolution }) => {
-          if (
-            resolution.ruleSignature !==
-              CALL_RESOLUTION_Q1_NAMED_IMPORT_RULE_SIGNATURE &&
-            resolution.ruleSignature !==
-              CALL_RESOLUTION_Q2_REEXPORT_RULE_SIGNATURE
-          )
-            return true;
-          const { file, symbol } = splitNodeKey(
-            resolution.selectedTargetNodeKey!,
-          );
-          const matches = store.graph.findTopLevelSymbolsNamed?.(symbol);
-          return matches?.length === 1 && matches[0]?.filePath === file;
-        })
-      : collection.proofs;
+    const { proofs } = collection;
     if (proofs.length === 0) return [...collection.exclusions];
 
     const sourceFileId = fileIdMap.get(result.file)!;
@@ -826,6 +811,8 @@ export class GraphPersisterService implements IGraphPersister {
     callerPolicy: CallsProjectionCallerPolicy,
   ): void {
     if (!sourceFileId) return;
+    const linked = new Set<string>();
+    const restored = new Set<number>();
     for (const call of result.data.calls ?? []) {
       const callSiteKey = portableCallSiteKeyForCall(result, call);
       if (callSiteKey && provenCallSiteKeys.has(callSiteKey)) continue;
@@ -838,6 +825,15 @@ export class GraphPersisterService implements IGraphPersister {
         sourceSymbols,
         sourceFileId,
       );
+      // A site without a proof can share the edge already projected by another site.
+      const caller = projectionCaller.nodeId;
+      if (!restored.has(caller)) {
+        restored.add(caller);
+        for (const edge of store.graph.getOutgoingRelations(caller)) {
+          if (edge.linkType === LinkTypes.CALLS)
+            linked.add(JSON.stringify([caller, edge.id]));
+        }
+      }
       this.linkSymbolReference(
         store,
         resolver,
@@ -859,6 +855,7 @@ export class GraphPersisterService implements IGraphPersister {
           owner: ownerAt(call.startLine, functionNodes),
         },
         projectionCaller.nodeId,
+        linked,
       );
     }
   }
@@ -919,6 +916,7 @@ export class GraphPersisterService implements IGraphPersister {
     callers?: [string, string][],
   ): void {
     const sourceSymbols = symbolIdMap.get(result.file);
+    const linked = scriptCallEdges(result.file);
     const record = recordCCallers(
       result.file,
       resolver,
@@ -956,6 +954,7 @@ export class GraphPersisterService implements IGraphPersister {
           owner: ownerAt(call.startLine, functionNodes),
         },
         projectionCaller.nodeId,
+        linked,
       );
     }
     for (const impl of result.data.implements ?? []) {
@@ -1326,6 +1325,7 @@ export class GraphPersisterService implements IGraphPersister {
     callCounters?: CallResolutionCounters,
     memberCall?: MemberCall,
     sourceNodeIdOverride?: number,
+    linked?: Set<string>,
   ): void {
     if (callCounters) callCounters.total++;
 
@@ -1357,6 +1357,7 @@ export class GraphPersisterService implements IGraphPersister {
         symbolIdMap,
         linkType,
         sourceNodeIdOverride,
+        linked,
       ),
     );
     if (!callCounters) return;
@@ -1400,6 +1401,7 @@ export class GraphPersisterService implements IGraphPersister {
     symbolIdMap: Map<string, Map<string, number>>,
     linkType: string,
     sourceNodeIdOverride?: number,
+    linked?: Set<string>,
   ): "linked" | "self-discarded" | "no-target" {
     const targetNodeId = useNameFallback
       ? this.baseTypeId(
@@ -1431,6 +1433,12 @@ export class GraphPersisterService implements IGraphPersister {
     // excluded from health-rate denominators.
     if (targetNodeId === sourceNodeId) return "self-discarded";
 
+    // Multiple sites share one projected caller-target edge.
+    if (linked) {
+      const edge = JSON.stringify([sourceNodeId, targetNodeId]);
+      if (linked.has(edge)) return "linked";
+      linked.add(edge);
+    }
     store.graph.insertLink({ sourceNodeId, targetNodeId, linkType });
     return "linked";
   }
@@ -1527,6 +1535,10 @@ function projectionNames(
   return nodeKeyById;
 }
 
+function scriptCallEdges(file: string) {
+  return hasQ1SourceFactsExtension(file) ? new Set<string>() : undefined;
+}
+
 function proofIndex(
   service: ICallResolutionHypothesisService,
   store: IGraphStore,
@@ -1534,7 +1546,7 @@ function proofIndex(
   sourceIndexComplete: boolean,
   proofInputs: ParsedAstFileResult[] | undefined,
   proofPaths: readonly string[] | undefined,
-  counts: Map<string, number>,
+  inventory: NonNullable<ReturnType<typeof updateProofCounts>>,
 ) {
   const paths = proofInputs
     ? (proofPaths ?? store.files.getAllHashes().map((row) => row.filePath))
@@ -1543,7 +1555,7 @@ function proofIndex(
     sourceFingerprint: sourceManifestFingerprint(sources, sourceIndexComplete),
     sourceIndexComplete,
     proofPaths: paths,
-    proofCandidateCounts: proofInputs ? counts : undefined,
+    ...(proofInputs ? inventory : {}),
     sourceFiles: sources.map(proofSource),
   });
 }
@@ -1576,52 +1588,49 @@ function existingFunctionRefs(store: IGraphStore, result: ParsedAstFileResult) {
   return refs;
 }
 
-const PROOF_COUNTS_PREFIX = "proof_candidate_counts_v1:";
-
-/** Keep only names and multiplicities. A field can exhaust the proposal limit without a graph node. */
+/** A delta can update a full inventory but must never bootstrap one from a subset. */
 function updateProofCounts(
   store: IGraphStore,
   projectId: number,
   results: ParsedAstFileResult[],
   complete: boolean,
-): Map<string, number> {
-  const key = PROOF_COUNTS_PREFIX + projectId;
+) {
+  const scripts = results.filter(({ file }) => hasQ1SourceFactsExtension(file));
+  if (!scripts.length) return undefined;
+  const key = GraphPersisterService.proofInventoryKeyPrefix + projectId;
   const previous = complete ? undefined : store.meta.get(key);
-  const files = new Map<string, string[]>(previous ? JSON.parse(previous) : []);
+  if (!complete && !previous) return undefined;
+  const files = new Map<string, ReturnType<typeof fileProofInventory>>(
+    previous ? JSON.parse(previous) : [],
+  );
   if (previous) {
     const tracked = new Set(
-      store.files.getAllHashes().map((row) => row.filePath),
+      store.files.getAllHashes().map(({ filePath }) => filePath),
     );
     for (const file of files.keys()) if (!tracked.has(file)) files.delete(file);
   }
-  for (const result of results) {
-    const names = proofNames(result);
-    if (names.size) files.set(result.file, [...names.values()]);
-    else files.delete(result.file);
+  for (const result of scripts) {
+    files.set(result.file, fileProofInventory(proofSource(result)));
   }
-  if (files.size || previous) store.meta.set(key, JSON.stringify([...files]));
-  return countNames(files);
+  store.meta.set(key, JSON.stringify([...files]));
+  const entries = [...files.values()];
+  return {
+    proofCandidateCounts: countNames(entries.map(({ names }) => names)),
+    proofNamedCounts: countNames(entries.map(({ named }) => named)),
+    proofNamedComplete: entries.every(({ complete }) => complete),
+  };
 }
 
-function countNames(files: Map<string, string[]>) {
+function countNames(files: string[][]) {
   const counts = new Map<string, number>();
-  for (const names of files.values()) {
+  for (const names of files) {
     for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
   }
   return counts;
 }
 
-function proofNames(result: ParsedAstFileResult) {
-  const names = new Map<string, string>();
-  for (const declaration of result.data.declaredTypeFacts?.declarations ?? []) {
-    if (!declaration.name) continue;
-    const target = candidateTargetKeyForDeclaration(result.file, declaration);
-    if (target) names.set(target, declaration.name);
-  }
-  return names;
-}
-
-/** Whether a base type that no import led to may be looked for by its name. */
+/** Whether a base type that no import led to may be looked for by its name. Not when it comes
+ *  from a package, or has the name of the class itself: then the one in this project is another. */
 function mayGuessBaseType(
   resolver: ScopeResolver,
   file: string,

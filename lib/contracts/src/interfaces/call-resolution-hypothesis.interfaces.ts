@@ -85,6 +85,8 @@ export interface CallResolutionHypothesisWorkspaceInput {
   readonly sourceIndexComplete: boolean;
   /** Partial proof input. The graph supplies global name checks at projection time. */
   readonly proofPaths?: readonly string[];
+  /** Upper bound on candidate counts across indexed files for delta proofs. */
+  readonly proofCandidateCounts?: ReadonlyMap<string, number>;
   readonly sourceFiles: readonly CallResolutionHypothesisSourceFile[];
   /** Parsed once at the source boundary, from the exact hashed configuration bytes. */
   readonly configuredPathAliases?: CallResolutionConfiguredPathAliases;

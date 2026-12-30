@@ -863,7 +863,9 @@ function proveTypedReceiver(
   );
 }
 
-function simpleNewReceiverName(receiverText: string | null): string | null {
+export function simpleNewReceiverName(
+  receiverText: string | null,
+): string | null {
   if (!receiverText) return null;
   const match =
     /^\s*new\s+([$\p{ID_Start}_][$\p{ID_Continue}_]*)\s*\(\s*\)\s*$/u.exec(

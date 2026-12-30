@@ -53,6 +53,11 @@ import type { ParsedAstFileResult } from "./ast.interfaces.js";
  * construction logic (Domain Core), built entirely on `IGraphStore`'s repo interfaces.
  */
 export interface IGraphPersister {
+  /** Direct syntax inputs for strict proofs, resolved against all indexed paths. */
+  proofDependencies?(
+    result: ParsedAstFileResult,
+    paths: readonly string[],
+  ): string[];
   persist(input: {
     store: IGraphStore;
     workspaceRoot: string;

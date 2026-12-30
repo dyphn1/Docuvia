@@ -24,6 +24,7 @@ import {
   isSameLanguage,
 } from "@workspace/contracts";
 import { ScopeResolver } from "./scope-resolver.js";
+import { candidateTargetKeyForDeclaration } from "../semantic/call-resolution-hypothesis-index.js";
 import { isCFile, isPythonFile } from "./language-import-paths.js";
 import { registerIndexedFiles, StoredNames } from "./stored-names.js";
 import { indexSymbolNodes, symbolNamesOf } from "./symbol-names.js";
@@ -120,7 +121,9 @@ export class GraphPersisterService implements IGraphPersister {
     private readonly callsProjectionCallerPolicy: CallsProjectionCallerPolicy = DEFAULT_CALLS_PROJECTION_CALLER_POLICY,
   ) {}
 
-  public async persist(input: Parameters<IGraphPersister["persist"]>[0]): Promise<{
+  public async persist(
+    input: Parameters<IGraphPersister["persist"]>[0],
+  ): Promise<{
     updatedCount: number;
     callResolution?: CallResolutionStats;
     callResolutionByFile?: Record<string, CallResolutionStats>;
@@ -672,54 +675,43 @@ export class GraphPersisterService implements IGraphPersister {
   ): StrictCallProofExclusion[] {
     const repo = store.callSiteResolutions;
     const service = this.hypothesisService;
-    const sources = proofInputs ? [...parsedResults, ...proofInputs] : parsedResults;
+    const counts = updateProofCounts(
+      store,
+      projectId,
+      parsedResults,
+      sourceIndexComplete,
+    );
+    const sources = parsedResults.concat(proofInputs || []);
     if (
       !repo ||
       !service ||
       (!sourceIndexComplete && !proofInputs) ||
       parsedResults.length === 0 ||
-      sources.some(
-        (result) => !isSha256(sourceContentHashForProof(result)),
-      )
+      sources.some((result) => !isSha256(sourceContentHashForProof(result)))
     ) {
       return [];
     }
 
-    const paths = proofInputs ? proofPaths ?? store.files.getAllHashes().map(({filePath}) => filePath) : undefined;
-    const workspaceIndex = service.indexWorkspace({
-      sourceFingerprint: sourceManifestFingerprint(
-        sources,
-        sourceIndexComplete,
-      ),
+    const workspaceIndex = proofIndex(
+      service,
+      store,
+      sources,
       sourceIndexComplete,
-      proofPaths: paths,
-      sourceFiles: sources.map((result) => ({
-        filePath: result.file,
-        sourceContentHash: sourceContentHashForProof(result),
-        imports: result.data.imports ?? [],
-        exports: result.data.exports ?? [],
-        reexports: result.data.reexports,
-        callSiteShapeFacts: result.data.callSiteShapeFacts ?? null,
-        declaredTypeFacts: result.data.declaredTypeFacts ?? null,
-      })),
-    });
-    for (const result of proofInputs ?? []) {
-      const used = new Set<string>();
-      const refs = [];
-      for (const fn of result.data.functions) {
-        const key = buildUniqueNodeKey(used, buildQualifiedBaseKey(result.file, fn.name, fn.containerName), fn.startLine);
-        used.add(key);
-        if (store.graph.findNodeIdByNodeKey(key) !== undefined)
-          refs.push(createFunctionNodeReference(result, fn, key));
-      }
-      functionNodeRefsByFile.set(result.file, refs);
+      proofInputs,
+      proofPaths,
+      counts,
+    );
+    for (const result of sources.slice(parsedResults.length)) {
+      functionNodeRefsByFile.set(
+        result.file,
+        existingFunctionRefs(store, result),
+      );
     }
-    const nodeKeyById = new Map<number, string>();
-    // "" matches every file; whole rows would take 25 MB for 1,000 files.
-    for (const { id, nodeKey } of sourceIndexComplete ? store.graph.getNamesInFiles([""]) : parsedResults.flatMap(({file}) => store.graph.getSymbolNodes?.(file) ?? [])) {
-      nodeKeyById.set(id, nodeKey);
-    }
-
+    const nodeKeyById = projectionNames(
+      store,
+      parsedResults,
+      sourceIndexComplete,
+    );
     const exclusions: StrictCallProofExclusion[] = [];
     for (const result of parsedResults) {
       exclusions.push(
@@ -767,12 +759,22 @@ export class GraphPersisterService implements IGraphPersister {
       functionNodes: functionNodeRefsByFile.get(result.file) ?? [],
       functionNodesByFile: functionNodeRefsByFile,
     });
-    const proofs = partial ? collection.proofs.filter(({resolution}) => {
-      if (resolution.ruleSignature !== CALL_RESOLUTION_Q1_NAMED_IMPORT_RULE_SIGNATURE && resolution.ruleSignature !== CALL_RESOLUTION_Q2_REEXPORT_RULE_SIGNATURE) return true;
-      const { file, symbol } = splitNodeKey(resolution.selectedTargetNodeKey!);
-      const matches = store.graph.findTopLevelSymbolsNamed?.(symbol);
-      return matches?.length === 1 && matches[0]?.filePath === file;
-    }) : collection.proofs;
+    const proofs = partial
+      ? collection.proofs.filter(({ resolution }) => {
+          if (
+            resolution.ruleSignature !==
+              CALL_RESOLUTION_Q1_NAMED_IMPORT_RULE_SIGNATURE &&
+            resolution.ruleSignature !==
+              CALL_RESOLUTION_Q2_REEXPORT_RULE_SIGNATURE
+          )
+            return true;
+          const { file, symbol } = splitNodeKey(
+            resolution.selectedTargetNodeKey!,
+          );
+          const matches = store.graph.findTopLevelSymbolsNamed?.(symbol);
+          return matches?.length === 1 && matches[0]?.filePath === file;
+        })
+      : collection.proofs;
     if (proofs.length === 0) return [...collection.exclusions];
 
     const sourceFileId = fileIdMap.get(result.file)!;
@@ -1512,8 +1514,114 @@ export class GraphPersisterService implements IGraphPersister {
 const GO_FILE_EXTENSION = ".go";
 const IMPORTS_NAME_A_FILE = /\.(?:[cm]?[jt]sx?|pyi?)$/;
 
-/** Whether a base type that no import led to may be looked for by its name. Not when it comes
- *  from a package, or has the name of the class itself: then the one in this project is another. */
+function projectionNames(
+  store: IGraphStore,
+  results: ParsedAstFileResult[],
+  complete: boolean,
+) {
+  const nodeKeyById = new Map<number, string>();
+  const nodes = complete
+    ? store.graph.getNamesInFiles([""])
+    : results.flatMap(({ file }) => store.graph.getSymbolNodes?.(file) ?? []);
+  for (const { id, nodeKey } of nodes) nodeKeyById.set(id, nodeKey);
+  return nodeKeyById;
+}
+
+function proofIndex(
+  service: ICallResolutionHypothesisService,
+  store: IGraphStore,
+  sources: ParsedAstFileResult[],
+  sourceIndexComplete: boolean,
+  proofInputs: ParsedAstFileResult[] | undefined,
+  proofPaths: readonly string[] | undefined,
+  counts: Map<string, number>,
+) {
+  const paths = proofInputs
+    ? (proofPaths ?? store.files.getAllHashes().map((row) => row.filePath))
+    : undefined;
+  return service.indexWorkspace({
+    sourceFingerprint: sourceManifestFingerprint(sources, sourceIndexComplete),
+    sourceIndexComplete,
+    proofPaths: paths,
+    proofCandidateCounts: proofInputs ? counts : undefined,
+    sourceFiles: sources.map(proofSource),
+  });
+}
+
+function proofSource(result: ParsedAstFileResult) {
+  return {
+    filePath: result.file,
+    sourceContentHash: sourceContentHashForProof(result),
+    imports: result.data.imports ?? [],
+    exports: result.data.exports ?? [],
+    reexports: result.data.reexports,
+    callSiteShapeFacts: result.data.callSiteShapeFacts ?? null,
+    declaredTypeFacts: result.data.declaredTypeFacts ?? null,
+  };
+}
+
+function existingFunctionRefs(store: IGraphStore, result: ParsedAstFileResult) {
+  const used = new Set<string>();
+  const refs = [];
+  for (const fn of result.data.functions) {
+    const key = buildUniqueNodeKey(
+      used,
+      buildQualifiedBaseKey(result.file, fn.name, fn.containerName),
+      fn.startLine,
+    );
+    used.add(key);
+    if (store.graph.findNodeIdByNodeKey(key) !== undefined)
+      refs.push(createFunctionNodeReference(result, fn, key));
+  }
+  return refs;
+}
+
+const PROOF_COUNTS_PREFIX = "proof_candidate_counts_v1:";
+
+/** Keep only names and multiplicities. A field can exhaust the proposal limit without a graph node. */
+function updateProofCounts(
+  store: IGraphStore,
+  projectId: number,
+  results: ParsedAstFileResult[],
+  complete: boolean,
+): Map<string, number> {
+  const key = PROOF_COUNTS_PREFIX + projectId;
+  const previous = complete ? undefined : store.meta.get(key);
+  const files = new Map<string, string[]>(previous ? JSON.parse(previous) : []);
+  if (previous) {
+    const tracked = new Set(
+      store.files.getAllHashes().map((row) => row.filePath),
+    );
+    for (const file of files.keys()) if (!tracked.has(file)) files.delete(file);
+  }
+  for (const result of results) {
+    const names = proofNames(result);
+    if (names.size) files.set(result.file, [...names.values()]);
+    else files.delete(result.file);
+  }
+  if (files.size || previous) store.meta.set(key, JSON.stringify([...files]));
+  return countNames(files);
+}
+
+function countNames(files: Map<string, string[]>) {
+  const counts = new Map<string, number>();
+  for (const names of files.values()) {
+    for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function proofNames(result: ParsedAstFileResult) {
+  const names = new Map<string, string>();
+  for (const declaration of result.data.declaredTypeFacts?.declarations ?? []) {
+    if (!declaration.name) continue;
+    const target = candidateTargetKeyForDeclaration(result.file, declaration);
+    if (target) names.set(target, declaration.name);
+  }
+  return names;
+}
+
+/** Whether a base type that no import led to may be looked for by its name. */
 function mayGuessBaseType(
   resolver: ScopeResolver,
   file: string,

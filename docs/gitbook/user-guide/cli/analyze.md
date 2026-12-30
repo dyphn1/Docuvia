@@ -51,11 +51,16 @@ Auto mode picks one of three outcomes, in this order:
    AST-parse -> persist pipeline `docuvia init` uses. The project-type/tag scan's output is
    reported as part of this.
 3. **Delta ingestion**: otherwise, `analyze` diffs the last-ingested source commit against `HEAD`,
-   re-parses only the added/modified/renamed source files (filtered by the same ignore/oversize
+   re-parses added, modified and renamed files and affected callers (filtered by the same ignore/oversize
    rules as full ingestion), and drops deleted files' nodes. A lightweight structural classifier
    flags files whose public surface (not just internal logic) changed — the accumulated list feeds
    the Tier B batch (Mode C below), which is the "quality backstop" for cross-file drift this
    file-local delta can't see.
+
+For TypeScript and JavaScript, a delta checks affected calls again using the callers and their
+imports, re-exports and receiver types. Each batch can use up to 128 files and 1 MiB of additional
+source text. If the inputs exceed either limit or cannot be read or parsed, the batch drops the old
+proofs and logs `analyze.delta.proofs_skipped_unproven`. Run `docuvia analyze --force` for a full check.
 
 Every run — no-op, full, or delta — writes a structured JSONL log to `.docuvia/logs/analyze.log`.
 

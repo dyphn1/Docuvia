@@ -1,6 +1,8 @@
 import {
   goPackageOf,
   isSameLanguage,
+  detectLanguageForFile,
+  SUPPORTED_LANGUAGES,
   LinkTypes,
   splitNodeKey,
   type IGraphStore,
@@ -208,8 +210,37 @@ async function callersAffectedBy(
     ...(old.importers.get(nodeKey) ?? []),
     ...(now.importers.get(nodeKey) ?? []),
   ]);
-  return [...sites.keys(), ...importers].filter((caller) =>
+  // A collision with foo also invalidates import { foo as run }.
+  const aliases = aliasCallers(store, file, changed);
+  return [...sites.keys(), ...importers, ...aliases].filter((caller) =>
     isSameLanguage(caller, file),
+  );
+}
+
+function aliasCallers(
+  store: IGraphStore,
+  file: string,
+  names: ReadonlySet<string>,
+) {
+  if (!isScript(file)) return [];
+  return [...names].flatMap((name) =>
+    (store.graph.findTopLevelSymbolsNamed?.(name) ?? []).flatMap(({ id }) =>
+      store.graph
+        .getIncomingRelations(id)
+        .filter((row) => row.linkType === LinkTypes.CALLS)
+        .map(
+          (row) =>
+            splitNodeKey(store.graph.getNodeKeyById?.(row.id) ?? "").file,
+        ),
+    ),
+  );
+}
+
+export function isScript(file: string) {
+  const language = detectLanguageForFile(file);
+  return (
+    language === SUPPORTED_LANGUAGES.TYPESCRIPT ||
+    language === SUPPORTED_LANGUAGES.JAVASCRIPT
   );
 }
 

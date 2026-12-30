@@ -42,6 +42,7 @@ const Q1_SOURCE_EXTENSIONS = new Set([
 
 export interface IndexedWorkspace {
   readonly proofPaths?: readonly string[];
+  readonly proofCandidateCounts?: ReadonlyMap<string, number>;
   readonly handle: CallResolutionHypothesisWorkspaceIndex;
   readonly complete: boolean;
   /** Completeness of the source-bound program-level declaration set used by Q1. */
@@ -641,7 +642,9 @@ export function workspaceFilePaths(
 ): readonly string[] {
   let filePaths = filePathsByWorkspace.get(workspace);
   if (!filePaths) {
-    filePaths = workspace.proofPaths ?? Object.freeze([...workspace.sourceFilesByPath.keys()]);
+    filePaths =
+      workspace.proofPaths ??
+      Object.freeze([...workspace.sourceFilesByPath.keys()]);
     filePathsByWorkspace.set(workspace, filePaths);
   }
   return filePaths;
@@ -1352,7 +1355,9 @@ function hasUniqueDirectExport(
 function workspaceBuilder(
   input: CallResolutionHypothesisWorkspaceInput,
 ): WorkspaceBuilder {
-  const canCheck = (input.sourceIndexComplete || input.proofPaths !== undefined) && input.sourceFiles.length > 0;
+  const canCheck =
+    (input.sourceIndexComplete || input.proofPaths !== undefined) &&
+    input.sourceFiles.length > 0;
   return {
     complete: canCheck,
     namedFunctionInventoryComplete: canCheck,
@@ -1460,6 +1465,7 @@ export function createIndexedWorkspace(
   return Object.freeze({
     handle,
     proofPaths: input.proofPaths,
+    proofCandidateCounts: input.proofCandidateCounts,
     complete: builder.complete,
     namedFunctionInventoryComplete: builder.namedFunctionInventoryComplete,
     candidatesByMember,

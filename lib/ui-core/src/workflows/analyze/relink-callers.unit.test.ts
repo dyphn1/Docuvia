@@ -105,6 +105,32 @@ describe("rememberDeclarations()", () => {
   });
 });
 
+it("[state-diff] revisits an aliased call when a second declaration appears", async () => {
+  let added = false;
+  const store = {
+    graph: {
+      findNodeIdByName: () => undefined,
+      getSymbolNodes: () => (added ? [{ nodeKey: "new.ts#foo" }] : []),
+      findTopLevelSymbolsNamed: () => [{ id: 1 }, { id: 2 }],
+      getIncomingRelations: (id: number) =>
+        id === 1 ? [{ id: 3, linkType: "calls" }] : [],
+      getNodeKeyById: () => "caller.ts#outer",
+    },
+    callSites: { getByTargetFunctions: () => new Map() },
+  } as unknown as IGraphStore;
+  const affected = rememberCallers(
+    {
+      store,
+      projectId: 1,
+      isInterrupted: false,
+      readVersions: async () => [],
+    },
+    ["new.ts"],
+  );
+  added = true;
+  expect(await affected()).toEqual(["caller.ts"]);
+});
+
 describe("rememberCallers() for Go packages (#711)", () => {
   const callersAfter = async (
     before: string,

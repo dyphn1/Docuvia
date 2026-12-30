@@ -19,6 +19,9 @@ import {
   type DiscoveredFile,
   type IGitProvider,
   type IGraphStore,
+  type IGraphPersister,
+  type IAstProcessor,
+  type ParsedAstFileResult,
   type IKnowledgeGitService,
   type ILogger,
   type ISemanticDiffAnalyzer,
@@ -51,6 +54,7 @@ import { AnalyzeResultKind, type AutoModeResult } from "./analyze-result.js";
 import {
   rememberDeclarations,
   rememberCallers,
+  isScript,
   type RelinkOptions,
 } from "./relink-callers.js";
 
@@ -633,7 +637,18 @@ async function parseDeltaFiles(
   const graphPersister = docuviaFactory.resolve(TOKENS.GraphPersister);
   const result = await runParseAndPersist({
     astProcessor,
-    graphPersister,
+    graphPersister: {
+      persist: async (input) =>
+        graphPersister.persist({
+          ...input,
+          ...(await collectProofInputs(
+            deps,
+            astProcessor,
+            graphPersister,
+            input.parsedResults,
+          )),
+        }),
+    },
     store,
     workspaceRoot,
     projectId,
@@ -651,6 +666,91 @@ async function parseDeltaFiles(
     failures: result.failures,
     callResolutionByFile: result.callResolutionByFile,
   };
+}
+
+// Bound both the number of retained syntax trees and the text sent to workers.
+const MAX_PROOF_FILES = 128;
+const MAX_PROOF_BYTES = 1024 * 1024;
+
+async function collectProofInputs(
+  deps: DeltaDeps,
+  processor: IAstProcessor,
+  persister: IGraphPersister,
+  callers: ParsedAstFileResult[],
+) {
+  const scripts = callers.filter(({ file }) => isScript(file));
+  const repo = deps.store.callSiteResolutions;
+  if (!repo || !persister.proofDependencies || !scripts.length) return {};
+  const paths = new Set(
+    deps.store.files.getAllHashes().map(({ filePath }) => filePath),
+  );
+  for (const { file } of callers) paths.add(file);
+  const proofPaths = [...paths];
+  const seen = new Set(callers.map(({ file }) => file));
+  const proofInputs: ParsedAstFileResult[] = [];
+  let pending = scripts;
+  let bytes = 0;
+  const skipped = async () => {
+    await appendAnalyzeLogLine(deps.workspaceRoot, {
+      event: ANALYZE_EVENTS.DELTA_PROOFS_SKIPPED,
+      files: seen.size,
+      bytes,
+      maxFiles: MAX_PROOF_FILES,
+      maxBytes: MAX_PROOF_BYTES,
+    });
+    return {};
+  };
+  const recorded = scripts.flatMap(({ file }) =>
+    repo
+      .getForFile(deps.projectId, file)
+      .flatMap((row) => row.dependencies.map((dep) => dep.filePath)),
+  );
+  for (;;) {
+    const files = proofFiles(
+      pending,
+      recorded.splice(0),
+      persister.proofDependencies,
+      proofPaths,
+      paths,
+      seen,
+    );
+    if (seen.size > MAX_PROOF_FILES) return skipped();
+    if (!files.length) return { proofInputs, proofPaths };
+    const inputs = await collectDependentCallerFiles(
+      deps,
+      files,
+      new Set(),
+      [],
+    );
+    bytes += inputs.reduce(
+      (total, { code }) => total + Buffer.byteLength(code, UTF8_ENCODING),
+      0,
+    );
+    if (bytes > MAX_PROOF_BYTES) return skipped();
+    const result = await processor.processFiles(deps.workspaceRoot, inputs);
+    if (result.parsed.length !== files.length) return skipped();
+    pending = result.parsed;
+    proofInputs.push(...pending);
+  }
+}
+
+function proofFiles(
+  pending: ParsedAstFileResult[],
+  recorded: string[],
+  dependencies: NonNullable<IGraphPersister["proofDependencies"]>,
+  proofPaths: string[],
+  paths: Set<string>,
+  seen: Set<string>,
+) {
+  const wanted = new Set(recorded);
+  for (const source of pending) {
+    for (const path of dependencies(source, proofPaths)) wanted.add(path);
+  }
+  const files = [...wanted].filter(
+    (file) => paths.has(file) && !seen.has(file) && isScript(file),
+  );
+  for (const file of files) seen.add(file);
+  return files;
 }
 
 async function recordDeltaCallResolution(

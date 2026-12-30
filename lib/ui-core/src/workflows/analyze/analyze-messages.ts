@@ -155,6 +155,7 @@ export const ANALYZE_EVENTS = {
   FULL_CALL_RESOLUTION: "analyze.full.call_resolution",
   /** `runDeltaIngestion`'s own start/summary lines (§6b). */
   DELTA_START: "analyze.delta.start",
+  DELTA_PROOFS_SKIPPED: "analyze.delta.proofs_skipped_unproven",
   /** GRPH-006's delta-ingestion guard (`isNodeKeyFormatStale`) -- logged instead of `DELTA_START`
    *  when a stale/missing `node_key` format stamp forces a full re-ingestion in place of the
    *  delta this run would otherwise have performed. */

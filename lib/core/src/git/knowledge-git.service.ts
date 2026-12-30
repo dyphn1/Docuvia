@@ -22,8 +22,9 @@ import {
   parseSourceTrailer,
 } from "@workspace/contracts";
 import { GitMessages, isDecisionsCommit } from "./git-constants.js";
-import { toDecisionCard } from "./l3-card-renderer.js";
+import { toDecisionCard, MARKDOWN_FILE_EXTENSION } from "./l3-card-renderer.js";
 import { withKnowledgeBranchLock } from "./knowledge-branch-lock.js";
+import { readSnapshotHeader, warnIfNewerSnapshot } from "./snapshot-version.js";
 import { carryOverDecisions } from "./carry-over-decisions.js";
 
 function escapeRegExpLiteral(text: string): string {
@@ -496,7 +497,79 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     });
   }
 
-  /** Replaces the content of the branch with this folder, under the lock. */
+  public async checkSnapshotVersion(
+    cwd: string,
+    branchName: string = GitConstants.KNOWLEDGE_ROOT,
+  ): Promise<void> {
+    const tip =
+      (await this.git.getBranchTipSha(cwd, branchName)) ??
+      (await this.remoteTip(cwd, branchName));
+    if (tip) await this.hasNewerSnapshot(cwd, tip);
+  }
+
+  private remoteTip(cwd: string, branchName: string) {
+    return this.git.getRefSha(
+      cwd,
+      `${GitConstants.REMOTE_REF_PREFIX}${GitConstants.DEFAULT_REMOTE_NAME}/${branchName}`,
+    );
+  }
+
+  /** A new clone has the branch only as the one of the remote. When a newer version wrote that,
+   *  a local branch of our own would hide it, so the local one starts there. */
+  private async adoptNewerRemote(
+    cwd: string,
+    branchName: string,
+  ): Promise<string | undefined> {
+    const tip = await this.remoteTip(cwd, branchName);
+    if (!tip || !(await this.hasNewerSnapshot(cwd, tip))) return undefined;
+    await this.git.updateBranchRef(cwd, branchName, tip);
+    return tip;
+  }
+
+  private async hasNewerSnapshot(cwd: string, tip: string): Promise<boolean> {
+    const raw = await this.git.readFileAtRef(
+      cwd,
+      tip,
+      path.posix.join(
+        GitConstants.GRAPH_DIR_NAME,
+        GitConstants.METADATA_JSON_NAME,
+      ),
+    );
+    return warnIfNewerSnapshot(readSnapshotHeader(raw), this.logger);
+  }
+
+  private async saveRenderedDecisions(
+    cwd: string,
+    branchName: string,
+    tip: string,
+    sourceDir: string,
+  ): Promise<void> {
+    const prefix = path.posix.join(
+      GitConstants.KNOWLEDGE_DIR_NAME,
+      GitConstants.L3_DIR_NAME,
+    );
+    const dir = path.join(sourceDir, prefix);
+    const files = await fs
+      .readdir(dir, { withFileTypes: true })
+      .catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return [];
+        throw error;
+      });
+    const saved = await this.cardsAt(cwd, tip);
+    const cards = new Map<string, string>();
+    for (const file of files) {
+      const key = path.posix.join(prefix, file.name);
+      if (
+        file.isFile() &&
+        file.name.endsWith(MARKDOWN_FILE_EXTENSION) &&
+        !saved.has(key)
+      )
+        cards.set(key, await fs.readFile(path.join(dir, file.name), "utf8"));
+    }
+    await this.addCards(cwd, branchName, tip, cards);
+  }
+
+  /** Replaces the content of the branch under the lock unless the tip has a newer format. */
   public async packSnapshotToKnowledgeBranch(
     cwd: string,
     sourceDir: string,
@@ -504,8 +577,8 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     sourceSha?: string,
     /** When true (internal operations like snapshot), allows sourceDir outside workspace root. */
     allowOutsideWorkspace = true,
-  ): Promise<void> {
-    await withKnowledgeBranchLock(this.git, cwd, () =>
+  ): Promise<void | "decisions-only"> {
+    return withKnowledgeBranchLock(this.git, cwd, () =>
       this.packSnapshotToKnowledgeBranchLocked(
         cwd,
         sourceDir,
@@ -524,7 +597,14 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     branchName: string,
     graphSourceSha?: string,
     allowOutsideWorkspace = true,
-  ): Promise<void> {
+  ): Promise<void | "decisions-only"> {
+    const tip =
+      (await this.git.getBranchTipSha(cwd, branchName)) ??
+      (await this.adoptNewerRemote(cwd, branchName));
+    if (tip && (await this.hasNewerSnapshot(cwd, tip))) {
+      await this.saveRenderedDecisions(cwd, branchName, tip, sourceDir);
+      return "decisions-only";
+    }
     // The graph can be behind HEAD (#652); a commit that was only looked up now would name the wrong one.
     const sourceSha = graphSourceSha ?? (await this.git.getHeadSha(cwd));
     const commitMessage = sourceSha
@@ -538,7 +618,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
         // fallback quietly to current timestamp
       }
     }
-    await carryOverDecisions(this.git, cwd, branchName, sourceDir);
+    if (tip) await carryOverDecisions(this.git, cwd, tip, sourceDir);
     await this.git.packDirectoryToBranch(
       cwd,
       sourceDir,
@@ -918,6 +998,13 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     shaA: string,
     shaB: string,
   ): Promise<string> {
+    // This version cannot write what a newer one wrote, so it must not drop it either.
+    const [isNewerA, isNewerB] = await Promise.all([
+      this.hasNewerSnapshot(cwd, shaA),
+      this.hasNewerSnapshot(cwd, shaB),
+    ]);
+    if (isNewerA !== isNewerB) return isNewerA ? shaA : shaB;
+
     const [sourceA, sourceB] = await Promise.all([
       this.sourceOfTip(cwd, shaA),
       this.sourceOfTip(cwd, shaB),

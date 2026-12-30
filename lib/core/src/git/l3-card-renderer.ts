@@ -14,7 +14,7 @@ import {
 import { GitConstants } from "@workspace/contracts";
 
 /** Extension applied to every rendered L2 markdown file (mirrors `snapshot-renderer.service.ts`'s own constant of the same purpose). */
-const MARKDOWN_FILE_EXTENSION = ".md";
+export const MARKDOWN_FILE_EXTENSION = ".md";
 
 /** Characters illegal (or reserved) in filenames on common filesystems, plus ASCII control chars — mirrors `snapshot-renderer.service.ts`'s identically-named constant. */
 const ILLEGAL_FILENAME_CHARS = /[<>:"/\\|?*\x00-\x1f\s]/g;

@@ -1,3 +1,4 @@
+import { versionedJson } from "../logging/version-warnings.js";
 import { formatCallResolution } from "../utils/format-call-resolution.js";
 import process from "process";
 import crypto from "node:crypto";
@@ -268,8 +269,10 @@ export async function impactCommand(
   wireSpinnerLogs(logger, spinner);
   // Without a spinner the log itself, on stderr, carries them.
   const warnings: string[] = [];
-  logger.onLog(({ level, message }) => {
-    if (level === LogLevels.WARN) warnings.push(message);
+  logger.onLog(({ level, message, context }) => {
+    // A newer snapshot has its own output.
+    if (level === LogLevels.WARN && !context?.futureSnapshot)
+      warnings.push(message);
   });
 
   docuviaMemory.createScope(scopeId);
@@ -293,7 +296,7 @@ export async function impactCommand(
     if (spinner) {
       printHumanResult(result, target, spinner);
     } else {
-      ui.log(JSON.stringify(result, null, 2));
+      ui.log(versionedJson(result));
     }
   } catch (error: unknown) {
     const message = resolveErrorMessage(error);

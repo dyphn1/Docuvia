@@ -225,7 +225,7 @@ export class InitWorkflow {
       });
       try {
         await takeOverDecisions(workspaceRoot, store, git, hydrationService);
-        await packCurrentGraphOntoKnowledgeBranch(
+        const packed = await packCurrentGraphOntoKnowledgeBranch(
           workspaceRoot,
           store,
           knowledgeGit,
@@ -238,7 +238,8 @@ export class InitWorkflow {
         // importantly, *not* calling this when the pack fails leaves HydrationService.hydrate()'s
         // pending-write guard (pack-current-graph.ts) able to do its job on the next read-path
         // command, instead of a stale-but-present meta value doing so by accident.
-        await hydrationService.markSynced(workspaceRoot, store);
+        if (!packed.decisionsOnly)
+          await hydrationService.markSynced(workspaceRoot, store);
       } catch (err) {
         logger.warn(INIT_MESSAGES.SNAPSHOT_AFTER_INIT_FAILED, {
           error: err instanceof Error ? err.message : String(err),

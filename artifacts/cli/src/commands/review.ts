@@ -1,3 +1,4 @@
+import { versionedJson } from "../logging/version-warnings.js";
 import process from "process";
 import crypto from "node:crypto";
 import {
@@ -146,7 +147,7 @@ function printHumanResult(
 const MACHINE_RENDERERS: Partial<
   Record<CliOutputFormat, (result: ReviewResult) => string | Promise<string>>
 > = {
-  [CLI_OUTPUT_FORMATS.JSON]: (result) => JSON.stringify(result, null, 2),
+  [CLI_OUTPUT_FORMATS.JSON]: (result) => versionedJson(result),
   [CLI_OUTPUT_FORMATS.MARKDOWN]: renderReviewMarkdown,
   [CLI_OUTPUT_FORMATS.HTML]: renderReviewHtml,
 };

@@ -2,6 +2,8 @@
 
 The `query` command searches the local SQLite knowledge graph for specific nodes, concepts, or symbols.
 
+When the shared snapshot comes from a newer version, Docuvia asks you to update. With `--format=json`, the result has a `versionWarnings` array for it.
+
 > **Note:** Local Vector Search has been officially deprecated. The `query` command uses strict Heuristic Keyword Querying (FTS5 + BM25 matching) and 1-hop SQL joins. It does NOT invoke an LLM for agentic 4-way routing.
 
 ## Usage

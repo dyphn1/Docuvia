@@ -166,7 +166,7 @@ export async function runFullIngestion(deps: {
   // local graph above is already intact and reportable as a successful analyze either way.
   try {
     await takeOverDecisions(workspaceRoot, store, git, hydrationService);
-    await packCurrentGraphOntoKnowledgeBranch(
+    const packed = await packCurrentGraphOntoKnowledgeBranch(
       workspaceRoot,
       store,
       knowledgeGit,
@@ -177,7 +177,8 @@ export async function runFullIngestion(deps: {
     // same-source-sha pack succeeds), and not calling this when the pack fails leaves
     // HydrationService.hydrate()'s pending-write guard (pack-current-graph.ts) able to do its job
     // on the next read-path command.
-    await hydrationService.markSynced(workspaceRoot, store);
+    if (!packed.decisionsOnly)
+      await hydrationService.markSynced(workspaceRoot, store);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     logger.warn(ANALYZE_MESSAGES.SNAPSHOT_AFTER_FULL_INGESTION_FAILED, {

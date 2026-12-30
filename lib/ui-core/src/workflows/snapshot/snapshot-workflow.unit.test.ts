@@ -720,7 +720,7 @@ describe("SnapshotWorkflow.execute()", () => {
     expect(getRuleQuarantines).not.toHaveBeenCalled();
     expect(input.callResolutions).toStrictEqual([callResolution]);
     expect(input.metadata?.capabilities?.callResolutions).toStrictEqual({
-      version: 1,
+      version: 2,
     });
     expect(JSON.stringify(input.callResolutions)).not.toContain(
       "local-only-signature",

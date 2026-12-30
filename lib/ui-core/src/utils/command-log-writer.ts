@@ -4,6 +4,7 @@ import {
   DOCUVIA_DIR_NAME,
   DOCUVIA_LOGS_DIR_NAME,
   UTF8_ENCODING,
+  createDataDir,
 } from "@workspace/contracts";
 
 /**
@@ -28,7 +29,7 @@ export async function appendCommandLogLine(
     DOCUVIA_LOGS_DIR_NAME,
     logFileName,
   );
-  await fs.mkdir(path.dirname(logPath), { recursive: true });
+  createDataDir(path.dirname(logPath));
   await fs.appendFile(
     logPath,
     JSON.stringify({ ts: new Date().toISOString(), ...event }) + "\n",

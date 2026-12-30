@@ -74,16 +74,16 @@ function splitCommands(line) {
   return commands;
 }
 
-/** The pattern of the first command that searches files. A filter of other output says nothing about
+/** The first command that searches files, and its pattern. A filter of other output says nothing about
  *  the code, and neither does a search for what does not match. */
-function searchedPattern(line, patternsOf) {
+function searchedCommand(line, patternsOf) {
   let producer = '';
   for (const { text, operator } of splitCommands(line)) {
     const isPiped = operator.startsWith('|') && operator !== '||';
     if (!isPiped) producer = text;
     for (const patternOf of patternsOf) {
       const pattern = patternOf(text, isPiped ? producer : undefined);
-      if (pattern) return pattern;
+      if (pattern) return { pattern, text };
     }
   }
   return undefined;
@@ -143,20 +143,40 @@ function isOutsideSearch(folder, found) {
   return file !== undefined && file !== folder && !file.startsWith(folder + '/');
 }
 
+/** The one folder or file that is searched, when the call names one. */
+function searchedPlace(input) {
+  const args = input.tool_input || {};
+  if (input.tool_name === 'Grep') return args.path;
+  if (input.tool_name !== 'Bash') return undefined;
+  const found = searchedCommand(args.command, [shellPattern]);
+  if (!found) return undefined;
+  // The words after the pattern that are no options. More than one, or one with a wildcard, is
+  // a wider search; a word that is not on disk belongs to an option, as in "-A 5".
+  const words = found.text
+    .slice(found.text.indexOf(found.pattern) + found.pattern.length)
+    .replace(/^["']/, '')
+    .replace(/\s#[^\n]*|\s(?:\d*|&)>+&?\s*\S+/g, '')
+    .split(/[\s)]+/)
+    .filter((word) => word && !word.startsWith('-'));
+  if (words.length !== 1 || !/^[\w./-]+$/.test(words[0])) return undefined;
+  const place = path.resolve(input.cwd || root, words[0]);
+  return require('fs').existsSync(place) ? place : undefined;
+}
+
 function targetOf(input) {
   const args = input.tool_input || {};
   switch (input.tool_name) {
     case 'Grep':
       return nameIn(args.pattern);
     case 'Bash':
-      return nameIn(searchedPattern(args.command, [shellPattern]));
+      return nameIn(searchedCommand(args.command, [shellPattern])?.pattern);
     case 'PowerShell':
       // A backslash is no escape there: "C:\\logs\\" ends at its second quote.
       return nameIn(
-        searchedPattern(String(args.command || '').replaceAll('\\', '\\\\'), [
+        searchedCommand(String(args.command || '').replaceAll('\\', '\\\\'), [
           selectStringPattern,
           shellPattern,
-        ]),
+        ])?.pattern,
       );
     case 'Read':
       return projectFile(args.file_path);
@@ -242,8 +262,9 @@ const target = targetOf(input);
 // A leading dash would be read as a flag.
 if (target && !target.startsWith('-') && isEnabled()) {
   try {
-    const folder = input.tool_name === 'Grep' ? projectFile(input.tool_input.path) : undefined;
-    if (input.tool_name === 'Grep' && input.tool_input.path && folder === undefined) process.exit(0);
+    const place = searchedPlace(input);
+    const folder = projectFile(place);
+    if (place && folder === undefined) process.exit(0);
     const found = queryGraph(target, folder).trim();
     // Similar names are a guess, and the search itself finds those better.
     // Only the first element counts: decision texts can contain anything.

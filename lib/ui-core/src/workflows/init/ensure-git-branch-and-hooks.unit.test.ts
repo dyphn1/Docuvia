@@ -62,6 +62,7 @@ describe("ensureGitBranchAndHooks", () => {
       branchCreated: true,
       hookInstalled: true,
       prePushHookInstalled: true,
+      untrackedHooks: [],
     });
   });
 

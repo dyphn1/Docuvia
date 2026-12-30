@@ -139,7 +139,12 @@ export class InitWorkflow {
       // path is deliberate: a repeat `init` call still benefits from any legacy-hook-upgrade
       // logic (`installPostCommitHook`/`installPrePushHook` both no-op when already installed)
       // without needing a separate `doctor --fix` run.
-      await ensureGitBranchAndHooks(knowledgeGit, workspaceRoot, logger, git);
+      const { untrackedHooks } = await ensureGitBranchAndHooks(
+        knowledgeGit,
+        workspaceRoot,
+        logger,
+        git,
+      );
       await keepDataOutOfGit(workspaceRoot, logger);
 
       if (existingGraph === "complete") {
@@ -151,6 +156,7 @@ export class InitWorkflow {
         const dirtyFiles = await listDirtyFiles(workspaceRoot);
         return buildSkippedInitResult(
           dirtyFiles.filter(isDiscoverableSourceFile).length,
+          untrackedHooks,
         );
       }
 
@@ -282,6 +288,7 @@ export class InitWorkflow {
         }
 
         const result = buildInitResult({
+          untrackedHooks,
           filesRequested,
           filesParsed,
           filesFailed,

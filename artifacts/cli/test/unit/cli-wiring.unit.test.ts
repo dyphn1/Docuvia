@@ -200,6 +200,11 @@ const ROWS: Row[] = [
     "ImpactWorkflow",
     { args: ["login", has({ explainResolution: true })] },
   ],
+  [
+    "query login --path=skills",
+    "QueryWorkflow",
+    { args: ["login", undefined, { path: "skills" }] },
+  ],
   ["query login", "QueryWorkflow", { args: ["login", undefined, {}] }],
   [
     "query login --limit=3 --explain-resolution",

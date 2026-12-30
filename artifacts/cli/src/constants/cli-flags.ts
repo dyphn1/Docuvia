@@ -5,6 +5,7 @@ export const CLI_FLAGS = {
   INTENT: "--intent=",
   ESCALATE_TO_LSP: "--escalate-to-lsp",
   FORMAT: "--format=",
+  QUERY_PATH: "--path=",
   LIMIT: "--limit=",
   EXPLAIN_RESOLUTION: "--explain-resolution",
   IGNORE_UNCOMMITTED: "--ignore-uncommitted",

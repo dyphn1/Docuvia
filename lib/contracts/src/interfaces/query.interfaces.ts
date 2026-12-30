@@ -128,6 +128,12 @@ export interface LocalQueryResult {
   context: GraphContext | null;
 }
 
+export interface QueryOptions {
+  explainResolution?: boolean;
+  /** Restrict exact symbol lookup to a project-relative file or directory. */
+  path?: string;
+}
+
 export interface IQueryService {
   /** Deterministic stop-word-stripping tokenizer (old Docuvia's LLM-unreachable fallback, used unconditionally here). */
   extractKeywords(query: string): string[];
@@ -135,19 +141,20 @@ export interface IQueryService {
   getContext(
     store: IGraphStore,
     target: string,
-    options?: { explainResolution?: boolean },
+    options?: QueryOptions,
   ): GraphContext | null;
   /** FTS keyword search + node-ref exact/LIKE lookup + 1-hop neighbor traversal, deduped and ranked. */
   search(
     store: IGraphStore,
     target: string,
     limit?: number,
+    path?: string,
   ): LocalSearchResult[];
   /** End-to-end query: `search()` bucketed into {l2, l3} plus `getContext()`. */
   query(
     store: IGraphStore,
     target: string,
     limit?: number,
-    options?: { explainResolution?: boolean },
+    options?: QueryOptions,
   ): LocalQueryResult;
 }

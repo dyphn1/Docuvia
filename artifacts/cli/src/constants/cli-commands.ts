@@ -132,6 +132,11 @@ const COMMAND_HELP: Record<CliCommand, CommandHelp> = {
         text: "human (default), prompt (for an agent) or json",
       },
       {
+        flag: CLI_FLAGS.QUERY_PATH,
+        value: "<file or folder>",
+        text: "Look up an exact name within this project-relative path",
+      },
+      {
         flag: CLI_FLAGS.LIMIT,
         value: "<number>",
         text: "Show at most this many results, callers and callees; 1 or more",

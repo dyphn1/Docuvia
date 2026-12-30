@@ -258,14 +258,23 @@ async function runQuery(
   cwd: string,
   queryTarget: string,
   limit: number | undefined,
-  explainResolution: boolean,
+  options: { explainResolution?: boolean; path?: string },
   spinner: ReturnType<typeof ui.spinner> | undefined,
 ): Promise<LocalQueryResult | undefined> {
   docuviaMemory.createScope(scopeId);
   docuviaMemory.set(scopeId, MemoryKeys.WORKSPACE_ROOT, cwd);
   docuviaMemory.set(scopeId, MemoryKeys.TARGET, queryTarget);
   if (limit !== undefined) docuviaMemory.set(scopeId, MemoryKeys.LIMIT, limit);
-  if (explainResolution) {
+  if (options.path !== undefined && !/^\.[\\/]*$/.test(options.path))
+    docuviaMemory.set(
+      scopeId,
+      MemoryKeys.QUERY_PATH,
+      options.path
+        .replaceAll("\\", "/")
+        .replace(/^\.\//, "")
+        .replace(/\/+$/, ""),
+    );
+  if (options.explainResolution) {
     docuviaMemory.set(scopeId, MemoryKeys.EXPLAIN_RESOLUTION, true);
   }
 
@@ -298,6 +307,7 @@ export async function queryCommand(
   options: {
     format?: CliOutputFormat;
     limit?: number;
+    path?: string;
     explainResolution?: boolean;
   } = {},
   cwd: string = process.cwd(),
@@ -319,7 +329,7 @@ export async function queryCommand(
     cwd,
     queryTarget,
     limit,
-    options.explainResolution ?? false,
+    options,
     spinner,
   );
   if (!result) return;

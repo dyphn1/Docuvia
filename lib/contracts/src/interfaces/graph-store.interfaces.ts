@@ -338,7 +338,10 @@ export interface IGraphNodesRepo {
     name: string,
   ): Array<{ id: number; filePath: string }>;
   /** The node with exactly this name, or else one whose name contains it. */
-  findNodeByName(target: string):
+  findNodeByName(
+    target: string,
+    path?: string,
+  ):
     | {
         id: number;
         name: string;

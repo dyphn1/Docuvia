@@ -5,6 +5,7 @@ import {
   ErrorCodes,
   type IGraphStore,
   type ILogger,
+  type QueryOptions,
 } from "@workspace/contracts";
 import { QUERY_EVENTS, QUERY_MESSAGES } from "./query-messages.js";
 import { appendQueryLogLine } from "./query-log-writer.js";
@@ -28,7 +29,7 @@ export class QueryWorkflow {
   public async execute(
     target: string,
     limit?: number,
-    options?: { explainResolution?: boolean },
+    options?: QueryOptions,
   ): Promise<QueryResult> {
     const { workspaceRoot, logger } = this;
 
@@ -85,16 +86,17 @@ export class QueryWorkflow {
     store: IGraphStore,
     target: string,
     limit: number | undefined,
-    options: { explainResolution?: boolean } | undefined,
+    options: QueryOptions | undefined,
   ): Promise<{ result: QueryResult; found: boolean }> {
     const { workspaceRoot, logger } = this;
     try {
       const queryService = docuviaFactory.resolve(TOKENS.QueryService, {
         logger,
       });
-      const result = options?.explainResolution
-        ? queryService.query(store, target, limit, options)
-        : queryService.query(store, target, limit);
+      const result =
+        options?.explainResolution || options?.path !== undefined
+          ? queryService.query(store, target, limit, options)
+          : queryService.query(store, target, limit);
 
       const found =
         Boolean(result.l2) || result.l3.length > 0 || Boolean(result.context);

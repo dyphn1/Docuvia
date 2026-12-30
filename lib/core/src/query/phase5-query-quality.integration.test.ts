@@ -39,6 +39,76 @@ describe("Phase 5 QueryService quality evidence", () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
+  it("[boundary] selects the callers of the exact symbol inside the requested path", () => {
+    for (const [folder, callers] of [
+      ["plugins", ["first", "second"]],
+      ["skills", ["third"]],
+      ["skills-old", ["fourth"]],
+      ["aXbXYZ", ["fifth"]],
+      ["a_b%", ["sixth"]],
+    ] as const) {
+      const targetNodeId = store.graph.insertNode({
+        projectId,
+        name: "gitBlobOid",
+        pathPatterns: [folder + "/lib.ts"],
+      });
+      store.l3.upsertDecision({
+        projectId,
+        l2NodeId: targetNodeId,
+        title: folder,
+        content: "Local decision",
+        nodeType: "decision",
+        confidence: 0.9,
+        commitSha: "abc1234",
+        extractionModel: null,
+        sourceFiles: [folder + "/lib.ts"],
+        source: "agent-authored",
+      });
+      for (const name of callers) {
+        const sourceNodeId = store.graph.insertNode({
+          projectId,
+          name,
+          pathPatterns: [folder + "/" + name + ".ts"],
+        });
+        store.graph.insertLink({
+          sourceNodeId,
+          targetNodeId,
+          linkType: "calls",
+        });
+      }
+    }
+    const query = (path: string) =>
+      queryService.query(store, "gitBlobOid", 10, { path });
+    expect(queryService.query(store, "gitBlobOid").l2?.filePath).toBe(
+      "plugins/lib.ts",
+    );
+    for (const [scope, folder, callers] of [
+      ["skills", "skills", ["third"]],
+      ["a_b%", "a_b%", ["sixth"]],
+      ["skills/lib.ts", "skills", ["third"]],
+      ["plugins", "plugins", ["first", "second"]],
+    ] as const) {
+      const result = query(scope);
+      expect(result.l2).toMatchObject({
+        filePath: folder + "/lib.ts",
+        matchType: "exact",
+      });
+      expect(result.l3.map((decision) => decision.title)).toEqual([folder]);
+      expect(
+        queryService
+          .search(store, "gitBlobOid", 10, scope)
+          .map((row) => row.title)
+          .sort(),
+      ).toEqual(["gitBlobOid", ...callers].sort());
+      expect(result.context?.incoming.map((edge) => edge.name).sort()).toEqual(
+        callers,
+      );
+    }
+    for (const scope of ["missing", "skill", "a_b", "a%bXYZ"]) {
+      expect(query(scope)).toEqual({ l2: null, l3: [], context: null });
+    }
+  });
+
   it("returns empty keywords for punctuation-only input", () => {
     expect(queryService.extractKeywords("!!! ??? :::")).toEqual([]);
   });

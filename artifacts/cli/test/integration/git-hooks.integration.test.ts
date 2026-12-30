@@ -229,8 +229,9 @@ echo "done" >> "$DOCUVIA_TEST_CALLS"
       // husky 9 starts these files with `sh`, so they need not be executable.
       for (const name of hooks)
         fs.chmodSync(path.join(other, ".husky", name), 0o644);
-      expect(await doctor(other)).toMatch(/git_hook[^\n]*PASS/);
+      // This also installs docuvia in the worktree; a machine need not have one of its own.
       await checkWorktree(other);
+      expect(await doctor(other)).toMatch(/git_hook[^\n]*PASS/);
       const clone = at(".git/clone");
       await sandbox.runGit(["clone", ".", clone]);
       installHusky(clone);

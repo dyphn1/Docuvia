@@ -54,9 +54,243 @@ describe("the installed Git hooks", () => {
     await sandbox.runGit(["commit", "-qm", "initial"]);
     await sandbox.runGit(["init", "-q", "--bare", ".git/remote"]);
     await sandbox.runGit(["remote", "add", "origin", ".git/remote"]);
-    await sandbox.runCli(["init", "--platform="]);
+    const result = await sandbox.runDistCli(["init", "--platform="]);
+    expect(result.stdout + result.stderr).not.toContain("Git does not track");
   }, SUBPROCESS_TEST_TIMEOUT_MS);
   afterEach(() => sandbox.teardown(), SUBPROCESS_TEST_TIMEOUT_MS);
+
+  const hooks = ["post-commit", "post-merge", "pre-push"];
+  const at = (file: string) => path.join(sandbox.dir, file);
+  const init = () => sandbox.runDistCli(["init", "--platform="]);
+  const doctor = async (cwd: string, fix = false) => {
+    const result = await sandbox.runDistCli(
+      ["doctor", "--skip-llm", ...(fix ? ["--fix"] : [])],
+      { cwd, reject: false },
+    );
+    return result.stdout + result.stderr;
+  };
+
+  async function startIncoming(delay = false, root = sandbox.dir) {
+    const other = at(".git/incoming");
+    await sandbox.runGit(["worktree", "add", "-b", "incoming", other]);
+    const local = path.join(root, "node_modules/.bin");
+    fs.mkdirSync(local, { recursive: true });
+    const cli = path.resolve(__dirname, "../../dist/cli.js");
+    fs.writeFileSync(
+      path.join(local, "docuvia"),
+      `#!/bin/sh
+echo "$*" >> "$DOCUVIA_TEST_CALLS"
+${delay ? "sleep 1" : ""}
+"${process.execPath.replaceAll("\\", "/")}" "${cli.replaceAll("\\", "/")}" "$@"
+echo "done" >> "$DOCUVIA_TEST_CALLS"
+`,
+      { mode: 0o755 },
+    );
+    return async (name: string) => {
+      const file = `${name}.ts`;
+      fs.writeFileSync(path.join(other, file), `export const ${name} = 2;\n`);
+      await execa("git", ["add", file], { cwd: other });
+      await execa("git", ["-c", "core.hooksPath=empty", "commit", "-m", name], {
+        cwd: other,
+      });
+    };
+  }
+
+  it.each([
+    ["fast-forward pull", ["pull", "--ff-only", ".", "incoming"]],
+    ["merge pull", ["pull", "--no-rebase", "--no-ff", ".", "incoming"]],
+    ["merge", ["merge", "--no-ff", "incoming"]],
+  ] as const)(
+    "[state-diff] %s updates the graph without flushing staged decisions",
+    async (name, args) => {
+      const incoming = await startIncoming();
+      await incoming("b");
+      await git(...args);
+      await vi.waitFor(
+        () => expect(calls()).toEqual(["analyze", "done"]),
+        15000,
+      );
+      expect((await sandbox.runDistCli(["status"])).stdout).toContain("fresh");
+      if (name === "fast-forward pull") {
+        expect(await doctor(sandbox.dir)).toMatch(
+          /post_commit_ingestion[^\n]*PASS/,
+        );
+      }
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[boundary] two pulls while analysis is running leave the newest graph",
+    async () => {
+      const incoming = await startIncoming(true);
+      for (const n of [1, 2]) {
+        await incoming(`file${n}`);
+        await git("pull", "--ff-only", ".", "incoming");
+        if (n === 1)
+          await vi.waitFor(() => expect(calls()).toEqual(["analyze"]), 5000);
+      }
+      await vi.waitFor(
+        () => expect(calls().filter((line) => line === "done")).toHaveLength(2),
+        15000,
+      );
+      expect((await sandbox.runDistCli(["status"])).stdout).toContain("fresh");
+      expect(calls()).toEqual(["analyze", "analyze", "done", "done"]);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  async function checkWorktree(other: string) {
+    const incoming = await startIncoming(false, other);
+    expect(fs.existsSync(path.join(other, ".docuvia/local.db"))).toBe(false);
+    await git("-C", other, "commit", "--allow-empty", "-m", "second");
+    await vi.waitFor(
+      () =>
+        expect(calls()).toEqual([
+          "analyze",
+          "done",
+          "analyze --flush-staged-l3",
+          "done",
+        ]),
+      15000,
+    );
+    const status = async () =>
+      (await sandbox.runDistCli(["status"], { cwd: other })).stdout;
+    expect(await status()).toContain("fresh");
+    await incoming("b");
+    await git("-C", other, "merge", "--no-ff", "incoming");
+    await vi.waitFor(
+      () => expect(calls().slice(4)).toEqual(["analyze", "done"]),
+      15000,
+    );
+    expect(await status()).toContain("fresh");
+  }
+
+  it(
+    "[state-diff] shared hooks build a second worktree graph without init",
+    async () => {
+      const other = at(".git/other");
+      await sandbox.runGit(["worktree", "add", "--detach", other]);
+      await checkWorktree(other);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[boundary] a second worktree without Husky dispatch reports missing hooks",
+    async () => {
+      const other = at(".git/other");
+      const installHusky = (root: string) => {
+        const dir = path.join(root, ".husky/_");
+        fs.mkdirSync(dir, { recursive: true });
+        for (const name of hooks) {
+          fs.writeFileSync(
+            path.join(dir, name),
+            `#!/bin/sh\nsh -e .husky/${name} "$@"\n`,
+            { mode: 0o755 },
+          );
+        }
+      };
+      installHusky(sandbox.dir);
+      await sandbox.runGit(["config", "core.hooksPath", ".husky/_"]);
+      const first = await init();
+      await sandbox.runGit(["worktree", "add", "--detach", other]);
+      const missing = await doctor(other);
+      expect(missing).toContain("commits here");
+      expect(missing).toContain("If the project uses husky");
+      expect(
+        (first.stdout + first.stderr).split("Git does not track"),
+      ).toHaveLength(2);
+      for (const name of hooks)
+        expect(first.stdout + first.stderr).toContain(".husky/" + name);
+      await sandbox.runGit(["add", ...hooks.map((name) => ".husky/" + name)]);
+      await sandbox.runGit([
+        "-c",
+        "core.hooksPath=.git/empty",
+        "commit",
+        "-m",
+        "track hooks",
+      ]);
+      const repeated = await init();
+      expect(repeated.stdout + repeated.stderr).not.toContain(
+        "Git does not track",
+      );
+      await execa(
+        "git",
+        [
+          "reset",
+          "--hard",
+          (await sandbox.runGit(["rev-parse", "HEAD"])).stdout,
+        ],
+        { cwd: other },
+      );
+      expect(await doctor(other)).toContain("commits here");
+      installHusky(other);
+      expect(await doctor(other)).toMatch(/git_hook[^\n]*PASS/);
+      await checkWorktree(other);
+      const clone = at(".git/clone");
+      await sandbox.runGit(["clone", ".", clone]);
+      installHusky(clone);
+      fs.cpSync(
+        path.join(other, "node_modules"),
+        path.join(clone, "node_modules"),
+        { recursive: true },
+      );
+      const before = calls();
+      for (const name of hooks)
+        await git(
+          "-C",
+          clone,
+          "-c",
+          "core.hooksPath=.husky/_",
+          "hook",
+          "run",
+          name,
+        );
+      expect(calls()).toEqual(before);
+      expect(fs.existsSync(path.join(clone, ".docuvia"))).toBe(false);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "[state-diff] doctor repairs a missing merge hook and uninstall preserves user lines",
+    async () => {
+      const file = at(".git/hooks/post-merge");
+      const own = "#!/bin/sh\necho mine\n";
+      fs.writeFileSync(file, own);
+      const local = at("node_modules/.bin");
+      fs.mkdirSync(local, { recursive: true });
+      fs.writeFileSync(path.join(local, "docuvia"), "#!/bin/sh\nexit 0\n", {
+        mode: 0o755,
+      });
+      expect(await doctor(sandbox.dir)).toContain("post-merge");
+      await doctor(sandbox.dir, true);
+      expect(fs.readFileSync(file, "utf8")).toBe(
+        own + GitConstants.POST_MERGE_HOOK_CONTENT,
+      );
+      fs.writeFileSync(
+        file,
+        own + GitConstants.POST_MERGE_HOOK_CONTENT.replaceAll("\n", "\r\n"),
+      );
+      await init();
+      expect(fs.readFileSync(file, "utf8")).toBe(
+        own + GitConstants.POST_MERGE_HOOK_CONTENT,
+      );
+      fs.writeFileSync(
+        file,
+        fs
+          .readFileSync(file, "utf8")
+          .replace("merge does not wait", "merge runs asynchronously"),
+      );
+      expect(await doctor(sandbox.dir)).toMatch(/git_hook[^\n]*PASS/);
+      fs.writeFileSync(file, own + GitConstants.POST_MERGE_HOOK_CONTENT);
+      const result = await sandbox.runDistCli(["uninstall", "--keep-db"]);
+      expect(result.stdout + result.stderr).toContain("post-merge: removed");
+      expect(fs.readFileSync(file, "utf8")).toBe(own);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
 
   const STEPS = ["analyze", "analyze --flush-staged-l3"];
 
@@ -141,7 +375,7 @@ describe("the installed Git hooks", () => {
   ])(
     "[error-handling] a push without docuvia says so when sharing is %s",
     async (state, times) => {
-      await sandbox.runCli([
+      await sandbox.runDistCli([
         "hooks",
         state === "on" ? "enable" : "disable",
         "tier-b-c-prepush",
@@ -216,7 +450,7 @@ describe("the installed Git hooks", () => {
       const own = "#!/bin/sh\r\necho mine\r\n";
       fs.writeFileSync(hook, own + crlf(block));
       fs.writeFileSync(push, crlf(GitConstants.PRE_PUSH_HOOK_CONTENT));
-      await sandbox.runCli(["init", "--platform="]);
+      await sandbox.runDistCli(["init", "--platform="]);
       expect(fs.readFileSync(hook, "utf8")).toBe(
         own + GitConstants.POST_COMMIT_HOOK_CONTENT,
       );
@@ -224,7 +458,7 @@ describe("the installed Git hooks", () => {
         GitConstants.PRE_PUSH_HOOK_CONTENT,
       );
       fs.writeFileSync(hook, own + crlf(block));
-      await sandbox.runCli(["uninstall", "--keep-db"]);
+      await sandbox.runDistCli(["uninstall", "--keep-db"]);
       expect(fs.readFileSync(hook, "utf8")).toBe(own);
       expect(fs.existsSync(push)).toBe(false);
     },

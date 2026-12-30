@@ -23,7 +23,7 @@ const OWN_ENTRIES =
 const OWN_ENTRIES_OF_FOLDER: Record<string, RegExp> = {
   // One log per command that writes one, also of commands that an earlier version had.
   [DOCUVIA_LOGS_DIR_NAME]:
-    /^((init|clean|status|sync|analyze|review|impact|query|export-topology|snapshot|hydrate|sync-knowledge|post-commit-hook)\.log|sync-state\.json.*|document-references\.txt)$/,
+    /^((init|clean|status|sync|analyze|review|impact|query|export-topology|snapshot|hydrate|sync-knowledge|post-commit-hook|post-merge-hook)\.log|sync-state\.json.*|document-references\.txt)$/,
   // Created by `init`, which leaves nothing in it.
   tmp: /^$/,
 };

@@ -8,8 +8,8 @@ import { GitConstants } from "@workspace/contracts";
 
 /**
  * `uninstall`'s git-artifact-removal workflow (phase1-decision-integration.md §10a) — removes
- * both git hooks `init` installs (post-commit, Tier A; pre-push, Tier B batch, decision 1a) via
- * `IKnowledgeGitService`'s symmetric `removePostCommitHook`/`removePrePushHook`, plus (unless
+ * all three git hooks `init` installs (post-commit and post-merge, Tier A; pre-push, Tier B batch, decision 1a) via
+ * `IKnowledgeGitService`'s symmetric `removePostCommitHook`, `removePostMergeHook` and `removePrePushHook`, plus (unless
  * `keepDb` is set — the same flag that gates local.db's own removal, since the knowledge branch
  * is that same graph's git-portable twin, STOR-001/STOR-002) deletes the hidden orphan
  * `docuvia-knowledge` branch itself via `deleteKnowledgeBranch`. Mirrors `ImpactWorkflow`'s thin
@@ -25,6 +25,7 @@ export class UninstallHooksWorkflow {
 
   public async execute(keepDb = false): Promise<{
     postCommitRemoved: boolean;
+    postMergeRemoved: boolean;
     prePushRemoved: boolean;
     knowledgeBranchDeleted: boolean;
     /** What is still there because it could not be removed. */
@@ -39,6 +40,11 @@ export class UninstallHooksWorkflow {
     const postCommitRemoved = await this.removeHookSafely(
       () => knowledgeGit.removePostCommitHook(workspaceRoot),
       GitConstants.POST_COMMIT_HOOK_NAME,
+      failed,
+    );
+    const postMergeRemoved = await this.removeHookSafely(
+      () => knowledgeGit.removePostMergeHook(workspaceRoot),
+      GitConstants.POST_MERGE_HOOK_NAME,
       failed,
     );
     const prePushRemoved = await this.removeHookSafely(
@@ -62,6 +68,7 @@ export class UninstallHooksWorkflow {
 
     return {
       postCommitRemoved,
+      postMergeRemoved,
       prePushRemoved,
       knowledgeBranchDeleted,
       failed,

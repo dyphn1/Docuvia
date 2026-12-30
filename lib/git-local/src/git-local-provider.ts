@@ -4,6 +4,7 @@ import fs from "fs/promises";
 import path from "path";
 import {
   GitConstants,
+  hasHookBlock,
   ChangedFileStatuses,
   DocuviaError,
   ErrorCodes,
@@ -111,6 +112,7 @@ const GIT_SUBCOMMAND = {
 
 /** Git CLI flags/arguments (beyond the subcommand name itself) this provider shells out with. */
 const GIT_ARG = {
+  NULL_TERMINATED: "-z",
   IS_INSIDE_WORK_TREE: "--is-inside-work-tree",
   LIST: "--list",
   /** `-D` — force-delete, regardless of merge status (see `deleteBranch`'s doc comment). */
@@ -205,7 +207,7 @@ const GIT_HOOKS_DIR_NAME = "hooks";
  *  Found via dogfooding: Docuvia's own post-commit/pre-push hooks were silently never invoked by
  *  real `git commit`/`git push` on this repo (which uses husky) because nothing here ever
  *  consulted `core.hooksPath` at all (2026-07-21). */
-const HUSKY_SHIM_DIR_NAME = "_";
+const HUSKY_SHIM_DIR_NAME = GitConstants.HUSKY_SHIM_DIR;
 
 /** A larger file reads as one that does not exist, so this is about what one string can hold. The
  *  largest file of a snapshot has 29 MB for 1,500 Go and Rust files. */
@@ -333,7 +335,7 @@ export class GitLocalProvider implements IGitProvider {
    * actually dispatches to (`HUSKY_SHIM_DIR_NAME`'s doc comment) — writing into `_` itself would
    * be invisible to husky's dispatch and liable to being clobbered by husky's own tooling.
    */
-  public async resolveHooksDir(cwd: string): Promise<string> {
+  public async resolveHooksDir(cwd: string, dispatch = false): Promise<string> {
     let resolved: string;
     try {
       const { stdout } = await this.execFileAsync(
@@ -347,7 +349,7 @@ export class GitLocalProvider implements IGitProvider {
       resolved = path.join(commonDir, GIT_HOOKS_DIR_NAME);
     }
 
-    return path.basename(resolved) === HUSKY_SHIM_DIR_NAME
+    return !dispatch && path.basename(resolved) === HUSKY_SHIM_DIR_NAME
       ? path.dirname(resolved)
       : resolved;
   }
@@ -444,9 +446,50 @@ export class GitLocalProvider implements IGitProvider {
     }
   }
 
-  public async hooksDirExists(cwd: string): Promise<boolean> {
+  public async untrackedHookFiles(
+    cwd: string,
+    hooksDir: string,
+  ): Promise<string[]> {
+    const relative = path.relative(cwd, hooksDir);
+    if (
+      path.isAbsolute(relative) ||
+      relative.split(path.sep).includes("..") ||
+      relative.split(path.sep).includes(GIT_DIR_NAME)
+    )
+      return [];
+    const files = [];
+    for (const name of [
+      GitConstants.POST_COMMIT_HOOK_NAME,
+      GitConstants.POST_MERGE_HOOK_NAME,
+      GitConstants.PRE_PUSH_HOOK_NAME,
+    ]) {
+      const text = await fs
+        .readFile(path.join(hooksDir, name), UTF8_ENCODING)
+        .catch(() => "");
+      if (hasHookBlock(text))
+        files.push(path.join(relative, name).split(path.sep).join("/"));
+    }
+    if (!files.length) return [];
+    const { stdout } = await this.execFileAsync(
+      GIT_BIN,
+      [
+        GIT_SUBCOMMAND.LS_FILES,
+        GIT_ARG.NULL_TERMINATED,
+        GIT_ARG.END_OF_OPTIONS,
+        ...files,
+      ],
+      { cwd },
+    );
+    const tracked = new Set(stdout.split("\0"));
+    return files.filter((file) => !tracked.has(file));
+  }
+
+  public async hooksDirExists(
+    cwd: string,
+    hooksDir?: string,
+  ): Promise<boolean> {
     try {
-      const hooksDir = await this.resolveHooksDir(cwd);
+      hooksDir ??= await this.resolveHooksDir(cwd);
       await fs.access(hooksDir);
       return true;
     } catch {
@@ -457,8 +500,9 @@ export class GitLocalProvider implements IGitProvider {
   public async readHookFile(
     cwd: string,
     hookName: string,
+    hooksDir?: string,
   ): Promise<string | undefined> {
-    const hooksDir = await this.resolveHooksDir(cwd);
+    hooksDir ??= await this.resolveHooksDir(cwd);
     const hookPath = resolveHookPathWithinDir(hooksDir, hookName);
     try {
       return await fs.readFile(hookPath, UTF8_ENCODING);
@@ -471,9 +515,10 @@ export class GitLocalProvider implements IGitProvider {
     cwd: string,
     hookName: string,
     content: string,
+    hooksDir?: string,
   ): Promise<void> {
     try {
-      const hooksDir = await this.resolveHooksDir(cwd);
+      hooksDir ??= await this.resolveHooksDir(cwd);
       const hookPath = resolveHookPathWithinDir(hooksDir, hookName);
       await fs.appendFile(hookPath, content);
     } catch (err) {
@@ -489,9 +534,10 @@ export class GitLocalProvider implements IGitProvider {
     cwd: string,
     hookName: string,
     content: string,
+    hooksDir?: string,
   ): Promise<void> {
     try {
-      const hooksDir = await this.resolveHooksDir(cwd);
+      hooksDir ??= await this.resolveHooksDir(cwd);
       const hookPath = resolveHookPathWithinDir(hooksDir, hookName);
       await fs.writeFile(hookPath, content);
     } catch (err) {
@@ -530,9 +576,10 @@ export class GitLocalProvider implements IGitProvider {
   public async makeHookExecutable(
     cwd: string,
     hookName: string,
+    hooksDir?: string,
   ): Promise<void> {
     try {
-      const hooksDir = await this.resolveHooksDir(cwd);
+      hooksDir ??= await this.resolveHooksDir(cwd);
       const hookPath = resolveHookPathWithinDir(hooksDir, hookName);
       await fs.chmod(hookPath, 0o755);
     } catch (err) {

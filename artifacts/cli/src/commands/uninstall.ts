@@ -117,12 +117,19 @@ async function removeGitHooksStep(
   });
 
   try {
-    const result = await docuviaApi.uninstallGitHooks(scopeId, logger);
+    // The workflow returns the merge result alongside the other two hook results.
+    const result = (await docuviaApi.uninstallGitHooks(
+      scopeId,
+      logger,
+    )) as Awaited<ReturnType<typeof docuviaApi.uninstallGitHooks>> & {
+      postMergeRemoved: boolean;
+    };
     if (result.failed.length === 0) {
       ui.success(
         UI_MESSAGES.UNINSTALL_GIT_HOOKS_SUCCESS(
           result.postCommitRemoved,
           result.prePushRemoved,
+          result.postMergeRemoved,
         ),
       );
     }

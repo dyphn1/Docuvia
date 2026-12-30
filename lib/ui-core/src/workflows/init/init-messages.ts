@@ -3,7 +3,9 @@ export const INIT_MESSAGES = {
   DATA_NOT_IGNORED:
     "Could not write .docuvia/.gitignore. Add .docuvia/ to your ignore file, or git may commit the local database.",
   INITIALIZING: (root: string) => `Initializing project in ${root}...`,
-  INSTALLING_HOOK: "Installing post-commit hook...",
+  INSTALLING_HOOK: "Installing post-commit and post-merge hooks...",
+  UNTRACKED_HOOKS: (files: string[]) =>
+    `Git does not track these hooks: ${files.join(", ")}. Commit them to run the hooks in other worktrees and clones after installing the hook manager there. They run in any worktree of a repository where docuvia init has run. They stay idle in a fresh clone until its own init.`,
   INSTALLING_PRE_PUSH_HOOK: "Installing pre-push hook...",
   SCANNING_WORKSPACE: "Scanning workspace files...",
   PARSING_AST: "Parsing source files via AST...",

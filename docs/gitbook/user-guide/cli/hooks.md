@@ -24,6 +24,10 @@ _(This command does not accept any flags.)_
 
 ## Hook names
 
+The Git hooks run where `docuvia init` has run, in any worktree of the repository. They check for the local `docuvia-knowledge` branch.
+
+Git runs `post-commit` after a commit and `post-merge` after a successful merge, including a fast-forward pull. Both run `docuvia analyze` in the background. Only `post-commit` writes staged decisions, so a pull cannot attach your pending decision to someone else's commit. For `git checkout` and `git reset`, run `docuvia analyze` yourself.
+
 The Git hooks and `context-injection` look for `docuvia` in the project (`node_modules/.bin`), then on the `PATH`, then through `npx --no-install`.
 
 - **`context-injection`**: A Claude Code `PreToolUse` script (`docuvia-hook.js`, written by `init`). When the agent searches for one name (`Grep`, `grep`/`rg` in `Bash` or `PowerShell`, or `Select-String` in `PowerShell`) or reads a project file, it adds what the graph records about it: decisions and dependents. Wider patterns and names the graph does not know add nothing. It never blocks the tool, stops after 4 seconds, and adds at most 4,000 characters. An agent gets the same content once per session, and again after an hour. Run `docuvia init` again to update an older installation. Whether it works in Cursor has not been confirmed.

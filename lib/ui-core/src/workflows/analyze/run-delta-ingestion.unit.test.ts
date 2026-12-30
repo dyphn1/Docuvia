@@ -69,6 +69,7 @@ function makeMockGitProvider(
     commitEmptyTree: vi.fn().mockResolvedValue("sha"),
     updateBranchRef: vi.fn().mockResolvedValue(undefined),
     hooksDirExists: vi.fn().mockResolvedValue(false),
+    untrackedHookFiles: vi.fn().mockResolvedValue([]),
     resolveHooksDir: vi.fn().mockResolvedValue("/workspace/.git/hooks"),
     readHookFile: vi.fn().mockResolvedValue(undefined),
     appendHookFile: vi.fn().mockResolvedValue(undefined),
@@ -115,8 +116,10 @@ function makeMockKnowledgeGit(
   return {
     ensureKnowledgeBranch: vi.fn(),
     installPostCommitHook: vi.fn(),
+    installPostMergeHook: vi.fn(),
     installPrePushHook: vi.fn(),
     removePostCommitHook: vi.fn(),
+    removePostMergeHook: vi.fn(),
     removePrePushHook: vi.fn(),
     repairDuplicatePostCommitHook: vi.fn(),
     deleteKnowledgeBranch: vi.fn(),

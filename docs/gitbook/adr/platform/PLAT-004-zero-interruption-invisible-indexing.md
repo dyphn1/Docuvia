@@ -27,6 +27,10 @@ We enforce a **Zero-Interruption Invisible Indexing** architecture, strictly bou
 3. **Background Delta Processing**: When a commit is made, the hook triggers a background process that performs a **delta update** (only analyzing the changed files) and flushes the result to the knowledge branch via `snapshot`.
 4. **Zero-Friction Workflow**: Developers and AI Agents never need to manually run `docuvia analyze`. They simply write code and `git commit` as usual. The knowledge graph is kept perfectly in sync invisibly.
 
+### Amendment (2026-12-30, issue #808)
+
+`init` also installs `post-merge` to update the local graph after a merge or pull. A commit updates only the local graph. [PLAT-007](PLAT-007-tiered-background-knowledge-evolution.md) describes how to share it on push.
+
 ## Consequences
 
 - **Positive**: Achieves the ultimate "invisible tool" experience. Completely eliminates the cognitive load of "remembering to update the index." Allows AI agents to work at maximum velocity without being blocked by indexers.

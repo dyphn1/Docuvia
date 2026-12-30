@@ -180,6 +180,12 @@ export const DOCTOR_MESSAGES = {
     "Run `docuvia analyze --escalate-to-lsp --full` to resync.",
 
   /** §10d/§7c: legacy-hook duplicate-block / not-resolvable post-commit hook checks (T5). */
+  WORKTREE_HOOK_MISSING:
+    "Git cannot run the Docuvia hooks in this worktree. Your commits here do not update the graph.",
+  WORKTREE_HOOK_SUGGESTION:
+    "Commit the hook files. If the project uses husky, also run its install step (for example `npm install`) in this worktree.",
+  MERGE_HOOK_MISSING:
+    "The post-merge hook is missing, outdated or duplicated. Pulls and merges may leave the graph stale.",
   GIT_HOOK_NOT_INSTALLED: "No Docuvia post-commit hook installed.",
   GIT_HOOK_DUPLICATE:
     "Duplicate hook blocks detected: the post-commit hook contains Docuvia more than once, and every one of them runs on each commit.",

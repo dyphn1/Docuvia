@@ -55,7 +55,7 @@ const INIT_SHUTDOWN_SIGNALS = ["SIGTERM", "SIGINT"] as const;
  *      `buildSkippedInitResult()` immediately rather than re-running the expensive
  *      discovery/parse/persist steps below. `docuvia analyze` (delta ingestion) is the intended
  *      way to refresh an already-initialized workspace's graph, not a repeat `init`.
- *   1. `ensureGitBranchAndHooks` (branch -> post-commit hook)
+ *   1. `ensureGitBranchAndHooks` (branch -> Git hooks)
  *   2. `seedProjectRow` (idempotency check + insert against `store.projects`)
  *   3. `runDiscoveryPipeline` (parallel config/vcs/file discovery + tag merge)
  *   4. `runParseAndPersist` (AST parse + persist to the knowledge graph)
@@ -134,12 +134,12 @@ export class InitWorkflow {
       // "already initialized" describe block and the plan this fix followed, §6).
       const existingGraph = findExistingGraph(store);
 
-      // 1. Hidden knowledge-graph branch + (non-fatal) post-commit/pre-push hooks -- runs on
+      // 1. Hidden knowledge-graph branch + (non-fatal) post-commit, post-merge and pre-push hooks -- runs on
       // both paths; idempotent and cheap (no file discovery/parsing). Keeping this on the light
       // path is deliberate: a repeat `init` call still benefits from any legacy-hook-upgrade
       // logic (`installPostCommitHook`/`installPrePushHook` both no-op when already installed)
       // without needing a separate `doctor --fix` run.
-      await ensureGitBranchAndHooks(knowledgeGit, workspaceRoot, logger);
+      await ensureGitBranchAndHooks(knowledgeGit, workspaceRoot, logger, git);
       await keepDataOutOfGit(workspaceRoot, logger);
 
       if (existingGraph === "complete") {

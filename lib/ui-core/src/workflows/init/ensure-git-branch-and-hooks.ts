@@ -1,14 +1,16 @@
-import type { IKnowledgeGitService, ILogger } from "@workspace/contracts";
+import {
+  type IKnowledgeGitService,
+  type ILogger,
+  type IGitProvider,
+} from "@workspace/contracts";
 import { INIT_MESSAGES } from "./init-messages.js";
 
-/** Phase 1: sets up the hidden `docuvia-knowledge` branch and (non-fatally) installs the
- *  post-commit hook (Tier A) and the pre-push hook (Tier B batch,
- *  phase1-decision-integration.md §8h). A thrown error here (from `ensureKnowledgeBranch`) is
- *  fatal to `init`; both hook installs are non-fatal (handled inside `KnowledgeGitService`). */
+/** The knowledge branch is required. Hook installation and tracking checks are best effort. */
 export async function ensureGitBranchAndHooks(
   knowledgeGit: IKnowledgeGitService,
   workspaceRoot: string,
   logger: ILogger,
+  git?: IGitProvider,
 ): Promise<{
   branchCreated: boolean;
   hookInstalled: boolean;
@@ -17,13 +19,34 @@ export async function ensureGitBranchAndHooks(
   const { created: branchCreated } =
     await knowledgeGit.ensureKnowledgeBranch(workspaceRoot);
 
+  const hooksDir = await git
+    ?.resolveHooksDir(workspaceRoot)
+    .catch(() => undefined);
   logger.info(INIT_MESSAGES.INSTALLING_HOOK);
-  const { installed: hookInstalled } =
-    await knowledgeGit.installPostCommitHook(workspaceRoot);
+  const { installed: hookInstalled } = await knowledgeGit.installPostCommitHook(
+    workspaceRoot,
+    hooksDir,
+  );
+  await knowledgeGit.installPostMergeHook(workspaceRoot, hooksDir);
 
   logger.info(INIT_MESSAGES.INSTALLING_PRE_PUSH_HOOK);
   const { installed: prePushHookInstalled } =
-    await knowledgeGit.installPrePushHook(workspaceRoot);
+    await knowledgeGit.installPrePushHook(workspaceRoot, hooksDir);
+
+  if (git) await reportUntrackedHooks(git, workspaceRoot, hooksDir, logger);
 
   return { branchCreated, hookInstalled, prePushHookInstalled };
+}
+
+async function reportUntrackedHooks(
+  git: IGitProvider,
+  workspaceRoot: string,
+  hooksDir: string | undefined,
+  logger: ILogger,
+): Promise<void> {
+  if (!hooksDir) return;
+  const files = await git
+    .untrackedHookFiles(workspaceRoot, hooksDir)
+    .catch(() => undefined);
+  if (files?.length) logger.warn(INIT_MESSAGES.UNTRACKED_HOOKS(files));
 }

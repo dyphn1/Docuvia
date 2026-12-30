@@ -59,11 +59,12 @@ function nameIn(pattern) {
   return wanted.length === 1 ? wanted[0] : undefined;
 }
 
-/** The commands of a line, each with the operator before it. Operators inside quotes do not count,
- *  except in a "$(...)", which holds commands of its own. */
+/** The commands of a line, each with the operator before it. Operators inside quotes do not count.
+ *  The commands of a "$(...)" are commands of their own; the text around it is not needed. */
 function splitCommands(line) {
   const commands = [{ text: '', operator: '' }];
-  const tokens = String(line || '').match(
+  const unquoted = String(line || '').replace(/"[^"$]*\$\(([^()"]*)\)[^"]*"/g, ' ;$1; ');
+  const tokens = unquoted.match(
     /\\[^]|"(?:\\[^]|[^"\\$]|\$(?!\())*"|'[^']*'|\|\||&&|\|&|[|;\n]|[^]/g,
   ) || [];
   for (const token of tokens) {

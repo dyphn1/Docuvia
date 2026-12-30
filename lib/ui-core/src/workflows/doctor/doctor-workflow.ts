@@ -501,6 +501,9 @@ export class DoctorWorkflow {
       () => undefined,
     );
     if (mode === undefined || (mode & 0o111) !== 0) return result;
+    // husky 9 starts it with `sh`; Git itself runs only the file in husky's own folder.
+    const dispatch = await git.resolveHooksDir(this.workspaceRoot, true);
+    if (path.basename(dispatch) === GitConstants.HUSKY_SHIM_DIR) return result;
     if (fix) {
       await git.makeHookExecutable(
         this.workspaceRoot,

@@ -256,6 +256,8 @@ describe("Claude Code PreToolUse search scope (#644)", () => {
     ["a | grep alpha &>/dev/null", ""],
     ['x="$(git log | grep alpha)"', ""],
     ["echo $(git log | grep alpha) done", ""],
+    ['cat log | grep "$(date)" && rg "alpha" src', "alpha"],
+    ['grep -rn alpha "$(pwd)/src"', "alpha"],
     ['echo "$(grep -rn alpha src | head)"', "alpha"],
     ["grep alpha src 2>/dev/null -v", ""],
     ["grep -n alpha src/a.ts # comment -v", "alpha"],

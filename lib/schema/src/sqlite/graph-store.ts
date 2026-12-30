@@ -6,6 +6,7 @@ import DatabaseConstructor from "better-sqlite3";
 import type Database from "better-sqlite3";
 import type { GraphStoreOpenOptions, IGraphStore } from "@workspace/contracts";
 import {
+  createDataDir,
   DocuviaError,
   ErrorCodes,
   FS_FLAG_EXCLUSIVE_CREATE_WRITE,
@@ -207,7 +208,7 @@ export class GraphStore implements IGraphStore {
     // against a second process doing the same thing at the same time (see acquireInitLock's
     // comment), so serialize it with a cross-process lock. Readonly opens never touch the file
     // and don't need it. The lock file lives next to dbPath, so its directory must exist first.
-    fs.mkdirSync(path.dirname(opts.dbPath), { recursive: true });
+    createDataDir(path.dirname(opts.dbPath));
 
     // Classify a genuinely-missing database as `DB_NOT_FOUND` — a distinct code from
     // `DB_OPEN_FAILED`, which is reserved for a present-but-unopenable database (native ABI

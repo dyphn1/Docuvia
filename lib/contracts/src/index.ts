@@ -460,5 +460,6 @@ export {
 } from "./constants/hooks.js";
 
 export { isSameLanguage } from "./utils/same-language.js";
+export { createDataDir } from "./utils/data-dir.js";
 export { goPackageOf } from "./utils/go-package.js";
 export { wholeFile } from "./graph/whole-file.js";

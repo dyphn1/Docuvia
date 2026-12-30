@@ -837,6 +837,9 @@ export class DoctorWorkflow {
     diagnostics: Record<string, DiagnosticResult>,
   ): Promise<boolean> {
     if (!docuviaFactory.has(TOKENS.EdgeResolutionProviders)) return true;
+    // Without a graph no file is waiting. `db_found` has reported it already.
+    const graph = diagnostics[DOCTOR_DIAGNOSTIC_KEYS.DB_FOUND];
+    if (graph?.status === DiagnosticStatus.FAIL) return true;
 
     try {
       const registry = docuviaFactory.resolve(TOKENS.EdgeResolutionProviders, {

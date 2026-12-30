@@ -16,6 +16,7 @@ function makeMockGitProvider(
     deleteBranch: vi.fn().mockResolvedValue(undefined),
     commitEmptyTree: vi.fn().mockResolvedValue("deadbeef"),
     updateBranchRef: vi.fn().mockResolvedValue(undefined),
+    untrackedHookFiles: vi.fn().mockResolvedValue([]),
     hooksDirExists: vi.fn().mockResolvedValue(true),
     resolveHooksDir: vi.fn().mockResolvedValue("/workspace/.git/hooks"),
     readHookFile: vi.fn().mockResolvedValue(undefined),
@@ -131,7 +132,55 @@ describe("KnowledgeGitService.ensureKnowledgeBranch()", () => {
   });
 });
 
+describe("KnowledgeGitService and hooks of the user", () => {
+  const previous = GitConstants.PREVIOUS_POST_COMMIT_HOOK_CONTENT;
+  const bare = (block: string) => block.replace(/^#!.*\n/, "");
+  it.each([
+    ["without a line feed at its end", "#!/bin/sh\necho mine", ""],
+    [
+      "before an earlier block without its first line",
+      "#!/bin/sh\necho mine\n",
+      bare(previous),
+    ],
+    [
+      "before a CRLF block without its first line",
+      "#!/bin/sh\necho mine\n",
+      bare(GitConstants.POST_COMMIT_HOOK_CONTENT).replaceAll("\n", "\r\n"),
+    ],
+  ])("[boundary] keeps a hook %s", async (_name, own, block) => {
+    const git = makeMockGitProvider({
+      hooksDirExists: vi.fn().mockResolvedValue(true),
+      readHookFile: vi.fn().mockResolvedValue(own + block),
+    });
+    const service = new KnowledgeGitService(git);
+
+    expect(await service.installPostCommitHook("/workspace")).toEqual({
+      installed: true,
+    });
+
+    expect(git.writeHookFile).toHaveBeenCalledWith(
+      "/workspace",
+      GitConstants.POST_COMMIT_HOOK_NAME,
+      "#!/bin/sh\necho mine\n" + GitConstants.POST_COMMIT_HOOK_CONTENT,
+    );
+  });
+});
+
 describe("KnowledgeGitService.installPostCommitHook()", () => {
+  it("reuses the directory resolved by init for all three hooks", async () => {
+    const git = makeMockGitProvider();
+    const service = new KnowledgeGitService(git);
+    const dir = "/workspace/.husky";
+    await service.installPostCommitHook("/workspace", dir);
+    await service.installPostMergeHook("/workspace", dir);
+    await service.installPrePushHook("/workspace", dir);
+    for (const call of vi.mocked(git.readHookFile).mock.calls)
+      expect(call[2]).toBe(dir);
+    for (const call of vi.mocked(git.appendHookFile).mock.calls)
+      expect(call[3]).toBe(dir);
+    for (const call of vi.mocked(git.makeHookExecutable).mock.calls)
+      expect(call[2]).toBe(dir);
+  });
   it("installs the hook when .git/hooks exists and no marker is present yet", async () => {
     const git = makeMockGitProvider();
     const service = new KnowledgeGitService(git);
@@ -1269,6 +1318,52 @@ describe("KnowledgeGitService.packSnapshotToKnowledgeBranch()", () => {
       true,
     );
   });
+
+  it.each([
+    { snapshotVersion: 2 },
+    { capabilities: { callSites: { version: 2 } } },
+    { capabilities: { callResolutions: { version: 3 } } },
+    { capabilities: { dynamicDependencyEvidence: { version: 2 } } },
+    { capabilities: { callsProjectionCallerPolicy: { version: 2 } } },
+    { capabilities: { future: { version: 1 } } },
+  ])(
+    "[state-diff] saves only missing decisions over a future snapshot %j",
+    async (metadata) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "future-"));
+      const logger = createMockLogger();
+      const card = "knowledge/_l3/new.md";
+      const git = makeMockGitProvider({
+        getBranchTipSha: vi.fn().mockResolvedValue("tip"),
+        readFileAtRef: vi.fn().mockResolvedValue(JSON.stringify(metadata)),
+        listFilesAtRef: vi.fn().mockResolvedValue(["knowledge/_l3/old.md"]),
+        addFilesToBranch: vi.fn(),
+      });
+      try {
+        fs.mkdirSync(path.join(dir, "knowledge/_l3"), { recursive: true });
+        fs.writeFileSync(path.join(dir, card), "new decision");
+        fs.writeFileSync(
+          path.join(dir, "knowledge/_l3/old.md"),
+          "old decision",
+        );
+        await new KnowledgeGitService(
+          git,
+          logger,
+        ).packSnapshotToKnowledgeBranch("/workspace", dir);
+        expect(git.packDirectoryToBranch).not.toHaveBeenCalled();
+        expect(git.addFilesToBranch).toHaveBeenCalledWith(
+          "/workspace",
+          new Map([[card, "new decision"]]),
+          GitConstants.KNOWLEDGE_ROOT,
+          expect.any(String),
+          "tip",
+        );
+        expect(logger.events.filter((e) => e.level === "warn")).toHaveLength(1);
+        expect(logger.events[0].message).toContain("Update Docuvia");
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 
   it("[state-diff] keeps every decision that the graph lacks", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "carry-over-"));

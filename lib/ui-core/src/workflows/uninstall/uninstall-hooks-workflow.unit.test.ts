@@ -14,8 +14,10 @@ function makeMockKnowledgeGitService(
   return {
     ensureKnowledgeBranch: vi.fn(),
     installPostCommitHook: vi.fn(),
+    installPostMergeHook: vi.fn(),
     installPrePushHook: vi.fn(),
     removePostCommitHook: vi.fn().mockResolvedValue({ removed: true }),
+    removePostMergeHook: vi.fn().mockResolvedValue({ removed: true }),
     removePrePushHook: vi.fn().mockResolvedValue({ removed: true }),
     repairDuplicatePostCommitHook: vi.fn(),
     deleteKnowledgeBranch: vi.fn().mockResolvedValue({ deleted: true }),
@@ -48,6 +50,7 @@ describe("UninstallHooksWorkflow.execute()", () => {
 
     expect(result).toEqual({
       postCommitRemoved: true,
+      postMergeRemoved: true,
       prePushRemoved: true,
       knowledgeBranchDeleted: true,
       failed: [],
@@ -73,6 +76,7 @@ describe("UninstallHooksWorkflow.execute()", () => {
 
     expect(result).toEqual({
       postCommitRemoved: true,
+      postMergeRemoved: true,
       prePushRemoved: true,
       knowledgeBranchDeleted: false,
       failed: [],
@@ -95,6 +99,7 @@ describe("UninstallHooksWorkflow.execute()", () => {
 
     expect(result).toEqual({
       postCommitRemoved: true,
+      postMergeRemoved: true,
       prePushRemoved: true,
       knowledgeBranchDeleted: false,
       failed: ["docuvia-knowledge branch"],
@@ -105,6 +110,7 @@ describe("UninstallHooksWorkflow.execute()", () => {
   it("is a clean no-op result when neither hook was present", async () => {
     const knowledgeGit = makeMockKnowledgeGitService({
       removePostCommitHook: vi.fn().mockResolvedValue({ removed: false }),
+      removePostMergeHook: vi.fn().mockResolvedValue({ removed: false }),
       removePrePushHook: vi.fn().mockResolvedValue({ removed: false }),
     });
     docuviaFactory.register(TOKENS.KnowledgeGitService, () => knowledgeGit);
@@ -117,6 +123,7 @@ describe("UninstallHooksWorkflow.execute()", () => {
 
     expect(result).toEqual({
       postCommitRemoved: false,
+      postMergeRemoved: false,
       prePushRemoved: false,
       knowledgeBranchDeleted: true,
       failed: [],
@@ -125,7 +132,11 @@ describe("UninstallHooksWorkflow.execute()", () => {
 
   it("catches a single hook's failure, logs it, and still attempts the other hook", async () => {
     const knowledgeGit = makeMockKnowledgeGitService({
-      removePostCommitHook: vi.fn().mockRejectedValue(new Error("EACCES")),
+      removePostMergeHook: vi.fn().mockResolvedValue({ removed: true }),
+      removePostCommitHook: vi
+        .fn()
+        .mockRejectedValueOnce(new Error("EACCES"))
+        .mockResolvedValue({ removed: true }),
     });
     docuviaFactory.register(TOKENS.KnowledgeGitService, () => knowledgeGit);
     docuviaFactory.lock();
@@ -138,6 +149,7 @@ describe("UninstallHooksWorkflow.execute()", () => {
 
     expect(result).toEqual({
       postCommitRemoved: false,
+      postMergeRemoved: true,
       prePushRemoved: true,
       knowledgeBranchDeleted: true,
       failed: ["post-commit hook"],

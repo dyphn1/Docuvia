@@ -208,3 +208,7 @@ the proposal specifically:
 >   MCP call blocks until release, rather than relying on an in-process race (verified not to
 >   reliably reproduce the original bug: same-process async calls around synchronous
 >   better-sqlite3 work don't interleave mid-critical-section the way separate OS processes do).
+
+## Amendment (2026-12-27)
+
+The owner removed the unused Tier C queue and its drain lock. The init lock remains.

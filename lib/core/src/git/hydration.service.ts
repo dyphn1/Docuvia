@@ -1,4 +1,5 @@
 import path from "node:path";
+import { readSnapshotHeader, warnIfNewerSnapshot } from "./snapshot-version.js";
 import type {
   HydrationResult,
   IGitProvider,
@@ -361,8 +362,11 @@ function isValidJson(value: string): boolean {
   }
 }
 
+const LEGACY_CALL_RESOLUTIONS_VERSION = 1;
+
 function parseCallResolutionsJsonl(
   raw: string | undefined,
+  version: unknown,
 ): SnapshotCallResolutionRow[] | undefined {
   if (raw === undefined) return undefined;
   if (raw.trim() === "") return [];
@@ -374,6 +378,7 @@ function parseCallResolutionsJsonl(
   }
   if (!rows.every(isSnapshotCallResolutionRow)) return undefined;
   const typedRows = (rows as SnapshotCallResolutionRow[]).map((row) =>
+    version === LEGACY_CALL_RESOLUTIONS_VERSION &&
     row.verificationStatus === CallSiteVerificationStatuses.CONTRADICTED &&
     row.resolutionClass === CallSiteResolutionClasses.PROVEN &&
     row.selectedTargetNodeKey === row.verifiedTargetNodeKey
@@ -389,14 +394,8 @@ function parseCallResolutionsJsonl(
 function parseSnapshotMetadata(
   raw: string | undefined,
 ): ParsedSnapshotMetadata | undefined {
-  if (!raw) return undefined;
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw) as unknown;
-  } catch {
-    return undefined;
-  }
+  const parsed = readSnapshotHeader(raw);
+  if (parsed === undefined) return undefined;
   if (!isRecord(parsed)) return { files: [] };
 
   const projectValue = parsed.project;
@@ -497,12 +496,20 @@ function isSnapshotCallResolutionsPayloadAvailable(
   if (metadata?.snapshotVersion !== KNOWLEDGE_SNAPSHOT_FORMAT_VERSION) {
     return false;
   }
-  if (!isRecord(metadata.capabilities)) return false;
-  const capability = metadata.capabilities.callResolutions;
+  const version = callResolutionsVersion(metadata);
   return (
-    isRecord(capability) &&
-    capability.version === SNAPSHOT_CALL_RESOLUTIONS_VERSION
+    version === LEGACY_CALL_RESOLUTIONS_VERSION ||
+    version === SNAPSHOT_CALL_RESOLUTIONS_VERSION
   );
+}
+
+function callResolutionsVersion(
+  metadata: ParsedSnapshotMetadata | undefined,
+): unknown {
+  const capabilities = metadata?.capabilities;
+  if (!isRecord(capabilities) || !isRecord(capabilities.callResolutions))
+    return undefined;
+  return capabilities.callResolutions.version;
 }
 
 type KnowledgeCommit = Awaited<
@@ -699,12 +706,14 @@ export class HydrationService implements IHydrationService {
     const metadata = parseSnapshotMetadata(
       await read(GitConstants.METADATA_JSON_NAME),
     );
+    warnIfNewerSnapshot(metadata, this.logger);
     assertComplete(metadata, { nodes: nodes.length, edges: edges.length });
     const callSites = parseCallSitesJsonl(
       await read(SNAPSHOT_CALL_SITES_JSONL_FILE_NAME),
     );
     const callResolutions = parseCallResolutionsJsonl(
       await read(SNAPSHOT_CALL_RESOLUTIONS_JSONL_FILE_NAME),
+      callResolutionsVersion(metadata),
     );
 
     const snapshotSha = await this.sourceShaOf(cwd, knowledgeSha, metadata);
@@ -1165,7 +1174,10 @@ function newestSnapshotSha(
 function snapshotCallerPolicy(
   metadata: ParsedSnapshotMetadata | undefined,
 ): string {
-  if (!isRecord(metadata?.capabilities)) {
+  if (
+    metadata?.snapshotVersion !== KNOWLEDGE_SNAPSHOT_FORMAT_VERSION ||
+    !isRecord(metadata.capabilities)
+  ) {
     return CallsProjectionCallerPolicies.SCOPE_RESOLVER_V1;
   }
   const capability = metadata.capabilities.callsProjectionCallerPolicy;

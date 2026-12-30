@@ -48,16 +48,24 @@ export interface IKnowledgeGitService {
     cwd: string,
     branchName?: string,
   ): Promise<{ created: boolean }>;
-  installPostCommitHook(cwd: string): Promise<{ installed: boolean }>;
+  installPostCommitHook(
+    cwd: string,
+    hooksDir?: string,
+  ): Promise<{ installed: boolean }>;
+  installPostMergeHook(
+    cwd: string,
+    hooksDir?: string,
+  ): Promise<{ installed: boolean }>;
   /**
    * Installs the pre-push hook that fires the Tier B batch (`docuvia analyze --escalate-to-lsp
    * && docuvia snapshot`, phase1-decision-integration.md §8h) — the "share code, share knowledge"
    * trigger PLAT-007 settles on for Phase 1 (no idle timer). Mirrors
-   * `installPostCommitHook`'s marker + lock + legacy-upgrade shape exactly (no legacy hook exists
-   * for `pre-push` yet, so there is no upgrade branch — only fresh-install and
-   * already-installed). Non-fatal by design, same reasoning as `installPostCommitHook`.
+   * `installPostCommitHook`'s marker, lock and upgrade behavior. Non-fatal by design, same reasoning as `installPostCommitHook`.
    */
-  installPrePushHook(cwd: string): Promise<{ installed: boolean }>;
+  installPrePushHook(
+    cwd: string,
+    hooksDir?: string,
+  ): Promise<{ installed: boolean }>;
   /**
    * Removes the Docuvia post-commit hook block (both the current and, if also present, the
    * legacy pre-Slice-2b content) from `.git/hooks/post-commit`, preserving any non-Docuvia
@@ -67,6 +75,7 @@ export interface IKnowledgeGitService {
    * convention as the install methods.
    */
   removePostCommitHook(cwd: string): Promise<HookRemoval>;
+  removePostMergeHook(cwd: string): Promise<HookRemoval>;
   /**
    * Removes the Docuvia pre-push hook block from `.git/hooks/pre-push`, preserving any
    * non-Docuvia content in the same file byte-for-byte (phase1-decision-integration.md §10a) —
@@ -92,7 +101,12 @@ export interface IKnowledgeGitService {
    * `POST_COMMIT_HOOK_CONTENT` block. Never silently mutates a healthy hook — `{ repaired: false }`
    * when the re-check finds nothing to repair. Never throws.
    */
-  repairDuplicatePostCommitHook(cwd: string): Promise<{ repaired: boolean }>;
+  repairDuplicatePostCommitHook(
+    cwd: string,
+    hookName?: string,
+  ): Promise<{ repaired: boolean }>;
+  /** Reports unsupported versions at the branch tip without changing the branch. */
+  checkSnapshotVersion?(cwd: string, branchName?: string): Promise<void>;
   /** Packs a rendered snapshot directory (see `ISnapshotRenderer`) onto the hidden knowledge branch, wholesale replacing its tree. `sourceSha` is the commit the graph was built from; `HEAD` when it is not known. */
   packSnapshotToKnowledgeBranch(
     cwd: string,
@@ -100,7 +114,7 @@ export interface IKnowledgeGitService {
     branchName?: string,
     sourceSha?: string,
     allowOutsideWorkspace?: boolean,
-  ): Promise<void>;
+  ): Promise<void | "decisions-only">;
   /**
    * Adds the decisions that the branch does not have yet, without rendering the graph again (#730).
    * Returns how many. Does nothing without a knowledge branch. Optional for test doubles.

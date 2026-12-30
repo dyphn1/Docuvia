@@ -43,6 +43,7 @@ function makeMockGitProvider(
     commitEmptyTree: vi.fn().mockResolvedValue("sha"),
     updateBranchRef: vi.fn().mockResolvedValue(undefined),
     hooksDirExists: vi.fn().mockResolvedValue(false),
+    untrackedHookFiles: vi.fn().mockResolvedValue([]),
     resolveHooksDir: vi.fn().mockResolvedValue("/workspace/.git/hooks"),
     readHookFile: vi.fn().mockResolvedValue(undefined),
     appendHookFile: vi.fn().mockResolvedValue(undefined),
@@ -106,7 +107,6 @@ function makeMockStore(overrides: Partial<IGraphStore> = {}): IGraphStore {
     },
     graph: {
       deleteNodesForPath: vi.fn(),
-      getSemanticCoverage: vi.fn(),
       getCanarySample: vi.fn().mockReturnValue([]),
       insertNode: vi.fn(),
       insertLink: vi.fn(),

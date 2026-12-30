@@ -12,7 +12,6 @@ import {
   type GraphStoreOpenOptions,
   type IGraphStore,
   type IHydrationService,
-  TierCCandidateKinds,
 } from "@workspace/contracts";
 import { GitConstants } from "@workspace/contracts";
 import { StatusWorkflow } from "./status-workflow.js";
@@ -59,7 +58,6 @@ function makeMockStore(overrides: Partial<IGraphStore> = {}): IGraphStore {
     },
     graph: {
       deleteNodesForPath: vi.fn(),
-      getSemanticCoverage: vi.fn(),
       getCanarySample: vi.fn().mockReturnValue([]),
       insertNode: vi.fn(),
       insertLink: vi.fn(),
@@ -140,52 +138,11 @@ describe("StatusWorkflow.execute()", () => {
       l3Nodes: 9,
       tierBFilesProcessed: 8,
       tierBFilesTotal: 10,
-      tierCQueued: 0,
       // No GitProvider registered in this test -- freshness degrades to unknown.
       graphFreshness: "unknown",
     });
     // Called twice: once by the ensureHydrated() staleness check, once by the workflow's own read.
     expect(store.close).toHaveBeenCalledTimes(2);
-  });
-
-  it("reports the pending Tier C queue size so a permanently-empty queue is visible (issue #58)", async () => {
-    const store = makeMockStore({
-      meta: {
-        get: vi.fn((key: string) =>
-          key === GitConstants.META_KEY_TIER_C_QUEUE
-            ? JSON.stringify([
-                {
-                  kind: TierCCandidateKinds.COMMIT_MESSAGE,
-                  target: "abc",
-                  commitSha: "abc",
-                  message: "feat: add x",
-                },
-                {
-                  kind: TierCCandidateKinds.CONTRACT_SYMBOL,
-                  target: "src/a.ts#foo",
-                  commitSha: "abc",
-                  file: "src/a.ts",
-                },
-              ])
-            : undefined,
-        ),
-        set: vi.fn(),
-      },
-    });
-    docuviaFactory.register(TOKENS.GraphStoreOpener, () =>
-      vi.fn().mockResolvedValue(store),
-    );
-    docuviaFactory.register(TOKENS.HydrationService, () =>
-      makeMockHydrationService(),
-    );
-    docuviaFactory.lock();
-
-    const result = await new StatusWorkflow(
-      "/workspace/demo",
-      createMockLogger(),
-    ).execute();
-
-    expect(result.tierCQueued).toBe(2);
   });
 
   it("reports graphFreshness fresh when last-ingested matches HEAD (issue #193)", async () => {
@@ -346,7 +303,6 @@ describe("StatusWorkflow.execute()", () => {
     const store = makeMockStore({
       graph: {
         deleteNodesForPath: vi.fn(),
-        getSemanticCoverage: vi.fn(),
         getCanarySample: vi.fn().mockReturnValue([]),
         insertNode: vi.fn(),
         insertLink: vi.fn(),

@@ -23,7 +23,6 @@ import { ANALYZE_EVENTS, ANALYZE_MESSAGES } from "./analyze-messages.js";
 import { AnalyzeResultKind, type AutoModeResult } from "./analyze-result.js";
 import { retirePath } from "./path-retirement.js";
 import { removeTierBQueueEntriesForFiles } from "./tier-b-queue.js";
-import { removeTierCQueueEntriesForFiles } from "./tier-c-queue.js";
 
 /**
  * `analyze` auto mode's full-ingestion branch (§6a) — the graph has no project row, no L2 nodes,
@@ -94,7 +93,6 @@ export async function runFullIngestion(deps: {
     // A hydrated graph can hold nodes of deleted files that have no file row (#618).
     store.pruneMissingFiles([...currentFiles]);
     removeTierBQueueEntriesForFiles(store, pathsToRetire);
-    removeTierCQueueEntriesForFiles(store, pathsToRetire);
   });
 
   const { parsedResults, failures, callResolutionByFile } =
@@ -128,7 +126,6 @@ export async function runFullIngestion(deps: {
     await store.withWriteLock(() => {
       for (const file of failedPaths) retirePath(store, project.id, file);
       removeTierBQueueEntriesForFiles(store, failedPaths);
-      removeTierCQueueEntriesForFiles(store, failedPaths);
     });
   }
 
@@ -166,7 +163,7 @@ export async function runFullIngestion(deps: {
   // local graph above is already intact and reportable as a successful analyze either way.
   try {
     await takeOverDecisions(workspaceRoot, store, git, hydrationService);
-    await packCurrentGraphOntoKnowledgeBranch(
+    const packed = await packCurrentGraphOntoKnowledgeBranch(
       workspaceRoot,
       store,
       knowledgeGit,
@@ -177,7 +174,8 @@ export async function runFullIngestion(deps: {
     // same-source-sha pack succeeds), and not calling this when the pack fails leaves
     // HydrationService.hydrate()'s pending-write guard (pack-current-graph.ts) able to do its job
     // on the next read-path command.
-    await hydrationService.markSynced(workspaceRoot, store);
+    if (!packed.decisionsOnly)
+      await hydrationService.markSynced(workspaceRoot, store);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     logger.warn(ANALYZE_MESSAGES.SNAPSHOT_AFTER_FULL_INGESTION_FAILED, {

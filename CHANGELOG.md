@@ -2,6 +2,16 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+# [1.44.0](https://github.com/dyphn1/Docuvia/compare/v1.43.0...v1.44.0) (2026-12-30)
+
+### Bug Fixes
+
+- **snapshot:** keep a newer graph of the remote, and warn in every query ([bce6bba](https://github.com/dyphn1/Docuvia/commit/bce6bba498741d94d7b6678c9fa79be94757fea6))
+
+### Features
+
+- **snapshot:** warn about a snapshot of a newer version, and never replace it ([07b20c3](https://github.com/dyphn1/Docuvia/commit/07b20c3467b024e44bfada328279a68bf38c84f1)), closes [#799](https://github.com/dyphn1/Docuvia/issues/799)
+
 # [1.43.0](https://github.com/dyphn1/Docuvia/compare/v1.42.1...v1.43.0) (2026-12-29)
 
 ### Bug Fixes

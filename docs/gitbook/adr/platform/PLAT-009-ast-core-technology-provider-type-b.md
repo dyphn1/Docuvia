@@ -105,3 +105,7 @@ restructure with no incremental payoff; the worker-thread constraint makes
 - **Risks**: `LanguageConfig` remaining in ast-core means core's `language-detection.ts`
   still type-imports ast-core; acceptable, since the direction is legal and the type is
   tree-sitter-shaped by nature.
+
+## Amendment (2026-12-27)
+
+The owner removed the unused LLM bridge and the remote provider that had no server. The provider boundary still applies to the remaining packages.

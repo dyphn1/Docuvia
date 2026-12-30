@@ -3,7 +3,7 @@
 **Current Model**:
 Docuvia2's impact analysis philosophy is built on the principle of **"Quality First, Speed Last"**. While simple SQL joins can provide fast local heuristics, true architectural reliability requires the precision of a Language Server.
 
-The architecture mandates a Tri-Layer approach: **AST + LSP + LLM**.
+AST builds the graph. Language servers can verify calls. People and agents record decisions.
 
 ## Decisions
 

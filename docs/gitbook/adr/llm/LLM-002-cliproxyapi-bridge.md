@@ -1,7 +1,7 @@
 ---
 id: LLM-002
 title: Bridge to CLIProxyAPI for Multi-Provider LLM Access
-status: accepted (Fully Verified - 2026-07-17)
+status: deprecated
 date: 2026-07-14
 domains: [llm]
 supersedes: [llm/LLM-001]
@@ -9,6 +9,8 @@ superseded_by: []
 ---
 
 # Bridge to CLIProxyAPI for Multi-Provider LLM Access
+
+> Deprecated 2026-12-27 (owner decision): Docuvia no longer calls an LLM, so the bridge (`lib/llm-api`) was removed. Decisions come from the agent or person who made them.
 
 > **Implementation status**: Accepted / Fully Verified (已完全實現與驗證 - 2026-07-17)。
 > 於 2026-07-16 (Slice 1 - Wire 2) 的實作中，`AnalyzeWorkflow.executeDecisionExtraction` 已完全實作了

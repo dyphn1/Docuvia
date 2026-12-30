@@ -86,7 +86,7 @@ Daniel decided to add `corrected` because `contradicted` was too wide. A languag
 
 A server that finds nothing has refuted nothing. No current writer sets `contradicted`. A correction keeps the original class, observation and rule quarantine. Stale calls remain possible.
 
-Version 1 snapshots use `contradicted` for a correction because older readers discard all call resolutions on an unknown status. Only a proven call can be corrected, so readers recover `corrected` from a proven call whose two target keys are equal.
+Version 1 snapshots used `contradicted` for a correction. Readers recover `corrected` from a proven call whose selected and verified target keys match. Since the 2026-12-30 decision in [STOR-006](../storage/STOR-006-snapshot-version-compatibility.md), call-resolution version 2 writes `corrected` directly. The snapshot and call-site versions stay at 1.
 
 ## Certification gate
 
@@ -121,3 +121,7 @@ The currently available System-1 v2 temporal and test sets have already informed
 Implement phases and exit gates in the [Tiered Call Resolution Implementation Plan](../../analysis/tiered-call-resolution-implementation-plan.md). Begin with #561, then complete Phase 0 before Phase 1. Keep the capability on the Tier B path until its per-signature certification gate passes.
 
 References: [#468](https://github.com/dyphn1/Docuvia/issues/468), [#553](https://github.com/dyphn1/Docuvia/issues/553), [#559](https://github.com/dyphn1/Docuvia/issues/559), [#561](https://github.com/dyphn1/Docuvia/issues/561), [IMPT-002](../impact/IMPT-002-lsp-for-absolute-quality.md), [PLAT-007](../platform/PLAT-007-tiered-background-knowledge-evolution.md), [System-1 analysis](../../analysis/semantic-decision-phase2-system1-query-routing.md).
+
+## Amendment (2026-12-27)
+
+The owner removed the unfinished `call-resolution` command and `DOCUVIA_CALLS_CALLER_POLICY` override. Automatic quarantine remains. Older graphs retain their recorded policy until the next rebuild.

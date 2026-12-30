@@ -123,6 +123,7 @@ async function removeGitHooksStep(
         UI_MESSAGES.UNINSTALL_GIT_HOOKS_SUCCESS(
           result.postCommitRemoved,
           result.prePushRemoved,
+          result.postMergeRemoved,
         ),
       );
     }

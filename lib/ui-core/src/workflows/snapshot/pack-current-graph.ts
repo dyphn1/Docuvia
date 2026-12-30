@@ -228,7 +228,7 @@ export async function packCurrentGraphOntoKnowledgeBranch(
       store.meta.set(GitConstants.META_KEY_KNOWLEDGE_PACK_PENDING, "true");
     });
 
-    await knowledgeGit.packSnapshotToKnowledgeBranch(
+    const packed = await knowledgeGit.packSnapshotToKnowledgeBranch(
       workspaceRoot,
       tempDir,
       undefined,
@@ -239,6 +239,14 @@ export async function packCurrentGraphOntoKnowledgeBranch(
       store.meta.set(GitConstants.META_KEY_KNOWLEDGE_PACK_PENDING, "");
     });
 
+    if (packed === "decisions-only") {
+      return {
+        nodesWritten: 0,
+        edgesWritten: 0,
+        markdownFilesWritten: 0,
+        decisionsOnly: true,
+      };
+    }
     return renderResult;
   } finally {
     await fs.rm(tempDir, { recursive: true, force: true });

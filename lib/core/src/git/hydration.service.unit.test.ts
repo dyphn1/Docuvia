@@ -3,9 +3,10 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it, expect, vi } from "vitest";
 import {
+  createMockLogger,
   DynamicEvidenceUnavailableReasons,
+  SNAPSHOT_CALL_SITES_AVAILABILITY_META_KEY_PREFIX,
   SNAPSHOT_CALL_RESOLUTIONS_AVAILABILITY_META_KEY_PREFIX,
-  SNAPSHOT_CALL_RESOLUTIONS_VERSION,
   CALLS_PROJECTION_CALLER_POLICY_META_KEY_PREFIX,
   CallsProjectionCallerPolicies,
   LinkTypes,
@@ -43,6 +44,7 @@ function makeMockGitProvider(
     commitEmptyTree: vi.fn().mockResolvedValue("sha"),
     updateBranchRef: vi.fn().mockResolvedValue(undefined),
     hooksDirExists: vi.fn().mockResolvedValue(true),
+    untrackedHookFiles: vi.fn().mockResolvedValue([]),
     resolveHooksDir: vi.fn().mockResolvedValue("/workspace/.git/hooks"),
     readHookFile: vi.fn().mockResolvedValue(undefined),
     appendHookFile: vi.fn().mockResolvedValue(undefined),
@@ -106,7 +108,6 @@ function makeMockGraphStore(overrides: Partial<IGraphStore> = {}): IGraphStore {
     },
     graph: {
       deleteNodesForPath: vi.fn(),
-      getSemanticCoverage: vi.fn(),
       getCanarySample: vi.fn().mockReturnValue([]),
       insertNode: vi.fn(),
       insertLink: vi.fn(),
@@ -277,7 +278,6 @@ describe("HydrationService.hydrate()", () => {
     const store = makeMockGraphStore({
       graph: {
         deleteNodesForPath: vi.fn(),
-        getSemanticCoverage: vi.fn(),
         getCanarySample: vi.fn().mockReturnValue([]),
         insertNode: vi.fn(),
         insertLink: vi.fn(),
@@ -528,7 +528,7 @@ describe("HydrationService.hydrate()", () => {
     );
   });
 
-  it("[positive] restores versioned per-site call certainty from the snapshot capability", async () => {
+  async function checkResolutionVersion(version: number) {
     const hash = "a".repeat(64);
     const resolution = {
       callSiteKey: `call-site:v1:${"b".repeat(64)}`,
@@ -548,7 +548,7 @@ describe("HydrationService.hydrate()", () => {
       ruleSignature: "q1:named-import:v1",
       dependencyFingerprint: hash,
       dependencies: [{ filePath: "src/target.ts", contentHash: hash }],
-      verificationStatus: "contradicted",
+      verificationStatus: version === 1 ? "contradicted" : "corrected",
       verifiedTargetNodeKey: "src/target.ts#open",
       isStale: false,
       candidates: [
@@ -565,7 +565,7 @@ describe("HydrationService.hydrate()", () => {
       snapshotVersion: 1,
       capabilities: {
         callSites: { version: 1 },
-        callResolutions: { version: SNAPSHOT_CALL_RESOLUTIONS_VERSION },
+        callResolutions: { version },
         callsProjectionCallerPolicy: {
           version: SNAPSHOT_CALLS_PROJECTION_CALLER_POLICY_VERSION,
           policy: CallsProjectionCallerPolicies.EXACT_ENCLOSING_V1,
@@ -588,6 +588,7 @@ describe("HydrationService.hydrate()", () => {
                 {
                   ...resolution,
                   callSiteKey: `call-site:v1:${"c".repeat(64)}`,
+                  verificationStatus: "contradicted",
                   verifiedTargetNodeKey: "other",
                 },
                 {
@@ -627,14 +628,28 @@ describe("HydrationService.hydrate()", () => {
       } as unknown as NonNullable<IGraphStore["callSiteResolutions"]>,
     });
 
-    await new HydrationService(git).hydrate("/workspace", store);
+    const logger = createMockLogger();
+    await new HydrationService(git, logger).hydrate("/workspace", store);
+    expect(
+      logger.events.filter((event) => event.level === "warn"),
+    ).toHaveLength(version === 3 ? 1 : 0);
 
     expect(invalidateAll).toHaveBeenCalledWith(42);
+    if (version === 3) {
+      expect(replaceForProject).toHaveBeenCalledWith(42, []);
+      expect(
+        meta.values.get(
+          `${SNAPSHOT_CALL_SITES_AVAILABILITY_META_KEY_PREFIX}42`,
+        ),
+      ).toBe("available");
+      return;
+    }
     expect(replaceForProject).toHaveBeenCalledWith(42, [
       { ...resolution, verificationStatus: "corrected" },
       {
         ...resolution,
         callSiteKey: `call-site:v1:${"c".repeat(64)}`,
+        verificationStatus: "contradicted",
         verifiedTargetNodeKey: "other",
       },
       {
@@ -651,7 +666,12 @@ describe("HydrationService.hydrate()", () => {
     expect(
       meta.values.get(`${CALLS_PROJECTION_CALLER_POLICY_META_KEY_PREFIX}42`),
     ).toBe(CallsProjectionCallerPolicies.EXACT_ENCLOSING_V1);
-  });
+  }
+
+  it.each([1, 2, 3])(
+    "[boundary] restores supported call resolutions for version %i",
+    checkResolutionVersion,
+  );
 
   it("[negative] never derives proven certainty from legacy aggregate calls edges", async () => {
     const legacyCallEdge = {
@@ -1160,7 +1180,6 @@ describe("HydrationService.hydrate()", () => {
     const store = makeMockGraphStore({
       graph: {
         deleteNodesForPath: vi.fn(),
-        getSemanticCoverage: vi.fn(),
         getCanarySample: vi.fn().mockReturnValue([]),
         insertNode: vi.fn(),
         insertLink: vi.fn(),
@@ -1323,7 +1342,6 @@ describe("HydrationService.hydrate() — destructive-rebuild guard (2026-08 vsco
     const store = makeMockGraphStore({
       graph: {
         deleteNodesForPath: vi.fn(),
-        getSemanticCoverage: vi.fn(),
         getCanarySample: vi.fn().mockReturnValue([]),
         insertNode: vi.fn(),
         insertLink: vi.fn(),
@@ -1381,7 +1399,6 @@ describe("HydrationService.hydrate() — destructive-rebuild guard (2026-08 vsco
     const store = makeMockGraphStore({
       graph: {
         deleteNodesForPath: vi.fn(),
-        getSemanticCoverage: vi.fn(),
         getCanarySample: vi.fn().mockReturnValue([]),
         insertNode: vi.fn(),
         insertLink: vi.fn(),
@@ -1424,7 +1441,6 @@ describe("HydrationService.hydrate() — destructive-rebuild guard (2026-08 vsco
     const store = makeMockGraphStore({
       graph: {
         deleteNodesForPath: vi.fn(),
-        getSemanticCoverage: vi.fn(),
         getCanarySample: vi.fn().mockReturnValue([]),
         insertNode: vi.fn(),
         insertLink: vi.fn(),
@@ -1480,7 +1496,6 @@ describe("HydrationService.hydrate() — destructive-rebuild guard (2026-08 vsco
       },
       graph: {
         deleteNodesForPath: vi.fn(),
-        getSemanticCoverage: vi.fn(),
         getCanarySample: vi.fn().mockReturnValue([]),
         insertNode: vi.fn(),
         insertLink: vi.fn(),

@@ -246,6 +246,10 @@ UX optimization to evaluate against measured JSONL timings, not a Phase 1 requir
 
 ### Tier C — async queue with budget: LLM L3 extraction
 
+> Removed 2026-12-27 (owner decision). It needed a separate LLM service, was used by nobody, and
+> agents record their own decisions with `--agent-authored`. Tier A and Tier B are unchanged. The hook
+> keeps its name `tier-b-c-prepush`, so that existing settings still apply.
+
 1. **Persistence (Slice 1, ships independently of the rest of this tier):** `analyze <targetPath>`
    extraction results are written to `l3_nodes` with full provenance (source file(s), `commitSha`,
    extraction model, confidence, content hash). Dedup is a content-hash upsert: on a hash match,
@@ -413,3 +417,7 @@ describes what shipped, not what's still under discussion.
 - **Amendment (2026-12-25, issue #640)**: the pre-push batch (Tier B, `snapshot`, `sync-knowledge`)
   is off by default. It pushes the knowledge branch to the remote, which a team has to choose.
   `docuvia hooks enable tier-b-c-prepush` turns it on.
+
+## Amendment (2026-12-27)
+
+The owner removed focused extraction, the Tier C queue and its doctor probe because the separate LLM service went unused. Record decisions with `analyze <file> --agent-authored`. Tier A and Tier B remain.

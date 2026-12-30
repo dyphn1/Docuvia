@@ -1,4 +1,5 @@
 import pino from "pino";
+import { handleVersionWarning } from "./version-warnings.js";
 import { createRequire } from "module";
 import { Logger, LogLevels, type LogEvent } from "@workspace/contracts";
 
@@ -89,6 +90,7 @@ export function createPinoBackedLogger(): Logger {
 
   const logger = new Logger();
   logger.onLog((event: LogEvent) => {
+    if (handleVersionWarning(event)) return;
     pinoInstance[event.level](event.context ?? {}, event.message);
   });
   return logger;

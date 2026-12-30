@@ -14,7 +14,6 @@ import {
 } from "vitest";
 import { ui } from "../../src/ui/wizard.js";
 import { AnalyzeWorkflow } from "../../../../lib/ui-core/src/workflows/analyze/analyze-workflow.js";
-import { CallResolutionQuarantineWorkflow } from "../../../../lib/ui-core/src/workflows/analyze/call-resolution-quarantine-workflow.js";
 import { CleanWorkflow } from "../../../../lib/ui-core/src/workflows/clean/clean-workflow.js";
 import { DoctorWorkflow } from "../../../../lib/ui-core/src/workflows/doctor/doctor-workflow.js";
 import { ExportTopologyWorkflow } from "../../../../lib/ui-core/src/workflows/export-topology/export-topology-workflow.js";
@@ -27,7 +26,6 @@ import { StatusWorkflow } from "../../../../lib/ui-core/src/workflows/status/sta
 import { SyncKnowledgeWorkflow } from "../../../../lib/ui-core/src/workflows/sync-knowledge/sync-knowledge-workflow.js";
 import { UninstallHooksWorkflow } from "../../../../lib/ui-core/src/workflows/uninstall/uninstall-hooks-workflow.js";
 import { InitWorkflow } from "../../../../lib/ui-core/src/workflows/init/init-workflow.js";
-import { SyncWorkflow } from "../../../../lib/ui-core/src/workflows/sync/sync-workflow.js";
 
 /**
  * Every flag and environment variable, from the command line to the workflow that uses it. Nothing
@@ -45,7 +43,6 @@ const WORKFLOWS = {
   SnapshotWorkflow,
   StatusWorkflow,
   SyncKnowledgeWorkflow,
-  SyncWorkflow,
   UninstallHooksWorkflow,
 };
 
@@ -78,21 +75,6 @@ beforeEach(() => {
   for (const [name, workflow] of Object.entries(WORKFLOWS)) {
     vi.spyOn(workflow.prototype, "execute").mockImplementation(record(name));
   }
-  vi.spyOn(
-    CallResolutionQuarantineWorkflow.prototype,
-    "clear",
-  ).mockImplementation(record("clear"));
-  vi.spyOn(
-    CallResolutionQuarantineWorkflow.prototype,
-    "list",
-  ).mockImplementation(async (...args) => {
-    calls.push({ name: "list", made: {}, args });
-    return {
-      active: [],
-      clearAudits: [],
-      currentRuleConfigurationSha256: "hash",
-    } as never;
-  });
   vi.spyOn(process, "cwd").mockReturnValue(dir);
   // The first call ends the command, like the real one; the entry point then reports it and exits.
   vi.spyOn(process, "exit")
@@ -122,11 +104,6 @@ async function run(
   done: () => void,
   env: Record<string, string> = {},
 ) {
-  // What the developer has set must not change the result.
-  for (const name of [...Object.keys(LLM), "AI_DOCUVIA_FAST_MODEL"]) {
-    vi.stubEnv(name, "");
-    delete process.env[name];
-  }
   for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
   const before = process.argv;
   process.argv = ["node", "docuvia", ...argv];
@@ -149,11 +126,6 @@ type Row = [
   env?: Record<string, string>,
 ];
 
-const LLM = {
-  AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL: "http://llm",
-  AI_DOCUVIA_INTEGRATIONS_OPENAI_API_KEY: "key",
-  AI_DOCUVIA_MODEL: "model",
-};
 const lsp = "analyze --escalate-to-lsp --fallback-ast";
 const has = expect.objectContaining;
 
@@ -177,15 +149,6 @@ const ROWS: Row[] = [
     { DOCUVIA_PUSH_TIMEOUT_MS: "9" },
   ],
   [
-    "publish 42 --commitSha=abc",
-    "SyncWorkflow",
-    {
-      made: { apiUrl: "http://api", pat: "secret" },
-      args: [{ projectId: "42", commitSha: "abc" }],
-    },
-    { DOCUVIA_API_URL: "http://api", MCP_PAT: "secret" },
-  ],
-  [
     "impact login",
     "ImpactWorkflow",
     { args: ["login", { ignoreUncommitted: false }] },
@@ -199,6 +162,11 @@ const ROWS: Row[] = [
     "impact login --explain-resolution",
     "ImpactWorkflow",
     { args: ["login", has({ explainResolution: true })] },
+  ],
+  [
+    "query login --path=skills",
+    "QueryWorkflow",
+    { args: ["login", undefined, { path: "skills" }] },
   ],
   ["query login", "QueryWorkflow", { args: ["login", undefined, {}] }],
   [
@@ -237,33 +205,12 @@ const ROWS: Row[] = [
     { made: { options: { flushStagedL3: true } } },
   ],
   [
-    "analyze intent.md",
-    "AnalyzeWorkflow",
-    {
-      made: {
-        options: {
-          targetPath: "intent.md",
-          llmBaseUrl: "http://llm",
-          llmApiKey: "key",
-          llmModel: "model",
-        },
-      },
-    },
-    LLM,
-  ],
-  [
-    "analyze intent.md",
-    "AnalyzeWorkflow",
-    { made: { options: has({ llmModel: "fast" }) } },
-    { ...LLM, AI_DOCUVIA_MODEL: "", AI_DOCUVIA_FAST_MODEL: "fast" },
-  ],
-  [
     lsp,
     "AnalyzeWorkflow",
     { made: { options: { escalateToLsp: true, fallbackAst: true } } },
   ],
   [
-    `${lsp} --full --force --tier-c-all`,
+    `${lsp} --full --force`,
     "AnalyzeWorkflow",
     {
       made: {
@@ -272,7 +219,6 @@ const ROWS: Row[] = [
           fallbackAst: true,
           full: true,
           force: true,
-          tierCDrainAll: true,
         },
       },
     },
@@ -292,29 +238,15 @@ const ROWS: Row[] = [
             maxProcesses: 2,
           },
           tierBCommitCap: 3,
-          llmBaseUrl: "http://llm",
-          llmApiKey: "key",
-          llmModel: "model",
-          tierCDailyCallCap: 4,
-          tierCDailyTokenCap: 5,
-          tierCWallClockMs: 6,
-          tierCItemCap: 7,
-          tierCLoadThreshold: 0.8,
         },
       },
     },
     {
-      ...LLM,
       DOCUVIA_LSP_BINARY: "/lsp",
       DOCUVIA_LSP_ARGS: "--stdio 'a b'",
       DOCUVIA_LSP_TIMEOUT_MS: "1",
       DOCUVIA_LSP_MAX_PROCESSES: "2",
       DOCUVIA_TIER_B_COMMIT_CAP: "3",
-      DOCUVIA_TIER_C_DAILY_CALL_CAP: "4",
-      DOCUVIA_TIER_C_DAILY_TOKEN_CAP: "5",
-      DOCUVIA_TIER_C_WALL_CLOCK_MS: "6",
-      DOCUVIA_TIER_C_ITEM_CAP: "7",
-      DOCUVIA_TIER_C_LOAD_THRESHOLD: "0.8",
     },
   ],
   [
@@ -342,7 +274,6 @@ const ROWS: Row[] = [
       ["--skip-hooks", { skipHooks: true }],
       ["--skip-logs", { skipLogs: true }],
       ["--skip-lsp", { skipLsp: true }],
-      ["--skip-llm", { skipLlm: true }],
       ["--fix", { fix: true }],
     ] as const
   ).map(([flag, wanted]): Row => [
@@ -356,7 +287,6 @@ const ROWS: Row[] = [
           skipHooks: false,
           skipLogs: false,
           skipLsp: false,
-          skipLlm: false,
           fix: false,
           ...wanted,
         },
@@ -369,43 +299,11 @@ const ROWS: Row[] = [
     {
       args: [
         has({
-          llmBaseUrl: "http://llm",
-          llmApiKey: "key",
-          llmModel: "model",
           tierBCommitCap: 3,
         }),
       ],
     },
-    { ...LLM, DOCUVIA_TIER_B_COMMIT_CAP: "3" },
-  ],
-  ["call-resolution quarantine list", "list", {}],
-  [
-    "call-resolution quarantine clear rule --operator=me --reason=safe",
-    "clear",
-    {
-      args: [
-        "{dir}",
-        expect.anything(),
-        "rule",
-        { kind: "operator", operator: "me", reason: "safe" },
-      ],
-    },
-  ],
-  [
-    "call-resolution quarantine clear rule --artifact={dir}/artifact.json --trusted-inputs={dir}/trusted.json",
-    "clear",
-    {
-      args: [
-        "{dir}",
-        expect.anything(),
-        "rule",
-        {
-          kind: "certification",
-          artifact: "the artifact",
-          trustedInputsJson: "the inputs",
-        },
-      ],
-    },
+    { DOCUVIA_TIER_B_COMMIT_CAP: "3" },
   ],
 ];
 
@@ -483,8 +381,7 @@ it.each([
 
 it("[invalid-input] a limit that is not a number leaves the default", async () => {
   await run(lsp.split(" "), called("AnalyzeWorkflow"), {
-    DOCUVIA_TIER_C_DAILY_CALL_CAP: "ten",
-    DOCUVIA_TIER_C_LOAD_THRESHOLD: "high",
+    DOCUVIA_TIER_B_COMMIT_CAP: "ten",
   });
   expect(defined(calls[0].made.options as object)).toEqual({
     escalateToLsp: true,
@@ -513,15 +410,6 @@ describe("the questions of --interactive", () => {
     answer({ askInput: "login" });
     await run(["query", "-i"], called("QueryWorkflow"));
     expect(calls[0].args[0]).toBe("login");
-  });
-
-  it("publish asks for the project", async () => {
-    answer({ askInput: "42" });
-    await run(["publish", "--commitSha=abc", "-i"], called("SyncWorkflow"), {
-      DOCUVIA_API_URL: "http://api",
-      MCP_PAT: "secret",
-    });
-    expect(calls[0].args).toEqual([{ projectId: "42", commitSha: "abc" }]);
   });
 
   it("the menu runs the chosen command", async () => {
@@ -683,4 +571,34 @@ describe("init and uninstall", () => {
     );
     expect(fs.readdirSync(skills)).toEqual([]);
   });
+});
+
+it.each([
+  ["publish 42", "sync-knowledge"],
+  ["call-resolution quarantine list", "docuvia impact"],
+])("%s fails and says what to use instead", async (argv, instead) => {
+  await run(argv.split(" "), () => expect(said()).toContain(instead));
+  expect(said()).toContain("was removed");
+  expect(process.exit).toHaveBeenCalledWith(1);
+});
+
+it.each([
+  [`${lsp} --tier-c-all`, "AnalyzeWorkflow"],
+  ["doctor --skip-llm", "DoctorWorkflow"],
+])("%s still runs and says that the flag does nothing", async (argv, name) => {
+  await run(argv.split(" "), called(name));
+  expect(said()).toContain("has no effect any more");
+});
+
+it("[boundary] only doctor names unused variables, once and without their values", async () => {
+  const env = {
+    DOCUVIA_API_URL: "private-value",
+    AI_DOCUVIA_MODEL: "private-value",
+  };
+  await run(["status"], called("StatusWorkflow"), env);
+  expect(said()).not.toContain("DOCUVIA_API_URL");
+  await run(["doctor"], called("DoctorWorkflow"), env);
+  // The machine that runs the test may have others of them set.
+  expect(said()).toMatch(/no longer uses.*DOCUVIA_API_URL.*AI_DOCUVIA_MODEL/);
+  expect(said()).not.toContain("private-value");
 });

@@ -2,6 +2,8 @@
 
 Rebuilds the local SQLite database (`local.db`) from the git knowledge branch (`docuvia-knowledge`).
 
+Docuvia reads version 1 call resolutions and translates corrections when the two target keys match on a proven call. The next save writes version 2 with `corrected`. If the resolution section is newer than your Docuvia, the graph and call sites still load. A newer snapshot format skips all versioned sections. The warning tells you what was skipped and asks you to update.
+
 ## Usage
 
 ```bash

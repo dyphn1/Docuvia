@@ -26,7 +26,6 @@ const LSP_ONLY = "lspOnly";
 const LSP_ONLY_RECORD = JSON.stringify({ [LSP_ONLY]: 1 });
 const GRAPH_REPO_ERROR_MESSAGES = {
   COUNT_FAILED: "Failed to count l2/l3 nodes",
-  SEMANTIC_COVERAGE_FAILED: "Failed to compute L2 semantic coverage",
   FIND_NODES_FOR_CHANGED_FILES_FAILED: "Failed to find nodes for changed files",
   FIND_NODE_BY_NAME_FAILED: (target: string) =>
     `Failed to find node by name: ${target}`,
@@ -483,28 +482,6 @@ export class GraphNodesRepo implements IGraphNodesRepo {
     }
   }
 
-  /**
-   * Issue #135: L2 semantic coverage — `SUM(CASE WHEN description ...)` over `l2_nodes`, the
-   * same cheap-aggregate shape as `IProjectFilesRepo.getTierBCoverage` (no row materialization).
-   * `SUM` returns `NULL` (not `0`) over an empty table, so `describedNodes` falls back to `0`.
-   */
-  getSemanticCoverage(): { totalNodes: number; describedNodes: number } {
-    try {
-      const row = this.db
-        .prepare(
-          `SELECT COUNT(*) as total, SUM(CASE WHEN description IS NOT NULL AND description != '' THEN 1 ELSE 0 END) as described FROM ${SchemaTables.L2_NODES}`,
-        )
-        .get() as { total: number; described: number | null };
-      return { totalNodes: row.total, describedNodes: row.described ?? 0 };
-    } catch (err) {
-      throw DocuviaError.wrap(
-        ErrorCodes.DB_QUERY_FAILED,
-        GRAPH_REPO_ERROR_MESSAGES.SEMANTIC_COVERAGE_FAILED,
-        err,
-      );
-    }
-  }
-
   /** Issue #221 P3: deterministic primary-key-ordered sample of non-empty names — LIMIT-bounded,
    *  so it stays cheap on a 100k+-node graph (unlike `getAllNodes()`). */
   getCanarySample(limit: number): Array<{ name: string }> {
@@ -579,14 +556,22 @@ export class GraphNodesRepo implements IGraphNodesRepo {
    */
   findNodeByName(
     target: string,
+    path?: string,
   ): { id: number; name: string; type: string; filePath?: string } | undefined {
     try {
+      const file = `CASE WHEN json_valid(${SchemaColumns.PATH_PATTERNS}) THEN json_extract(${SchemaColumns.PATH_PATTERNS}, '$[0]') END`;
+      const scope =
+        path === undefined
+          ? ""
+          : `AND (${file} = ? OR instr(${file}, ? || '/') = 1)`;
       const exact = this.db
         .prepare(
-          `SELECT id, name, type, ${SchemaColumns.PATH_PATTERNS} FROM ${SchemaTables.L2_NODES} WHERE name = ? ORDER BY (${SchemaColumns.PATH_PATTERNS} LIKE '%test%' OR ${SchemaColumns.PATH_PATTERNS} LIKE '%spec%') ASC, (SELECT COUNT(*) FROM ${SchemaTables.NODE_LINKS} WHERE ${SchemaColumns.SOURCE_NODE_ID} = ${SchemaTables.L2_NODES}.id OR ${SchemaColumns.TARGET_NODE_ID} = ${SchemaTables.L2_NODES}.id) DESC LIMIT 1`,
+          `SELECT id, name, type, ${SchemaColumns.PATH_PATTERNS} FROM ${SchemaTables.L2_NODES} WHERE name = ? ${scope} ORDER BY (${SchemaColumns.PATH_PATTERNS} LIKE '%test%' OR ${SchemaColumns.PATH_PATTERNS} LIKE '%spec%') ASC, (SELECT COUNT(*) FROM ${SchemaTables.NODE_LINKS} WHERE ${SchemaColumns.SOURCE_NODE_ID} = ${SchemaTables.L2_NODES}.id OR ${SchemaColumns.TARGET_NODE_ID} = ${SchemaTables.L2_NODES}.id) DESC LIMIT 1`,
         )
-        .get(target) as FindNodeByNameRow | undefined;
+        .get(...(path === undefined ? [target] : [target, path, path])) as
+        FindNodeByNameRow | undefined;
       if (exact) return mapFindNodeByNameRow(exact);
+      if (path !== undefined) return undefined;
 
       const escaped = target.replace(/[\\%_]/g, (m) => `\\${m}`);
       const like = this.db

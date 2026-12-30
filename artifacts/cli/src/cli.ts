@@ -4,10 +4,10 @@ import process from "process";
 import pc from "picocolors";
 
 import "./registration.js";
+import { withVersionWarnings } from "./logging/version-warnings.js";
 import { initCommand } from "./commands/init.js";
 import { cleanCommand } from "./commands/clean.js";
 import { statusCommand } from "./commands/status.js";
-import { publishCommand } from "./commands/publish.js";
 import { analyzeCommand } from "./commands/analyze.js";
 import { reviewCommand } from "./commands/review.js";
 import { impactCommand } from "./commands/impact.js";
@@ -20,7 +20,6 @@ import { uninstallCommand } from "./commands/uninstall.js";
 import { conflictsCommand } from "./commands/conflicts.js";
 import { doctorCommand } from "./commands/doctor.js";
 import { hooksCommand } from "./commands/hooks.js";
-import { callResolutionQuarantineCommand } from "./commands/call-resolution-quarantine.js";
 import { TopologyCollapseModes } from "@workspace/contracts";
 
 import { ui } from "./ui/wizard.js";
@@ -104,19 +103,20 @@ async function handleStatus(ctx: CommandContext): Promise<void> {
   });
 }
 
-async function handlePublish(ctx: CommandContext): Promise<void> {
-  ctx.parser.checkUnknownFlags(CLI_COMMAND_FLAGS[CLI_COMMANDS.PUBLISH]);
-  const projectId = ctx.parser.getPositional(0);
-  const commitSha = ctx.parser.getFlagValue(CLI_FLAGS.COMMIT_SHA);
-  await publishCommand(
-    { projectId, commitSha },
-    ctx.workspaceRoot,
-    ctx.isInteractive,
-  );
+/** `removedFlag` still works, so that no script breaks over it. */
+function checkFlags(
+  ctx: CommandContext,
+  command: CliCommand,
+  removedFlag: string,
+): void {
+  ctx.parser.checkUnknownFlags([...CLI_COMMAND_FLAGS[command], removedFlag]);
+  if (ctx.parser.hasFlag(removedFlag)) {
+    ui.warn(UI_MESSAGES.CLI_REMOVED_FLAG(removedFlag));
+  }
 }
 
 async function handleAnalyze(ctx: CommandContext): Promise<void> {
-  ctx.parser.checkUnknownFlags(CLI_COMMAND_FLAGS[CLI_COMMANDS.ANALYZE]);
+  checkFlags(ctx, CLI_COMMANDS.ANALYZE, CLI_FLAGS.TIER_C_ALL);
   const targetPath = ctx.parser.getPositional(0);
   const escalateToLsp = ctx.parser.hasFlag(CLI_FLAGS.ESCALATE_TO_LSP);
   const fallbackAst = ctx.parser.hasFlag(CLI_FLAGS.FALLBACK_AST);
@@ -130,7 +130,6 @@ async function handleAnalyze(ctx: CommandContext): Promise<void> {
   const decisionsFile = ctx.parser.getFlagValue(CLI_FLAGS.DECISIONS_FILE);
   const stage = ctx.parser.hasFlag(CLI_FLAGS.STAGE);
   const flushStagedL3 = ctx.parser.hasFlag(CLI_FLAGS.FLUSH_STAGED_L3);
-  const tierCAll = ctx.parser.hasFlag(CLI_FLAGS.TIER_C_ALL);
   await analyzeCommand(targetPath, ctx.workspaceRoot, {
     format: resolveOutputFormat(ctx.parser.getFlagValue(CLI_FLAGS.FORMAT)),
     escalateToLsp,
@@ -144,7 +143,6 @@ async function handleAnalyze(ctx: CommandContext): Promise<void> {
     decisionsFile,
     stage,
     flushStagedL3,
-    tierCAll,
   });
 }
 
@@ -187,10 +185,12 @@ async function handleQuery(ctx: CommandContext): Promise<void> {
     { prompt: true },
   );
   const limit = ctx.parser.getNumber(CLI_FLAGS.LIMIT, 1);
+  const path = ctx.parser.getFlagValue(CLI_FLAGS.QUERY_PATH);
   await queryCommand(
     target,
     {
       format,
+      path: ctx.parser.hasFlag(CLI_FLAGS.QUERY_PATH) ? (path ?? "") : undefined,
       limit,
       explainResolution: ctx.parser.hasFlag(CLI_FLAGS.EXPLAIN_RESOLUTION),
     },
@@ -238,8 +238,25 @@ async function handleUninstall(ctx: CommandContext): Promise<void> {
   );
 }
 
+/** Variables of removed features. Only `doctor` names them: every other command would repeat it. */
+const REMOVED_SETTINGS = [
+  "DOCUVIA_CALLS_CALLER_POLICY",
+  "DOCUVIA_API_URL",
+  "AI_DOCUVIA_INTEGRATIONS_OPENAI_API_KEY",
+  "AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL",
+  "AI_DOCUVIA_MODEL",
+  "AI_DOCUVIA_FAST_MODEL",
+  "DOCUVIA_TIER_C_DAILY_CALL_CAP",
+  "DOCUVIA_TIER_C_DAILY_TOKEN_CAP",
+  "DOCUVIA_TIER_C_ITEM_CAP",
+  "DOCUVIA_TIER_C_LOAD_THRESHOLD",
+  "DOCUVIA_TIER_C_WALL_CLOCK_MS",
+] as const;
+
 async function handleDoctor(ctx: CommandContext): Promise<void> {
-  ctx.parser.checkUnknownFlags(CLI_COMMAND_FLAGS[CLI_COMMANDS.DOCTOR]);
+  checkFlags(ctx, CLI_COMMANDS.DOCTOR, CLI_FLAGS.SKIP_LLM);
+  const unused = REMOVED_SETTINGS.filter((key) => process.env[key]);
+  if (unused.length > 0) ui.warn(UI_MESSAGES.CLI_REMOVED_SETTINGS(unused));
   const file = ctx.parser.getFlagValue(CLI_FLAGS.CONFLICTS);
   if (file !== undefined) {
     await conflictsCommand(
@@ -253,7 +270,6 @@ async function handleDoctor(ctx: CommandContext): Promise<void> {
   const skipHooks = ctx.parser.hasFlag(CLI_FLAGS.SKIP_HOOKS);
   const skipLogs = ctx.parser.hasFlag(CLI_FLAGS.SKIP_LOGS);
   const skipLsp = ctx.parser.hasFlag(CLI_FLAGS.SKIP_LSP);
-  const skipLlm = ctx.parser.hasFlag(CLI_FLAGS.SKIP_LLM);
   const fix = ctx.parser.hasFlag(CLI_FLAGS.FIX);
   await doctorCommand(ctx.workspaceRoot, {
     skipDb,
@@ -261,7 +277,6 @@ async function handleDoctor(ctx: CommandContext): Promise<void> {
     skipHooks,
     skipLogs,
     skipLsp,
-    skipLlm,
     fix,
   });
 }
@@ -278,33 +293,6 @@ async function handleHooks(ctx: CommandContext): Promise<void> {
   await hooksCommand(subcommand, hookName, ctx.workspaceRoot);
 }
 
-async function handleCallResolution(ctx: CommandContext): Promise<void> {
-  ctx.parser.checkUnknownFlags(CLI_COMMAND_FLAGS[CLI_COMMANDS.CALL_RESOLUTION]);
-  if (ctx.parser.getPositional(3) !== undefined) {
-    ui.error(UI_MESSAGES.CALL_RESOLUTION_QUARANTINE_USAGE);
-    process.exitCode = 1;
-    return;
-  }
-  await callResolutionQuarantineCommand(
-    ctx.parser.getPositional(0),
-    ctx.parser.getPositional(1),
-    ctx.parser.getPositional(2),
-    {
-      operator: ctx.parser.getFlagValue(CLI_FLAGS.OPERATOR),
-      reason: ctx.parser.getFlagValue(CLI_FLAGS.REASON),
-      artifactPath: ctx.parser.getFlagValue(CLI_FLAGS.ARTIFACT),
-      trustedInputsPath: ctx.parser.getFlagValue(CLI_FLAGS.TRUSTED_INPUTS),
-    },
-    ctx.workspaceRoot,
-  );
-}
-
-/**
- * `init`/`mcp`/`clean`/`status`/`publish`/`analyze`/`review`/`impact`/`query`/`export-topology`/
- * `snapshot`/`hydrate`/`sync-knowledge` are wired so far. Structured so each later command is
- * added as one more `handleX` function + one more `COMMAND_HANDLERS` entry, without restructuring
- * dispatch.
- */
 const COMMAND_HANDLERS: Record<
   CliCommand,
   (ctx: CommandContext) => Promise<void>
@@ -313,7 +301,6 @@ const COMMAND_HANDLERS: Record<
   [CLI_COMMANDS.MCP]: handleMcp,
   [CLI_COMMANDS.CLEAN]: handleClean,
   [CLI_COMMANDS.STATUS]: handleStatus,
-  [CLI_COMMANDS.PUBLISH]: handlePublish,
   [CLI_COMMANDS.ANALYZE]: handleAnalyze,
   [CLI_COMMANDS.REVIEW]: handleReview,
   [CLI_COMMANDS.IMPACT]: handleImpact,
@@ -325,7 +312,6 @@ const COMMAND_HANDLERS: Record<
   [CLI_COMMANDS.UNINSTALL]: handleUninstall,
   [CLI_COMMANDS.DOCTOR]: handleDoctor,
   [CLI_COMMANDS.HOOKS]: handleHooks,
-  [CLI_COMMANDS.CALL_RESOLUTION]: handleCallResolution,
 };
 
 /**
@@ -421,6 +407,13 @@ function readsWholeProject(command: CliCommand, parser: ArgParser): boolean {
   );
 }
 
+function whyNotAvailable(command: string | undefined): string {
+  return (
+    ownValue(UI_MESSAGES.CLI_REMOVED_COMMANDS, command) ??
+    UI_MESSAGES.CLI_UNKNOWN_COMMAND(command)
+  );
+}
+
 async function runCommand(
   command: CliCommand | undefined,
   handler: ((ctx: CommandContext) => Promise<void>) | undefined,
@@ -430,7 +423,7 @@ async function runCommand(
   workspaceRoot: string,
 ) {
   if (!command || !handler) {
-    ui.error(UI_MESSAGES.CLI_UNKNOWN_COMMAND(command));
+    ui.error(whyNotAvailable(command));
     process.exit(1);
     return;
   }
@@ -452,11 +445,9 @@ async function runCommand(
 
   if (wantsInteractive && !interactiveEligible) reportCannotAsk(command);
 
-  await handler({
-    parser,
-    isInteractive: interactiveEligible,
-    workspaceRoot,
-  });
+  await withVersionWarnings(command, parser, workspaceRoot, () =>
+    handler({ parser, isInteractive: interactiveEligible, workspaceRoot }),
+  );
 }
 
 /** Without what every object inherits, so that `docuvia toString` is an unknown command. */

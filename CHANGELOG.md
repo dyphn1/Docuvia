@@ -2,6 +2,16 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [1.44.1](https://github.com/dyphn1/Docuvia/compare/v1.44.0...v1.44.1) (2026-12-30)
+
+### Bug Fixes
+
+- **hook:** corrections after the review ([4e996b5](https://github.com/dyphn1/Docuvia/commit/4e996b552d9660a6a64c35eca4ac267e716140a7))
+- **hooks:** corrections after the second review ([55cd10a](https://github.com/dyphn1/Docuvia/commit/55cd10a4482c9a471bd41e466740068458e945c8))
+- **hook:** search hook ignores filters and answers for the searched folder ([2dc6766](https://github.com/dyphn1/Docuvia/commit/2dc676699222e2e429e61df2229fc59b8658c6e0))
+- **hooks:** update the graph after a pull, and say when a worktree has no hooks ([57f907b](https://github.com/dyphn1/Docuvia/commit/57f907beb9c71d1d067dc74f701dfcee2558ec84))
+- **init:** say how to keep committed hooks working on Windows ([13342ce](https://github.com/dyphn1/Docuvia/commit/13342ce239d27c5b6597dc28c7ceba0a1abd2895))
+
 # [1.44.0](https://github.com/dyphn1/Docuvia/compare/v1.43.0...v1.44.0) (2026-12-30)
 
 ### Bug Fixes

@@ -203,7 +203,14 @@ echo "done" >> "$DOCUVIA_TEST_CALLS"
       ).toHaveLength(2);
       for (const name of hooks)
         expect(first.stdout + first.stderr).toContain(".husky/" + name);
-      await sandbox.runGit(["add", ...hooks.map((name) => ".husky/" + name)]);
+      expect(first.stdout + first.stderr).toContain(".husky/* text eol=lf");
+      // Without it, Git on Windows checks the hooks out with line endings that `sh` cannot run.
+      fs.writeFileSync(at(".gitattributes"), ".husky/* text eol=lf\n");
+      await sandbox.runGit([
+        "add",
+        ".gitattributes",
+        ...hooks.map((name) => ".husky/" + name),
+      ]);
       await sandbox.runGit([
         "-c",
         "core.hooksPath=.git/empty",

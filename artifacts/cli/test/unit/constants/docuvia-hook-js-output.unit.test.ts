@@ -250,7 +250,19 @@ describe("Claude Code PreToolUse search scope (#644)", () => {
     ["rg -vn alpha src", ""],
     ["a | rg -r alpha beta", ""],
     ["a | grep -r alpha", "alpha"],
-    ["a | grep alpha src", "alpha"],
+    ["a | grep alpha src", ""],
+    ["a | grep alpha -A 5", ""],
+    ["a | grep alpha -m 1", ""],
+    ["a | grep alpha &>/dev/null", ""],
+    ['x="$(git log | grep alpha)"', ""],
+    ["echo $(git log | grep alpha) done", ""],
+    ['echo "$(grep -rn alpha src | head)"', "alpha"],
+    ["grep alpha src 2>/dev/null -v", ""],
+    ["grep -n alpha src/a.ts # comment -v", "alpha"],
+    ["rg -nr alpha beta src", ""],
+    ['Get-Content "C:\\logs\\" | Select-String "alpha"', ""],
+    ["(Get-ChildItem src) | Select-String alpha", "alpha"],
+    ["Select-String '\\balpha\\b' src", "alpha"],
     ["a || grep -rn alpha src", "alpha"],
     ["a && grep alpha src", "alpha"],
     ['grep -rn "alpha|b" src', "alpha"],
@@ -323,4 +335,17 @@ describe("Claude Code PreToolUse search scope (#644)", () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+});
+
+it("[boundary] a long command with many options is read without delay", () => {
+  const started = Date.now();
+  execFileSync(process.execPath, ["-e", DOCUVIA_HOOK_JS.replace(/^#!.*/, "")], {
+    input: JSON.stringify({
+      tool_name: "Bash",
+      tool_input: { command: "grep" + ' --include="*.ts"'.repeat(60) + " -z" },
+    }),
+    timeout: 20_000,
+  });
+  // It took minutes when every option doubled the number of ways to read the command.
+  expect(Date.now() - started).toBeLessThan(20_000);
 });

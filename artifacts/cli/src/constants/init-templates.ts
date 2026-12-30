@@ -145,11 +145,12 @@ function nameIn(pattern) {
   return wanted.length === 1 ? wanted[0] : undefined;
 }
 
-/** The commands of a line, each with the operator before it. Operators inside quotes do not count. */
+/** The commands of a line, each with the operator before it. Operators inside quotes do not count,
+ *  except in a "$(...)", which holds commands of its own. */
 function splitCommands(line) {
   const commands = [{ text: '', operator: '' }];
   const tokens = String(line || '').match(
-    /\\\\[^]|"(?:\\\\[^]|[^"\\\\])*"|'[^']*'|\\|\\||&&|\\|&|[|;\\n]|[^]/g,
+    /\\\\[^]|"(?:\\\\[^]|[^"\\\\$]|\\$(?!\\())*"|'[^']*'|\\|\\||&&|\\|&|[|;\\n]|[^]/g,
   ) || [];
   for (const token of tokens) {
     if (/^(?:\\|\\||&&|\\|&|[|;\\n])$/.test(token)) commands.push({ text: '', operator: token });
@@ -175,18 +176,25 @@ function searchedPattern(line, patternsOf) {
 
 /** The pattern of a grep or rg call. \`producer\` is the first command of the pipe it reads. */
 function shellPattern(command, producer) {
-  const call = /(?:^|[\\s;&|(])(grep|rg)((?:\\s+-[\\w-]+(?:=(?:"[^"]*"|'[^']*'|\\S+))?)*)\\s+(?:"([^"]*)"|'([^']*)'|([^\\s"'-]\\S*))/.exec(
+  const call = /(?:^|[\\s;&|(])(grep|rg)((?:\\s+-[\\w-]+(?:=(?:"[^"]*"|'[^']*'|[^\\s"']\\S*))?)*)\\s+(?:"([^"]*)"|'([^']*)'|([^\\s"'-]\\S*))/.exec(
     command,
   );
   if (!call) return undefined;
-  const rest = command.slice(call.index + call[0].length).replace(/\\s\\d*>[^]*/, '');
-  const options = (call[2] + rest).replace(/"[^"]*"|'[^']*'/g, 'x');
-  if (/\\s(?:--invert-match|-[a-zA-Z]*v[a-zA-Z]*)(?=\\s|$)/.test(options)) return undefined;
-  // The next word is then the replacement and not the pattern.
-  if (call[1] === 'rg' && /\\s(?:-r|--replace)(?=\\s|$)/.test(call[2])) return undefined;
-  const isRecursive = call[1] === 'grep' && /\\s(?:--recursive|-[a-zA-Z]*[rR][a-zA-Z]*)(?=\\s|$)/.test(options);
-  const readsFiles = isRecursive || /\\s[^\\s)-]/.test(rest) || /^\\s*xargs\\s/.test(command);
-  return producer === undefined || readsFiles ? call[3] || call[4] || call[5] : undefined;
+  // The word after it is then the replacement and not the pattern.
+  if (call[1] === 'rg' && /\\s(?:-[a-zA-Z]*r|--replace)$/.test(call[2])) return undefined;
+  const options = (call[2] + command.slice(call.index + call[0].length))
+    .replace(/"[^"]*"|'[^']*'/g, 'x')
+    .replace(/\\s#[^\\n]*/g, '');
+  const has = (letters, name) =>
+    new RegExp('\\\\s(?:' + name + '|-[a-zA-Z]*[' + letters + '][a-zA-Z]*)(?=\\\\s|$)').test(options);
+  if (has('v', '--invert-match')) return undefined;
+  // In a pipe, only these search files. Another file name there is rare, and looks like the value
+  // of an option.
+  const searchesFiles =
+    producer === undefined ||
+    /^\\s*xargs\\s/.test(command) ||
+    (call[1] === 'grep' && has('rR', '--recursive'));
+  return searchesFiles ? call[3] || call[4] || call[5] : undefined;
 }
 
 /** The pattern of a Select-String call. A list of patterns is a wider search. */
@@ -197,7 +205,7 @@ function selectStringPattern(command, producer) {
   const args = (call && call[1].match(/"[^"]*"|'[^']*'|\\S+/g)) || [];
   if (args.some((arg) => /^-notmatch$/i.test(arg))) return undefined;
   // Only the files of a listing are searched; anything else in a pipe is text.
-  if (producer !== undefined && !/^\\s*(?:get-childitem|gci|dir|ls)(?:\\s|$)/i.test(producer)) return undefined;
+  if (producer !== undefined && !/^[\\s(]*(?:get-childitem|gci|dir|ls)(?:\\s|$)/i.test(producer)) return undefined;
   const option = args.findIndex((arg) => /^-pattern$/i.test(arg));
   const pattern = args[option + 1];
   return pattern && !pattern.startsWith('-') ? pattern : undefined;
@@ -228,7 +236,13 @@ function targetOf(input) {
     case 'Bash':
       return nameIn(searchedPattern(args.command, [shellPattern]));
     case 'PowerShell':
-      return nameIn(searchedPattern(args.command, [selectStringPattern, shellPattern]));
+      // A backslash is no escape there: "C:\\\\logs\\\\" ends at its second quote.
+      return nameIn(
+        searchedPattern(String(args.command || '').replaceAll('\\\\', '\\\\\\\\'), [
+          selectStringPattern,
+          shellPattern,
+        ]),
+      );
     case 'Read':
       return projectFile(args.file_path);
     default:

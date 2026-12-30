@@ -551,13 +551,27 @@ export class KnowledgeGitService implements IKnowledgeGitService {
         }
         const dir = path.posix.dirname(target);
         const files =
-          directories.get(dir) ??
-          (await this.git.listFilesAtRef(cwd, tip, dir));
+          directories.get(dir) ?? (await this.filesInFolder(cwd, tip, dir));
         directories.set(dir, files);
         cards.set(card.path, toDecisionCard(decision, files)!.content);
       }
       return this.addCards(cwd, branchName, tip, cards);
     });
+  }
+
+  /** A folder can be stored with another case, see `foldersByOneName`. */
+  private async filesInFolder(cwd: string, sha: string, folder: string) {
+    const files = await this.git.listFilesAtRef(cwd, sha, folder);
+    if (files.length > 0) return files;
+    let [stored, ...parts] = folder.split("/");
+    for (const part of parts) {
+      const wanted = `${stored}/${part}`.toLowerCase();
+      const entries = await this.git.listFilesAtRef(cwd, sha, stored);
+      const match = entries.find((entry) => entry.toLowerCase() === wanted);
+      if (!match) return [];
+      stored = match;
+    }
+    return this.git.listFilesAtRef(cwd, sha, stored);
   }
 
   private async cardsAt(cwd: string, sha: string): Promise<Set<string>> {

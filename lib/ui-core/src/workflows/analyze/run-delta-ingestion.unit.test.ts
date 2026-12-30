@@ -200,6 +200,9 @@ function makeMockStore(): IGraphStore {
       set: vi.fn((key: string, value: string) => {
         meta.set(key, value);
       }),
+      delete: vi.fn((key: string) => {
+        meta.delete(key);
+      }),
     },
     callSites: {
       deleteForFile: vi.fn(),
@@ -351,7 +354,7 @@ describe("runDeltaIngestion()", () => {
     expect(resolutions.invalidateChangedDependencies).toHaveBeenCalledWith(1, [
       { filePath: "src/target.ts", contentHash: sha256(targetContent) },
     ]);
-    expect(operations).toEqual(["invalidate", "classify"]);
+    expect(operations).toEqual(["classify", "invalidate"]);
     expect(astProcessor.processFiles).toHaveBeenCalledWith(tmpDir, [
       {
         file: "src/target.ts",
@@ -1308,41 +1311,82 @@ describe("runDeltaIngestion()", () => {
     );
   });
 
-  it.each([
-    ["includes this commit", true, AnalyzeResultKind.AUTO_DELTA_NOOP, 0],
-    ["is older", false, AnalyzeResultKind.AUTO_DELTA, 1],
-  ])(
-    "[state-diff] an update that waited does not undo a finished one that %s",
-    async (_name, isIncluded, kind, restarts) => {
-      const store = makeMockStore();
-      const key = GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA;
-      store.meta.set(key, FROM_SHA);
-      let runs = 0;
-      const git = makeMockGitProvider({
-        isAncestor: vi.fn(async (_cwd, ancestor) =>
-          ancestor === HEAD_SHA ? isIncluded : true,
-        ),
-      });
+  describe("when another update or a snapshot changed the graph first", () => {
+    const key = GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA;
+    const run = async (options: {
+      isIncluded: boolean;
+      before?: string;
+      whileWaiting?: (store: IGraphStore) => void;
+    }) => {
+      const own = makeMockStore();
+      own.meta.set(key, options.before ?? FROM_SHA);
+      const invalidate = vi.fn().mockReturnValue({ affectedFilePaths: [] });
+      attachInvalidationRepo(own, invalidate);
+      let locks = 0;
       const result = await runDeltaIngestion({
         workspaceRoot: tmpDir,
         logger: createMockLogger(),
-        store,
-        git,
+        store: own,
+        git: makeMockGitProvider({
+          isAncestor: vi.fn(async (_cwd, ancestor) =>
+            ancestor === HEAD_SHA ? options.isIncluded : true,
+          ),
+          getChangedFilesSince: vi
+            .fn()
+            .mockResolvedValue([{ file: "README.md", status: "modified" }]),
+          readFileAtRef: vi.fn().mockResolvedValue("text"),
+        }),
         knowledgeGit: makeMockKnowledgeGit({
-          runUnderKnowledgeLock: async (_cwd, run) => {
-            if (runs++ === 0) store.meta.set(key, NEXT_HEAD_SHA);
-            return run();
+          runUnderKnowledgeLock: async (_cwd, callback) => {
+            if (locks++ === 0) options.whileWaiting?.(own);
+            return callback();
           },
         }),
         projectId: 1,
         fromSha: FROM_SHA,
         headSha: HEAD_SHA,
       });
-      expect(result.kind).toBe(kind);
-      expect(runs).toBe(1 + restarts);
-      expect(store.meta.get(key)).toBe(isIncluded ? NEXT_HEAD_SHA : HEAD_SHA);
-    },
-  );
+      return { kind: result.kind, sha: own.meta.get(key), invalidate };
+    };
+    const finishNewer = (own: IGraphStore) => own.meta.set(key, NEXT_HEAD_SHA);
+
+    it("[state-diff] leaves a newer graph that includes this commit untouched", async () => {
+      const { kind, sha, invalidate } = await run({
+        isIncluded: true,
+        whileWaiting: finishNewer,
+      });
+      expect(kind).toBe(AnalyzeResultKind.AUTO_DELTA_NOOP);
+      expect(sha).toBe(NEXT_HEAD_SHA);
+      expect(invalidate).not.toHaveBeenCalled();
+    });
+
+    it("[state-diff] notices a newer graph that was finished before this update began", async () => {
+      const { kind, sha } = await run({
+        isIncluded: true,
+        before: NEXT_HEAD_SHA,
+      });
+      expect(kind).toBe(AnalyzeResultKind.AUTO_DELTA_NOOP);
+      expect(sha).toBe(NEXT_HEAD_SHA);
+    });
+
+    it("[state-diff] continues from a graph that does not include this commit", async () => {
+      const { kind, sha, invalidate } = await run({
+        isIncluded: false,
+        whileWaiting: finishNewer,
+      });
+      expect(kind).toBe(AnalyzeResultKind.AUTO_DELTA);
+      expect(sha).toBe(HEAD_SHA);
+      expect(invalidate).toHaveBeenCalledTimes(1);
+    });
+
+    it("[state-diff] builds everything again when the commit of the graph is unknown", async () => {
+      const { kind } = await run({
+        isIncluded: true,
+        whileWaiting: (own) => own.meta.delete?.(key),
+      });
+      expect(kind).toBe(AnalyzeResultKind.AUTO_FULL_INGESTION);
+    });
+  });
 
   it("writes the last-ingested-source-sha meta key to headSha even when nothing needed re-parsing", async () => {
     const git = makeMockGitProvider({

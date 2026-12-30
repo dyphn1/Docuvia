@@ -13,16 +13,16 @@ const AFFECTED = "Jobs using the workflow's default token permissions.";
 
 /** The permissions as they are written, to tell a change of them from another change. */
 function block(text: string | undefined): string {
-  return (
-    /^permissions:.*(?:\r?\n(?:[ \t#].*)?)*/m.exec(text ?? "")?.[0].trimEnd() ??
-    ""
+  const lines = (text ?? "").split(/\r?\n/);
+  const start = lines.findIndex((line) => line.startsWith("permissions:"));
+  if (start < 0) return "";
+  return [lines[start], ...entriesAfter(lines, start).map((e) => e.line)].join(
+    "\n",
   );
 }
 
-function permissionLines(lines: string[]) {
-  const start = lines.findIndex((line) => line.startsWith("permissions:"));
-  if (start < 0) return [];
-  if (!HEADER.test(lines[start])) return undefined;
+/** The indented lines that follow, without comments. */
+function entriesAfter(lines: string[], start: number) {
   const entries = [];
   for (let i = start + 1; i < lines.length; i++) {
     const line = lines[i];
@@ -30,6 +30,14 @@ function permissionLines(lines: string[]) {
     if (!line.startsWith(" ")) break;
     entries.push({ line, number: i + 1 });
   }
+  return entries;
+}
+
+function permissionLines(lines: string[]) {
+  const start = lines.findIndex((line) => line.startsWith("permissions:"));
+  if (start < 0) return [];
+  if (!HEADER.test(lines[start])) return undefined;
+  const entries = entriesAfter(lines, start);
   return entries.length ? entries : undefined;
 }
 

@@ -255,6 +255,35 @@ describe("DecisionBriefService.buildBrief()", () => {
       expect(brief.unverified.join()).not.toContain("--out");
     });
 
+    it.each([
+      [
+        "another name for the value",
+        '"-o, --out <file>"',
+        '"-o, --out <path>"',
+      ],
+      ["a message without the value", '"--out <a>"; "--out"', '"--out <a>"'],
+    ])("[boundary] is silent about %s (#607)", (_name, base, head) => {
+      const brief = only({
+        commandSources: [{ file: "src/cli.ts", base, head }],
+        documents: [{ file: "README.md", base: "Use --out" }],
+      });
+      expect(brief.unverified.join()).not.toContain("--out");
+    });
+
+    it("[boundary] notices that the short name of a flag is gone (#607)", () => {
+      const brief = only({
+        commandSources: [
+          {
+            file: "src/cli.ts",
+            base: '"-o, --out <file>"',
+            head: '"--out <file>"',
+          },
+        ],
+        documents: [{ file: "README.md", base: "Use --out" }],
+      });
+      expect(brief.unverified.join()).toContain("--out");
+    });
+
     it("[state-transition] stays silent when the flag only moved, or was never documented", () => {
       const removed = { file: "src/a.ts", base: '"--fast"', head: "" };
       expect(
@@ -485,6 +514,11 @@ describe("workflow permissions (#610)", () => {
       "permissions that stay, in a form it cannot read",
       "permissions: read-all\non: push\n",
       "permissions: read-all\non: pull_request\n",
+    ],
+    [
+      "a comment after permissions it cannot read",
+      "permissions: read-all\n\n# Build and lint\njobs:\n",
+      "permissions: read-all\n\n# Build\njobs:\n",
     ],
   ])("[boundary] says nothing about %s", (_name, head, base) => {
     const brief = review(head, base);

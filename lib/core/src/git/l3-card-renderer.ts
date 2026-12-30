@@ -123,6 +123,35 @@ function collisionSuffix(key: string): string {
   );
 }
 
+/** `foo/` and `Foo/` are one folder on macOS and Windows, and the first file written there would
+ *  decide its name. Uses the spelling that sorts first, for each part of the path. */
+function foldersByOneName(paths: string[]): (path: string) => string {
+  const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
+  const folders = new Set(paths.map(folderOf));
+  const spelling = new Map<string, string>();
+  for (const folder of folders) {
+    let parent = "";
+    for (const part of folder.split("/")) {
+      parent += `/${part.toLowerCase()}`;
+      const known = spelling.get(parent);
+      if (known === undefined || part < known) spelling.set(parent, part);
+    }
+  }
+  const renamed = new Map<string, string>();
+  for (const folder of folders) {
+    let parent = "";
+    const parts = folder.split("/").map((part) => {
+      parent += `/${part.toLowerCase()}`;
+      return spelling.get(parent)!;
+    });
+    renamed.set(folder, parts.join("/"));
+  }
+  return (path) => {
+    const folder = folderOf(path);
+    return renamed.get(folder)! + path.slice(folder.length);
+  };
+}
+
 function distinctPaths<T>(
   nodes: Iterable<{
     id: T;
@@ -133,12 +162,16 @@ function distinctPaths<T>(
   }>,
 ): Map<T, string> {
   const paths = new Map<T, string>();
+  const found = [...nodes].flatMap((node) => {
+    const path = l2GitPathFor(node, node.isSymbol);
+    return path ? [{ node, path }] : [];
+  });
+  const inOneFolder = foldersByOneName(found.map(({ path }) => path));
   const seen = new Map<string, string>();
   const collisions = new Set<string>();
   const keys = new Map<T, string>();
-  for (const node of nodes) {
-    const path = l2GitPathFor(node, node.isSymbol);
-    if (!path) continue;
+  for (const { node, path: written } of found) {
+    const path = inOneFolder(written);
     const folded = path.toLowerCase();
     const original = JSON.stringify([node.filePath, node.name]);
     if (seen.has(folded) && seen.get(folded) !== original)
@@ -208,9 +241,11 @@ export function toDecisionCard(
   files: readonly string[] = [],
 ): { path: string; content: string } | undefined {
   const suffix = nodeKey && collisionSuffix(nodeKey) + MARKDOWN_FILE_EXTENSION;
+  const own = nodeKey ? l2GitPathOfKey(nodeKey) : undefined;
   const l2Path =
     (suffix && files.find((file) => file.endsWith(suffix))) ??
-    (nodeKey ? l2GitPathOfKey(nodeKey) : undefined) ??
+    files.find((file) => file.toLowerCase() === own?.toLowerCase()) ??
+    own ??
     lastKnownPath(row);
   if (!row.content_hash || !l2Path) return undefined;
   return {

@@ -164,15 +164,6 @@ export async function runDeltaIngestion(deps: {
     deps,
     changedEntries,
   );
-  const invalidation: CallSiteResolutionInvalidationResult | undefined =
-    await store.withWriteLock(() =>
-      changedDependencySnapshot.dependencies.length > 0
-        ? store.callSiteResolutions?.invalidateChangedDependencies(
-            projectId,
-            changedDependencySnapshot.dependencies,
-          )
-        : undefined,
-    );
   const { filesToParse, skippedOversized, tierBEntries, changedBytes } =
     await collectFilesToParse(
       deps,
@@ -191,10 +182,18 @@ export async function runDeltaIngestion(deps: {
   let isOvertaken = false;
   await knowledgeGit.runUnderKnowledgeLock(workspaceRoot, async () => {
     // Another update can have finished while this one waited, as after two quick commits.
-    isOvertaken =
-      store.meta.get(GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA) !==
-      ingestedBefore;
+    const now = store.meta.get(GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA);
+    isOvertaken = now !== (ingestedBefore && fromSha);
     if (isOvertaken) return;
+    const invalidation: CallSiteResolutionInvalidationResult | undefined =
+      await store.withWriteLock(() =>
+        changedDependencySnapshot.dependencies.length > 0
+          ? store.callSiteResolutions?.invalidateChangedDependencies(
+              projectId,
+              changedDependencySnapshot.dependencies,
+            )
+          : undefined,
+      );
     const persisted = await persistDelta(deps, {
       pathsToRetire,
       filesToParse,
@@ -254,10 +253,11 @@ async function continueFromNewer(deps: DeltaDeps): Promise<AutoModeResult> {
   const { workspaceRoot, git, store, headSha } = deps;
   const now = store.meta.get(GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA);
   const isIncluded =
-    now !== undefined &&
-    (now === headSha ||
+    now === headSha ||
+    (now !== undefined &&
       (await git.isAncestor(workspaceRoot, headSha, now).catch(() => false)));
-  if (now === undefined || isIncluded) {
+  if (now === undefined) return runFullIngestion(deps);
+  if (isIncluded) {
     await appendAnalyzeLogLine(workspaceRoot, {
       event: ANALYZE_EVENTS.DELTA_NOOP,
       headSha,
@@ -719,7 +719,11 @@ const MISSING_PROOF_INVENTORY = "missing_full_inventory";
 const MAX_PROOF_FILES = 128;
 const MAX_PROOF_BYTES = 1024 * 1024;
 
-function forgetProofNames({ store, projectId }: DeltaDeps): void {
+/** For a script file that cannot be read: the names of the project are then not complete. */
+export function forgetProofNames({
+  store,
+  projectId,
+}: Pick<DeltaDeps, "store" | "projectId">): void {
   const prefix = docuviaFactory.resolve(
     TOKENS.GraphPersister,
   ).proofInventoryKeyPrefix;

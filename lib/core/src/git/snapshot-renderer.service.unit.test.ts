@@ -143,6 +143,48 @@ describe("SnapshotRendererService.render()", () => {
     expect(await paths()).toEqual(first);
   });
 
+  it("[boundary] folders that differ only in case become one, with every card pointing to a file (#748)", async () => {
+    const files = ["src/foo.ts", "src/Foo.js"];
+    const l2Rows = files.flatMap((file, i) => [
+      makeL2({
+        id: i * 2 + 1,
+        name: file,
+        path_patterns: JSON.stringify([file]),
+        node_key: file,
+      }),
+      makeL2({
+        id: i * 2 + 2,
+        name: "bar",
+        path_patterns: JSON.stringify([file]),
+        node_key: `${file}#bar`,
+      }),
+    ]);
+    const input = {
+      outDir,
+      l2Rows,
+      linkRows: [1, 3].map((id) =>
+        makeLink({ id, source_node_id: id, target_node_id: id + 1 }),
+      ),
+      l3Rows: [2, 4].map((id) =>
+        makeL3({ id, l2_node_id: id, content_hash: `card${id}` }),
+      ),
+    };
+    await renderer.render(input);
+    const written = fs
+      .readdirSync(path.join(outDir, "knowledge"), { recursive: true })
+      .map((file) => `knowledge/${String(file).split(path.sep).join("/")}`);
+    for (const { id } of input.l3Rows) {
+      const card = parseL3Card(
+        fs.readFileSync(
+          path.join(outDir, "knowledge", "_l3", `card${id}.md`),
+          "utf8",
+        ),
+      );
+      expect(card?.l2_path).toMatch(/^knowledge\/src\/Foo\/bar-/);
+      expect(written).toContain(card?.l2_path);
+    }
+  });
+
   it("writes graph/nodes.jsonl and graph/edges.jsonl reflecting every l2/link row", async () => {
     const fileNode = makeL2({
       id: 1,

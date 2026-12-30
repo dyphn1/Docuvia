@@ -32,14 +32,30 @@ function mentions(flag: string): (line: string) => boolean {
   return (line) => whole.test(line);
 }
 
-// A diagnostic can retain the name after the parser loses its value-taking form.
+/** How each flag can be written: `-o`, `--out=`, `--out <>`, or only `--out`. The name of the value
+ *  does not count. A message can keep the name after the parser lost one of them. */
 function flagForms(sources: FileSides[], side: "base" | "head") {
-  const forms = new Set<string>();
+  const forms = new Map<string, Set<string>>();
   for (const source of sources) {
-    for (const [literal, flag] of (source[side] ?? "").matchAll(FLAG_LITERAL))
-      forms.add(literal.slice(literal.indexOf(flag), -1));
+    for (const [literal, flag] of (source[side] ?? "").matchAll(FLAG_LITERAL)) {
+      const at = literal.indexOf(flag);
+      const value = literal.slice(at + flag.length, -1);
+      const known = forms.get(flag) ?? new Set();
+      forms.set(flag, known);
+      known.add(/^[= ]./.test(value) ? `${value[0]}<>` : value);
+      const alias = /-\w/.exec(literal.slice(1, at));
+      if (alias) known.add(alias[0]);
+    }
   }
   return forms;
+}
+
+/** The bare name is often only a message, so it counts while no other form with a value is left. */
+function lostForm(before: Set<string>, after: Set<string> | undefined) {
+  if (!after) return true;
+  return [...before].some(
+    (form) => !after.has(form) && (form !== "" || !after.has(" <>")),
+  );
 }
 
 function removedFlags(
@@ -50,11 +66,10 @@ function removedFlags(
   const kept = new Set(sources.flatMap(({ head }) => flagsIn(head)));
   const before = flagForms(sources, "base");
   const after = flagForms(sources, "head");
-  const changed = new Set<string>();
-  for (const form of before) {
-    if (!after.has(form)) changed.add(form.split(/[= ]/)[0]);
-  }
-  const removed = new Set([...changed].filter((flag) => !kept.has(flag)));
+  const changed = [...before].flatMap(([flag, forms]) =>
+    lostForm(forms, after.get(flag)) ? [flag] : [],
+  );
+  const removed = new Set(changed.filter((flag) => !kept.has(flag)));
   for (const flag of changed) {
     if (
       kept.has(flag) &&

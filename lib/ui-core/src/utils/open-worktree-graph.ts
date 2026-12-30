@@ -20,7 +20,10 @@ import {
 import { resolveDbPath } from "./resolve-db-path.js";
 import { isNodeKeyFormatStale } from "../workflows/analyze/node-key-format-guard.js";
 import { AnalyzeResultKind } from "../workflows/analyze/analyze-result.js";
-import { runDeltaIngestion } from "../workflows/analyze/run-delta-ingestion.js";
+import {
+  forgetProofNames,
+  runDeltaIngestion,
+} from "../workflows/analyze/run-delta-ingestion.js";
 
 const WORKTREE_DIR_NAME = "worktree";
 /** Stands for the files on disk where the ingestion expects a commit. */
@@ -37,6 +40,8 @@ interface Changes {
   contentByFile: ReadonlyMap<string, string>;
   fingerprint: string;
   fromSha: string;
+  /** A changed file is too large to be read. */
+  hasTooLarge: boolean;
 }
 
 /**
@@ -136,6 +141,7 @@ async function readChanges(
   hash.update(JSON.stringify([fromSha, await databaseState(workspaceRoot)]));
   const entries: ChangedFileEntry[] = [];
   const contentByFile = new Map<string, string>();
+  let hasTooLarge = false;
   for (const entry of all) {
     hash.update(JSON.stringify(entry));
     if (!sources.has(entry)) {
@@ -147,6 +153,7 @@ async function readChanges(
     const content = await readSource(workspaceRoot, entry);
     hash.update(JSON.stringify(content ?? null));
     if (content === undefined) {
+      hasTooLarge ||= await isTooLarge(workspaceRoot, entry.file);
       entries.push(...asDeleted(entry));
     } else {
       entries.push(entry);
@@ -154,7 +161,13 @@ async function readChanges(
     }
   }
   if (entries.length === 0) return undefined;
-  return { entries, contentByFile, fingerprint: hash.digest("hex"), fromSha };
+  return {
+    entries,
+    contentByFile,
+    fingerprint: hash.digest("hex"),
+    fromSha,
+    hasTooLarge,
+  };
 }
 
 function isSource({ file, oldFile }: ChangedFileEntry): boolean {
@@ -214,6 +227,11 @@ async function readSource(
   return fs.readFile(path.join(workspaceRoot, file), UTF8_ENCODING);
 }
 
+async function isTooLarge(root: string, file: string): Promise<boolean> {
+  const stat = await lstat(root, file);
+  return Boolean(stat?.isFile() && stat.size > MAX_FILE_SIZE_BYTES);
+}
+
 async function fileState(root: string, file: string): Promise<string> {
   const stat = await lstat(root, file);
   return JSON.stringify([stat?.mtimeMs, stat?.size]);
@@ -247,6 +265,7 @@ async function ingest(
     ) {
       throw new Error("The graph changed while it was copied");
     }
+    if (changes.hasTooLarge) forgetProofNames({ store, projectId });
     const result = await runDeltaIngestion({
       workspaceRoot,
       logger: createNoopLogger(),

@@ -674,7 +674,8 @@ export class GraphNodesRepo implements IGraphNodesRepo {
            FROM ${SchemaTables.NODE_LINKS} l
            JOIN ${SchemaTables.L2_NODES} n ON n.id = l.${SchemaColumns.SOURCE_NODE_ID}
            WHERE l.${SchemaColumns.TARGET_NODE_ID} = ?
-             AND l.${SchemaColumns.LINK_TYPE} NOT IN (?, ?)`,
+             AND l.${SchemaColumns.LINK_TYPE} NOT IN (?, ?)
+           ORDER BY n.${SchemaColumns.NODE_KEY}, n.id`,
         )
         .all(
           nodeId,
@@ -705,7 +706,8 @@ export class GraphNodesRepo implements IGraphNodesRepo {
            FROM ${SchemaTables.NODE_LINKS} l
            JOIN ${SchemaTables.L2_NODES} n ON n.id = l.${SchemaColumns.TARGET_NODE_ID}
            WHERE l.${SchemaColumns.SOURCE_NODE_ID} = ?
-             AND l.${SchemaColumns.LINK_TYPE} NOT IN (?, ?)`,
+             AND l.${SchemaColumns.LINK_TYPE} NOT IN (?, ?)
+           ORDER BY n.${SchemaColumns.NODE_KEY}, n.id`,
         )
         .all(
           nodeId,
@@ -736,7 +738,8 @@ export class GraphNodesRepo implements IGraphNodesRepo {
           `SELECT DISTINCT n.id as id, n.name as name, n.type as type, l.${SchemaColumns.LINK_TYPE} as linkType
            FROM ${SchemaTables.NODE_LINKS} l
            JOIN ${SchemaTables.L2_NODES} n ON n.id = l.${SchemaColumns.SOURCE_NODE_ID}
-           WHERE l.${SchemaColumns.TARGET_NODE_ID} = ?`,
+           WHERE l.${SchemaColumns.TARGET_NODE_ID} = ?
+           ORDER BY n.${SchemaColumns.NODE_KEY}, n.id`,
         )
         .all(nodeId) as Array<{
         id: number;
@@ -763,7 +766,8 @@ export class GraphNodesRepo implements IGraphNodesRepo {
           `SELECT DISTINCT n.id as id, n.name as name, n.type as type, l.${SchemaColumns.LINK_TYPE} as linkType
            FROM ${SchemaTables.NODE_LINKS} l
            JOIN ${SchemaTables.L2_NODES} n ON n.id = l.${SchemaColumns.TARGET_NODE_ID}
-           WHERE l.${SchemaColumns.SOURCE_NODE_ID} = ?`,
+           WHERE l.${SchemaColumns.SOURCE_NODE_ID} = ?
+           ORDER BY n.${SchemaColumns.NODE_KEY}, n.id`,
         )
         .all(nodeId) as Array<{
         id: number;

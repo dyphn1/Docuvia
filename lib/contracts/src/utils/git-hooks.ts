@@ -1,6 +1,6 @@
 import { GitConstants } from "../constants/git-conventions.js";
 
-/** Whether the post-commit hook does its work twice: two blocks, of whatever version. */
+/** Whether a post-commit or post-merge hook does its work twice: two blocks, of whatever version. */
 export function hasDuplicatePostCommitBlock(hook: string): boolean {
   const blocks =
     hook.split(GitConstants.DOCUVIA_HOOK_HEADER_COMMENT).length - 1;

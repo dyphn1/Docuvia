@@ -59,20 +59,68 @@ function nameIn(pattern) {
   return wanted.length === 1 ? wanted[0] : undefined;
 }
 
-/** The pattern of a grep or rg call inside a shell command. */
-function shellPattern(command) {
-  const call = /(?:^|[\s;&|(])(?:grep|rg)((?:\s+-[\w-]+(?:=\S+)?)*)\s+(?:"([^"]*)"|'([^']*)'|([^\s-]\S*))/.exec(
-    String(command || ''),
+/** The commands of a line, each with the operator before it. Operators inside quotes do not count.
+ *  The commands of a "$(...)" are commands of their own; the text around it is not needed. */
+function splitCommands(line) {
+  const commands = [{ text: '', operator: '' }];
+  const unquoted = String(line || '').replace(/"[^"$]*\$\(([^()"]*)\)[^"]*"/g, ' ;$1; ');
+  const tokens = unquoted.match(
+    /\\[^]|"(?:\\[^]|[^"\\$]|\$(?!\())*"|'[^']*'|\|\||&&|\|&|[|;\n]|[^]/g,
+  ) || [];
+  for (const token of tokens) {
+    if (/^(?:\|\||&&|\|&|[|;\n])$/.test(token)) commands.push({ text: '', operator: token });
+    else commands[commands.length - 1].text += token;
+  }
+  return commands;
+}
+
+/** The pattern of the first command that searches files. A filter of other output says nothing about
+ *  the code, and neither does a search for what does not match. */
+function searchedPattern(line, patternsOf) {
+  let producer = '';
+  for (const { text, operator } of splitCommands(line)) {
+    const isPiped = operator.startsWith('|') && operator !== '||';
+    if (!isPiped) producer = text;
+    for (const patternOf of patternsOf) {
+      const pattern = patternOf(text, isPiped ? producer : undefined);
+      if (pattern) return pattern;
+    }
+  }
+  return undefined;
+}
+
+/** The pattern of a grep or rg call. `producer` is the first command of the pipe it reads. */
+function shellPattern(command, producer) {
+  const call = /(?:^|[\s;&|(])(grep|rg)((?:\s+-[\w-]+(?:=(?:"[^"]*"|'[^']*'|[^\s"']\S*))?)*)\s+(?:"([^"]*)"|'([^']*)'|([^\s"'-]\S*))/.exec(
+    command,
   );
-  return call ? call[2] || call[3] || call[4] : undefined;
+  if (!call) return undefined;
+  // The word after it is then the replacement and not the pattern.
+  if (call[1] === 'rg' && /\s(?:-[a-zA-Z]*r|--replace)$/.test(call[2])) return undefined;
+  const options = (call[2] + command.slice(call.index + call[0].length))
+    .replace(/"[^"]*"|'[^']*'/g, 'x')
+    .replace(/\s#[^\n]*/g, '');
+  const has = (letters, name) =>
+    new RegExp('\\s(?:' + name + '|-[a-zA-Z]*[' + letters + '][a-zA-Z]*)(?=\\s|$)').test(options);
+  if (has('v', '--invert-match')) return undefined;
+  // In a pipe, only these search files. Another file name there is rare, and looks like the value
+  // of an option.
+  const searchesFiles =
+    producer === undefined ||
+    /^\s*xargs\s/.test(command) ||
+    (call[1] === 'grep' && has('rR', '--recursive'));
+  return searchesFiles ? call[3] || call[4] || call[5] : undefined;
 }
 
 /** The pattern of a Select-String call. A list of patterns is a wider search. */
-function selectStringPattern(command) {
+function selectStringPattern(command, producer) {
   const call = /(?:^|[\s;&|({])(?:select-string|sls)((?:\s+(?:"[^"]*"|'[^']*'|[^\s"'|;]+)(?=[\s|;)}]|$))*)/i.exec(
-    String(command || ''),
+    command,
   );
   const args = (call && call[1].match(/"[^"]*"|'[^']*'|\S+/g)) || [];
+  if (args.some((arg) => /^-notmatch$/i.test(arg))) return undefined;
+  // Only the files of a listing are searched; anything else in a pipe is text.
+  if (producer !== undefined && !/^[\s(]*(?:get-childitem|gci|dir|ls)(?:\s|$)/i.test(producer)) return undefined;
   const option = args.findIndex((arg) => /^-pattern$/i.test(arg));
   const pattern = args[option + 1];
   return pattern && !pattern.startsWith('-') ? pattern : undefined;
@@ -89,9 +137,7 @@ function projectFile(file) {
 
 /** A search in one folder that finds a file of another one, as with a generated copy of the code,
  *  would mislead: both have the same name, and the graph answers with one of them. */
-function isOutsideSearch(input, found) {
-  const args = input.tool_input || {};
-  const folder = input.tool_name === 'Grep' ? projectFile(args.path) : undefined;
+function isOutsideSearch(folder, found) {
   if (!folder) return false;
   const file = (/^<docuvia_context>\s*<l2_module [^>]*\bfile="([^"]*)"/.exec(found) || [])[1];
   return file !== undefined && file !== folder && !file.startsWith(folder + '/');
@@ -103,9 +149,15 @@ function targetOf(input) {
     case 'Grep':
       return nameIn(args.pattern);
     case 'Bash':
-      return nameIn(shellPattern(args.command));
+      return nameIn(searchedPattern(args.command, [shellPattern]));
     case 'PowerShell':
-      return nameIn(selectStringPattern(args.command) || shellPattern(args.command));
+      // A backslash is no escape there: "C:\\logs\\" ends at its second quote.
+      return nameIn(
+        searchedPattern(String(args.command || '').replaceAll('\\', '\\\\'), [
+          selectStringPattern,
+          shellPattern,
+        ]),
+      );
     case 'Read':
       return projectFile(args.file_path);
     default:
@@ -117,7 +169,9 @@ function targetOf(input) {
  *  The target comes from a tool call that a prompt can influence, so it never reaches a shell
  *  unchecked (issue #51). Windows can only start them through one; there, a target with any
  *  character that cmd.exe could interpret is skipped. */
-function queryGraph(target) {
+function queryGraph(target, folder) {
+  const args = ['query', target, '--format=prompt'];
+  if (folder) args.push('--path=' + folder);
   const pathKey = Object.keys(process.env).find((key) => /^path$/i.test(key)) || 'PATH';
   const options = {
     cwd: root,
@@ -132,21 +186,22 @@ function queryGraph(target) {
     killSignal: 'SIGKILL',
   };
   if (process.platform === 'win32') {
+    if (folder && !/^[\w$./@-]+$/.test(folder)) return '';
     if (!/^[\w$./@-]+$/.test(target)) return '';
-    const query = 'docuvia query ' + target + ' --format=prompt';
+    const query = 'docuvia ' + args.join(' ');
     return execSync(
       '(where docuvia >nul 2>nul && ' + query + ') || npx --no-install ' + query,
       options,
     );
   }
   try {
-    return execFileSync('docuvia', ['query', target, '--format=prompt'], options);
+    return execFileSync('docuvia', args, options);
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
   return execFileSync(
     'npx',
-    ['--no-install', 'docuvia', 'query', target, '--format=prompt'],
+    ['--no-install', 'docuvia', ...args],
     options,
   );
 }
@@ -187,11 +242,13 @@ const target = targetOf(input);
 // A leading dash would be read as a flag.
 if (target && !target.startsWith('-') && isEnabled()) {
   try {
-    const found = queryGraph(target).trim();
+    const folder = input.tool_name === 'Grep' ? projectFile(input.tool_input.path) : undefined;
+    if (input.tool_name === 'Grep' && input.tool_input.path && folder === undefined) process.exit(0);
+    const found = queryGraph(target, folder).trim();
     // Similar names are a guess, and the search itself finds those better.
     // Only the first element counts: decision texts can contain anything.
     const isMatch = /^<docuvia_context>\s*<l2_module [^>]*match_type="exact"/.test(found);
-    if (isMatch && !isOutsideSearch(input, found) && /<(?:l3_decision|caller) /.test(found) && isNews(input, found)) {
+    if (isMatch && !isOutsideSearch(folder, found) && /<(?:l3_decision|caller) /.test(found) && isNews(input, found)) {
       const context =
         found.length > MAX_CONTEXT_LENGTH
           ? found.slice(0, MAX_CONTEXT_LENGTH) + '\n[cut; run docuvia query for the rest]'

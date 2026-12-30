@@ -39,22 +39,91 @@ const DOCUVIA_HOOK_BLOCK_PATTERN = new RegExp(
   "gm",
 );
 
-const POST_COMMIT_VERSIONS = [
-  GitConstants.POST_COMMIT_HOOK_CONTENT,
-  GitConstants.PATH_ONLY_POST_COMMIT_HOOK_CONTENT,
-  GitConstants.PARALLEL_POST_COMMIT_HOOK_CONTENT,
-  GitConstants.PRE_NOHUP_POST_COMMIT_HOOK_CONTENT,
-  GitConstants.PRE_FLUSH_L3_POST_COMMIT_HOOK_CONTENT,
-  GitConstants.LEGACY_POST_COMMIT_HOOK_CONTENT,
-];
-const PRE_PUSH_VERSIONS = [
-  GitConstants.PRE_PUSH_HOOK_CONTENT,
-  GitConstants.NPX_ONLY_PRE_PUSH_HOOK_CONTENT,
-  GitConstants.HOOKS_CHECK_PRE_PUSH_HOOK_CONTENT,
-  GitConstants.ENV_GATE_PRE_PUSH_HOOK_CONTENT,
-  GitConstants.SYNC_KNOWLEDGE_PRE_PUSH_HOOK_CONTENT,
-  GitConstants.LEGACY_PRE_PUSH_HOOK_CONTENT,
-];
+const hooks = {
+  commit: {
+    name: GitConstants.POST_COMMIT_HOOK_NAME,
+    versions: [
+      GitConstants.POST_COMMIT_HOOK_CONTENT,
+      GitConstants.PREVIOUS_POST_COMMIT_HOOK_CONTENT,
+      GitConstants.PATH_ONLY_POST_COMMIT_HOOK_CONTENT,
+      GitConstants.PARALLEL_POST_COMMIT_HOOK_CONTENT,
+      GitConstants.PRE_NOHUP_POST_COMMIT_HOOK_CONTENT,
+      GitConstants.PRE_FLUSH_L3_POST_COMMIT_HOOK_CONTENT,
+      GitConstants.LEGACY_POST_COMMIT_HOOK_CONTENT,
+    ],
+    markers: [
+      GitConstants.POST_COMMIT_HOOK_MARKER,
+      GitConstants.POST_COMMIT_FLUSH_L3_MARKER,
+      GitConstants.POST_COMMIT_SEQUENTIAL_MARKER,
+    ],
+    present: (hook: string) =>
+      hook.includes(GitConstants.POST_COMMIT_HOOK_MARKER) ||
+      hook.includes(GitConstants.LEGACY_POST_COMMIT_HOOK_MARKER),
+    upgraded: (hook: string) => {
+      if (hook.includes(GitConstants.LEGACY_POST_COMMIT_HOOK_MARKER))
+        return GitMessages.UPGRADED_LEGACY_POST_COMMIT_HOOK;
+      if (!hook.includes(GitConstants.POST_COMMIT_FLUSH_L3_MARKER))
+        return GitMessages.UPGRADED_POST_COMMIT_HOOK_FLUSH_L3;
+      if (
+        !hook.includes(GitConstants.POST_COMMIT_NOHUP_MARKER) &&
+        !hook.includes(GitConstants.POST_COMMIT_SEQUENTIAL_MARKER)
+      )
+        return GitMessages.UPGRADED_POST_COMMIT_HOOK_NOHUP;
+      return GitMessages.UPGRADED_POST_COMMIT_HOOK_SEQUENTIAL;
+    },
+    alreadyInstalled: GitMessages.POST_COMMIT_HOOK_ALREADY_INSTALLED,
+    concurrent: GitMessages.CONCURRENT_HOOK_INSTALL_SKIPPED,
+    installed: GitMessages.INSTALLED_POST_COMMIT_HOOK,
+    failed: GitMessages.FAILED_TO_INSTALL_HOOK,
+    absent: GitMessages.NO_POST_COMMIT_HOOK_TO_REMOVE,
+    removed: GitMessages.REMOVED_POST_COMMIT_HOOK,
+    removalFailed: GitMessages.FAILED_TO_REMOVE_POST_COMMIT_HOOK,
+  },
+  merge: {
+    name: GitConstants.POST_MERGE_HOOK_NAME,
+    versions: [GitConstants.POST_MERGE_HOOK_CONTENT],
+    markers: [GitConstants.POST_COMMIT_HOOK_MARKER],
+    present: (hook: string) =>
+      hook.includes(GitConstants.POST_COMMIT_HOOK_MARKER),
+    upgraded: () => GitMessages.UPGRADED_POST_MERGE_HOOK,
+    alreadyInstalled: GitMessages.POST_MERGE_HOOK_ALREADY_INSTALLED,
+    concurrent: GitMessages.CONCURRENT_POST_MERGE_HOOK_INSTALL_SKIPPED,
+    installed: GitMessages.INSTALLED_POST_MERGE_HOOK,
+    failed: GitMessages.FAILED_TO_INSTALL_POST_MERGE_HOOK,
+    absent: GitMessages.NO_POST_MERGE_HOOK_TO_REMOVE,
+    removed: GitMessages.REMOVED_POST_MERGE_HOOK,
+    removalFailed: GitMessages.FAILED_TO_REMOVE_POST_MERGE_HOOK,
+  },
+  push: {
+    name: GitConstants.PRE_PUSH_HOOK_NAME,
+    versions: [
+      GitConstants.PRE_PUSH_HOOK_CONTENT,
+      GitConstants.PREVIOUS_PRE_PUSH_HOOK_CONTENT,
+      GitConstants.NPX_ONLY_PRE_PUSH_HOOK_CONTENT,
+      GitConstants.HOOKS_CHECK_PRE_PUSH_HOOK_CONTENT,
+      GitConstants.ENV_GATE_PRE_PUSH_HOOK_CONTENT,
+      GitConstants.SYNC_KNOWLEDGE_PRE_PUSH_HOOK_CONTENT,
+      GitConstants.LEGACY_PRE_PUSH_HOOK_CONTENT,
+    ],
+    markers: [
+      GitConstants.PRE_PUSH_HOOK_MARKER,
+      GitConstants.PRE_PUSH_SYNC_KNOWLEDGE_MARKER,
+      GitConstants.PRE_PUSH_ENV_GATE_MARKER,
+      GitConstants.PRE_PUSH_HOOKS_CHECK_MARKER,
+      GitConstants.PRE_PUSH_FAILURE_HINT_MARKER,
+    ],
+    present: (hook: string) => hook.includes(GitConstants.PRE_PUSH_HOOK_MARKER),
+    upgraded: () => GitMessages.UPGRADED_LEGACY_PRE_PUSH_HOOK,
+    alreadyInstalled: GitMessages.PRE_PUSH_HOOK_ALREADY_INSTALLED,
+    concurrent: GitMessages.CONCURRENT_PRE_PUSH_HOOK_INSTALL_SKIPPED,
+    installed: GitMessages.INSTALLED_PRE_PUSH_HOOK,
+    failed: GitMessages.FAILED_TO_INSTALL_PRE_PUSH_HOOK,
+    absent: GitMessages.NO_PRE_PUSH_HOOK_TO_REMOVE,
+    removed: GitMessages.REMOVED_PRE_PUSH_HOOK,
+    removalFailed: GitMessages.FAILED_TO_REMOVE_PRE_PUSH_HOOK,
+  },
+};
+type Hook = (typeof hooks)[keyof typeof hooks];
 
 /** Git and editors can turn a tracked hook, as in `.husky/`, into CRLF; `sh` cannot run it then. */
 const withCrlf = (text: string) => text.replaceAll("\n", "\r\n");
@@ -71,15 +140,17 @@ function withoutBlocks(hook: string, versions: readonly string[]): string {
 const withFinalNewline = (hook: string) =>
   hook === "" || hook.endsWith("\n") ? hook : `${hook}\n`;
 
-/** True for a block of an earlier version, with CRLF, or twice. One that somebody edited stays. */
-const hasOutdatedBlock = (
-  hook: string,
-  [current, ...earlier]: readonly string[],
-) =>
-  hook.split(current).length > 2 ||
-  [withCrlf(current), ...earlier, ...earlier.map(withCrlf)].some((block) =>
-    hook.includes(block),
+/** True for a block of an earlier version, with CRLF, or twice, each with or without its `#!` line.
+ *  One that somebody edited stays. */
+function hasOutdatedBlock(hook: string, versions: readonly string[]): boolean {
+  const [current, ...earlier] = versions.map(withoutShebang);
+  return (
+    hook.split(current).length > 2 ||
+    [withCrlf(current), ...earlier, ...earlier.map(withCrlf)].some((block) =>
+      hook.includes(block),
+    )
   );
+}
 
 /** The knowledge branch and the hooks, on top of `IGitProvider`. */
 export class KnowledgeGitService implements IKnowledgeGitService {
@@ -158,244 +229,105 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     return { deleted: true };
   }
 
-  /** What stays when a new block is written; `undefined` when a block was edited, which stays as it
-   *  is instead of getting a second one next to it. */
-  private linesOfUser(
-    hookName: string,
-    hook: string | undefined,
-    versions: readonly string[],
-  ): string | undefined {
-    const rest = withoutBlocks(hook ?? "", versions);
-    if (!hasHookBlock(rest)) return withFinalNewline(rest);
-    this.logger.warn(GitMessages.HOOK_EDITED_BY_HAND(hookName));
-    return undefined;
+  public installPostCommitHook(cwd: string, hooksDir?: string) {
+    return this.installHook(cwd, hooks.commit, hooksDir);
   }
 
-  /** Whether the hook has everything the current version has. */
-  private hasCurrentPostCommitHook(hook: string | undefined): boolean {
-    return (
-      !!hook?.includes(GitConstants.POST_COMMIT_HOOK_MARKER) &&
-      !!hook?.includes(GitConstants.POST_COMMIT_FLUSH_L3_MARKER) &&
-      !!hook?.includes(GitConstants.POST_COMMIT_SEQUENTIAL_MARKER) &&
-      !hasOutdatedBlock(hook, POST_COMMIT_VERSIONS)
-    );
+  public installPostMergeHook(cwd: string, hooksDir?: string) {
+    return this.installHook(cwd, hooks.merge, hooksDir);
   }
 
-  /** The earlier version to replace, or `undefined` when there is none of Docuvia. Checked from
-   *  the oldest on, because an old hook lacks the newer markers too. */
-  private resolvePostCommitUpgradeSource(
-    hook: string | undefined,
-  ): string | undefined {
-    if (hook?.includes(GitConstants.LEGACY_POST_COMMIT_HOOK_MARKER)) {
-      return GitConstants.LEGACY_POST_COMMIT_HOOK_CONTENT;
-    }
-    if (hook?.includes(GitConstants.POST_COMMIT_HOOK_MARKER)) {
-      if (!hook.includes(GitConstants.POST_COMMIT_FLUSH_L3_MARKER)) {
-        return GitConstants.PRE_FLUSH_L3_POST_COMMIT_HOOK_CONTENT;
-      }
-      if (hook.includes(GitConstants.POST_COMMIT_SEQUENTIAL_MARKER)) {
-        return GitConstants.PATH_ONLY_POST_COMMIT_HOOK_CONTENT;
-      }
-      return hook.includes(GitConstants.POST_COMMIT_NOHUP_MARKER)
-        ? GitConstants.PARALLEL_POST_COMMIT_HOOK_CONTENT
-        : GitConstants.PRE_NOHUP_POST_COMMIT_HOOK_CONTENT;
-    }
-    return undefined;
+  public installPrePushHook(cwd: string, hooksDir?: string) {
+    return this.installHook(cwd, hooks.push, hooksDir);
   }
 
-  /** Installs the hook or replaces an earlier version, and keeps what the user added. Never
-   *  throws: there may be no folder for hooks, and `init` should go on. */
-  public async installPostCommitHook(
+  /** Recheck under the lock before appending or upgrading, preserving the user's lines. */
+  private async installHook(
     cwd: string,
+    hook: Hook,
+    hooksDir?: string,
   ): Promise<{ installed: boolean }> {
-    const hookName = GitConstants.POST_COMMIT_HOOK_NAME;
-
-    if (!(await this.git.hooksDirExists(cwd))) {
+    const { name, versions, markers } = hook;
+    const dir = hooksDir ? [hooksDir] : [];
+    const current = (text = "") =>
+      markers.every((marker) => text.includes(marker)) &&
+      !hasOutdatedBlock(text, versions);
+    if (!(await this.git.hooksDirExists(cwd, hooksDir))) {
       this.logger.debug(GitMessages.NO_GIT_HOOKS_DIR);
       return { installed: false };
     }
-
-    const existingHook = await this.git.readHookFile(cwd, hookName);
-    if (this.hasCurrentPostCommitHook(existingHook)) {
-      this.logger.debug(GitMessages.POST_COMMIT_HOOK_ALREADY_INSTALLED);
-      return { installed: false };
-    }
-
-    // Checked again under the lock, because two processes can get here at once (PLAT-006).
-    return withKnowledgeBranchLock(this.git, cwd, async () => {
-      const recheckHook = await this.git.readHookFile(cwd, hookName);
-      if (this.hasCurrentPostCommitHook(recheckHook)) {
-        this.logger.warn(GitMessages.CONCURRENT_HOOK_INSTALL_SKIPPED);
-        return { installed: false };
-      }
-
-      const upgradeFrom = this.resolvePostCommitUpgradeSource(recheckHook);
-      const rest = this.linesOfUser(
-        hookName,
-        recheckHook,
-        POST_COMMIT_VERSIONS,
-      );
-      if (rest === undefined) return { installed: false };
-
-      try {
-        if (upgradeFrom) {
-          const upgradedHook = rest + GitConstants.POST_COMMIT_HOOK_CONTENT;
-          await this.git.writeHookFile(cwd, hookName, upgradedHook);
-        } else {
-          await this.git.appendHookFile(
-            cwd,
-            hookName,
-            GitConstants.POST_COMMIT_HOOK_CONTENT,
-          );
-        }
-        await this.git.makeHookExecutable(cwd, hookName);
-      } catch (err) {
-        // Non-fatal to init — a broken hook write shouldn't fail the whole workflow.
-        this.logger.warn(GitMessages.FAILED_TO_INSTALL_HOOK, {
-          error: err instanceof Error ? err.message : String(err),
-        });
-        return { installed: false };
-      }
-
-      this.logger.info(
-        upgradeFrom === GitConstants.LEGACY_POST_COMMIT_HOOK_CONTENT
-          ? GitMessages.UPGRADED_LEGACY_POST_COMMIT_HOOK
-          : upgradeFrom === GitConstants.PRE_FLUSH_L3_POST_COMMIT_HOOK_CONTENT
-            ? GitMessages.UPGRADED_POST_COMMIT_HOOK_FLUSH_L3
-            : upgradeFrom === GitConstants.PRE_NOHUP_POST_COMMIT_HOOK_CONTENT
-              ? GitMessages.UPGRADED_POST_COMMIT_HOOK_NOHUP
-              : upgradeFrom
-                ? GitMessages.UPGRADED_POST_COMMIT_HOOK_SEQUENTIAL
-                : GitMessages.INSTALLED_POST_COMMIT_HOOK,
-      );
-      return { installed: true };
-    });
-  }
-
-  /** Like `installPostCommitHook`, for the hook that shares the graph on a push. */
-  public async installPrePushHook(
-    cwd: string,
-  ): Promise<{ installed: boolean }> {
-    const hookName = GitConstants.PRE_PUSH_HOOK_NAME;
-
-    if (!(await this.git.hooksDirExists(cwd))) {
-      this.logger.debug(GitMessages.NO_GIT_HOOKS_DIR);
-      return { installed: false };
-    }
-
-    const existingHook = await this.git.readHookFile(cwd, hookName);
-    if (this.hasCurrentPrePushHook(existingHook)) {
-      this.logger.debug(GitMessages.PRE_PUSH_HOOK_ALREADY_INSTALLED);
+    if (current(await this.git.readHookFile(cwd, name, hooksDir))) {
+      this.logger.debug(hook.alreadyInstalled);
       return { installed: false };
     }
 
     return withKnowledgeBranchLock(this.git, cwd, async () => {
-      const recheckHook = await this.git.readHookFile(cwd, hookName);
-      if (this.hasCurrentPrePushHook(recheckHook)) {
-        this.logger.warn(GitMessages.CONCURRENT_PRE_PUSH_HOOK_INSTALL_SKIPPED);
+      const text = (await this.git.readHookFile(cwd, name, hooksDir)) ?? "";
+      if (current(text)) {
+        this.logger.warn(hook.concurrent);
         return { installed: false };
       }
-
-      const upgradeFrom = this.resolvePrePushUpgradeSource(recheckHook);
-      const rest = this.linesOfUser(hookName, recheckHook, PRE_PUSH_VERSIONS);
-      if (rest === undefined) return { installed: false };
-
+      const rest = withoutBlocks(text, versions);
+      if (hasHookBlock(rest)) {
+        this.logger.warn(GitMessages.HOOK_EDITED_BY_HAND(name));
+        return { installed: false };
+      }
+      const upgrade = hook.present(text);
       try {
-        if (upgradeFrom) {
-          const upgradedHook = rest + GitConstants.PRE_PUSH_HOOK_CONTENT;
-          await this.git.writeHookFile(cwd, hookName, upgradedHook);
-        } else {
-          await this.git.appendHookFile(
+        // Without a line feed at its end, the last line of the user would run into the block.
+        if (upgrade || withFinalNewline(text) !== text) {
+          await this.git.writeHookFile(
             cwd,
-            hookName,
-            GitConstants.PRE_PUSH_HOOK_CONTENT,
+            name,
+            withFinalNewline(rest) + versions[0],
+            ...dir,
           );
+        } else {
+          await this.git.appendHookFile(cwd, name, versions[0], ...dir);
         }
-        await this.git.makeHookExecutable(cwd, hookName);
+        await this.git.makeHookExecutable(cwd, name, ...dir);
       } catch (err) {
-        this.logger.warn(GitMessages.FAILED_TO_INSTALL_PRE_PUSH_HOOK, {
-          error: err instanceof Error ? err.message : String(err),
-        });
+        this.logger.warn(hook.failed, { error: String(err) });
         return { installed: false };
       }
-
-      this.logger.info(
-        upgradeFrom
-          ? GitMessages.UPGRADED_LEGACY_PRE_PUSH_HOOK
-          : GitMessages.INSTALLED_PRE_PUSH_HOOK,
-      );
+      this.logger.info(upgrade ? hook.upgraded(text) : hook.installed);
       return { installed: true };
     });
   }
 
-  /** Whether the hook has everything the current version has. */
-  private hasCurrentPrePushHook(hook = ""): boolean {
-    return (
-      [
-        GitConstants.PRE_PUSH_HOOK_MARKER,
-        GitConstants.PRE_PUSH_SYNC_KNOWLEDGE_MARKER,
-        GitConstants.PRE_PUSH_ENV_GATE_MARKER,
-        GitConstants.PRE_PUSH_HOOKS_CHECK_MARKER,
-        GitConstants.PRE_PUSH_FAILURE_HINT_MARKER,
-      ].every((marker) => hook.includes(marker)) &&
-      !hasOutdatedBlock(hook, PRE_PUSH_VERSIONS)
-    );
+  public removePostCommitHook(cwd: string) {
+    return this.removeHook(cwd, hooks.commit);
   }
 
-  /** The earlier version to replace, or `undefined` when there is none of Docuvia. Checked from
-   *  the oldest on, because an old hook lacks the newer markers too. */
-  private resolvePrePushUpgradeSource(
-    hook: string | undefined,
-  ): string | undefined {
-    if (!hook?.includes(GitConstants.PRE_PUSH_HOOK_MARKER)) return undefined;
-    if (!hook.includes(GitConstants.PRE_PUSH_SYNC_KNOWLEDGE_MARKER)) {
-      return GitConstants.LEGACY_PRE_PUSH_HOOK_CONTENT;
-    }
-    if (!hook.includes(GitConstants.PRE_PUSH_ENV_GATE_MARKER)) {
-      return GitConstants.SYNC_KNOWLEDGE_PRE_PUSH_HOOK_CONTENT;
-    }
-    if (!hook.includes(GitConstants.PRE_PUSH_HOOKS_CHECK_MARKER)) {
-      return GitConstants.ENV_GATE_PRE_PUSH_HOOK_CONTENT;
-    }
-    return hook.includes(GitConstants.PRE_PUSH_FAILURE_HINT_MARKER)
-      ? GitConstants.NPX_ONLY_PRE_PUSH_HOOK_CONTENT
-      : GitConstants.HOOKS_CHECK_PRE_PUSH_HOOK_CONTENT;
+  public removePostMergeHook(cwd: string) {
+    return this.removeHook(cwd, hooks.merge);
   }
 
-  /** Removes every version of the hook and keeps what the user added; deletes a file that is
-   *  empty then. One that was edited stays and is reported. Never throws. */
-  public async removePostCommitHook(cwd: string): Promise<HookRemoval> {
-    const hookName = GitConstants.POST_COMMIT_HOOK_NAME;
+  public removePrePushHook(cwd: string) {
+    return this.removeHook(cwd, hooks.push);
+  }
 
-    const existingHook = await this.git.readHookFile(cwd, hookName);
-    if (!this.hasAnyPostCommitMarker(existingHook)) {
-      this.logger.debug(GitMessages.NO_POST_COMMIT_HOOK_TO_REMOVE);
+  private async removeHook(cwd: string, hook: Hook): Promise<HookRemoval> {
+    const { name, versions, present } = hook;
+    if (!present((await this.git.readHookFile(cwd, name)) ?? "")) {
+      this.logger.debug(hook.absent);
       return { removed: false };
     }
-
     return withKnowledgeBranchLock(this.git, cwd, async () => {
-      const recheckHook = await this.git.readHookFile(cwd, hookName);
-      if (!this.hasAnyPostCommitMarker(recheckHook)) {
-        return { removed: false };
-      }
-
+      const text = (await this.git.readHookFile(cwd, name)) ?? "";
+      if (!present(text)) return { removed: false };
       try {
-        const remainder = withoutBlocks(recheckHook!, POST_COMMIT_VERSIONS);
-        if (remainder !== recheckHook) {
-          await this.writeRemainder(cwd, hookName, remainder);
-        }
-        if (this.hasAnyPostCommitMarker(remainder)) {
-          this.logger.warn(GitMessages.HOOK_EDITED_BY_HAND(hookName));
+        const remainder = withoutBlocks(text, versions);
+        if (remainder !== text) await this.writeRemainder(cwd, name, remainder);
+        if (present(remainder)) {
+          this.logger.warn(GitMessages.HOOK_EDITED_BY_HAND(name));
           return { removed: false, isLeft: true };
         }
       } catch (err) {
-        this.logger.warn(GitMessages.FAILED_TO_REMOVE_POST_COMMIT_HOOK, {
-          error: err instanceof Error ? err.message : String(err),
-        });
+        this.logger.warn(hook.removalFailed, { error: String(err) });
         return { removed: false, isLeft: true };
       }
-
-      this.logger.info(GitMessages.REMOVED_POST_COMMIT_HOOK);
+      this.logger.info(hook.removed);
       return { removed: true };
     });
   }
@@ -413,57 +345,17 @@ export class KnowledgeGitService implements IKnowledgeGitService {
     }
   }
 
-  private hasAnyPostCommitMarker(hook: string | undefined): boolean {
-    return (
-      !!hook?.includes(GitConstants.POST_COMMIT_HOOK_MARKER) ||
-      !!hook?.includes(GitConstants.LEGACY_POST_COMMIT_HOOK_MARKER)
-    );
-  }
-
-  /** Like `removePostCommitHook`. */
-  public async removePrePushHook(cwd: string): Promise<HookRemoval> {
-    const hookName = GitConstants.PRE_PUSH_HOOK_NAME;
-
-    const existingHook = await this.git.readHookFile(cwd, hookName);
-    if (!existingHook?.includes(GitConstants.PRE_PUSH_HOOK_MARKER)) {
-      this.logger.debug(GitMessages.NO_PRE_PUSH_HOOK_TO_REMOVE);
-      return { removed: false };
-    }
-
-    return withKnowledgeBranchLock(this.git, cwd, async () => {
-      const recheckHook = await this.git.readHookFile(cwd, hookName);
-      if (!recheckHook?.includes(GitConstants.PRE_PUSH_HOOK_MARKER)) {
-        return { removed: false };
-      }
-
-      try {
-        const remainder = withoutBlocks(recheckHook, PRE_PUSH_VERSIONS);
-        if (remainder !== recheckHook) {
-          await this.writeRemainder(cwd, hookName, remainder);
-        }
-        if (remainder.includes(GitConstants.PRE_PUSH_HOOK_MARKER)) {
-          this.logger.warn(GitMessages.HOOK_EDITED_BY_HAND(hookName));
-          return { removed: false, isLeft: true };
-        }
-      } catch (err) {
-        this.logger.warn(GitMessages.FAILED_TO_REMOVE_PRE_PUSH_HOOK, {
-          error: err instanceof Error ? err.message : String(err),
-        });
-        return { removed: false, isLeft: true };
-      }
-
-      this.logger.info(GitMessages.REMOVED_PRE_PUSH_HOOK);
-      return { removed: true };
-    });
-  }
-
   /** Leaves one block: an edited one if there is one, otherwise the current version. Only when the
    *  step of an old version is left next to a newer one, edited blocks go too. Checks under the
    *  lock that there still are two, so a healthy hook is never changed. */
   public async repairDuplicatePostCommitHook(
     cwd: string,
+    hookName: string = GitConstants.POST_COMMIT_HOOK_NAME,
   ): Promise<{ repaired: boolean }> {
-    const hookName = GitConstants.POST_COMMIT_HOOK_NAME;
+    const versions =
+      hookName === GitConstants.POST_MERGE_HOOK_NAME
+        ? hooks.merge.versions
+        : hooks.commit.versions;
 
     return withKnowledgeBranchLock(this.git, cwd, async () => {
       const recheckHook = await this.git.readHookFile(cwd, hookName);
@@ -473,7 +365,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
       }
 
       try {
-        let rest = withoutBlocks(recheckHook, POST_COMMIT_VERSIONS);
+        let rest = withoutBlocks(recheckHook, versions);
         if (rest.includes(GitConstants.LEGACY_POST_COMMIT_HOOK_MARKER)) {
           rest = rest.replace(DOCUVIA_HOOK_BLOCK_PATTERN, "");
         }
@@ -483,7 +375,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
         }
         const repaired = hasHookBlock(rest)
           ? rest
-          : withFinalNewline(rest) + GitConstants.POST_COMMIT_HOOK_CONTENT;
+          : withFinalNewline(rest) + versions[0];
         await this.git.writeHookFile(cwd, hookName, repaired);
       } catch (err) {
         this.logger.warn(GitMessages.FAILED_TO_INSTALL_HOOK, {

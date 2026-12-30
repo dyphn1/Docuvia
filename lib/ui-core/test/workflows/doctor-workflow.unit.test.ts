@@ -26,6 +26,11 @@ vi.mock("../../src/workflows/doctor/git-hook-resolvability.js", () => ({
   probeDocuviaResolvable: vi.fn(),
 }));
 
+const noHooks = {
+  resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
+  readHookFile: vi.fn().mockResolvedValue(undefined),
+};
+
 describe("DoctorWorkflow", () => {
   const logger = {
     info: vi.fn(),
@@ -931,7 +936,10 @@ describe("DoctorWorkflow", () => {
     function registerGit(headSha: string | undefined) {
       docuviaFactory.register(
         TOKENS.GitProvider,
-        () => ({ getHeadSha: vi.fn().mockResolvedValue(headSha) }) as any,
+        () =>
+          ({
+            getHeadSha: vi.fn().mockResolvedValue(headSha),
+          }) as any,
       );
     }
 
@@ -1195,7 +1203,10 @@ describe("DoctorWorkflow", () => {
     });
 
     it("reports PASS when no Docuvia post-commit hook is installed", async () => {
-      const git = { readHookFile: vi.fn().mockResolvedValue(undefined) };
+      const git = {
+        resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
+        readHookFile: vi.fn().mockResolvedValue(undefined),
+      };
       docuviaFactory.register(TOKENS.GitProvider, () => git as any);
       docuviaFactory.register(TOKENS.DiagnosticRunnerGit, () => ({
         checkHealth: vi.fn().mockResolvedValue({}),
@@ -1215,7 +1226,10 @@ describe("DoctorWorkflow", () => {
       const hook =
         GitConstants.LEGACY_POST_COMMIT_HOOK_CONTENT +
         GitConstants.POST_COMMIT_HOOK_CONTENT;
-      const git = { readHookFile: vi.fn().mockResolvedValue(hook) };
+      const git = {
+        resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
+        readHookFile: vi.fn().mockResolvedValue(hook),
+      };
       docuviaFactory.register(TOKENS.GitProvider, () => git as any);
 
       const wf = new DoctorWorkflow("/test", logger);
@@ -1234,6 +1248,7 @@ describe("DoctorWorkflow", () => {
 
     it("reports FAIL for a legacy-only hook (never upgraded)", async () => {
       const git = {
+        resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
         readHookFile: vi
           .fn()
           .mockResolvedValue(GitConstants.LEGACY_POST_COMMIT_HOOK_CONTENT),
@@ -1254,6 +1269,7 @@ describe("DoctorWorkflow", () => {
 
     it("reports FAIL for a current-shaped hook that predates the commit-l3-write flush step (issue #48)", async () => {
       const git = {
+        resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
         readHookFile: vi
           .fn()
           .mockImplementation((_cwd: string, hookName: string) =>
@@ -1284,7 +1300,8 @@ describe("DoctorWorkflow", () => {
       const git = {
         readHookFile: vi
           .fn()
-          .mockResolvedValue(GitConstants.POST_COMMIT_HOOK_CONTENT),
+          .mockResolvedValueOnce(GitConstants.POST_COMMIT_HOOK_CONTENT)
+          .mockResolvedValueOnce(GitConstants.POST_MERGE_HOOK_CONTENT),
         resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
       };
       docuviaFactory.register(TOKENS.GitProvider, () => git as any);
@@ -1305,9 +1322,11 @@ describe("DoctorWorkflow", () => {
 
     it("reports FAIL for a healthy-shaped hook when docuvia is not resolvable", async () => {
       const git = {
+        resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
         readHookFile: vi
           .fn()
-          .mockResolvedValue(GitConstants.POST_COMMIT_HOOK_CONTENT),
+          .mockResolvedValueOnce(GitConstants.POST_COMMIT_HOOK_CONTENT)
+          .mockResolvedValueOnce(GitConstants.POST_MERGE_HOOK_CONTENT),
       };
       docuviaFactory.register(TOKENS.GitProvider, () => git as any);
       vi.mocked(probeDocuviaResolvable).mockResolvedValue(false);
@@ -1320,6 +1339,23 @@ describe("DoctorWorkflow", () => {
         "not resolvable",
       );
       expect(result.allPassed).toBe(false);
+    });
+
+    it("omits the hook check when Git is unavailable", async () => {
+      docuviaFactory.register(
+        TOKENS.GitProvider,
+        () =>
+          ({
+            resolveHooksDir: vi
+              .fn()
+              .mockRejectedValue(new Error("Git unavailable")),
+          }) as any,
+      );
+      const result = await new DoctorWorkflow("/test", logger).execute({
+        skipDb: true,
+        skipLogs: true,
+      });
+      expect(result.diagnostics).not.toHaveProperty("git_hook");
     });
 
     it("is skipped entirely when skipGit is set", async () => {
@@ -1342,7 +1378,10 @@ describe("DoctorWorkflow", () => {
         const hook =
           GitConstants.LEGACY_POST_COMMIT_HOOK_CONTENT +
           GitConstants.POST_COMMIT_HOOK_CONTENT;
-        const git = { readHookFile: vi.fn().mockResolvedValue(hook) };
+        const git = {
+          resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
+          readHookFile: vi.fn().mockResolvedValue(hook),
+        };
         const knowledgeGit = {
           repairDuplicatePostCommitHook: vi.fn(),
         };
@@ -1364,7 +1403,10 @@ describe("DoctorWorkflow", () => {
         const hook =
           GitConstants.LEGACY_POST_COMMIT_HOOK_CONTENT +
           GitConstants.POST_COMMIT_HOOK_CONTENT;
-        const git = { readHookFile: vi.fn().mockResolvedValue(hook) };
+        const git = {
+          resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
+          readHookFile: vi.fn().mockResolvedValue(hook),
+        };
         const knowledgeGit = {
           repairDuplicatePostCommitHook: vi
             .fn()
@@ -1393,7 +1435,8 @@ describe("DoctorWorkflow", () => {
         const git = {
           readHookFile: vi
             .fn()
-            .mockResolvedValue(GitConstants.POST_COMMIT_HOOK_CONTENT),
+            .mockResolvedValueOnce(GitConstants.POST_COMMIT_HOOK_CONTENT)
+            .mockResolvedValueOnce(GitConstants.POST_MERGE_HOOK_CONTENT),
           resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
         };
         const knowledgeGit = {
@@ -1420,13 +1463,16 @@ describe("DoctorWorkflow", () => {
       // place, so `--fix` should dispatch to it and note the repair.
       it("calls installPostCommitHook and notes the repair when fix is true and the hook is legacy-only", async () => {
         const git = {
+          resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
           readHookFile: vi
             .fn()
             .mockImplementation((_cwd: string, hookName: string) =>
               Promise.resolve(
                 hookName === GitConstants.POST_COMMIT_HOOK_NAME
                   ? GitConstants.LEGACY_POST_COMMIT_HOOK_CONTENT
-                  : undefined,
+                  : hookName === GitConstants.POST_MERGE_HOOK_NAME
+                    ? GitConstants.POST_MERGE_HOOK_CONTENT
+                    : undefined,
               ),
             ),
         };
@@ -1455,13 +1501,16 @@ describe("DoctorWorkflow", () => {
 
       it("calls installPostCommitHook and notes the repair when fix is true and the hook predates the commit-l3-write flush step (issue #48 stale)", async () => {
         const git = {
+          resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
           readHookFile: vi
             .fn()
             .mockImplementation((_cwd: string, hookName: string) =>
               Promise.resolve(
                 hookName === GitConstants.POST_COMMIT_HOOK_NAME
                   ? GitConstants.PRE_FLUSH_L3_POST_COMMIT_HOOK_CONTENT
-                  : undefined,
+                  : hookName === GitConstants.POST_MERGE_HOOK_NAME
+                    ? GitConstants.POST_MERGE_HOOK_CONTENT
+                    : undefined,
               ),
             ),
         };
@@ -1489,13 +1538,16 @@ describe("DoctorWorkflow", () => {
 
       it("never calls installPostCommitHook when fix is true but the FAIL is only a resolvability failure (all markers present, npx not resolvable)", async () => {
         const git = {
+          resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
           readHookFile: vi
             .fn()
             .mockImplementation((_cwd: string, hookName: string) =>
               Promise.resolve(
                 hookName === GitConstants.POST_COMMIT_HOOK_NAME
                   ? GitConstants.POST_COMMIT_HOOK_CONTENT
-                  : undefined,
+                  : hookName === GitConstants.POST_MERGE_HOOK_NAME
+                    ? GitConstants.POST_MERGE_HOOK_CONTENT
+                    : undefined,
               ),
             ),
         };
@@ -1528,7 +1580,9 @@ describe("DoctorWorkflow", () => {
               Promise.resolve(
                 hookName === GitConstants.POST_COMMIT_HOOK_NAME
                   ? GitConstants.POST_COMMIT_HOOK_CONTENT
-                  : undefined,
+                  : hookName === GitConstants.POST_MERGE_HOOK_NAME
+                    ? GitConstants.POST_MERGE_HOOK_CONTENT
+                    : undefined,
               ),
             ),
           resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
@@ -1558,7 +1612,7 @@ describe("DoctorWorkflow", () => {
 
   describe("Pre-Push Hook Check (phase2-sync-knowledge-scheduling.md SKSCHED-005)", () => {
     it("reports PASS when no Docuvia pre-push hook is installed", async () => {
-      const git = { readHookFile: vi.fn().mockResolvedValue(undefined) };
+      const git = noHooks;
       docuviaFactory.register(TOKENS.GitProvider, () => git as any);
       docuviaFactory.register(TOKENS.DiagnosticRunnerGit, () => ({
         checkHealth: vi.fn().mockResolvedValue({}),
@@ -2682,7 +2736,10 @@ describe("DoctorWorkflow", () => {
     function registerGit(worktrees: { path: string; branch?: string }[]) {
       docuviaFactory.register(
         TOKENS.GitProvider,
-        () => ({ listWorktrees: vi.fn().mockResolvedValue(worktrees) }) as any,
+        () =>
+          ({
+            listWorktrees: vi.fn().mockResolvedValue(worktrees),
+          }) as any,
       );
     }
 

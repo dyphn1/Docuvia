@@ -54,9 +54,9 @@ export const UI_MESSAGES = {
   /** Issue #630: the hooks fail silently, so this is the only moment to say it. */
   INIT_HOOKS_CANNOT_RUN:
     "The Git hooks cannot find docuvia, so commits will not update the graph. Install it once with `npm install -g docuvia` (or as a dev dependency in a Node project). Until then, run `docuvia analyze` after a commit.",
-  INIT_HOOKS_RUN: "A Git hook updates the graph after each commit.",
+  INIT_HOOKS_RUN: "Git hooks update the graph after commits, pulls and merges.",
   INIT_ALSO_WRITTEN:
-    "Also written: the folder .docuvia/ and the Git hooks post-commit and pre-push.",
+    "Also written: the folder .docuvia/ and the Git hooks post-commit, post-merge and pre-push.",
   INIT_NEXT_STEPS: `Next:
   docuvia review <base branch>   what your change needs you to decide
   docuvia impact <file or name>  what depends on it, before you change it
@@ -413,8 +413,9 @@ export const UI_MESSAGES = {
   UNINSTALL_GIT_HOOKS_SUCCESS: (
     postCommitRemoved: boolean,
     prePushRemoved: boolean,
+    postMergeRemoved: boolean,
   ) =>
-    `Removed git hooks (post-commit: ${postCommitRemoved ? "removed" : "not removed"}, pre-push: ${prePushRemoved ? "removed" : "not removed"}).`,
+    `Removed git hooks (post-commit: ${postCommitRemoved ? "removed" : "not removed"}, post-merge: ${postMergeRemoved ? "removed" : "not removed"}, pre-push: ${prePushRemoved ? "removed" : "not removed"}).`,
   UNINSTALL_GIT_HOOKS_FAIL: "Failed to remove git hooks: ",
   UNINSTALL_GIT_HOOKS_FAIL_LOG: "uninstall's git hooks removal failed",
   UNINSTALL_GIT_HOOKS_FAILURE_NAME: "git hooks removal",

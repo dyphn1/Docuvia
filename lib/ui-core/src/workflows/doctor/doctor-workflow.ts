@@ -19,6 +19,7 @@ import {
 import {
   GitConstants,
   hasCrlfHookBlock,
+  hasHookBlock,
   hasDuplicatePostCommitBlock,
   hasDuplicatePrePushBlock,
   CLAUDE_HOOKS_DIR,
@@ -118,6 +119,20 @@ async function realFolder(folder: string): Promise<string> {
     return path.resolve(folder);
   }
 }
+
+function isHealthyMergeHook(hook: string): boolean {
+  return (
+    hook.includes(GitConstants.POST_COMMIT_HOOK_MARKER) &&
+    !hasDuplicatePostCommitBlock(hook) &&
+    !hasCrlfHookBlock(hook)
+  );
+}
+
+const MISSING_WORKTREE_HOOK: DiagnosticResult = {
+  status: DiagnosticStatus.FAIL,
+  message: DOCTOR_MESSAGES.WORKTREE_HOOK_MISSING,
+  suggestion: DOCTOR_MESSAGES.WORKTREE_HOOK_SUGGESTION,
+};
 
 const CRLF_HOOK_RESULT: DiagnosticResult = {
   status: DiagnosticStatus.FAIL,
@@ -362,10 +377,16 @@ export class DoctorWorkflow {
 
     try {
       const git = docuviaFactory.resolve(TOKENS.GitProvider);
+      const dispatch = await git.resolveHooksDir(this.workspaceRoot, true);
+      const dir =
+        path.basename(dispatch) === GitConstants.HUSKY_SHIM_DIR
+          ? path.dirname(dispatch)
+          : dispatch;
       const hook =
         (await git.readHookFile(
           this.workspaceRoot,
           GitConstants.POST_COMMIT_HOOK_NAME,
+          dir,
         )) ?? "";
       const hasCurrent = hook.includes(GitConstants.POST_COMMIT_HOOK_MARKER);
       const hasLegacy = hook.includes(
@@ -397,12 +418,104 @@ export class DoctorWorkflow {
         hasCurrent,
         fix,
         result,
+        dir,
       );
+      if (
+        result.status === DiagnosticStatus.PASS ||
+        result.message === DOCTOR_MESSAGES.GIT_HOOK_NOT_RESOLVABLE
+      ) {
+        result = await this.checkMergeAndDispatch(
+          git,
+          dispatch,
+          dir,
+          hasCurrent,
+          fix,
+          result,
+        );
+      }
       diagnostics[DOCTOR_DIAGNOSTIC_KEYS.GIT_HOOK] = result;
       return result.status === DiagnosticStatus.PASS;
     } catch {
       return true;
     }
+  }
+
+  private async checkMergeAndDispatch(
+    git: IGitProvider,
+    dispatch: string,
+    dir: string,
+    installed: boolean,
+    fix: boolean,
+    result: DiagnosticResult,
+  ): Promise<DiagnosticResult> {
+    const root = this.workspaceRoot;
+    const husky = dispatch !== dir;
+    if (!installed)
+      return (await this.hasSiblingHook(git, dir))
+        ? MISSING_WORKTREE_HOOK
+        : result;
+    const name = GitConstants.POST_MERGE_HOOK_NAME;
+    const hook = (await git.readHookFile(root, name, dir)) ?? "";
+    if (
+      husky &&
+      !(await this.hasDispatch(dispatch, GitConstants.POST_COMMIT_HOOK_NAME))
+    )
+      return MISSING_WORKTREE_HOOK;
+    if (!isHealthyMergeHook(hook)) {
+      return this.repairGitHookIfRequested(
+        fix,
+        {
+          status: DiagnosticStatus.FAIL,
+          message: DOCTOR_MESSAGES.MERGE_HOOK_MISSING,
+          suggestion: DOCTOR_MESSAGES.GIT_HOOK_DUPLICATE_SUGGESTION,
+        },
+        hook,
+        false,
+        name,
+      );
+    }
+    if (husky && !(await this.hasDispatch(dispatch, name))) {
+      return {
+        status: DiagnosticStatus.FAIL,
+        message: DOCTOR_MESSAGES.MERGE_HOOK_MISSING,
+        suggestion: DOCTOR_MESSAGES.WORKTREE_HOOK_SUGGESTION,
+      };
+    }
+    return this.requireExecutable(git, name, true, fix, result, dir);
+  }
+
+  private async hasSiblingHook(
+    git: IGitProvider,
+    dir: string,
+  ): Promise<boolean> {
+    const root = this.workspaceRoot;
+    const relative = path.relative(root, dir);
+    if (
+      !path.isAbsolute(relative) &&
+      !relative.split(path.sep).includes("..") &&
+      !relative.split(path.sep).includes(".git")
+    ) {
+      const worktrees = await git.listWorktrees(root);
+      for (const tree of worktrees) {
+        const file = path.join(
+          tree.path,
+          relative,
+          GitConstants.POST_COMMIT_HOOK_NAME,
+        );
+        const text = await fs.readFile(file, UTF8_ENCODING).catch(() => "");
+        if (hasHookBlock(text)) return true;
+      }
+    }
+    return false;
+  }
+
+  private async hasDispatch(dir: string, name: string): Promise<boolean> {
+    const file = path.join(dir, name);
+    const stat = await fs.stat(file).catch(() => undefined);
+    return (
+      !!stat?.isFile() &&
+      (process.platform === "win32" || (stat.mode & 0o111) !== 0)
+    );
   }
 
   /** Git ignores a hook that is not executable. Windows has no such permission. */
@@ -412,11 +525,12 @@ export class DoctorWorkflow {
     isInstalled: boolean,
     fix: boolean,
     result: DiagnosticResult,
+    dir?: string,
   ): Promise<DiagnosticResult> {
     const mayRun = isInstalled && result.status === DiagnosticStatus.PASS;
     if (!mayRun || process.platform === "win32") return result;
     const file = path.join(
-      await git.resolveHooksDir(this.workspaceRoot),
+      dir ?? (await git.resolveHooksDir(this.workspaceRoot)),
       hookName,
     );
     const mode = await fs.stat(file).then(
@@ -424,8 +538,15 @@ export class DoctorWorkflow {
       () => undefined,
     );
     if (mode === undefined || (mode & 0o111) !== 0) return result;
+    // husky 9 starts it with `sh`; Git itself runs only the file in husky's own folder.
+    const dispatch = await git.resolveHooksDir(this.workspaceRoot, true);
+    if (path.basename(dispatch) === GitConstants.HUSKY_SHIM_DIR) return result;
     if (fix) {
-      await git.makeHookExecutable(this.workspaceRoot, hookName);
+      await git.makeHookExecutable(
+        this.workspaceRoot,
+        hookName,
+        path.dirname(file),
+      );
       return result;
     }
     return {
@@ -442,14 +563,15 @@ export class DoctorWorkflow {
     result: DiagnosticResult,
     hook: string,
     hasFlushMarker: boolean,
+    name?: string,
   ): Promise<DiagnosticResult> {
     if (!fix) return result;
     if (hasDuplicatePostCommitBlock(hook)) {
-      return this.repairDuplicateGitHookIfRequested(result);
+      return this.repairDuplicateGitHookIfRequested(result, name);
     }
     const isStale = !hasFlushMarker || hasCrlfHookBlock(hook);
     if (result.status === DiagnosticStatus.FAIL && isStale) {
-      return this.repairStaleGitHookIfRequested(result);
+      return this.repairStaleGitHookIfRequested(result, name);
     }
     return result;
   }
@@ -457,15 +579,17 @@ export class DoctorWorkflow {
   /** The result stays a failure with a note, because it was one when it was checked. */
   private async repairStaleGitHookIfRequested(
     result: DiagnosticResult,
+    name?: string,
   ): Promise<DiagnosticResult> {
     if (!docuviaFactory.has(TOKENS.KnowledgeGitService)) return result;
 
     const knowledgeGit = docuviaFactory.resolve(TOKENS.KnowledgeGitService, {
       logger: this.logger,
     });
-    const { installed } = await knowledgeGit.installPostCommitHook(
-      this.workspaceRoot,
-    );
+    const { installed } =
+      name === GitConstants.POST_MERGE_HOOK_NAME
+        ? await knowledgeGit.installPostMergeHook(this.workspaceRoot)
+        : await knowledgeGit.installPostCommitHook(this.workspaceRoot);
     if (!installed) return result;
 
     return {
@@ -543,6 +667,7 @@ export class DoctorWorkflow {
   /** The result stays a failure with a note, because it was one when it was checked. */
   private async repairDuplicateGitHookIfRequested(
     result: DiagnosticResult,
+    name?: string,
   ): Promise<DiagnosticResult> {
     if (!docuviaFactory.has(TOKENS.KnowledgeGitService)) return result;
 
@@ -551,6 +676,7 @@ export class DoctorWorkflow {
     });
     const { repaired } = await knowledgeGit.repairDuplicatePostCommitHook(
       this.workspaceRoot,
+      ...(name ? [name] : []),
     );
     if (!repaired) return result;
 

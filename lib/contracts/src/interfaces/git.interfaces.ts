@@ -58,22 +58,42 @@ export interface IGitProvider {
     commitSha: string,
   ): Promise<void>;
 
-  hooksDirExists(cwd: string): Promise<boolean>;
+  hooksDirExists(cwd: string, hooksDir?: string): Promise<boolean>;
   /** The directory hook files actually belong in for this repo — honors `core.hooksPath` (e.g.
    *  a husky-managed repo), unlike assuming `<git-dir>/hooks`. Exposed so callers like `doctor`
    *  can report exactly where a hook was checked/installed, rather than silently assuming a path
    *  that might not be where git (or the repo's hook manager) actually looks. */
-  resolveHooksDir(cwd: string): Promise<string>;
-  readHookFile(cwd: string, hookName: string): Promise<string | undefined>;
-  appendHookFile(cwd: string, hookName: string, content: string): Promise<void>;
+  resolveHooksDir(cwd: string, dispatch?: boolean): Promise<string>;
+  /** Installed hook paths inside the checkout that are absent from the Git index. */
+  untrackedHookFiles(cwd: string, hooksDir: string): Promise<string[]>;
+  readHookFile(
+    cwd: string,
+    hookName: string,
+    hooksDir?: string,
+  ): Promise<string | undefined>;
+  appendHookFile(
+    cwd: string,
+    hookName: string,
+    content: string,
+    hooksDir?: string,
+  ): Promise<void>;
   /** Wholesale-overwrites the hook file's content (unlike `appendHookFile`) — used for an
    *  in-place legacy-hook upgrade (phase1-decision-integration.md §6c), where the caller has
    *  already computed the full replacement content (old Docuvia block removed, new block
    *  appended, any other user content preserved) and just needs it written back atomically. */
-  writeHookFile(cwd: string, hookName: string, content: string): Promise<void>;
+  writeHookFile(
+    cwd: string,
+    hookName: string,
+    content: string,
+    hooksDir?: string,
+  ): Promise<void>;
   /** Deletes the hook file. A symbolic link stays, and only the file behind it is emptied. */
   deleteHookFile(cwd: string, hookName: string): Promise<void>;
-  makeHookExecutable(cwd: string, hookName: string): Promise<void>;
+  makeHookExecutable(
+    cwd: string,
+    hookName: string,
+    hooksDir?: string,
+  ): Promise<void>;
 
   listTrackedFilesWithBlobHash(cwd: string): Promise<Map<string, string>>;
   listUntrackedFiles(cwd: string): Promise<string[]>;

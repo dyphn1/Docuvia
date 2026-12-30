@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import process from "process";
-import { docuviaMemory } from "@workspace/contracts";
+import path from "node:path";
+import { docuviaMemory, MemoryKeys } from "@workspace/contracts";
 import { docuviaApi } from "@workspace/ui-core";
 import {
   queryCommand,
@@ -301,6 +302,23 @@ describe("queryCommand", () => {
   afterEach(() => {
     vi.clearAllMocks();
     vi.restoreAllMocks();
+  });
+
+  it.each([
+    ["skills", "skills"],
+    ["./skills/", "skills"],
+    ["skills\\docs", "skills/docs"],
+    ["other/../skills", "skills"],
+    [path.resolve("/tmp", "skills"), "skills"],
+    [".", undefined],
+  ])("[boundary] --path=%s looks in %s", async (given, folder) => {
+    let seen: string | undefined;
+    vi.mocked(docuviaApi.query).mockImplementationOnce(async (scopeId) => {
+      seen = docuviaMemory.get<string>(scopeId, MemoryKeys.QUERY_PATH);
+      return { l2: null, l3: [], context: null };
+    });
+    await queryCommand("alpha", { path: given }, path.resolve("/tmp"));
+    expect(seen).toBe(folder);
   });
 
   it("resolves the query and prints human-readable results by default", async () => {

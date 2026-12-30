@@ -1,6 +1,7 @@
 import type {
   GraphContext,
   IGraphStore,
+  QueryOptions,
   ILogger,
   IQueryService,
   LocalQueryResult,
@@ -146,9 +147,17 @@ export class QueryService implements IQueryService {
   getContext(
     store: IGraphStore,
     target: string,
-    options?: { explainResolution?: boolean },
+    options?: QueryOptions,
   ): GraphContext | null {
-    const node = store.graph.findNodeByName(target);
+    const node = store.graph.findNodeByName(target, options?.path);
+    return this.contextFor(store, node, options);
+  }
+
+  private contextFor(
+    store: IGraphStore,
+    node: ReturnType<IGraphStore["graph"]["findNodeByName"]>,
+    options?: QueryOptions,
+  ): GraphContext | null {
     if (!node) return null;
     const targetNodeKey = store.graph.getNodeKeyById?.(node.id);
 
@@ -201,7 +210,12 @@ export class QueryService implements IQueryService {
     };
   }
 
-  search(store: IGraphStore, target: string, limit = 10): LocalSearchResult[] {
+  search(
+    store: IGraphStore,
+    target: string,
+    limit = 10,
+    path?: string,
+  ): LocalSearchResult[] {
     // An invalid `limit` (negative, zero, non-integer, NaN) must not silently produce
     // inconsistent results: the FTS path below binds it straight into SQL `LIMIT ?`, where
     // SQLite treats a negative value as "unlimited", while the neighbor path uses
@@ -216,6 +230,11 @@ export class QueryService implements IQueryService {
       });
       limit = 10;
     }
+
+    if (path !== undefined)
+      return this.searchByName(store, target.trim(), limit, path)
+        .map(({ score: _score, ...rest }) => rest)
+        .slice(0, limit);
 
     const merged = new Map<string, ScoredResult>();
     const put = (result: ScoredResult): void => {
@@ -293,8 +312,11 @@ export class QueryService implements IQueryService {
     store: IGraphStore,
     nodeRef: string,
     limit: number,
+    path?: string,
   ): ScoredResult[] {
-    const resolved = nodeRef ? store.graph.findNodeByName(nodeRef) : undefined;
+    const resolved = nodeRef
+      ? store.graph.findNodeByName(nodeRef, path)
+      : undefined;
     if (!resolved) return [];
     const neighbors = [
       ...store.graph.getOutgoingEdges(resolved.id),
@@ -325,7 +347,19 @@ export class QueryService implements IQueryService {
     store: IGraphStore,
     target: string,
     limit = 10,
-    options?: { explainResolution?: boolean },
+    options?: QueryOptions,
+  ): LocalQueryResult {
+    if (options?.path !== undefined) {
+      return this.queryAtPath(store, target.trim(), limit, options);
+    }
+    return this.queryProject(store, target, limit, options);
+  }
+
+  private queryProject(
+    store: IGraphStore,
+    target: string,
+    limit: number,
+    options?: QueryOptions,
   ): LocalQueryResult {
     const results = this.search(store, target, limit);
     const l2Result = results.find((r) => r.layer === QueryResultLayers.L2);
@@ -368,6 +402,23 @@ export class QueryService implements IQueryService {
         : null,
       l3: l3.slice(0, limit),
       context,
+    };
+  }
+
+  private queryAtPath(
+    store: IGraphStore,
+    target: string,
+    limit: number,
+    options: QueryOptions,
+  ): LocalQueryResult {
+    // Resolve once so a same-name node cannot replace the selected symbol.
+    const node = store.graph.findNodeByName(target, options.path);
+    if (!node) return { l2: null, l3: [], context: null };
+    const { name, type, filePath } = node;
+    return {
+      l2: { name, type, filePath, matchType: "exact" },
+      context: this.contextFor(store, node, options),
+      l3: this.decisionsFor(store, node, true, []).slice(0, limit),
     };
   }
 

@@ -338,6 +338,7 @@ export type {
   QueryResultLayer,
   QueryMatchType,
   IQueryService,
+  QueryOptions,
   ITierBCoverageHintProvider,
 } from "./interfaces/query.interfaces.js";
 export { CallCertainties } from "./interfaces/call-resolution-output.interfaces.js";

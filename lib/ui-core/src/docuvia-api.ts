@@ -408,7 +408,9 @@ export const docuviaApi = {
       scopeId,
       MemoryKeys.EXPLAIN_RESOLUTION,
     );
+    const path = docuviaMemory.get<string>(scopeId, MemoryKeys.QUERY_PATH);
     return new QueryWorkflow(workspaceRoot, logger).execute(target, limit, {
+      ...(path === undefined ? {} : { path }),
       explainResolution,
     });
   },
@@ -504,6 +506,7 @@ export const docuviaApi = {
     logger: ILogger,
   ): Promise<{
     postCommitRemoved: boolean;
+    postMergeRemoved: boolean;
     prePushRemoved: boolean;
     knowledgeBranchDeleted: boolean;
     failed: string[];

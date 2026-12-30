@@ -1,6 +1,6 @@
 /** Read piece by piece: in one expression, comments can be divided in so many ways that a file
  *  without a `package` line takes minutes. */
-const SPACE_OR_COMMENT = /\s+|\/\/[^\n]*|\/\*[^]*?\*\//y;
+const SPACE = /\s+/y;
 const KEYWORD = /package(?![\p{L}\p{Nd}_])/uy;
 const NAME = /[\p{L}_][\p{L}\p{Nd}_]*/uy;
 
@@ -13,8 +13,14 @@ export function goPackageOf(text: string): string {
     position += found.length;
     return found;
   };
+  const skipComment = (start: string, end: string): boolean => {
+    if (!text.startsWith(start, position)) return false;
+    const found = text.indexOf(end, position + start.length);
+    position = found < 0 ? text.length : found + end.length;
+    return true;
+  };
   const skip = () => {
-    while (read(SPACE_OR_COMMENT));
+    while (read(SPACE) || skipComment("//", "\n") || skipComment("/*", "*/"));
   };
   skip();
   if (!read(KEYWORD)) return "";

@@ -16,9 +16,13 @@ function block(text: string | undefined): string {
   const lines = (text ?? "").split(/\r?\n/);
   const start = lines.findIndex((line) => line.startsWith("permissions:"));
   if (start < 0) return "";
-  return [lines[start], ...entriesAfter(lines, start).map((e) => e.line)].join(
-    "\n",
-  );
+  const written = [
+    lines[start],
+    ...entriesAfter(lines, start).map((e) => e.line),
+  ];
+  return written
+    .map((line) => line.replace(/\s+#.*$/, "").trimEnd())
+    .join("\n");
 }
 
 /** The indented lines that follow, without comments. */

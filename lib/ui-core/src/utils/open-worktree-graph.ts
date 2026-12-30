@@ -24,6 +24,7 @@ import {
   forgetProofNames,
   runDeltaIngestion,
 } from "../workflows/analyze/run-delta-ingestion.js";
+import { isScript } from "../workflows/analyze/relink-callers.js";
 
 const WORKTREE_DIR_NAME = "worktree";
 /** Stands for the files on disk where the ingestion expects a commit. */
@@ -40,7 +41,7 @@ interface Changes {
   contentByFile: ReadonlyMap<string, string>;
   fingerprint: string;
   fromSha: string;
-  /** A changed file is too large to be read. */
+  /** A changed script file is too large to be read. */
   hasTooLarge: boolean;
 }
 
@@ -153,7 +154,7 @@ async function readChanges(
     const content = await readSource(workspaceRoot, entry);
     hash.update(JSON.stringify(content ?? null));
     if (content === undefined) {
-      hasTooLarge ||= await isTooLarge(workspaceRoot, entry.file);
+      hasTooLarge ||= await isLargeScript(workspaceRoot, entry.file);
       entries.push(...asDeleted(entry));
     } else {
       entries.push(entry);
@@ -227,7 +228,8 @@ async function readSource(
   return fs.readFile(path.join(workspaceRoot, file), UTF8_ENCODING);
 }
 
-async function isTooLarge(root: string, file: string): Promise<boolean> {
+async function isLargeScript(root: string, file: string): Promise<boolean> {
+  if (!isScript(file)) return false;
   const stat = await lstat(root, file);
   return Boolean(stat?.isFile() && stat.size > MAX_FILE_SIZE_BYTES);
 }

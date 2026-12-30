@@ -255,34 +255,38 @@ describe("DecisionBriefService.buildBrief()", () => {
       expect(brief.unverified.join()).not.toContain("--out");
     });
 
+    const NOTHING_LOST = [
+      ['"-o, --out <file>"', '"-o, --out <path>"'],
+      ['"--out [file]"', '"--out [path]"'],
+      ['"--out <a>"', '"--out=<a>"'],
+      ['"--out <a>"', '"--out [a]"'],
+      ['"--out <a>"; "--out"', '"--out <a>"'],
+      ['"--out=<a>"; "--out"', '"--out=<a>"'],
+      ['"--out"', '"--out"; "--out="'],
+    ];
+    const ONE_USE_LOST = [
+      ['"-o, --out <file>"', '"--out <file>"'],
+      ['"--out <file>"', '"--out"'],
+      ['"--out"', '"--out <file>"'],
+      ['"--out"', '"--out <file>"; "--out"'],
+      ['"--out [file]"', '"--out <file>"'],
+      ['"--out="', '"--out"'],
+      ['"--out"; "--out="', '"--out="'],
+    ];
     it.each([
-      [
-        "another name for the value",
-        '"-o, --out <file>"',
-        '"-o, --out <path>"',
-      ],
-      ["a message without the value", '"--out <a>"; "--out"', '"--out <a>"'],
-    ])("[boundary] is silent about %s (#607)", (_name, base, head) => {
-      const brief = only({
-        commandSources: [{ file: "src/cli.ts", base, head }],
-        documents: [{ file: "README.md", base: "Use --out" }],
-      });
-      expect(brief.unverified.join()).not.toContain("--out");
-    });
-
-    it("[boundary] notices that the short name of a flag is gone (#607)", () => {
-      const brief = only({
-        commandSources: [
-          {
-            file: "src/cli.ts",
-            base: '"-o, --out <file>"',
-            head: '"--out <file>"',
-          },
-        ],
-        documents: [{ file: "README.md", base: "Use --out" }],
-      });
-      expect(brief.unverified.join()).toContain("--out");
-    });
+      ...NOTHING_LOST.map(([base, head]) => [base, head, false] as const),
+      ...ONE_USE_LOST.map(([base, head]) => [base, head, true] as const),
+    ])(
+      "[boundary] from %s to %s, one way to use the flag is lost: %s (#607)",
+      (base, head, isLost) => {
+        const brief = only({
+          commandSources: [{ file: "src/cli.ts", base, head }],
+          documents: [{ file: "README.md", base: "Use --out" }],
+        });
+        expect(brief.decisions).toEqual([]);
+        expect(brief.unverified.join().includes("--out")).toBe(isLost);
+      },
+    );
 
     it("[state-transition] stays silent when the flag only moved, or was never documented", () => {
       const removed = { file: "src/a.ts", base: '"--fast"', head: "" };
@@ -519,6 +523,11 @@ describe("workflow permissions (#610)", () => {
       "a comment after permissions it cannot read",
       "permissions: read-all\n\n# Build and lint\njobs:\n",
       "permissions: read-all\n\n# Build\njobs:\n",
+    ],
+    [
+      "a comment behind permissions it cannot read",
+      "permissions: read-all # least privilege\n",
+      "permissions: read-all\n",
     ],
   ])("[boundary] says nothing about %s", (_name, head, base) => {
     const brief = review(head, base);

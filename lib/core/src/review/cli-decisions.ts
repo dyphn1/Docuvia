@@ -32,29 +32,34 @@ function mentions(flag: string): (line: string) => boolean {
   return (line) => whole.test(line);
 }
 
-/** How each flag can be written: `-o`, `--out=`, `--out <>`, or only `--out`. The name of the value
- *  does not count. A message can keep the name after the parser lost one of them. */
-function flagForms(sources: FileSides[], side: "base" | "head") {
-  const forms = new Map<string, Set<string>>();
-  for (const source of sources) {
-    for (const [literal, flag] of (source[side] ?? "").matchAll(FLAG_LITERAL)) {
-      const at = literal.indexOf(flag);
-      const value = literal.slice(at + flag.length, -1);
-      const known = forms.get(flag) ?? new Set();
-      forms.set(flag, known);
-      known.add(/^[= ]./.test(value) ? `${value[0]}<>` : value);
-      const alias = /-\w/.exec(literal.slice(1, at));
-      if (alias) known.add(alias[0]);
-    }
-  }
-  return forms;
+const BARE = "alone";
+const VALUE = "with a value";
+
+/** What a quoted flag accepts. The name of the value does not count, and `[file]` is optional. */
+function usesOf(literal: string, flag: string): string[] {
+  const at = literal.indexOf(flag);
+  const value = literal.slice(at + flag.length, -1);
+  const uses = /-\w/.exec(literal.slice(1, at))?.slice() ?? [];
+  if (value === "=") return [...uses, "="];
+  if (value === "") return [...uses, BARE];
+  return [...uses, VALUE, ...(value[1] === "[" ? [BARE] : [])];
 }
 
-/** The bare name is often only a message, so it counts while no other form with a value is left. */
-function lostForm(before: Set<string>, after: Set<string> | undefined) {
-  if (!after) return true;
-  return [...before].some(
-    (form) => !after.has(form) && (form !== "" || !after.has(" <>")),
+/** The ways each flag can be used. The parser can lose one while a message keeps the name. */
+function flagUses(sources: FileSides[], side: "base" | "head") {
+  const literals = new Map<string, string[]>();
+  for (const source of sources) {
+    for (const [literal, flag] of (source[side] ?? "").matchAll(FLAG_LITERAL))
+      literals.set(flag, [...(literals.get(flag) ?? []), literal]);
+  }
+  return new Map(
+    Array.from(literals, ([flag, found]) => {
+      const uses = found.map((literal) => usesOf(literal, flag));
+      // Next to a declaration with a value, the name alone is only a message.
+      const isDeclared = uses.some((use) => use.includes(VALUE));
+      const counted = uses.filter((use) => !isDeclared || use.join() !== BARE);
+      return [flag, new Set(counted.flat())];
+    }),
   );
 }
 
@@ -64,10 +69,10 @@ function removedFlags(
   unverified: string[],
 ): NamedDecision[] {
   const kept = new Set(sources.flatMap(({ head }) => flagsIn(head)));
-  const before = flagForms(sources, "base");
-  const after = flagForms(sources, "head");
-  const changed = [...before].flatMap(([flag, forms]) =>
-    lostForm(forms, after.get(flag)) ? [flag] : [],
+  const before = flagUses(sources, "base");
+  const after = flagUses(sources, "head");
+  const changed = [...before].flatMap(([flag, uses]) =>
+    [...uses].some((use) => !after.get(flag)?.has(use)) ? [flag] : [],
   );
   const removed = new Set(changed.filter((flag) => !kept.has(flag)));
   for (const flag of changed) {

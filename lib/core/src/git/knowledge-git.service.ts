@@ -140,15 +140,17 @@ function withoutBlocks(hook: string, versions: readonly string[]): string {
 const withFinalNewline = (hook: string) =>
   hook === "" || hook.endsWith("\n") ? hook : `${hook}\n`;
 
-/** True for a block of an earlier version, with CRLF, or twice. One that somebody edited stays. */
-const hasOutdatedBlock = (
-  hook: string,
-  [current, ...earlier]: readonly string[],
-) =>
-  hook.split(current).length > 2 ||
-  [withCrlf(current), ...earlier, ...earlier.map(withCrlf)].some((block) =>
-    hook.includes(block),
+/** True for a block of an earlier version, with CRLF, or twice, each with or without its `#!` line.
+ *  One that somebody edited stays. */
+function hasOutdatedBlock(hook: string, versions: readonly string[]): boolean {
+  const [current, ...earlier] = versions.map(withoutShebang);
+  return (
+    hook.split(current).length > 2 ||
+    [withCrlf(current), ...earlier, ...earlier.map(withCrlf)].some((block) =>
+      hook.includes(block),
+    )
   );
+}
 
 /** The knowledge branch and the hooks, on top of `IGitProvider`. */
 export class KnowledgeGitService implements IKnowledgeGitService {
@@ -272,7 +274,8 @@ export class KnowledgeGitService implements IKnowledgeGitService {
       }
       const upgrade = hook.present(text);
       try {
-        if (upgrade) {
+        // Without a line feed at its end, the last line of the user would run into the block.
+        if (upgrade || withFinalNewline(text) !== text) {
           await this.git.writeHookFile(
             cwd,
             name,

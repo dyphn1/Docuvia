@@ -22,7 +22,6 @@ import {
 import {
   CURRENT_NODE_KEY_FORMAT_VERSION,
   GitConstants,
-  TierCCandidateKinds,
   SNAPSHOT_CALL_SITES_AVAILABILITY_META_KEY_PREFIX,
   SNAPSHOT_CALL_RESOLUTIONS_AVAILABILITY_META_KEY_PREFIX,
   SnapshotCallSiteAvailabilityStates,
@@ -32,7 +31,6 @@ import { runDeltaIngestion } from "./run-delta-ingestion.js";
 import { runFullIngestion } from "./run-full-ingestion.js";
 import { readCallResolution } from "./call-resolution-stats.js";
 import { readTierBQueue } from "./tier-b-queue.js";
-import { readTierCQueue } from "./tier-c-queue.js";
 
 // Mirrors run-full-ingestion.unit.test.ts / init-workflow.unit.test.ts's mocking pattern
 // (Factory Lock, pure orchestration unit test). runDeltaIngestion's own
@@ -166,7 +164,6 @@ function makeMockStore(): IGraphStore {
     },
     graph: {
       deleteNodesForPath: vi.fn().mockReturnValue([]),
-      getSemanticCoverage: vi.fn(),
       getCanarySample: vi.fn().mockReturnValue([]),
       insertNode: vi.fn().mockReturnValue(1),
       insertLink: vi.fn(),
@@ -689,18 +686,6 @@ describe("runDeltaIngestion()", () => {
       unresolved: 0,
     };
     const keptTierBEntry = { file: keptFile, commitSha: FROM_SHA };
-    const keptTierCEntry = {
-      kind: TierCCandidateKinds.CONTRACT_SYMBOL,
-      target: `${keptFile}#keptSymbol`,
-      commitSha: FROM_SHA,
-      file: keptFile,
-    };
-    const commitMessageEntry = {
-      kind: TierCCandidateKinds.COMMIT_MESSAGE,
-      target: HEAD_SHA,
-      commitSha: HEAD_SHA,
-      message: "feat: keep unrelated commit evidence",
-    };
 
     store.meta.set(
       GitConstants.META_KEY_CALL_RESOLUTION_STATS,
@@ -726,19 +711,6 @@ describe("runDeltaIngestion()", () => {
         headSha: FROM_SHA,
         remainingQueue: [{ file, commitSha: FROM_SHA }, keptTierBEntry],
       }),
-    );
-    store.meta.set(
-      GitConstants.META_KEY_TIER_C_QUEUE,
-      JSON.stringify([
-        {
-          kind: TierCCandidateKinds.CONTRACT_SYMBOL,
-          target: `${file}#removedSymbol`,
-          commitSha: FROM_SHA,
-          file,
-        },
-        keptTierCEntry,
-        commitMessageEntry,
-      ]),
     );
 
     const git = makeMockGitProvider({
@@ -771,7 +743,6 @@ describe("runDeltaIngestion()", () => {
     expect(
       JSON.parse(store.meta.get(GitConstants.META_KEY_TIER_B_BATCH_PENDING)!),
     ).toEqual({ headSha: FROM_SHA, remainingQueue: [keptTierBEntry] });
-    expect(readTierCQueue(store)).toEqual([keptTierCEntry, commitMessageEntry]);
     expect(result.kind).toBe("autoDelta");
     if (result.kind === "autoDelta") {
       expect(result.filesSkippedOversized).toBe(1);
@@ -1466,42 +1437,6 @@ describe("runDeltaIngestion()", () => {
     expect(lines.some((l) => l.event === "analyze.delta.summary")).toBe(true);
   });
 
-  it("enqueues a filtered commit message into the Tier C queue (§9b/§9e)", async () => {
-    const git = makeMockGitProvider({
-      getChangedFilesSince: vi.fn().mockResolvedValue([]),
-      getCommitLog: vi.fn().mockResolvedValue([
-        {
-          sha: HEAD_SHA,
-          message: "feat: add a substantive delta-ingestion change",
-        },
-        { sha: "middle-sha", message: "chore: bump a dependency" },
-        { sha: FROM_SHA, message: "feat: an older, already-ingested commit" },
-      ]),
-    });
-
-    await runDeltaIngestion({
-      workspaceRoot: tmpDir,
-      logger: createMockLogger(),
-      store,
-      git,
-      knowledgeGit: makeMockKnowledgeGit(),
-      projectId: 1,
-      fromSha: FROM_SHA,
-      headSha: HEAD_SHA,
-    });
-
-    const { readTierCQueue } = await import("./tier-c-queue.js");
-    const queue = readTierCQueue(store);
-    expect(queue).toEqual([
-      {
-        kind: "commitMessage",
-        target: HEAD_SHA,
-        commitSha: HEAD_SHA,
-        message: "feat: add a substantive delta-ingestion change",
-      },
-    ]);
-  });
-
   it("logs an oversized skip exactly once, to analyze.log (never duplicated into init.log)", async () => {
     const entries: ChangedFileEntry[] = [
       { file: "src/huge.ts", status: "modified" },
@@ -1672,22 +1607,6 @@ describe("runDeltaIngestion()", () => {
         ],
       }),
     );
-    const failedTierCEntry = {
-      kind: TierCCandidateKinds.CONTRACT_SYMBOL,
-      target: `${failedFile}#oldBroken`,
-      commitSha: FROM_SHA,
-      file: failedFile,
-    };
-    const keptTierCEntry = {
-      kind: TierCCandidateKinds.CONTRACT_SYMBOL,
-      target: `${keptFile}#keptSymbol`,
-      commitSha: FROM_SHA,
-      file: keptFile,
-    };
-    store.meta.set(
-      GitConstants.META_KEY_TIER_C_QUEUE,
-      JSON.stringify([failedTierCEntry, keptTierCEntry]),
-    );
 
     astProcessor.processFiles = vi.fn().mockResolvedValue({
       parsed: [],
@@ -1745,7 +1664,6 @@ describe("runDeltaIngestion()", () => {
       headSha: FROM_SHA,
       remainingQueue: [{ file: keptFile, commitSha: FROM_SHA }],
     });
-    expect(readTierCQueue(store)).toEqual([keptTierCEntry]);
     expect(store.meta.get(GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA)).toBe(
       HEAD_SHA,
     );
@@ -1754,52 +1672,6 @@ describe("runDeltaIngestion()", () => {
     );
     expect(result.kind).toBe("autoDelta");
     if (result.kind === "autoDelta") expect(result.filesFailed).toBe(1);
-  });
-
-  it("enqueues a CONTRACT_CHANGED symbol into the Tier C queue, keyed by node_key", async () => {
-    const entries: ChangedFileEntry[] = [
-      { file: "src/a.ts", status: "modified" },
-    ];
-    const git = makeMockGitProvider({
-      getChangedFilesSince: vi.fn().mockResolvedValue(entries),
-      readFileAtRef: vi
-        .fn()
-        .mockImplementation(async (_root, ref) =>
-          ref === HEAD_SHA ? "new content" : "old content",
-        ),
-      getChangedLineRanges: vi
-        .fn()
-        .mockResolvedValue([{ startRow: 0, endRow: 1 }]),
-    });
-    semanticDiffAnalyzer.analyzeFile = vi.fn().mockResolvedValue([
-      {
-        nodeId: "foo",
-        nodeType: "function_declaration",
-        pruningLevel: 1,
-        newRange: { startRow: 0, endRow: 1 },
-      },
-    ]);
-
-    await runDeltaIngestion({
-      workspaceRoot: tmpDir,
-      logger: createMockLogger(),
-      store,
-      git,
-      knowledgeGit: makeMockKnowledgeGit(),
-      projectId: 1,
-      fromSha: FROM_SHA,
-      headSha: HEAD_SHA,
-    });
-
-    const { readTierCQueue } = await import("./tier-c-queue.js");
-    expect(readTierCQueue(store)).toEqual([
-      {
-        kind: "contractSymbol",
-        target: "src/a.ts#foo",
-        commitSha: HEAD_SHA,
-        file: "src/a.ts",
-      },
-    ]);
   });
 
   it("GRPH-006: delegates to runFullIngestion instead of delta-ingesting when the node_key format stamp is stale/missing", async () => {

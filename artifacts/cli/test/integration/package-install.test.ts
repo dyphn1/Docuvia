@@ -264,7 +264,7 @@ describe("packed npm distribution", () => {
       );
       const doctor = await execa(
         NPX_COMMAND,
-        ["--no-install", "docuvia", "doctor", "--skip-lsp", "--skip-llm"],
+        ["--no-install", "docuvia", "doctor", "--skip-lsp"],
         { cwd: app, env, reject: false },
       );
       expect(doctor.stdout).toMatch(/git_hook\s*│\s*✓ PASS/);

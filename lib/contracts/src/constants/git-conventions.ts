@@ -193,10 +193,6 @@ export const GitConstants = {
   /** Share of files checked by a language server below which `doctor` fails. A guess. */
   DEFAULT_TIER_B_COVERAGE_FAIL_THRESHOLD: 0.5,
 
-  /** Share of symbols with a description below which `doctor` fails. Low, because few symbols
-   *  need one; none at all means that the step is broken (#135). */
-  DEFAULT_L2_SEMANTIC_COVERAGE_FAIL_THRESHOLD: 0.1,
-
   /** After a day in the staging file `doctor` calls a decision stranded. Normally the next
    *  commit of its file writes it; two once waited for five days without anybody noticing. */
   DEFAULT_STAGED_L3_STRANDED_AFTER_MS: 24 * 60 * 60 * 1000,
@@ -317,28 +313,6 @@ export const GitConstants = {
     `# Never blocks the push on a Tier B failure -- PLAT-007's reliability requirement (failures\n` +
     `# only ever surface via JSONL logs / doctor, never to the pushing developer).\n` +
     `exit 0\n`,
-
-  /** JSON array of what the LLM should look at: commits and changed symbols, one entry per
-   *  target. An entry leaves when its decision is stored. */
-  META_KEY_TIER_C_QUEUE: "tierCQueue",
-  /** JSON `{ date, calls, tokens }` of a UTC day. Counts as zero when the date is not today. */
-  META_KEY_TIER_C_BUDGET: "tierCBudget",
-  /** Default Tier C daily LLM call-budget cap (§9c/§9f) -- config-tunable via
-   *  `DOCUVIA_TIER_C_DAILY_CALL_CAP` (read by the Presentation layer only). */
-  DEFAULT_TIER_C_DAILY_CALL_CAP: 50,
-  /** Estimated tokens per day, because the bridge does not report them.
-   *  `DOCUVIA_TIER_C_DAILY_TOKEN_CAP`. */
-  DEFAULT_TIER_C_DAILY_TOKEN_CAP: 100_000,
-  /** Time per run in ms; what is left waits for the next one. `DOCUVIA_TIER_C_WALL_CLOCK_MS`. */
-  DEFAULT_TIER_C_WALL_CLOCK_MS: 12_000,
-  /** Default Tier C per-run item-count cap (§9d) -- config-tunable via `DOCUVIA_TIER_C_ITEM_CAP`. */
-  DEFAULT_TIER_C_ITEM_CAP: 20,
-  /** Load per core above which the step waits. Windows always reports 0.
-   *  `DOCUVIA_TIER_C_LOAD_THRESHOLD`. */
-  DEFAULT_TIER_C_LOAD_THRESHOLD: 0.8,
-  /** After this many failures in a row an entry is dropped, so that it does not block the
-   *  others. */
-  DEFAULT_TIER_C_MAX_ITEM_FAILURES: 3,
 } as const;
 
 /** Where `docuvia_meta` has the source commit up to which decisions were compared with the code

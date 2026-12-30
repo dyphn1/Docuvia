@@ -14,19 +14,13 @@ import {
   type IGraphStore,
   type IHydrationService,
   type IKnowledgeGitService,
-  type ILlmClient,
   CALLS_PROJECTION_CALLER_POLICY_META_KEY_PREFIX,
   CallsProjectionCallerPolicies,
   DEFAULT_CALLS_PROJECTION_CALLER_POLICY,
-  CALLS_PROJECTION_CALLER_POLICY_ENV,
 } from "@workspace/contracts";
 import { GitConstants } from "@workspace/contracts";
-import { AnalyzeWorkflow, stripMarkdownCodeFence } from "./analyze-workflow.js";
-import {
-  ANALYZE_MESSAGES,
-  DECISION_EXTRACTION_SYSTEM_PROMPT,
-} from "./analyze-messages.js";
-import { MAX_ANALYZE_FILES } from "./decision-extraction.js";
+import { AnalyzeWorkflow } from "./analyze-workflow.js";
+import { ANALYZE_MESSAGES } from "./analyze-messages.js";
 import { runFullIngestion } from "./run-full-ingestion.js";
 import { runDeltaIngestion } from "./run-delta-ingestion.js";
 import { runTierBBatch } from "./run-tier-b-batch.js";
@@ -167,7 +161,6 @@ function makeMockStore(overrides: Partial<IGraphStore> = {}): IGraphStore {
     },
     graph: {
       deleteNodesForPath: vi.fn(),
-      getSemanticCoverage: vi.fn(),
       getCanarySample: vi.fn().mockReturnValue([]),
       insertNode: vi.fn(),
       insertLink: vi.fn(),
@@ -344,7 +337,7 @@ describe("AnalyzeWorkflow.execute() — auto mode (no targetPath)", () => {
     );
   });
 
-  it("rebuilds a non-empty graph with a legacy caller policy before the SHA no-op path", async () => {
+  it("rebuilds a non-empty graph made with another caller policy, which DOCUVIA_CALLS_CALLER_POLICY once allowed, before the SHA no-op path", async () => {
     const projectId = 41;
     const policyKey = `${CALLS_PROJECTION_CALLER_POLICY_META_KEY_PREFIX}${projectId}`;
     const store = makeMockStore({
@@ -363,10 +356,7 @@ describe("AnalyzeWorkflow.execute() — auto mode (no targetPath)", () => {
           if (key === GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA)
             return "same-sha";
           if (key === policyKey)
-            return DEFAULT_CALLS_PROJECTION_CALLER_POLICY ===
-              CallsProjectionCallerPolicies.SCOPE_RESOLVER_V1
-              ? CallsProjectionCallerPolicies.EXACT_ENCLOSING_V1
-              : CallsProjectionCallerPolicies.SCOPE_RESOLVER_V1;
+            return CallsProjectionCallerPolicies.EXACT_ENCLOSING_V2;
           return undefined;
         }),
         set: vi.fn(),
@@ -384,70 +374,6 @@ describe("AnalyzeWorkflow.execute() — auto mode (no targetPath)", () => {
     docuviaFactory.lock();
 
     await new AnalyzeWorkflow(tmpDir, createMockLogger()).execute();
-
-    expect(runFullIngestion).toHaveBeenCalledTimes(1);
-    expect(runDeltaIngestion).not.toHaveBeenCalled();
-  });
-
-  async function analyzeWithStoredAndActivePolicy(
-    storedPolicy: string,
-    activePolicy: string,
-  ): Promise<void> {
-    const projectId = 42;
-    const policyKey = `${CALLS_PROJECTION_CALLER_POLICY_META_KEY_PREFIX}${projectId}`;
-    const store = makeMockStore({
-      projects: {
-        getFirst: vi.fn().mockReturnValue({ id: projectId } as any),
-        insert: vi.fn(),
-        getOrInsert: vi.fn(),
-        count: vi.fn(),
-      },
-      graph: {
-        ...makeMockStore().graph,
-        count: vi.fn().mockReturnValue({ l2Nodes: 5, l3Nodes: 0 }),
-      },
-      meta: {
-        get: vi.fn().mockImplementation((key: string) => {
-          if (key === GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA)
-            return "same-sha";
-          return key === policyKey ? storedPolicy : undefined;
-        }),
-        set: vi.fn(),
-      },
-    });
-    registerDefaultPersistenceMocks(store);
-    docuviaFactory.register(TOKENS.GitProvider, () =>
-      makeMockGitProvider({
-        getHeadSha: vi.fn().mockResolvedValue("same-sha"),
-      }),
-    );
-    docuviaFactory.register(TOKENS.KnowledgeGitService, () =>
-      makeMockKnowledgeGit(),
-    );
-    docuviaFactory.lock();
-    vi.stubEnv(CALLS_PROJECTION_CALLER_POLICY_ENV, activePolicy);
-    try {
-      await new AnalyzeWorkflow(tmpDir, createMockLogger()).execute();
-    } finally {
-      vi.unstubAllEnvs();
-    }
-  }
-
-  it("[happy] keeps a graph persisted under the configured active exact policy instead of rebuilding to the default", async () => {
-    await analyzeWithStoredAndActivePolicy(
-      CallsProjectionCallerPolicies.EXACT_ENCLOSING_V2,
-      CallsProjectionCallerPolicies.EXACT_ENCLOSING_V2,
-    );
-
-    expect(runFullIngestion).not.toHaveBeenCalled();
-    expect(runDeltaIngestion).not.toHaveBeenCalled();
-  });
-
-  it("[state-diff] rebuilds a default-policy graph when the configured active policy is exact-enclosing-v2", async () => {
-    await analyzeWithStoredAndActivePolicy(
-      CallsProjectionCallerPolicies.SCOPE_RESOLVER_V1,
-      CallsProjectionCallerPolicies.EXACT_ENCLOSING_V2,
-    );
 
     expect(runFullIngestion).toHaveBeenCalledTimes(1);
     expect(runDeltaIngestion).not.toHaveBeenCalled();
@@ -1150,23 +1076,8 @@ describe("AnalyzeWorkflow.execute() — Tier B batch (escalateToLsp)", () => {
   });
 });
 
-describe("AnalyzeWorkflow.execute() — decision extraction (targetPath set)", () => {
+describe("AnalyzeWorkflow.execute() — which mode wins", () => {
   let tmpDir: string;
-  const llmOptions = {
-    llmBaseUrl: "http://localhost:9999",
-    llmApiKey: "test-key",
-    llmModel: "test-model",
-  };
-
-  function readAnalyzeLog(): Array<Record<string, unknown>> {
-    const logPath = path.join(tmpDir, ".docuvia", "logs", "analyze.log");
-    return fs
-      .readFileSync(logPath, "utf8")
-      .trim()
-      .split("\n")
-      .map((line) => JSON.parse(line));
-  }
-
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(
       path.join(os.tmpdir(), "docuvia-analyze-workflow-extraction-test-"),
@@ -1183,651 +1094,8 @@ describe("AnalyzeWorkflow.execute() — decision extraction (targetPath set)", (
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it("throws DocuviaError and logs analyze.focused.error when the target path does not exist", async () => {
-    docuviaFactory.lock();
-
-    await expect(
-      new AnalyzeWorkflow(tmpDir, createMockLogger(), {
-        targetPath: "does/not/exist.ts",
-        ...llmOptions,
-      }).execute(),
-    ).rejects.toThrow("Path does not exist: does/not/exist.ts");
-
-    const lines = readAnalyzeLog();
-    const errorLine = lines.find((l) => l.event === "analyze.focused.error");
-    expect(errorLine).toBeDefined();
-    expect(errorLine?.message).toBe("Path does not exist: does/not/exist.ts");
-  });
-
-  it("returns an empty decisionExtraction result and never resolves TOKENS.LlmClient when no eligible files are found", async () => {
-    fs.writeFileSync(path.join(tmpDir, "README.md"), "# no source files here");
-    // README.md is not a supported source extension, so nothing is collected.
-
-    const llmClientBuilderProvider = vi.fn(() => () => ({}) as ILlmClient);
-    docuviaFactory.register(TOKENS.LlmClient, llmClientBuilderProvider);
-    docuviaFactory.lock();
-
-    const result = await new AnalyzeWorkflow(tmpDir, createMockLogger(), {
-      targetPath: "README.md",
-      ...llmOptions,
-    }).execute();
-
-    expect(result).toEqual({
-      kind: "decisionExtraction",
-      targetPath: "README.md",
-      decisions: [],
-      persisted: 0,
-      deduped: 0,
-    });
-    expect(llmClientBuilderProvider).not.toHaveBeenCalled();
-  });
-
-  it("happy path: resolves TOKENS.LlmClient, calls chatCompletion with the verbatim system prompt + collected file content, and maps the JSON response", async () => {
-    fs.writeFileSync(
-      path.join(tmpDir, "sample.ts"),
-      "export const x = 1; // a decision-worthy comment\n",
-    );
-
-    const mockLlmClient: ILlmClient = {
-      initialize: vi.fn(),
-      chatCompletion: vi.fn().mockResolvedValue({
-        id: "chatcmpl-1",
-        model: "test-model",
-        choices: [
-          {
-            index: 0,
-            finishReason: "stop",
-            message: {
-              role: "assistant",
-              content: JSON.stringify([
-                {
-                  title: "Uses a const export",
-                  nodeType: "decision",
-                  content: "x is exported as a const.",
-                  confidence: 0.9,
-                },
-              ]),
-            },
-          },
-        ],
-      }),
-      streamChatCompletion: vi.fn(),
-      checkAvailability: vi.fn().mockResolvedValue({ available: true }),
-      checkBridgeReachability: vi.fn().mockResolvedValue({ available: true }),
-    };
-    docuviaFactory.register(TOKENS.LlmClient, () => () => mockLlmClient);
-    docuviaFactory.lock();
-
-    const result = await new AnalyzeWorkflow(tmpDir, createMockLogger(), {
-      targetPath: "sample.ts",
-      ...llmOptions,
-    }).execute();
-
-    expect(mockLlmClient.initialize).toHaveBeenCalledWith({
-      baseUrl: llmOptions.llmBaseUrl,
-      apiKey: llmOptions.llmApiKey,
-    });
-
-    expect(mockLlmClient.chatCompletion).toHaveBeenCalledTimes(1);
-    const request = vi.mocked(mockLlmClient.chatCompletion).mock.calls[0][0];
-    expect(request.model).toBe(llmOptions.llmModel);
-    expect(request.temperature).toBe(0.2);
-    expect(request.messages[0]).toEqual({
-      role: "system",
-      content: DECISION_EXTRACTION_SYSTEM_PROMPT,
-    });
-    expect(request.messages[1].role).toBe("user");
-    expect(request.messages[1].content).toContain("--- sample.ts ---");
-    expect(request.messages[1].content).toContain(
-      "export const x = 1; // a decision-worthy comment",
-    );
-
-    expect(result).toEqual({
-      kind: "decisionExtraction",
-      targetPath: "sample.ts",
-      decisions: [
-        {
-          title: "Uses a const export",
-          nodeType: "decision",
-          content: "x is exported as a const.",
-          confidence: 0.9,
-        },
-      ],
-      persisted: 0,
-      deduped: 0,
-    });
-
-    const lines = readAnalyzeLog();
-    expect(lines.some((l) => l.event === "analyze.focused.start")).toBe(true);
-    const summary = lines.find((l) => l.event === "analyze.focused.summary");
-    expect(summary?.decisionsCount).toBe(1);
-  });
-
-  it("strips a ```json ... ``` markdown fence before parsing (regression: live Mistral smoke test)", async () => {
+  it("dispatches to the agent-authored write path when agentAuthoredDecisions is set even though targetPath is also set (issue #42 -- the one dispatch-order regression that would silently break agent-authored mode)", async () => {
     fs.writeFileSync(path.join(tmpDir, "sample.ts"), "export const x = 1;\n");
-    // Real shape observed from a live Mistral (CLIProxyAPI-compatible) backend: the model wraps
-    // an otherwise well-formed JSON array response in a ```json fence even though the system
-    // prompt asks it not to.
-    registerLlmClientReturning(
-      "```json\n" +
-        JSON.stringify(
-          [
-            {
-              title: "process.exitCode used instead of process.exit()",
-              nodeType: "rule",
-              content:
-                "Both branches of analyzeCommand set process.exitCode = 1 rather than calling process.exit(1), avoiding a native crash while network handles are still closing.",
-              confidence: 0.95,
-            },
-            {
-              title: "LLM client resolved via TOKENS.LlmClient factory token",
-              nodeType: "decision",
-              content:
-                "The decision-extraction path resolves TOKENS.LlmClient from docuviaFactory rather than importing a concrete client directly, matching the SyncWorkflow pattern for TOKENS.RemoteSyncClient.",
-              confidence: 0.9,
-            },
-            {
-              title: "Non-JSON LLM output is reported as LLM_INVALID_RESPONSE",
-              nodeType: "context",
-              content:
-                "Any response body that fails JSON.parse or does not parse to an array is normalized into a single DocuviaError with code LLM_INVALID_RESPONSE.",
-              confidence: 0.85,
-            },
-          ],
-          null,
-          2,
-        ) +
-        "\n```",
-    );
-    docuviaFactory.lock();
-
-    const result = await new AnalyzeWorkflow(tmpDir, createMockLogger(), {
-      targetPath: "sample.ts",
-      ...llmOptions,
-    }).execute();
-
-    expect(result.kind).toBe("decisionExtraction");
-    expect(
-      (result as { decisions: Array<{ title: string }> }).decisions,
-    ).toHaveLength(3);
-    expect(
-      (result as { decisions: Array<{ title: string }> }).decisions[0].title,
-    ).toBe("process.exitCode used instead of process.exit()");
-  });
-
-  it("strips a bare ``` ... ``` markdown fence (no language tag) before parsing", async () => {
-    fs.writeFileSync(path.join(tmpDir, "sample.ts"), "export const x = 1;\n");
-    registerLlmClientReturning(
-      "```\n" +
-        JSON.stringify([
-          {
-            title: "Bare-fenced decision",
-            nodeType: "decision",
-            content: "Wrapped in a fence with no json language tag.",
-            confidence: 0.7,
-          },
-        ]) +
-        "\n```",
-    );
-    docuviaFactory.lock();
-
-    const result = await new AnalyzeWorkflow(tmpDir, createMockLogger(), {
-      targetPath: "sample.ts",
-      ...llmOptions,
-    }).execute();
-
-    expect(result).toEqual({
-      kind: "decisionExtraction",
-      targetPath: "sample.ts",
-      decisions: [
-        {
-          title: "Bare-fenced decision",
-          nodeType: "decision",
-          content: "Wrapped in a fence with no json language tag.",
-          confidence: 0.7,
-        },
-      ],
-      persisted: 0,
-      deduped: 0,
-    });
-  });
-
-  it("still throws LLM_INVALID_RESPONSE when fenced content isn't valid JSON (fence-stripping must not swallow real parse errors)", async () => {
-    fs.writeFileSync(path.join(tmpDir, "sample.ts"), "export const x = 1;\n");
-    registerLlmClientReturning(
-      "```json\nthis is not json even after stripping\n```",
-    );
-    docuviaFactory.lock();
-
-    let caught: unknown;
-    try {
-      await new AnalyzeWorkflow(tmpDir, createMockLogger(), {
-        targetPath: "sample.ts",
-        ...llmOptions,
-      }).execute();
-    } catch (err) {
-      caught = err;
-    }
-
-    expect(caught).toBeInstanceOf(DocuviaError);
-    expect((caught as DocuviaError).code).toBe("LLM_INVALID_RESPONSE");
-  });
-
-  function registerLlmClientReturning(content: string | null) {
-    const mockLlmClient: ILlmClient = {
-      initialize: vi.fn(),
-      chatCompletion: vi.fn().mockResolvedValue({
-        id: "chatcmpl-1",
-        model: "test-model",
-        choices: [
-          {
-            index: 0,
-            finishReason: "stop",
-            message: { role: "assistant", content },
-          },
-        ],
-      }),
-      streamChatCompletion: vi.fn(),
-      checkAvailability: vi.fn().mockResolvedValue({ available: true }),
-      checkBridgeReachability: vi.fn().mockResolvedValue({ available: true }),
-    };
-    docuviaFactory.register(TOKENS.LlmClient, () => () => mockLlmClient);
-  }
-
-  it("throws DocuviaError with code LLM_INVALID_RESPONSE and logs analyze.focused.error on non-JSON response content", async () => {
-    fs.writeFileSync(path.join(tmpDir, "sample.ts"), "export const x = 1;\n");
-    registerLlmClientReturning("this is not json");
-    docuviaFactory.lock();
-
-    let caught: unknown;
-    try {
-      await new AnalyzeWorkflow(tmpDir, createMockLogger(), {
-        targetPath: "sample.ts",
-        ...llmOptions,
-      }).execute();
-    } catch (err) {
-      caught = err;
-    }
-
-    expect(caught).toBeInstanceOf(DocuviaError);
-    expect((caught as DocuviaError).code).toBe("LLM_INVALID_RESPONSE");
-
-    const lines = readAnalyzeLog();
-    expect(lines.some((l) => l.event === "analyze.focused.error")).toBe(true);
-  });
-
-  it("§7d watchlist (T10): logs analyze.focused.error and rethrows when the chatCompletion call itself rejects (network/HTTP-level failure, not a parse failure)", async () => {
-    fs.writeFileSync(path.join(tmpDir, "sample.ts"), "export const x = 1;\n");
-    const mockLlmClient: ILlmClient = {
-      initialize: vi.fn(),
-      chatCompletion: vi
-        .fn()
-        .mockRejectedValue(
-          new DocuviaError(
-            ErrorCodes.LLM_CHAT_COMPLETION_FAILED,
-            "connection refused",
-          ),
-        ),
-      streamChatCompletion: vi.fn(),
-      checkAvailability: vi.fn().mockResolvedValue({ available: true }),
-      checkBridgeReachability: vi.fn().mockResolvedValue({ available: true }),
-    };
-    docuviaFactory.register(TOKENS.LlmClient, () => () => mockLlmClient);
-    docuviaFactory.lock();
-
-    let caught: unknown;
-    try {
-      await new AnalyzeWorkflow(tmpDir, createMockLogger(), {
-        targetPath: "sample.ts",
-        ...llmOptions,
-      }).execute();
-    } catch (err) {
-      caught = err;
-    }
-
-    expect(caught).toBeInstanceOf(DocuviaError);
-    expect((caught as DocuviaError).code).toBe("LLM_CHAT_COMPLETION_FAILED");
-
-    const lines = readAnalyzeLog();
-    const errorLine = lines.find((l) => l.event === "analyze.focused.error");
-    expect(errorLine).toBeDefined();
-    expect(errorLine!.message).toBe("connection refused");
-  });
-
-  it("throws DocuviaError with code LLM_INVALID_RESPONSE when the response content is null", async () => {
-    fs.writeFileSync(path.join(tmpDir, "sample.ts"), "export const x = 1;\n");
-    registerLlmClientReturning(null);
-    docuviaFactory.lock();
-
-    let caught: unknown;
-    try {
-      await new AnalyzeWorkflow(tmpDir, createMockLogger(), {
-        targetPath: "sample.ts",
-        ...llmOptions,
-      }).execute();
-    } catch (err) {
-      caught = err;
-    }
-
-    expect(caught).toBeInstanceOf(DocuviaError);
-    expect((caught as DocuviaError).code).toBe("LLM_INVALID_RESPONSE");
-  });
-
-  it("throws DocuviaError with code LLM_INVALID_RESPONSE when the parsed JSON is not an array", async () => {
-    fs.writeFileSync(path.join(tmpDir, "sample.ts"), "export const x = 1;\n");
-    registerLlmClientReturning(JSON.stringify({}));
-    docuviaFactory.lock();
-
-    let caught: unknown;
-    try {
-      await new AnalyzeWorkflow(tmpDir, createMockLogger(), {
-        targetPath: "sample.ts",
-        ...llmOptions,
-      }).execute();
-    } catch (err) {
-      caught = err;
-    }
-
-    expect(caught).toBeInstanceOf(DocuviaError);
-    expect((caught as DocuviaError).code).toBe("LLM_INVALID_RESPONSE");
-  });
-
-  it("defensively coerces missing/wrong-typed fields in the LLM response", async () => {
-    fs.writeFileSync(path.join(tmpDir, "sample.ts"), "export const x = 1;\n");
-    registerLlmClientReturning(
-      JSON.stringify([
-        { title: null, nodeType: "not-a-real-type", confidence: "high" },
-      ]),
-    );
-    docuviaFactory.lock();
-
-    const result = await new AnalyzeWorkflow(tmpDir, createMockLogger(), {
-      targetPath: "sample.ts",
-      ...llmOptions,
-    }).execute();
-
-    expect(result).toEqual({
-      kind: "decisionExtraction",
-      targetPath: "sample.ts",
-      decisions: [
-        { title: "", nodeType: "context", content: "", confidence: 0 },
-      ],
-      persisted: 0,
-      deduped: 0,
-    });
-  });
-
-  it("logs a logger.warn referencing dropped files when the file-count cap is exceeded", async () => {
-    for (let i = 0; i < MAX_ANALYZE_FILES + 1; i++) {
-      fs.writeFileSync(path.join(tmpDir, `file-${i}.ts`), `// file ${i}\n`);
-    }
-    registerLlmClientReturning(JSON.stringify([]));
-    docuviaFactory.lock();
-
-    const logger = createMockLogger();
-    await new AnalyzeWorkflow(tmpDir, logger, {
-      targetPath: ".",
-      ...llmOptions,
-    }).execute();
-
-    const warnEvent = logger.events.find(
-      (e) =>
-        e.level === "warn" &&
-        Array.isArray(
-          (e.context as { droppedFiles?: string[] })?.droppedFiles,
-        ) &&
-        (e.context as { droppedFiles: string[] }).droppedFiles.length === 1,
-    );
-    expect(warnEvent).toBeDefined();
-  });
-
-  describe("L3 persistence (phase1-decision-integration.md §3)", () => {
-    it("persists each decision through store.l3.upsertDecision with full provenance when the target path resolves an exact node_key match", async () => {
-      fs.writeFileSync(path.join(tmpDir, "sample.ts"), "export const x = 1;\n");
-      registerLlmClientReturning(
-        JSON.stringify([
-          {
-            title: "Uses a const export",
-            nodeType: "decision",
-            content: "x is exported as a const.",
-            confidence: 0.9,
-          },
-        ]),
-      );
-      const store = makeMockStore({
-        projects: {
-          getFirst: vi.fn().mockReturnValue({
-            id: 7,
-            name: "demo",
-            repo_url: "file:///demo",
-            description: null,
-            status: "active",
-            vcs_type: "git",
-            svn_url: null,
-            last_git_ingested_at: null,
-            last_svn_revision: null,
-            last_ast_ingested_at: null,
-            owner_id: 1,
-            created_at: "2026-01-01T00:00:00.000Z",
-            updated_at: "2026-01-01T00:00:00.000Z",
-          }),
-          insert: vi.fn(),
-          getOrInsert: vi.fn(),
-          count: vi.fn(),
-        },
-      });
-      (
-        store.graph.findNodeIdByNodeKey as ReturnType<typeof vi.fn>
-      ).mockImplementation((nodeKey: string) =>
-        nodeKey === "sample.ts" ? 42 : undefined,
-      );
-      registerDefaultPersistenceMocks(store);
-      docuviaFactory.lock();
-
-      const result = await new AnalyzeWorkflow(tmpDir, createMockLogger(), {
-        targetPath: "sample.ts",
-        ...llmOptions,
-      }).execute();
-
-      expect(store.l3.upsertDecision).toHaveBeenCalledTimes(1);
-      expect(store.l3.upsertDecision).toHaveBeenCalledWith({
-        projectId: 7,
-        l2NodeId: 42,
-        title: "Uses a const export",
-        content: "x is exported as a const.",
-        nodeType: "decision",
-        confidence: 0.9,
-        commitSha: "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
-        extractionModel: llmOptions.llmModel,
-        sourceFiles: ["sample.ts"],
-        source: "analyze",
-      });
-      expect(result).toMatchObject({ persisted: 1, deduped: 0 });
-      expect(store.close).toHaveBeenCalled();
-
-      const lines = readAnalyzeLog();
-      const persistedLine = lines.find(
-        (l) => l.event === "analyze.focused.persisted",
-      );
-      expect(persistedLine).toMatchObject({ persisted: 1, deduped: 0 });
-    });
-
-    it("counts persisted vs deduped independently based on each upsertDecision() call's return value", async () => {
-      fs.writeFileSync(path.join(tmpDir, "sample.ts"), "export const x = 1;\n");
-      registerLlmClientReturning(
-        JSON.stringify([
-          {
-            title: "Decision A",
-            nodeType: "decision",
-            content: "content A",
-            confidence: 0.9,
-          },
-          {
-            title: "Decision B",
-            nodeType: "decision",
-            content: "content B",
-            confidence: 0.8,
-          },
-        ]),
-      );
-      const store = makeMockStore({
-        projects: {
-          getFirst: vi.fn().mockReturnValue({ id: 1 } as any),
-          insert: vi.fn(),
-          getOrInsert: vi.fn(),
-          count: vi.fn(),
-        },
-      });
-      (
-        store.graph.findNodeIdByNodeKey as ReturnType<typeof vi.fn>
-      ).mockReturnValue(1);
-      (store.l3.upsertDecision as ReturnType<typeof vi.fn>)
-        .mockReturnValueOnce({ id: 1, deduped: false })
-        .mockReturnValueOnce({ id: 2, deduped: true });
-      registerDefaultPersistenceMocks(store);
-      docuviaFactory.lock();
-
-      const result = await new AnalyzeWorkflow(tmpDir, createMockLogger(), {
-        targetPath: "sample.ts",
-        ...llmOptions,
-      }).execute();
-
-      expect(result).toMatchObject({ persisted: 1, deduped: 1 });
-    });
-
-    it("warns and persists nothing (but still returns decisions) when the graph has no project row yet", async () => {
-      fs.writeFileSync(path.join(tmpDir, "sample.ts"), "export const x = 1;\n");
-      registerLlmClientReturning(
-        JSON.stringify([
-          {
-            title: "Some decision",
-            nodeType: "decision",
-            content: "content",
-            confidence: 0.9,
-          },
-        ]),
-      );
-      // Default beforeEach store already has getFirst() -> undefined.
-      docuviaFactory.lock();
-
-      const logger = createMockLogger();
-      const result = await new AnalyzeWorkflow(tmpDir, logger, {
-        targetPath: "sample.ts",
-        ...llmOptions,
-      }).execute();
-
-      expect(result).toMatchObject({ persisted: 0, deduped: 0 });
-      expect(
-        result.kind === "decisionExtraction" && result.decisions,
-      ).toHaveLength(1);
-      expect(
-        logger.events.some(
-          (e) =>
-            e.level === "warn" &&
-            e.message === ANALYZE_MESSAGES.NO_GRAPH_TO_ATTACH,
-        ),
-      ).toBe(true);
-
-      const lines = readAnalyzeLog();
-      expect(
-        lines.some((l) => l.event === "analyze.focused.persist_skipped"),
-      ).toBe(true);
-      expect(lines.some((l) => l.event === "analyze.focused.persisted")).toBe(
-        false,
-      );
-    });
-
-    it("warns and persists nothing (exits without throwing) when the local database doesn't exist yet", async () => {
-      fs.writeFileSync(path.join(tmpDir, "sample.ts"), "export const x = 1;\n");
-      registerLlmClientReturning(
-        JSON.stringify([
-          {
-            title: "Some decision",
-            nodeType: "decision",
-            content: "content",
-            confidence: 0.9,
-          },
-        ]),
-      );
-      docuviaFactory.register(TOKENS.GraphStoreOpener, () =>
-        vi
-          .fn()
-          .mockRejectedValue(
-            new DocuviaError("DB_OPEN_FAILED", "Failed to open database"),
-          ),
-      );
-      docuviaFactory.register(TOKENS.GitProvider, () => makeMockGitProvider());
-      docuviaFactory.lock();
-
-      const logger = createMockLogger();
-      const result = await new AnalyzeWorkflow(tmpDir, logger, {
-        targetPath: "sample.ts",
-        ...llmOptions,
-      }).execute();
-
-      expect(result).toMatchObject({ persisted: 0, deduped: 0 });
-      expect(
-        logger.events.some(
-          (e) =>
-            e.level === "warn" &&
-            e.message === ANALYZE_MESSAGES.NO_GRAPH_TO_ATTACH,
-        ),
-      ).toBe(true);
-    });
-
-    it("resolves the anchor via the first collected source file's L2 node for a directory target with no exact node_key match", async () => {
-      fs.mkdirSync(path.join(tmpDir, "src"));
-      fs.writeFileSync(
-        path.join(tmpDir, "src", "a.ts"),
-        "export const a = 1;\n",
-      );
-      fs.writeFileSync(
-        path.join(tmpDir, "src", "b.ts"),
-        "export const b = 1;\n",
-      );
-      registerLlmClientReturning(
-        JSON.stringify([
-          {
-            title: "Directory-level decision",
-            nodeType: "decision",
-            content: "content",
-            confidence: 0.9,
-          },
-        ]),
-      );
-      const store = makeMockStore({
-        projects: {
-          getFirst: vi.fn().mockReturnValue({ id: 1 } as any),
-          insert: vi.fn(),
-          getOrInsert: vi.fn(),
-          count: vi.fn(),
-        },
-      });
-      // No exact match on the directory itself ("src"); only the second file resolves.
-      (
-        store.graph.findNodeIdByNodeKey as ReturnType<typeof vi.fn>
-      ).mockImplementation((nodeKey: string) =>
-        nodeKey === "src/b.ts" ? 99 : undefined,
-      );
-      registerDefaultPersistenceMocks(store);
-      docuviaFactory.lock();
-
-      const result = await new AnalyzeWorkflow(tmpDir, createMockLogger(), {
-        targetPath: "src",
-        ...llmOptions,
-      }).execute();
-
-      expect(store.l3.upsertDecision).toHaveBeenCalledWith(
-        expect.objectContaining({ l2NodeId: 99 }),
-      );
-      expect(result).toMatchObject({ persisted: 1, deduped: 0 });
-    });
-  });
-
-  it("dispatches to the agent-authored write path (not the LLM path) when agentAuthoredDecisions is set even though targetPath is also set (issue #42 -- the one dispatch-order regression that would silently break agent-authored mode)", async () => {
-    fs.writeFileSync(path.join(tmpDir, "sample.ts"), "export const x = 1;\n");
-    const llmClientBuilderProvider = vi.fn(() => () => ({}) as ILlmClient);
-    docuviaFactory.register(TOKENS.LlmClient, llmClientBuilderProvider);
     docuviaFactory.lock();
 
     const agentAuthoredDecisions = [
@@ -1844,7 +1112,6 @@ describe("AnalyzeWorkflow.execute() — decision extraction (targetPath set)", (
       agentAuthoredDecisions,
     }).execute();
 
-    expect(llmClientBuilderProvider).not.toHaveBeenCalled();
     expect(result).toMatchObject({
       kind: "decisionExtraction",
       targetPath: "sample.ts",
@@ -1856,7 +1123,7 @@ describe("AnalyzeWorkflow.execute() — decision extraction (targetPath set)", (
     // commit-l3-write disabled -> runFlushStagedL3's own fast, no-docuviaFactory-touch no-op path
     // -- isolates the dispatch decision under test the same way the agent-authored test above
     // isolates its own dispatch decision (a full flush's heavier implementation is covered by
-    // run-flush-staged-l3.unit.test.ts). Deliberately registers nothing but TOKENS.LlmClient: if
+    // run-flush-staged-l3.unit.test.ts). Deliberately registers nothing: if
     // execute() ever dispatched to the wrong branch instead (targetPath/agentAuthoredDecisions or
     // escalateToLsp, both set below purely to prove dispatch order -- never true together in a
     // real invocation), that branch would try to resolve an unregistered token and throw loudly,
@@ -1867,8 +1134,6 @@ describe("AnalyzeWorkflow.execute() — decision extraction (targetPath set)", (
       path.join(dir, "hooks-config.json"),
       JSON.stringify({ "commit-l3-write": false }),
     );
-    const llmClientBuilderProvider = vi.fn(() => () => ({}) as ILlmClient);
-    docuviaFactory.register(TOKENS.LlmClient, llmClientBuilderProvider);
     docuviaFactory.lock();
 
     const result = await new AnalyzeWorkflow(tmpDir, createMockLogger(), {
@@ -1885,37 +1150,9 @@ describe("AnalyzeWorkflow.execute() — decision extraction (targetPath set)", (
       escalateToLsp: true,
     }).execute();
 
-    expect(llmClientBuilderProvider).not.toHaveBeenCalled();
     expect(result).toMatchObject({
       kind: "flushStagedL3",
       skippedDisabled: true,
     });
-  });
-});
-
-describe("stripMarkdownCodeFence()", () => {
-  it("strips a ```json ... ``` fence and trims surrounding whitespace", () => {
-    const input = "  \n```json\n[1,2,3]\n```\n  ";
-    expect(stripMarkdownCodeFence(input)).toBe("[1,2,3]");
-  });
-
-  it("strips a bare ``` ... ``` fence with no language tag", () => {
-    const input = "```\n[1,2,3]\n```";
-    expect(stripMarkdownCodeFence(input)).toBe("[1,2,3]");
-  });
-
-  it("returns unfenced content unchanged", () => {
-    const input = "[1,2,3]";
-    expect(stripMarkdownCodeFence(input)).toBe(input);
-  });
-
-  it("returns content unchanged when only the start looks fenced but the end does not", () => {
-    const input = "```json\n[1,2,3]";
-    expect(stripMarkdownCodeFence(input)).toBe(input);
-  });
-
-  it("leaves multi-line, still-invalid-JSON fenced content stripped-but-unparsed (caller's JSON.parse must still fail)", () => {
-    const input = "```json\nnot json\n```";
-    expect(stripMarkdownCodeFence(input)).toBe("not json");
   });
 });

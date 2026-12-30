@@ -75,7 +75,6 @@ export async function statusCommand(
           UI_MESSAGES.STATUS_METRIC_TIER_B_COVERAGE,
           `${status.tierBFilesProcessed} / ${status.tierBFilesTotal} (${tierBCoveragePct}%)`,
         ],
-        [UI_MESSAGES.STATUS_METRIC_TIER_C_QUEUE, String(status.tierCQueued)],
         [
           UI_MESSAGES.STATUS_METRIC_GRAPH_FRESHNESS,
           status.graphFreshness === "fresh"

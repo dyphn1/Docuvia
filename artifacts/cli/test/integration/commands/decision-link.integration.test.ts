@@ -48,7 +48,7 @@ describe("a decision stays linked to its file (#620)", () => {
     await sandbox.runGit(["commit", "-qam", "edit", "--no-verify"]);
   }
   const doctor = () =>
-    sandbox.runCli(["doctor", "--skip-lsp", "--skip-llm"], { reject: false });
+    sandbox.runCli(["doctor", "--skip-lsp"], { reject: false });
 
   beforeEach(async () => {
     sandbox = new TestSandbox();

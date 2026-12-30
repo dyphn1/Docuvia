@@ -1,4 +1,5 @@
 import { Worker } from "worker_threads";
+import { existsSync, rmSync } from "fs";
 import * as path from "path";
 import { fileURLToPath } from "url";
 import crypto from "node:crypto";
@@ -267,8 +268,14 @@ export class AstWorkerPool implements IASTWorkerPool {
     this.wPath = path.resolve(__dirname, "./ast-worker.js");
     const sourcePath = path.resolve(__dirname, "./ast-worker.ts");
 
-    if (needsDevWorkerCompile(sourcePath, this.wPath)) {
-      await compileWorkerForDevMode(sourcePath, this.wPath);
+    if (existsSync(sourcePath)) {
+      // Under its own name: the tests import "./ast-worker.js" and mean the source, and got the
+      // bundle of the version before. Bundles from then are still in some folders.
+      rmSync(this.wPath, { force: true });
+      this.wPath = path.resolve(__dirname, "./ast-worker.dev.js");
+      if (needsDevWorkerCompile(sourcePath, this.wPath)) {
+        await compileWorkerForDevMode(sourcePath, this.wPath);
+      }
     }
 
     // Either dist/'s own pre-built worker, or the one compileWorkerForDevMode() just produced —

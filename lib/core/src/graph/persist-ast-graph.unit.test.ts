@@ -594,6 +594,49 @@ describe("GraphPersisterService.persist()", () => {
     expect(second.callResolution!.total).toBe(first.callResolution!.total);
   });
 
+  it("[happy] #711 resolves declared package names, all platforms and dot imports", async () => {
+    fs.writeFileSync(path.join(tmpDir, "go.mod"), "module x\n");
+    const files = {
+      "p/v2/linux.go": "package custompkg\nfunc F() {}",
+      "p/v2/windows.go": "package custompkg\nfunc F() {}",
+      "dotpkg/f.go": "package dotpkg\nfunc G() {}",
+      "main.go":
+        'package main\nimport "x/p/v2"\nimport . "x/dotpkg"\nfunc Run() { custompkg.F(); G() }',
+    };
+    const parsedResults = [];
+    for (const [file, code] of Object.entries(files)) {
+      const disk = path.join(tmpDir, file);
+      fs.mkdirSync(path.dirname(disk), { recursive: true });
+      fs.writeFileSync(disk, code);
+      const response = await buildParseResponse({
+        taskId: file,
+        filePath: file,
+        code,
+        language: "go",
+      });
+      parsedResults.push({ file, hash: file, data: response.data! });
+    }
+    await persister.persist({
+      store,
+      workspaceRoot: tmpDir,
+      projectId,
+      parsedResults,
+      tags: [],
+    });
+    const id = store.graph.findNodeIdByName("main.go", "Run")!;
+    const targets = store.graph
+      .getOutgoingRelations(id)
+      .filter((row) => row.linkType === "calls")
+      .map((row) => row.id);
+    expect(targets).toEqual(
+      expect.arrayContaining([
+        store.graph.findNodeIdByName("p/v2/linux.go", "F"),
+        store.graph.findNodeIdByName("p/v2/windows.go", "F"),
+        store.graph.findNodeIdByName("dotpkg/f.go", "G"),
+      ]),
+    );
+  });
+
   it("resolves a same-package, no-import Go cross-file call into a persisted 'calls' link (roadmap item 19, fixed)", async () => {
     const fooResponse = await buildParseResponse({
       taskId: "go-a",

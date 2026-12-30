@@ -1170,6 +1170,32 @@ export class GraphPersisterService implements IGraphPersister {
     );
   }
 
+  private callTargets(
+    resolver: ScopeResolver,
+    sourceFile: string,
+    targetFunctionOrClass: string,
+    linkType: string,
+    memberCall?: MemberCall,
+  ) {
+    return linkType === LinkTypes.CALLS &&
+      sourceFile.endsWith(GO_FILE_EXTENSION)
+      ? resolver.resolveGoCalls(
+          sourceFile,
+          memberCall?.receiverText ?? "",
+          memberCall?.calleeName ?? targetFunctionOrClass,
+          memberCall?.receiverType,
+          true,
+        )
+      : [
+          this.resolveCallTarget(
+            resolver,
+            sourceFile,
+            targetFunctionOrClass,
+            memberCall,
+          ),
+        ];
+  }
+
   /** Member/this-shaped calls resolve through `resolveMemberCall` (receiver-aware); every other
    *  shape takes the classic bare-name `resolveCall`. Returns null when neither matches --
    *  still an unresolved site, never a guess.
@@ -1309,31 +1335,34 @@ export class GraphPersisterService implements IGraphPersister {
       if (callCounters) callCounters.unresolvable++;
       return;
     }
-    const resolved = this.resolveCallTarget(
+    const targets = this.callTargets(
       resolver,
       sourceFile,
       targetFunctionOrClass,
+      linkType,
       memberCall,
     );
-    const outcome = this.insertResolvedLink(
-      store,
-      resolved,
-      targetFunctionOrClass,
-      useNameFallback,
-      sourceSymbols,
-      sourceSymbolName,
-      sourceFileId,
-      fileIdMap,
-      symbolIdMap,
-      linkType,
-      sourceNodeIdOverride,
+    const outcomes = targets.map((resolved) =>
+      this.insertResolvedLink(
+        store,
+        resolved,
+        targetFunctionOrClass,
+        useNameFallback,
+        sourceSymbols,
+        sourceSymbolName,
+        sourceFileId,
+        fileIdMap,
+        symbolIdMap,
+        linkType,
+        sourceNodeIdOverride,
+      ),
     );
     if (!callCounters) return;
-    if (outcome === "linked") {
+    if (outcomes.includes("linked")) {
       callCounters.resolved++;
       return;
     }
-    if (outcome === "self-discarded") {
+    if (outcomes.includes("self-discarded")) {
       callCounters.selfDiscarded++;
       return;
     }
@@ -1480,6 +1509,7 @@ export class GraphPersisterService implements IGraphPersister {
 }
 
 /** Languages whose imports lead to a file, so that an import from outside is known as one. */
+const GO_FILE_EXTENSION = ".go";
 const IMPORTS_NAME_A_FILE = /\.(?:[cm]?[jt]sx?|pyi?)$/;
 
 /** Whether a base type that no import led to may be looked for by its name. Not when it comes

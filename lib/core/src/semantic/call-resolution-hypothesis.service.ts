@@ -145,6 +145,19 @@ function once<T>(compute: () => T): () => T {
   return () => (result ??= { value: compute() }).value;
 }
 
+function exceedsGlobalLimit(
+  workspace: IndexedWorkspace,
+  request: CallResolutionHypothesisRequest,
+  limit: number,
+  local: boolean,
+) {
+  return (
+    local ||
+    (workspace.proofCandidateCounts?.get(request.callSite.calleeName) ?? 0) >
+      limit
+  );
+}
+
 function strictProofForCandidates(
   request: CallResolutionHypothesisRequest,
   workspace: IndexedWorkspace,
@@ -427,9 +440,16 @@ export class CallResolutionHypothesisService implements ICallResolutionHypothesi
       receiverTypeName,
       captureCandidateStageTrace,
     );
-    const { proposals, truncated } = boundProposals(
+    const { proposals, truncated: localTruncation } = boundProposals(
       filtered.candidates,
       this.options,
+    );
+    // A partial index can omit same-named fields, even when the target function is unique.
+    const truncated = exceedsGlobalLimit(
+      workspace,
+      request,
+      this.options.maxCandidates,
+      localTruncation,
     );
     const strictProof = strictProofForCandidates(
       request,

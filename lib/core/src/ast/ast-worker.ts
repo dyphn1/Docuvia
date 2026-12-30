@@ -669,6 +669,29 @@ function directVariableExportDescriptors(
  * the original inline behavior of recording a `providerQueryFailed` decision instead of throwing
  * when any one extractor misbehaves.
  */
+const GO_IMPORT_SPEC = "import_spec";
+const GO_BLANK_IMPORT = "_";
+const GO_PACKAGE_IMPORT = "*";
+
+/** Keep the distinction between an alias, a dot and a name supplied by the package. */
+function goImports(nodes: readonly Node[]): ImportDescriptor[] {
+  const imports: ImportDescriptor[] = [];
+  for (const node of nodes) {
+    for (const spec of node.descendantsOfType(GO_IMPORT_SPEC)) {
+      if (!spec) continue;
+      const localName = spec.childForFieldName("name")?.text ?? "";
+      const path = spec.childForFieldName("path");
+      if (!path || localName === GO_BLANK_IMPORT) continue;
+      imports.push({
+        localName,
+        originalName: GO_PACKAGE_IMPORT,
+        modulePath: path.text.slice(1, -1),
+      });
+    }
+  }
+  return imports;
+}
+
 function extractAstData(
   tree: Tree | null,
   provider: LanguageProvider,
@@ -706,7 +729,11 @@ function extractAstData(
       );
 
       const importNodes = provider.extractImports(tree.rootNode);
-      imports.push(...parseImportDescriptors(importNodes));
+      imports.push(
+        ...(language === SUPPORTED_LANGUAGES.GO
+          ? goImports(importNodes)
+          : parseImportDescriptors(importNodes)),
+      );
 
       collectVariableNodes(tree, provider, variables);
 

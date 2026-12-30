@@ -4,8 +4,8 @@ export const INIT_MESSAGES = {
     "Could not write .docuvia/.gitignore. Add .docuvia/ to your ignore file, or git may commit the local database.",
   INITIALIZING: (root: string) => `Initializing project in ${root}...`,
   INSTALLING_HOOK: "Installing post-commit and post-merge hooks...",
-  UNTRACKED_HOOKS: (files: string[]) =>
-    `Git does not track these hooks: ${files.join(", ")}. Commit them so that they also run in other worktrees, and in clones where docuvia init has run. For Windows, also add "${files[0].slice(0, files[0].lastIndexOf("/"))}/* text eol=lf" to .gitattributes; Git may otherwise write line endings there that sh cannot run.`,
+  UNTRACKED_HOOKS: (files: readonly string[]) =>
+    `\nGit does not track these hooks: ${files.join(", ")}. Commit them so that they also run in other worktrees, and in clones where docuvia init has run. For Windows, also add "${files[0].slice(0, files[0].lastIndexOf("/"))}/* text eol=lf" to .gitattributes; Git may otherwise write line endings there that sh cannot run.`,
   INSTALLING_PRE_PUSH_HOOK: "Installing pre-push hook...",
   SCANNING_WORKSPACE: "Scanning workspace files...",
   PARSING_AST: "Parsing source files via AST...",

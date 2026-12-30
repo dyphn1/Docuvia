@@ -12,6 +12,7 @@ import {
   resolveDirectConfiguredImportPath,
   resolveDirectRelativeImportPath,
   type IndexedWorkspace,
+  hasUniqueNamedImportCandidate,
   hasOneIndexedCallSite,
   workspaceFilePaths,
 } from "./call-resolution-hypothesis-index.js";
@@ -227,19 +228,7 @@ function uniqueFinalCandidate(
 ): boolean {
   const name = declaration.name;
   if (!name) return false;
-  const matches = (workspace.candidatesByMember.get(name) ?? []).filter(
-    (candidate) =>
-      candidate.owner.kind === "program" &&
-      candidate.declarations.some(
-        (candidateDeclaration) => candidateDeclaration.name === name,
-      ),
-  );
-  return (
-    matches.length === 1 &&
-    matches[0]?.filePath === filePath &&
-    matches[0]?.targetKey === targetKey &&
-    matches[0]?.inventoryComplete === true
-  );
+  return hasUniqueNamedImportCandidate(workspace, name, filePath, targetKey);
 }
 
 function reexportByName<K extends "named" | "local" | "namespace">(

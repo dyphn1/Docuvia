@@ -7,9 +7,6 @@ import {
   type MemoryKey,
   type EdgeResolutionProviderConfig,
   type EdgeResolutionAvailability,
-  type CallResolutionQuarantineClearEvidenceInput,
-  type CallResolutionQuarantineListResult,
-  type CallSiteRuleQuarantineClearResult,
 } from "@workspace/contracts";
 import { DOCUVIA_API_MESSAGES } from "./constants/docuvia-api-messages.js";
 import { InitWorkflow } from "./workflows/init/init-workflow.js";
@@ -18,8 +15,6 @@ import { CleanWorkflow } from "./workflows/clean/clean-workflow.js";
 import type { CleanResult } from "./workflows/clean/clean-result.js";
 import { StatusWorkflow } from "./workflows/status/status-workflow.js";
 import type { StatusResult } from "./workflows/status/status-result.js";
-import { SyncWorkflow } from "./workflows/sync/sync-workflow.js";
-import type { SyncResult } from "./workflows/sync/sync-result.js";
 import { AnalyzeWorkflow } from "./workflows/analyze/analyze-workflow.js";
 import type {
   AnalyzeResult,
@@ -63,7 +58,6 @@ import {
   type DocumentConflict,
 } from "./workflows/doctor/document-conflicts.js";
 import { resolveExistingPathWithinWorkspace } from "./utils/is-path-within-workspace.js";
-import { CallResolutionQuarantineWorkflow } from "./workflows/analyze/call-resolution-quarantine-workflow.js";
 
 function requireMemory<T>(scopeId: string, key: MemoryKey): T {
   const value = docuviaMemory.get<T>(scopeId, key);
@@ -147,68 +141,7 @@ export const docuviaApi = {
     });
   },
 
-  async listCallResolutionQuarantines(
-    scopeId: string,
-    logger: ILogger,
-  ): Promise<CallResolutionQuarantineListResult> {
-    const workspaceRoot = requireMemory<string>(
-      scopeId,
-      MemoryKeys.WORKSPACE_ROOT,
-    );
-    return new CallResolutionQuarantineWorkflow().list(workspaceRoot, logger);
-  },
-
-  async clearCallResolutionQuarantine(
-    scopeId: string,
-    logger: ILogger,
-    ruleSignature: string,
-    evidence: CallResolutionQuarantineClearEvidenceInput,
-  ): Promise<CallSiteRuleQuarantineClearResult> {
-    const workspaceRoot = requireMemory<string>(
-      scopeId,
-      MemoryKeys.WORKSPACE_ROOT,
-    );
-    return new CallResolutionQuarantineWorkflow().clear(
-      workspaceRoot,
-      logger,
-      ruleSignature,
-      evidence,
-    );
-  },
-
-  /**
-   * `pat` is passed explicitly rather than via `docuviaMemory` (issue #253): the token is a
-   * secret, so it never enters the shared UUID-scoped config store (where it would sit exposed to
-   * memory dumps / accidental logging for the whole run). The Presentation layer reads it from the
-   * environment and hands it straight across this call boundary.
-   */
-  async sync(
-    scopeId: string,
-    logger: ILogger,
-    pat: string,
-  ): Promise<SyncResult> {
-    const workspaceRoot = requireMemory<string>(
-      scopeId,
-      MemoryKeys.WORKSPACE_ROOT,
-    );
-    const apiUrl = requireMemory<string>(scopeId, MemoryKeys.API_URL);
-    const projectId = requireMemory<string>(scopeId, MemoryKeys.PROJECT_ID);
-    const commitSha = docuviaMemory.get<string>(scopeId, MemoryKeys.COMMIT_SHA);
-    return new SyncWorkflow(workspaceRoot, logger, apiUrl, pat).execute({
-      projectId,
-      commitSha,
-    });
-  },
-
-  /** `llmApiKey` is passed explicitly rather than via `docuviaMemory` (issue #109): the key is a
-   *  secret, so it never enters the shared UUID-scoped config store (where it would sit exposed to
-   *  memory dumps / accidental logging for the whole run). The Presentation layer reads it from the
-   *  environment and hands it straight across this call boundary. */
-  async analyze(
-    scopeId: string,
-    logger: ILogger,
-    llmApiKey?: string,
-  ): Promise<AnalyzeResult> {
+  async analyze(scopeId: string, logger: ILogger): Promise<AnalyzeResult> {
     const workspaceRoot = requireMemory<string>(
       scopeId,
       MemoryKeys.WORKSPACE_ROOT,
@@ -229,10 +162,6 @@ export const docuviaApi = {
       scopeId,
       MemoryKeys.TARGET_PATH,
     );
-    // `analyze <targetPath> --agent-authored` (issue #42): checked before the LLM-config branch
-    // below, which otherwise unconditionally `requireMemory`s LLM_BASE_URL/LLM_MODEL the moment
-    // `targetPath` is truthy -- agent-authored mode never sets those and must skip that
-    // requirement entirely.
     const agentAuthoredDecisions = docuviaMemory.get<ExtractedDecision[]>(
       scopeId,
       MemoryKeys.AGENT_AUTHORED_DECISIONS,
@@ -241,19 +170,6 @@ export const docuviaApi = {
       return new AnalyzeWorkflow(workspaceRoot, logger, {
         targetPath,
         agentAuthoredDecisions,
-      }).execute();
-    }
-    if (targetPath) {
-      const llmBaseUrl = requireMemory<string>(
-        scopeId,
-        MemoryKeys.LLM_BASE_URL,
-      );
-      const llmModel = requireMemory<string>(scopeId, MemoryKeys.LLM_MODEL);
-      return new AnalyzeWorkflow(workspaceRoot, logger, {
-        targetPath,
-        llmBaseUrl,
-        llmApiKey,
-        llmModel,
       }).execute();
     }
 
@@ -277,39 +193,7 @@ export const docuviaApi = {
           scopeId,
           MemoryKeys.TIER_B_FALLBACK_AST,
         ),
-        // Tier C's LLM config doubles up on the same memory keys `targetPath` mode uses (§9,
-        // folded into the same `--escalate-to-lsp` run) -- optional here (unlike `targetPath`
-        // mode's hard-fail-on-missing-env): a missing bridge config degrades honestly (Tier C
-        // drain skipped, LSP escalation still runs), per `run-tier-c-drain.ts`'s honest-
-        // degradation contract.
-        llmBaseUrl: docuviaMemory.get<string>(scopeId, MemoryKeys.LLM_BASE_URL),
-        llmApiKey,
-        llmModel: docuviaMemory.get<string>(scopeId, MemoryKeys.LLM_MODEL),
-        tierCDailyCallCap: docuviaMemory.get<number>(
-          scopeId,
-          MemoryKeys.TIER_C_DAILY_CALL_CAP,
-        ),
-        tierCDailyTokenCap: docuviaMemory.get<number>(
-          scopeId,
-          MemoryKeys.TIER_C_DAILY_TOKEN_CAP,
-        ),
-        tierCWallClockMs: docuviaMemory.get<number>(
-          scopeId,
-          MemoryKeys.TIER_C_WALL_CLOCK_MS,
-        ),
-        tierCItemCap: docuviaMemory.get<number>(
-          scopeId,
-          MemoryKeys.TIER_C_ITEM_CAP,
-        ),
-        tierCLoadThreshold: docuviaMemory.get<number>(
-          scopeId,
-          MemoryKeys.TIER_C_LOAD_THRESHOLD,
-        ),
         force: docuviaMemory.get<boolean>(scopeId, MemoryKeys.FORCE),
-        tierCDrainAll: docuviaMemory.get<boolean>(
-          scopeId,
-          MemoryKeys.TIER_C_DRAIN_ALL,
-        ),
       }).execute();
     }
 

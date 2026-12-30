@@ -14,8 +14,7 @@ import {
 // TDD-SOURCE: docs/gitbook/architecture/virtual-contracts-architecture.md
 // TDD-SOURCE: lib/ui-core/src/docuvia-api.ts#docuviaApi
 
-// Isolates docuviaApi.analyze()'s own memory-key dispatch logic (issue #42's new pre-LLM-branch
-// check) from AnalyzeWorkflow's real (heavier) implementation, already covered by
+// Isolates docuviaApi.analyze()'s own memory-key dispatch logic from AnalyzeWorkflow's real (heavier) implementation, already covered by
 // analyze-workflow.unit.test.ts's own dispatch-order regression test.
 const executeMock = vi.fn().mockResolvedValue({
   kind: "decisionExtraction",
@@ -31,7 +30,7 @@ vi.mock("./workflows/analyze/analyze-workflow.js", () => ({
   AnalyzeWorkflow: AnalyzeWorkflowMock,
 }));
 
-describe("docuviaApi.analyze() -- agent-authored pre-LLM-branch dispatch (issue #42)", () => {
+describe("docuviaApi.analyze() -- which mode it starts (issue #42)", () => {
   let scopeId: string;
 
   beforeEach(() => {
@@ -46,7 +45,7 @@ describe("docuviaApi.analyze() -- agent-authored pre-LLM-branch dispatch (issue 
     docuviaMemory.deleteScope(scopeId);
   });
 
-  it("constructs AnalyzeWorkflow with { targetPath, agentAuthoredDecisions } and never requires LLM_BASE_URL/LLM_MODEL when both TARGET_PATH and AGENT_AUTHORED_DECISIONS are set", async () => {
+  it("constructs AnalyzeWorkflow with { targetPath, agentAuthoredDecisions } when both TARGET_PATH and AGENT_AUTHORED_DECISIONS are set", async () => {
     const { docuviaApi } = await import("./docuvia-api.js");
     const decisions = [
       {
@@ -66,16 +65,6 @@ describe("docuviaApi.analyze() -- agent-authored pre-LLM-branch dispatch (issue 
       expect.anything(),
       { targetPath: "sample.ts", agentAuthoredDecisions: decisions },
     );
-  });
-
-  it("falls through to the LLM-config branch (unchanged) when TARGET_PATH is set but AGENT_AUTHORED_DECISIONS is not", async () => {
-    const { docuviaApi } = await import("./docuvia-api.js");
-    docuviaMemory.set(scopeId, MemoryKeys.TARGET_PATH, "sample.ts");
-
-    await expect(
-      docuviaApi.analyze(scopeId, createMockLogger()),
-    ).rejects.toThrow();
-    expect(AnalyzeWorkflowMock).not.toHaveBeenCalled();
   });
 
   it("fails with INVALID_INPUT before constructing a workflow when WORKSPACE_ROOT is missing", async () => {
@@ -119,31 +108,6 @@ describe("docuviaApi.analyze() -- agent-authored pre-LLM-branch dispatch (issue 
       persisted: 0,
       deduped: 0,
     });
-  });
-
-  it("passes llmApiKey through as an explicit argument instead of reading it from docuviaMemory (issue #109)", async () => {
-    const { docuviaApi } = await import("./docuvia-api.js");
-    docuviaMemory.set(scopeId, MemoryKeys.TARGET_PATH, "sample.ts");
-    docuviaMemory.set(
-      scopeId,
-      MemoryKeys.LLM_BASE_URL,
-      "http://localhost:8317",
-    );
-    docuviaMemory.set(scopeId, MemoryKeys.LLM_MODEL, "big-model");
-
-    await docuviaApi.analyze(scopeId, createMockLogger(), "secret-key");
-
-    expect(AnalyzeWorkflowMock).toHaveBeenCalledWith(
-      "/workspace",
-      expect.anything(),
-      {
-        targetPath: "sample.ts",
-        llmBaseUrl: "http://localhost:8317",
-        llmApiKey: "secret-key",
-        llmModel: "big-model",
-      },
-    );
-    expect(docuviaMemory.get(scopeId, "llmApiKey" as never)).toBeUndefined();
   });
 
   it("constructs AnalyzeWorkflow with { flushStagedL3: true } and checks it before TARGET_PATH/AGENT_AUTHORED_DECISIONS/ESCALATE_TO_LSP (issue #42 §8.2)", async () => {

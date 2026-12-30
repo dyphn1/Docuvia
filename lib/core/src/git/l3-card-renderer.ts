@@ -1,3 +1,5 @@
+import { toL2NodeId } from "../constants/node-ids.js";
+import { createHash } from "node:crypto";
 import type {
   L3AnchorRange,
   L2NodeRow,
@@ -13,19 +15,14 @@ import {
 } from "@workspace/contracts";
 import { GitConstants } from "@workspace/contracts";
 
-/** Extension applied to every rendered L2 markdown file (mirrors `snapshot-renderer.service.ts`'s own constant of the same purpose). */
 export const MARKDOWN_FILE_EXTENSION = ".md";
 
-/** Characters illegal (or reserved) in filenames on common filesystems, plus ASCII control chars — mirrors `snapshot-renderer.service.ts`'s identically-named constant. */
 const ILLEGAL_FILENAME_CHARS = /[<>:"/\\|?*\x00-\x1f\s]/g;
 const CURRENT_DIR_SEGMENT = ".";
 const PARENT_DIR_SEGMENT = "..";
 
-/** Windows/DOS reserved device names — mirrors `snapshot-renderer.service.ts`'s identically-named
- *  constant (see its doc comment for why: git's `core.protectNTFS` rejects a tree path built from
- *  one of these on every platform, not just Windows). Must stay in lockstep with that file's
- *  `sanitizeSegment` so an L3 card's `l2_path` frontmatter field always matches the real rendered
- *  path of the L2 node it references (L3DIST-007 resolves `l2_path` back to a node by exact match). */
+/** Git refuses a path with one of these names on every system (`core.protectNTFS`): a Go field
+ *  called `Aux` once made the whole snapshot fail. */
 const WINDOWS_RESERVED_DEVICE_NAMES = new Set([
   "con",
   "prn",
@@ -66,9 +63,6 @@ function sanitizeSegment(segment: string): string {
     : `${namePart}${RESERVED_NAME_MANGLE_SUFFIX}${replaced.slice(dotIndex)}`;
 }
 
-/** Posix (`/`-joined) counterpart of `snapshot-renderer.service.ts`'s `sanitizeRelativePath` —
- *  an L3 card's `l2_path` frontmatter field must be OS-independent (it's compared byte-for-byte
- *  across clones), unlike that function's on-disk, `path.sep`-joined output. */
 function sanitizeRelativePathPosix(relPath: string): string {
   return relPath
     .split(/[\\/]+/)
@@ -92,13 +86,7 @@ function posixParse(relPath: string): { dir: string; base: string } {
   return { dir, base: name };
 }
 
-/**
- * The git-relative (posix, `knowledge/`-prefixed) markdown path a file/symbol node renders to —
- * the exact same algorithm as `snapshot-renderer.service.ts`'s `markdownPathFor`, restated in
- * posix form and without resolving against an on-disk directory, since this value is packed as
- * plain text into an L3 card's `l2_path` field (L3DIST-004), not used for a filesystem write.
- * `undefined` when `node.filePath` is missing, mirroring `markdownPathFor`'s own contract.
- */
+/** Git-relative paths shared by the markdown writer, cards and hydration. */
 function l2GitPathFor(
   node: { name: string; filePath?: string },
   isSymbol: boolean,
@@ -127,6 +115,84 @@ function parsePathPattern(raw: string | null): string | undefined {
   return raw;
 }
 
+const SUFFIX_LENGTH = 16;
+
+function collisionSuffix(key: string): string {
+  return (
+    "-" + createHash("sha256").update(key).digest("hex").slice(0, SUFFIX_LENGTH)
+  );
+}
+
+/** `foo/` and `Foo/` are one folder on macOS and Windows, and the first file written there would
+ *  decide its name. Uses the spelling that sorts first, for each part of the path. */
+function foldersByOneName(paths: string[]): (path: string) => string {
+  const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
+  const folders = new Set(paths.map(folderOf));
+  const spelling = new Map<string, string>();
+  for (const folder of folders) {
+    let parent = "";
+    for (const part of folder.split("/")) {
+      parent += `/${part.toLowerCase()}`;
+      const known = spelling.get(parent);
+      if (known === undefined || part < known) spelling.set(parent, part);
+    }
+  }
+  const renamed = new Map<string, string>();
+  for (const folder of folders) {
+    let parent = "";
+    const parts = folder.split("/").map((part) => {
+      parent += `/${part.toLowerCase()}`;
+      return spelling.get(parent)!;
+    });
+    renamed.set(folder, parts.join("/"));
+  }
+  return (path) => {
+    const folder = folderOf(path);
+    return renamed.get(folder)! + path.slice(folder.length);
+  };
+}
+
+function distinctPaths<T>(
+  nodes: Iterable<{
+    id: T;
+    key: string;
+    name: string;
+    filePath?: string;
+    isSymbol: boolean;
+  }>,
+): Map<T, string> {
+  const paths = new Map<T, string>();
+  const found = [...nodes].flatMap((node) => {
+    const path = l2GitPathFor(node, node.isSymbol);
+    return path ? [{ node, path }] : [];
+  });
+  const inOneFolder = foldersByOneName(found.map(({ path }) => path));
+  const seen = new Map<string, string>();
+  const collisions = new Set<string>();
+  const keys = new Map<T, string>();
+  for (const { node, path: written } of found) {
+    const path = inOneFolder(written);
+    const folded = path.toLowerCase();
+    const original = JSON.stringify([node.filePath, node.name]);
+    if (seen.has(folded) && seen.get(folded) !== original)
+      collisions.add(folded);
+    seen.set(folded, original);
+    paths.set(node.id, path);
+    keys.set(node.id, node.key);
+  }
+  for (const [id, path] of paths) {
+    if (collisions.has(path.toLowerCase())) {
+      paths.set(
+        id,
+        path.slice(0, -MARKDOWN_FILE_EXTENSION.length) +
+          collisionSuffix(keys.get(id)!) +
+          MARKDOWN_FILE_EXTENSION,
+      );
+    }
+  }
+  return paths;
+}
+
 /**
  * `l3_nodes.l2_node_id` (a local rowid) -> that L2 node's git-relative markdown path — the
  * `l2_path` value `snapshot`'s L3 card renderer stamps onto each card (L3DIST-004). Reuses the
@@ -148,36 +214,39 @@ export function computeL2GitPathsByNodeId(
     }
   }
 
-  const result = new Map<number, string>();
-  for (const row of l2Rows) {
-    const containingFileId = containingFileIdByNodeId.get(row.id);
-    const filePath =
-      containingFileId !== undefined
-        ? filePathById.get(containingFileId)
-        : filePathById.get(row.id);
-    const gitPath = l2GitPathFor(
-      { name: row.name, filePath },
-      containingFileId !== undefined,
-    );
-    if (gitPath) result.set(row.id, gitPath);
-  }
-  return result;
+  return distinctPaths(
+    l2Rows.map((row) => {
+      const parent = containingFileIdByNodeId.get(row.id);
+      return {
+        id: row.id,
+        key: row.node_key ?? toL2NodeId(row.id),
+        name: row.name,
+        filePath: filePathById.get(parent ?? row.id),
+        isSymbol: parent !== undefined,
+      };
+    }),
+  );
 }
 
 /** The same path for one node, from its key alone. */
-function l2GitPathOfKey(nodeKey: string): string | undefined {
+export function l2GitPathOfKey(nodeKey: string): string | undefined {
   const { file, symbol } = splitNodeKey(nodeKey);
   const name = symbol?.split(".").pop();
   return l2GitPathFor({ name: name ?? file, filePath: file }, Boolean(symbol));
 }
 
 /** A decision as the file of the knowledge branch that holds it. */
-export function toDecisionCard({
-  row,
-  nodeKey,
-}: SavableDecision): { path: string; content: string } | undefined {
+export function toDecisionCard(
+  { row, nodeKey }: SavableDecision,
+  files: readonly string[] = [],
+): { path: string; content: string } | undefined {
+  const suffix = nodeKey && collisionSuffix(nodeKey) + MARKDOWN_FILE_EXTENSION;
+  const own = nodeKey ? l2GitPathOfKey(nodeKey) : undefined;
   const l2Path =
-    (nodeKey ? l2GitPathOfKey(nodeKey) : undefined) ?? lastKnownPath(row);
+    (suffix && files.find((file) => file.endsWith(suffix))) ??
+    files.find((file) => file.toLowerCase() === own?.toLowerCase()) ??
+    own ??
+    lastKnownPath(row);
   if (!row.content_hash || !l2Path) return undefined;
   return {
     path: `${GitConstants.KNOWLEDGE_DIR_NAME}/${GitConstants.L3_DIR_NAME}/${row.content_hash}.md`,
@@ -213,16 +282,14 @@ export function computeL2GitPathsByNodeKey(
     }
   }
 
-  const result = new Map<string, string>();
-  for (const node of nodes) {
-    const isSymbol = containingKeyByKey.has(node.nodeKey);
-    const gitPath = l2GitPathFor(
-      { name: node.name, filePath: node.filePath },
-      isSymbol,
-    );
-    if (gitPath) result.set(node.nodeKey, gitPath);
-  }
-  return result;
+  return distinctPaths(
+    nodes.map((node) => ({
+      ...node,
+      id: node.nodeKey,
+      key: node.nodeKey,
+      isSymbol: containingKeyByKey.has(node.nodeKey),
+    })),
+  );
 }
 
 function parseJsonStringArray(raw: string | null | undefined): string[] {

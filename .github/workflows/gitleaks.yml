@@ -1,7 +1,6 @@
 name: Secret Scan
 
-# gitleaks secret scanning (issue #197) — the repo carries LLM API key handling
-# paths, so leaked credentials must fail the gate, not just warn in review.
+# Fail the gate when the scan finds leaked credentials.
 
 on:
   workflow_dispatch:

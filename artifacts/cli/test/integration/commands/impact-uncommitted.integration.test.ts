@@ -178,6 +178,21 @@ describe("uncommitted changes in impact and status (#523)", () => {
   );
 
   it(
+    "[boundary] a changed call is not proven while a new file is too large to be read",
+    async () => {
+      const isProven = async () =>
+        JSON.stringify(await impact("load")).includes(
+          '"resolutionClass":"proven"',
+        );
+      await edit("src/boot.ts");
+      expect(await isProven()).toBe(true);
+      await write("src/new.ts", FILES["src/load.ts"] + " ".repeat(600_000));
+      expect(await isProven()).toBe(false);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
+
+  it(
     "[state-diff] the shared graph and its copies stay clean",
     async () => {
       const directory = resolve(sandbox.dir, ".docuvia/worktree");

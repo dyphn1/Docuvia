@@ -139,19 +139,17 @@ jobs:
         # by default (IFCE-004).
         run: npx --no-install docuvia init --platform=
 
-      - name: Ingest the diff (AST-only, no LSP gate, no Tier C dependency)
+      - name: Ingest the diff (AST-only, no LSP gate)
         # Freshness gate #2: the PR/push delta path. `--fallback-ast` skips the LSP-readiness gate so
         # CI never hangs on a missing LSP server; a failed delta ingest (graph left stale vs HEAD)
         # also fails the job.
         run: npx --no-install docuvia analyze --fallback-ast
 
-      - name: Doctor report (non-blocking -- graph health, LLM/LSP skipped)
-        # post_commit_ingestion asserts HEAD vs the ingested sha. --skip-llm/--skip-lsp keep transient
-        # Tier C bridge failures and missing LSP servers from reddening the job -- the deterministic
-        # freshness hard-fail lives in the init/analyze steps above. Exit captured, not fatal.
+      - name: Doctor report (non-blocking -- graph health, LSP skipped)
+        # The init and analyze steps above enforce freshness. Capture the diagnostic exit code.
         id: doctor
         run: |
-          npx --no-install docuvia doctor --skip-llm --skip-lsp \
+          npx --no-install docuvia doctor --skip-lsp \
             > /tmp/doctor-report.log 2>&1 \
             || echo "doctor_exit=$?" >> "$GITHUB_OUTPUT"
 

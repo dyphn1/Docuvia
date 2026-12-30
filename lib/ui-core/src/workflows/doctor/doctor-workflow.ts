@@ -39,7 +39,6 @@ import {
   readTierBChangedBytes,
 } from "../analyze/tier-b-commit-cap.js";
 import { resolveQueuedLanguages } from "../analyze/tier-b-gate.js";
-import { readTierCQueue } from "../analyze/tier-c-queue.js";
 import { readPendingDecisions } from "../analyze/pending-l3-decisions-store.js";
 import { ANALYZE_EVENTS } from "../analyze/analyze-messages.js";
 import { aggregateStoredCallResolution } from "../analyze/call-resolution-stats.js";
@@ -63,16 +62,9 @@ export interface DoctorOptions {
   skipHooks?: boolean;
   /** Skip the search for language servers. */
   skipLsp?: boolean;
-  /** Skip the connection to the LLM, which takes a network call. */
-  skipLlm?: boolean;
   /** Repair the Git hooks: a doubled block, an older version, missing execute permission.
    *  Nothing else changes a file. */
   fix?: boolean;
-  /** URL and key of the LLM. Without them Tier C is not used, which is not an error. */
-  llmBaseUrl?: string;
-  llmApiKey?: string;
-  /** The model; the connection cannot be tested without one. */
-  llmModel?: string;
   /** `DOCUVIA_TIER_B_COMMIT_CAP`, read by the Presentation layer. */
   tierBCommitCap?: number;
 }
@@ -80,7 +72,7 @@ export interface DoctorOptions {
 /** Enough to start with, and still readable in a table cell. */
 const MAX_LISTED_REFERENCES = 10;
 
-/** Any line that a run of the language server or LLM step leaves in `analyze.log`. */
+/** Any line that a run of the language server step leaves in `analyze.log`. */
 const OPTIONAL_STEP_EVENT = /"event":\s*"analyze\.tier[BC]\./;
 
 function lspBinaryResult(
@@ -153,11 +145,7 @@ export class DoctorWorkflow {
       skipLogs = false,
       skipHooks = false,
       skipLsp = false,
-      skipLlm = false,
       fix = false,
-      llmBaseUrl,
-      llmApiKey,
-      llmModel,
       tierBCommitCap,
     } = options;
     const diagnostics: Record<string, DiagnosticResult> = {};
@@ -173,14 +161,6 @@ export class DoctorWorkflow {
       ),
       await this.runOrSkip(skipGit, () =>
         this.runPrePushHookDiagnostic(diagnostics, fix),
-      ),
-      await this.runOrSkip(skipLlm, () =>
-        this.runLlmReachabilityDiagnostic(
-          diagnostics,
-          llmBaseUrl,
-          llmApiKey,
-          llmModel,
-        ),
       ),
       await this.runOrSkip(skipLsp, () =>
         this.runLspBinaryDiagnostic(diagnostics),
@@ -199,10 +179,7 @@ export class DoctorWorkflow {
       // Issues #134/#135/#137/#139: the graph-health cohort -- pulled into a separate method so
       // their `skipX || skipY` gates don't push `execute()`'s own cyclomatic complexity over the
       // ESLint budget (same reason `runOrSkip` exists).
-      ...(await this.runGraphHealthDiagnostics(diagnostics, skipDb, skipGit, [
-        llmBaseUrl,
-        llmModel,
-      ])),
+      ...(await this.runGraphHealthDiagnostics(diagnostics, skipDb, skipGit)),
     ];
 
     // §10c's doctor-half backup (T4) only needs the db as of §9m item 1 (the commit-cap's metric
@@ -247,24 +224,10 @@ export class DoctorWorkflow {
     diagnostics: Record<string, DiagnosticResult>,
     skipDb: boolean,
     skipGit: boolean,
-    llmSettings: readonly (string | undefined)[],
   ): Promise<boolean[]> {
-    // `analyze` needs the URL and the model, so one alone enables nothing.
-    const isLlmConfigured = llmSettings.every(Boolean);
     return [
-      // Issue #134: the permanently-stuck Tier C queue (non-empty + a last drain that processed
-      // nothing) -- db-only, gated on skipDb.
-      await this.runOrSkip(skipDb, () =>
-        this.runTierCQueueDiagnostic(diagnostics, isLlmConfigured),
-      ),
-      // Issue #135: L2 semantic coverage -- db-only, gated on skipDb. FAILs only when Tier C is
-      // configured (URL and model): an AST-only graph with no LLM enrichment is structural-only by
-      // design, and doctor must not permanently red a setup that can't write descriptions.
-      await this.runOrSkip(skipDb, () =>
-        this.runL2SemanticCoverageDiagnostic(diagnostics, isLlmConfigured),
-      ),
       // Issue #134/#42: agent-authored decisions stranded in the staging file. Reads one JSON
-      // file -- no db, no git, no LLM -- so it is gated on nothing and still reports when the
+      // file -- no db, no git -- so it is gated on nothing and still reports when the
       // graph is unopenable, which is exactly when a stranded write matters most.
       await this.runStagedL3Diagnostic(diagnostics),
       await this.runOrSkip(skipDb, () =>
@@ -867,47 +830,6 @@ export class DoctorWorkflow {
     };
   }
 
-  /** Not configured is fine; configured but not reachable is a failure. Never throws. */
-  private async runLlmReachabilityDiagnostic(
-    diagnostics: Record<string, DiagnosticResult>,
-    llmBaseUrl: string | undefined,
-    llmApiKey: string | undefined,
-    llmModel: string | undefined,
-  ): Promise<boolean> {
-    if (!llmBaseUrl || !llmModel) {
-      diagnostics[DOCTOR_DIAGNOSTIC_KEYS.LLM_REACHABILITY] = {
-        status: DiagnosticStatus.PASS,
-        message: DOCTOR_MESSAGES.LLM_NOT_CONFIGURED,
-      };
-      return true;
-    }
-    if (!docuviaFactory.has(TOKENS.LlmClient)) return true;
-
-    try {
-      const buildLlmClient = docuviaFactory.resolve(TOKENS.LlmClient);
-      const llmClient = buildLlmClient();
-      llmClient.initialize({ baseUrl: llmBaseUrl, apiKey: llmApiKey });
-      const availability = await llmClient.checkBridgeReachability(llmModel);
-
-      if (availability.available) {
-        diagnostics[DOCTOR_DIAGNOSTIC_KEYS.LLM_REACHABILITY] = {
-          status: DiagnosticStatus.PASS,
-          message: DOCTOR_MESSAGES.LLM_REACHABLE,
-        };
-        return true;
-      }
-
-      diagnostics[DOCTOR_DIAGNOSTIC_KEYS.LLM_REACHABILITY] = {
-        status: DiagnosticStatus.FAIL,
-        message: DOCTOR_MESSAGES.LLM_UNREACHABLE(availability.reason ?? ""),
-        suggestion: DOCTOR_MESSAGES.LLM_UNREACHABLE_SUGGESTION,
-      };
-      return false;
-    } catch {
-      return true;
-    }
-  }
-
   /** Whether the language servers of the waiting files are there; other languages are not looked
    *  for. A failure, because a batch without one wastes its time and finds nothing. Never
    *  throws. */
@@ -1185,12 +1107,11 @@ export class DoctorWorkflow {
       const lastIngestedSha = store.meta.get(
         GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA,
       );
-      const tierCQueued = readTierCQueue(store, this.logger).length;
 
       if (lastIngestedSha === headSha) {
         diagnostics[DOCTOR_DIAGNOSTIC_KEYS.POST_COMMIT_INGESTION] = {
           status: DiagnosticStatus.PASS,
-          message: DOCTOR_MESSAGES.POST_COMMIT_INGESTION_OK(tierCQueued),
+          message: DOCTOR_MESSAGES.POST_COMMIT_INGESTION_OK,
         };
         return true;
       }
@@ -1199,14 +1120,12 @@ export class DoctorWorkflow {
       diagnostics[DOCTOR_DIAGNOSTIC_KEYS.POST_COMMIT_INGESTION] = recent
         ? {
             status: DiagnosticStatus.PASS,
-            message: DOCTOR_MESSAGES.POST_COMMIT_INGESTION_RECENT(
-              lastIngestedSha,
-              tierCQueued,
-            ),
+            message:
+              DOCTOR_MESSAGES.POST_COMMIT_INGESTION_RECENT(lastIngestedSha),
           }
         : {
             status: DiagnosticStatus.FAIL,
-            message: DOCTOR_MESSAGES.POST_COMMIT_INGESTION_STALE(tierCQueued),
+            message: DOCTOR_MESSAGES.POST_COMMIT_INGESTION_STALE,
             suggestion: DOCTOR_MESSAGES.POST_COMMIT_INGESTION_STALE_SUGGESTION,
           };
       return recent;
@@ -1250,84 +1169,6 @@ export class DoctorWorkflow {
       }
     }
     return false;
-  }
-
-  /** Without a model the queue cannot be drained, which is no defect. */
-  private async isTierCUnused(
-    isLlmConfigured: boolean,
-    wasDrained: boolean,
-    store: IGraphStore,
-  ): Promise<boolean> {
-    if (!isLlmConfigured) return true;
-    return !wasDrained && (await this.hasNeverEnriched(store));
-  }
-
-  /** The URL can answer while the service behind it does not work (#134). A failure when entries
-   *  wait and the last run finished none, or there never was one. */
-  private async runTierCQueueDiagnostic(
-    diagnostics: Record<string, DiagnosticResult>,
-    isLlmConfigured: boolean,
-  ): Promise<boolean> {
-    if (!docuviaFactory.has(TOKENS.GraphStoreOpener)) return true;
-
-    let store: IGraphStore | undefined;
-    try {
-      const openStore = docuviaFactory.resolve(TOKENS.GraphStoreOpener);
-      store = await openStore({
-        dbPath: resolveDbPath(this.workspaceRoot),
-        readonly: true,
-      });
-
-      const queued = readTierCQueue(store, this.logger).length;
-      if (queued === 0) {
-        diagnostics[DOCTOR_DIAGNOSTIC_KEYS.TIER_C_QUEUE] = {
-          status: DiagnosticStatus.PASS,
-          message: DOCTOR_MESSAGES.TIER_C_QUEUE_OK(0, 0),
-        };
-        return true;
-      }
-
-      const lastDrain = await this.readLastTierCDrainOutcome();
-      if (
-        await this.isTierCUnused(isLlmConfigured, Boolean(lastDrain), store)
-      ) {
-        diagnostics[DOCTOR_DIAGNOSTIC_KEYS.TIER_C_QUEUE] = {
-          status: DiagnosticStatus.PASS,
-          message: DOCTOR_MESSAGES.TIER_C_QUEUE_NOT_ENABLED(queued),
-        };
-        return true;
-      }
-      if (!lastDrain) {
-        diagnostics[DOCTOR_DIAGNOSTIC_KEYS.TIER_C_QUEUE] = {
-          status: DiagnosticStatus.FAIL,
-          message: DOCTOR_MESSAGES.TIER_C_QUEUE_NEVER_DRAINED(queued),
-          suggestion: DOCTOR_MESSAGES.TIER_C_QUEUE_NEVER_DRAINED_SUGGESTION,
-        };
-        return false;
-      }
-      if (lastDrain.processed === 0) {
-        diagnostics[DOCTOR_DIAGNOSTIC_KEYS.TIER_C_QUEUE] = {
-          status: DiagnosticStatus.FAIL,
-          message: DOCTOR_MESSAGES.TIER_C_QUEUE_STUCK(
-            queued,
-            lastDrain.reason ?? "unknown",
-          ),
-          suggestion: DOCTOR_MESSAGES.TIER_C_QUEUE_STUCK_SUGGESTION,
-        };
-        return false;
-      }
-      diagnostics[DOCTOR_DIAGNOSTIC_KEYS.TIER_C_QUEUE] = {
-        status: DiagnosticStatus.PASS,
-        message: DOCTOR_MESSAGES.TIER_C_QUEUE_OK(queued, lastDrain.processed),
-      };
-      return true;
-    } catch {
-      // db not found/unopenable (already covered by db_found's own FAIL) -- silently skipped,
-      // never a doctor crash.
-      return true;
-    } finally {
-      await store?.close();
-    }
   }
 
   /** Decisions that wait for a commit of a file that nobody changes any more (#134). Age
@@ -1427,104 +1268,6 @@ export class DoctorWorkflow {
     return (
       !("unreadable" in log) && !OPTIONAL_STEP_EVENT.test(log.content ?? "")
     );
-  }
-
-  /** How many entries the last run of Tier C finished, and why the last one failed. `undefined`
-   *  when there was none. */
-  private async readLastTierCDrainOutcome(): Promise<
-    { processed: number; reason?: string } | undefined
-  > {
-    const log = await this.readAnalyzeLog();
-    if (!("content" in log) || log.content === undefined) return undefined;
-    const { content } = log;
-
-    let lastSummary: { processed: number } | undefined;
-    let lastFailureReason: string | undefined;
-    for (const line of content.split("\n")) {
-      try {
-        const entry = JSON.parse(line);
-        if (entry.event === ANALYZE_EVENTS.TIER_C_SUMMARY) {
-          lastSummary = { processed: Number(entry.processed ?? 0) };
-        } else if (
-          entry.event === ANALYZE_EVENTS.TIER_C_ITEM_FAILED &&
-          typeof entry.reason === "string"
-        ) {
-          lastFailureReason = entry.reason;
-        }
-      } catch {
-        // Ignore malformed lines
-      }
-    }
-    if (!lastSummary) return undefined;
-    return { processed: lastSummary.processed, reason: lastFailureReason };
-  }
-
-  /** The graph is complete, but nothing is described (#135). A failure only when an LLM is
-   *  configured. */
-  private async runL2SemanticCoverageDiagnostic(
-    diagnostics: Record<string, DiagnosticResult>,
-    isLlmConfigured: boolean,
-  ): Promise<boolean> {
-    if (!docuviaFactory.has(TOKENS.GraphStoreOpener)) return true;
-
-    let store: IGraphStore | undefined;
-    try {
-      const openStore = docuviaFactory.resolve(TOKENS.GraphStoreOpener);
-      store = await openStore({
-        dbPath: resolveDbPath(this.workspaceRoot),
-        readonly: true,
-      });
-
-      const { totalNodes, describedNodes } = store.graph.getSemanticCoverage();
-      if (isLlmConfigured && (await this.hasNeverEnriched(store))) {
-        diagnostics[DOCTOR_DIAGNOSTIC_KEYS.L2_SEMANTIC_COVERAGE] = {
-          status: DiagnosticStatus.PASS,
-          message: DOCTOR_MESSAGES.L2_SEMANTIC_COVERAGE_NOT_ENABLED(
-            describedNodes,
-            totalNodes,
-          ),
-        };
-        return true;
-      }
-      const coverage = totalNodes > 0 ? describedNodes / totalNodes : 1;
-      const belowThreshold =
-        coverage < GitConstants.DEFAULT_L2_SEMANTIC_COVERAGE_FAIL_THRESHOLD;
-      // A structural-only graph (Tier C not configured) is a legitimate state, not a
-      // defect -- FAIL only when the LLM enrichment pass is configured yet descriptions never
-      // materialized.
-      diagnostics[DOCTOR_DIAGNOSTIC_KEYS.L2_SEMANTIC_COVERAGE] = belowThreshold
-        ? isLlmConfigured
-          ? {
-              status: DiagnosticStatus.FAIL,
-              message: DOCTOR_MESSAGES.L2_SEMANTIC_COVERAGE_LOW(
-                describedNodes,
-                totalNodes,
-                coverage * 100,
-              ),
-              suggestion: DOCTOR_MESSAGES.L2_SEMANTIC_COVERAGE_LOW_SUGGESTION,
-            }
-          : {
-              status: DiagnosticStatus.PASS,
-              message: DOCTOR_MESSAGES.L2_SEMANTIC_COVERAGE_STRUCTURAL_ONLY(
-                describedNodes,
-                totalNodes,
-              ),
-            }
-        : {
-            status: DiagnosticStatus.PASS,
-            message: DOCTOR_MESSAGES.L2_SEMANTIC_COVERAGE_OK(
-              describedNodes,
-              totalNodes,
-            ),
-          };
-      return !(belowThreshold && isLlmConfigured);
-    } catch {
-      // db not found/unopenable (already covered by db_found's own FAIL) -- silently skipped,
-      // never a doctor crash.
-      return true;
-    } finally {
-      await store?.close();
-    }
   }
 
   /** Issue #620: decisions that no longer point at a node although their file is in the graph. A

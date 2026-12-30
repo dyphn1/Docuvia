@@ -7,12 +7,7 @@ import { ErrorCodes } from "../errors/error-codes.js";
  */
 export const MemoryKeys = {
   WORKSPACE_ROOT: "workspaceRoot",
-  API_URL: "apiUrl",
-  PROJECT_ID: "projectId",
-  COMMIT_SHA: "commitSha",
   TARGET_PATH: "targetPath",
-  LLM_BASE_URL: "llmBaseUrl",
-  LLM_MODEL: "llmModel",
   BASE_REF: "baseRef",
   HEAD_REF: "headRef",
   /** `review --intent=`: the text of the issue or plan that the change answers. */
@@ -46,16 +41,6 @@ export const MemoryKeys = {
   LSP_MAX_PROCESSES: "lspMaxProcesses",
   /** §8f commit-cap override (default 20, config-tunable). */
   TIER_B_COMMIT_CAP: "tierBCommitCap",
-  /** §9f Tier C daily call-budget override. */
-  TIER_C_DAILY_CALL_CAP: "tierCDailyCallCap",
-  /** §9f Tier C daily token-budget override (estimated, per `estimateTokenCount`). */
-  TIER_C_DAILY_TOKEN_CAP: "tierCDailyTokenCap",
-  /** §9d Tier C per-run wall-clock cap override, in milliseconds. */
-  TIER_C_WALL_CLOCK_MS: "tierCWallClockMs",
-  /** §9d Tier C per-run item-count cap override (whichever of the two caps binds first). */
-  TIER_C_ITEM_CAP: "tierCItemCap",
-  /** §9f Tier C system-load-check threshold override (`loadavg[0] / cpus > threshold`). */
-  TIER_C_LOAD_THRESHOLD: "tierCLoadThreshold",
   /** `sync-knowledge`'s git fetch/push network timeout override, in milliseconds
    *  (`DOCUVIA_PUSH_TIMEOUT_MS`). `undefined` (unset) is the default and means "no timeout — wait
    *  for the transfer to finish, however long that takes" (found via dogfooding: a real
@@ -64,9 +49,6 @@ export const MemoryKeys = {
   GIT_NETWORK_TIMEOUT_MS: "gitNetworkTimeoutMs",
   /** Manual force override. */
   FORCE: "force",
-  /** `analyze --escalate-to-lsp --tier-c-all` (Tier C drain-all override) — when set, the Tier C
-   *  drain processes the whole queue instead of stopping at the per-run caps. */
-  TIER_C_DRAIN_ALL: "tierCDrainAll",
   /** The already-parsed `{title, content, nodeType, confidence}[]` payload for
    *  `--agent-authored` mode -- boundary-validated by the CLI layer (zod) before this is set. */
   AGENT_AUTHORED_DECISIONS: "agentAuthoredDecisions",

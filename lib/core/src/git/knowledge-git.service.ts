@@ -22,7 +22,11 @@ import {
   parseSourceTrailer,
 } from "@workspace/contracts";
 import { GitMessages, isDecisionsCommit } from "./git-constants.js";
-import { toDecisionCard, MARKDOWN_FILE_EXTENSION } from "./l3-card-renderer.js";
+import {
+  l2GitPathOfKey,
+  toDecisionCard,
+  MARKDOWN_FILE_EXTENSION,
+} from "./l3-card-renderer.js";
 import { withKnowledgeBranchLock } from "./knowledge-branch-lock.js";
 import { readSnapshotHeader, warnIfNewerSnapshot } from "./snapshot-version.js";
 import { carryOverDecisions } from "./carry-over-decisions.js";
@@ -536,12 +540,38 @@ export class KnowledgeGitService implements IKnowledgeGitService {
       if (!tip || !this.git.addFilesToBranch) return 0;
       const saved = await this.cardsAt(cwd, tip);
       const cards = new Map<string, string>();
+      const directories = new Map<string, string[]>();
       for (const decision of decisions) {
         const card = toDecisionCard(decision);
-        if (card && !saved.has(card.path)) cards.set(card.path, card.content);
+        if (!card || saved.has(card.path)) continue;
+        const target = decision.nodeKey && l2GitPathOfKey(decision.nodeKey);
+        if (!target) {
+          cards.set(card.path, card.content);
+          continue;
+        }
+        const dir = path.posix.dirname(target);
+        const files =
+          directories.get(dir) ?? (await this.filesInFolder(cwd, tip, dir));
+        directories.set(dir, files);
+        cards.set(card.path, toDecisionCard(decision, files)!.content);
       }
       return this.addCards(cwd, branchName, tip, cards);
     });
+  }
+
+  /** A folder can be stored with another case, see `foldersByOneName`. */
+  private async filesInFolder(cwd: string, sha: string, folder: string) {
+    const files = await this.git.listFilesAtRef(cwd, sha, folder);
+    if (files.length > 0) return files;
+    let [stored, ...parts] = folder.split("/");
+    for (const part of parts) {
+      const wanted = `${stored}/${part}`.toLowerCase();
+      const entries = await this.git.listFilesAtRef(cwd, sha, stored);
+      const match = entries.find((entry) => entry.toLowerCase() === wanted);
+      if (!match) return [];
+      stored = match;
+    }
+    return this.git.listFilesAtRef(cwd, sha, stored);
   }
 
   private async cardsAt(cwd: string, sha: string): Promise<Set<string>> {

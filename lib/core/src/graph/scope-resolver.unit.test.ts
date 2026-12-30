@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ScopeResolver } from "./scope-resolver.js";
 import * as fs from "fs";
+import nodeFs from "node:fs";
 
 vi.mock("fs");
 
@@ -171,6 +172,7 @@ describe("ScopeResolver", () => {
   });
 
   it("resolves a same-package, no-import Go cross-file call via directory-scoped locals (roadmap item 19)", () => {
+    vi.mocked(nodeFs.readFileSync).mockReturnValue("package main\n");
     const resolver = new ScopeResolver(workspaceRoot);
     resolver.registerFile("a.go", [], [], ["Foo"]);
     resolver.registerFile("b.go", [], [], ["Bar"]);

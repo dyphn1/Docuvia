@@ -22,10 +22,7 @@ const CATEGORY_RULES: CategoryRule[] = [
       k === "db_runner" ||
       k === "db_found" ||
       k === "graph_empty" ||
-      // Issue #135: L2 semantic coverage is a graph-content property, rendered with the rest of
-      // the database/knowledge-graph diagnostics.
-      k === "l2_semantic_coverage" ||
-      // Issue #221: call-graph resolution health is likewise a graph-content property.
+      // Issue #221: call-graph resolution health is a property of the graph content.
       k === "call_graph_resolution" ||
       // Issue #221 P3: the canary self-test probes graph-content read paths (lookup + FTS).
       k === "canary_self_test",
@@ -50,14 +47,6 @@ const CATEGORY_RULES: CategoryRule[] = [
   {
     category: UI_MESSAGES.DOCTOR_CATEGORY_TIER_B_COVERAGE,
     test: (k) => k === "tier_b_coverage",
-  },
-  {
-    category: UI_MESSAGES.DOCTOR_CATEGORY_LLM,
-    test: (k) =>
-      k === "llm_reachability" ||
-      // Issue #134: the permanently-stuck Tier C queue is an LLM-bridge symptom, grouped with
-      // the reachability check that (on its own) misses it.
-      k === "tier_c_queue",
   },
   {
     category: UI_MESSAGES.DOCTOR_CATEGORY_LSP,
@@ -87,7 +76,6 @@ export const DOCTOR_CATEGORY_ORDER: readonly string[] = [
   UI_MESSAGES.DOCTOR_CATEGORY_LOGS,
   UI_MESSAGES.DOCTOR_CATEGORY_TIER_B,
   UI_MESSAGES.DOCTOR_CATEGORY_TIER_B_COVERAGE,
-  UI_MESSAGES.DOCTOR_CATEGORY_LLM,
   UI_MESSAGES.DOCTOR_CATEGORY_LSP,
   UI_MESSAGES.DOCTOR_CATEGORY_AGENT_HOOKS,
   UI_MESSAGES.DOCTOR_CATEGORY_AGENT_ADOPTION,

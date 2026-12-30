@@ -183,3 +183,7 @@ Handle() {}` / `type B struct{}; func (b B) Handle() {}`) and called `textDocume
   AST-diffing implementation with no containment plumbed into it at all. Those keys remain flat and
   undisambiguated. Closing this needs containment added to that separate detector too — a distinct
   unit of work, not part of this ADR's scope.
+
+## Amendment (2026-12-27)
+
+The owner removed the unused Tier C extraction queue and its candidate keys. This closes the deferred gap for that queue.

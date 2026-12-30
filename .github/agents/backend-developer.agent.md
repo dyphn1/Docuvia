@@ -11,9 +11,8 @@ You are an expert TypeScript/Node.js Backend Developer specializing in the **Doc
 - **CLI/MCP entry**: `artifacts/cli/src/commands/*.ts` (one file per command) + `artifacts/cli/src/mcp/tools/*.ts` — both call `docuviaApi` (`lib/ui-core/src/docuvia-api.ts`), never business logic directly
 - **DB layer**: `lib/schema/src/sqlite/migrations/*.sql` (hand-written SQL, no ORM) + `lib/schema/src/sqlite/repos/*.ts` (typed repos) — do NOT modify schema/migration files directly; use `Database Schema Expert`
 - **AST/parsing layer**: `lib/ast-core/` (tree-sitter; per-language configs in `src/languages/`) + `lib/core/src/ast/` (`AstProcessingService`, `AstWorkerPool`, `ast-worker.ts`) — read `docs/gitbook/architecture/ipc-logging-architecture.md` first before touching worker_threads/child_process code here
-- **LLM layer**: `lib/llm-api/` — unified `ILlmClient` abstraction (CLIProxyAPI bridge)
 - **Logging**: `artifacts/cli/src/logging/create-logger.ts` (Pino-backed, event-driven — injected by the orchestrator)
-- **Orchestration**: `lib/ui-core/src/workflows/analyze/` — the tiered `analyze` pipeline (Tier A delta, Tier B LSP escalation, Tier C LLM queue)
+- **Orchestration**: `lib/ui-core/src/workflows/analyze/` — the tiered `analyze` pipeline (Tier A delta, Tier B LSP escalation)
 
 ## Build Verification Commands
 

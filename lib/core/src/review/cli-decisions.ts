@@ -32,17 +32,57 @@ function mentions(flag: string): (line: string) => boolean {
   return (line) => whole.test(line);
 }
 
+const BARE = "alone";
+const VALUE = "with a value";
+
+/** What a quoted flag accepts. The name of the value does not count, and `[file]` is optional. */
+function usesOf(literal: string, flag: string): string[] {
+  const at = literal.indexOf(flag);
+  const value = literal.slice(at + flag.length, -1);
+  const uses = /-\w/.exec(literal.slice(1, at))?.slice() ?? [];
+  if (value === "=") return [...uses, "="];
+  if (value === "") return [...uses, BARE];
+  return [...uses, VALUE, ...(value[1] === "[" ? [BARE] : [])];
+}
+
+/** The ways each flag can be used. The parser can lose one while a message keeps the name. */
+function flagUses(sources: FileSides[], side: "base" | "head") {
+  const literals = new Map<string, string[]>();
+  for (const source of sources) {
+    for (const [literal, flag] of (source[side] ?? "").matchAll(FLAG_LITERAL))
+      literals.set(flag, [...(literals.get(flag) ?? []), literal]);
+  }
+  return new Map(
+    Array.from(literals, ([flag, found]) => {
+      const uses = found.map((literal) => usesOf(literal, flag));
+      // Next to a declaration with a value, the name alone is only a message.
+      const isDeclared = uses.some((use) => use.includes(VALUE));
+      const counted = uses.filter((use) => !isDeclared || use.join() !== BARE);
+      return [flag, new Set(counted.flat())];
+    }),
+  );
+}
+
 function removedFlags(
   sources: FileSides[],
   documents: FileSides[],
   unverified: string[],
 ): NamedDecision[] {
   const kept = new Set(sources.flatMap(({ head }) => flagsIn(head)));
-  const removed = new Set(
-    sources
-      .flatMap(({ base }) => flagsIn(base))
-      .filter((flag) => !kept.has(flag)),
+  const before = flagUses(sources, "base");
+  const after = flagUses(sources, "head");
+  const changed = [...before].flatMap(([flag, uses]) =>
+    [...uses].some((use) => !after.get(flag)?.has(use)) ? [flag] : [],
   );
+  const removed = new Set(changed.filter((flag) => !kept.has(flag)));
+  for (const flag of changed) {
+    if (
+      kept.has(flag) &&
+      documents.some(({ base }) => base?.split("\n").some(mentions(flag)))
+    ) {
+      unverified.push(Messages.retainedFlag(flag));
+    }
+  }
   return [...removed].sort().flatMap((flag) => {
     const isMention = mentions(flag);
     // A flag nobody documented may just be an argument passed to another program.

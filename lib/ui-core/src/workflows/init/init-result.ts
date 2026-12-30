@@ -18,6 +18,19 @@ export interface InitResult {
   skippedExistingGraph: boolean;
 }
 
+/** What the user should commit. */
+function workTreeNotes(
+  uncommittedCount: number,
+  untrackedHooks: readonly string[],
+): string {
+  return (
+    (uncommittedCount > 0 ? INIT_MESSAGES.UNCOMMITTED(uncommittedCount) : "") +
+    (untrackedHooks.length > 0
+      ? INIT_MESSAGES.UNTRACKED_HOOKS(untrackedHooks)
+      : "")
+  );
+}
+
 /** Success/partial-failure message selection: a parse failure takes precedence over an oversized-skip note, which in turn takes precedence over the plain success message. */
 export function buildInitResult(input: {
   filesRequested: number;
@@ -27,6 +40,7 @@ export function buildInitResult(input: {
   filesSkippedOversized: number;
   missingSubmodules?: readonly string[];
   uncommittedCount?: number;
+  untrackedHooks?: readonly string[];
   /** The files behind `filesSkippedOversized`. */
   skippedOversized?: readonly string[];
 }): InitResult {
@@ -39,6 +53,7 @@ export function buildInitResult(input: {
     missingSubmodules = [],
     uncommittedCount = 0,
     skippedOversized = [],
+    untrackedHooks = [],
   } = input;
 
   const message =
@@ -55,7 +70,7 @@ export function buildInitResult(input: {
       message,
       missingSubmodules.length > 0 &&
         INIT_MESSAGES.MISSING_SUBMODULES(missingSubmodules),
-      uncommittedCount > 0 && INIT_MESSAGES.UNCOMMITTED(uncommittedCount),
+      workTreeNotes(uncommittedCount, untrackedHooks),
     ]
       .filter(Boolean)
       .join(""),
@@ -71,13 +86,16 @@ export function buildInitResult(input: {
 /** Result for `execute()`'s light "already initialized" path (roadmap item 35 / issue #43) --
  *  no discovery/parse/persist ran, so every file-count field is 0 (see `skippedExistingGraph`'s
  *  own doc comment for why that's not the same as an empty-repo full ingestion). */
-export function buildSkippedInitResult(uncommittedCount: number): InitResult {
+export function buildSkippedInitResult(
+  uncommittedCount: number,
+  untrackedHooks: readonly string[] = [],
+): InitResult {
   return {
     success: true,
     partialFailure: false,
     message:
       INIT_MESSAGES.ALREADY_INITIALIZED +
-      (uncommittedCount > 0 ? INIT_MESSAGES.UNCOMMITTED(uncommittedCount) : ""),
+      workTreeNotes(uncommittedCount, untrackedHooks),
     filesRequested: 0,
     filesParsed: 0,
     filesFailed: 0,

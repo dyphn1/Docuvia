@@ -33,46 +33,16 @@ vi.mock("@workspace/ui-core", () => ({
   },
 }));
 
-const ENV_BASE_URL = "AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL";
-const ENV_API_KEY = "AI_DOCUVIA_INTEGRATIONS_OPENAI_API_KEY";
-const ENV_MODEL = "AI_DOCUVIA_MODEL";
-const ENV_FAST_MODEL = "AI_DOCUVIA_FAST_MODEL";
-
 describe("doctorCommand", () => {
-  let originalBaseUrl: string | undefined;
-  let originalApiKey: string | undefined;
-  let originalModel: string | undefined;
-  let originalFastModel: string | undefined;
-
   beforeEach(() => {
     process.exitCode = undefined;
     vi.clearAllMocks();
 
     vi.mocked(fs.stat).mockResolvedValue({ size: 100 } as any);
-
-    // Isolate every test in this file from whatever the real ambient environment happens to have
-    // set for these vars (T7's env-var read-through would otherwise leak real values into
-    // unrelated tests' exact-object assertions).
-    originalBaseUrl = process.env[ENV_BASE_URL];
-    originalApiKey = process.env[ENV_API_KEY];
-    originalModel = process.env[ENV_MODEL];
-    originalFastModel = process.env[ENV_FAST_MODEL];
-    delete process.env[ENV_BASE_URL];
-    delete process.env[ENV_API_KEY];
-    delete process.env[ENV_MODEL];
-    delete process.env[ENV_FAST_MODEL];
   });
 
   afterEach(() => {
     vi.clearAllMocks();
-    if (originalBaseUrl === undefined) delete process.env[ENV_BASE_URL];
-    else process.env[ENV_BASE_URL] = originalBaseUrl;
-    if (originalApiKey === undefined) delete process.env[ENV_API_KEY];
-    else process.env[ENV_API_KEY] = originalApiKey;
-    if (originalModel === undefined) delete process.env[ENV_MODEL];
-    else process.env[ENV_MODEL] = originalModel;
-    if (originalFastModel === undefined) delete process.env[ENV_FAST_MODEL];
-    else process.env[ENV_FAST_MODEL] = originalFastModel;
   });
 
   it("should run diagnostics and succeed when all checks pass", async () => {

@@ -15,6 +15,8 @@ export async function ensureGitBranchAndHooks(
   branchCreated: boolean;
   hookInstalled: boolean;
   prePushHookInstalled: boolean;
+  /** Hook files in the work tree that nobody committed; other worktrees do not have them. */
+  untrackedHooks: string[];
 }> {
   const { created: branchCreated } =
     await knowledgeGit.ensureKnowledgeBranch(workspaceRoot);
@@ -33,20 +35,15 @@ export async function ensureGitBranchAndHooks(
   const { installed: prePushHookInstalled } =
     await knowledgeGit.installPrePushHook(workspaceRoot, hooksDir);
 
-  if (git) await reportUntrackedHooks(git, workspaceRoot, hooksDir, logger);
+  const untrackedHooks =
+    git && hooksDir
+      ? await git.untrackedHookFiles(workspaceRoot, hooksDir).catch(() => [])
+      : [];
 
-  return { branchCreated, hookInstalled, prePushHookInstalled };
-}
-
-async function reportUntrackedHooks(
-  git: IGitProvider,
-  workspaceRoot: string,
-  hooksDir: string | undefined,
-  logger: ILogger,
-): Promise<void> {
-  if (!hooksDir) return;
-  const files = await git
-    .untrackedHookFiles(workspaceRoot, hooksDir)
-    .catch(() => undefined);
-  if (files?.length) logger.warn(INIT_MESSAGES.UNTRACKED_HOOKS(files));
+  return {
+    branchCreated,
+    hookInstalled,
+    prePushHookInstalled,
+    untrackedHooks,
+  };
 }

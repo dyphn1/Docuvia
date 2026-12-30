@@ -14,6 +14,12 @@ import { CallResolutionHypothesisService } from "../semantic/call-resolution-hyp
 import { buildParseResponse } from "../ast/ast-worker.js";
 import { GraphPersisterService } from "./phase393-graph-persister.js";
 
+const WITHOUT_NAMES = new Set(["older graph", "knowledge branch"]);
+const CHANGED_BY_SNAPSHOT = new Map([
+  ["snapshot with another file", "src/copy.ts"],
+  ["snapshot with another version", "src/api.ts"],
+]);
+
 describe("GraphPersister call-resolution integration", () => {
   const callbackOwnerSource = [
     "export class Owner {",
@@ -316,6 +322,90 @@ describe("GraphPersister call-resolution integration", () => {
     });
   });
 
+  it.each([
+    "older graph",
+    "knowledge branch",
+    "object method",
+    "mixed sites",
+    "batch limit",
+    "snapshot with another file",
+    "snapshot with another version",
+  ])(
+    "[state-diff] checks the full inventory and fallback for %s",
+    async (scenario) => {
+      const { projectId } = await persistSource("export function work() {}");
+      const caller = await parseAndWriteSource(tempDir!, "inventory", {
+        file: "src/use.ts",
+        code: 'import { work } from "./service"; work(); work();',
+      });
+      if (scenario === "mixed sites") {
+        const facts = caller.data.callSiteShapeFacts!;
+        caller.data.callSiteShapeFacts = {
+          ...facts,
+          callSites: facts.callSites.slice(0, 1),
+        };
+      }
+      const target = await parseAndWriteSource(tempDir!, "inventory", {
+        file: "src/service.ts",
+        code: "export function work() {}",
+      });
+      const other = await parseAndWriteSource(tempDir!, "inventory", {
+        file: "src/api.ts",
+        code:
+          scenario === "object method"
+            ? "export const api = { work() {} };"
+            : "export const api = {};",
+      });
+      const persister = new GraphPersisterService(
+        new CallResolutionHypothesisService(),
+      );
+      const input = {
+        store: store!,
+        workspaceRoot: tempDir!,
+        projectId,
+        tags: [],
+      };
+      const full = () =>
+        persister.persist({
+          ...input,
+          parsedResults: [caller, target, other],
+          sourceIndexComplete: true,
+        });
+      const rows = () =>
+        store!.callSiteResolutions!.getForFile(projectId, caller.file);
+      await full();
+      const proven = scenario === "mixed sites" ? 1 : 2;
+      expect(rows()).toHaveLength(proven);
+      const missing = WITHOUT_NAMES.has(scenario);
+      const isUnknown = missing || CHANGED_BY_SNAPSHOT.has(scenario);
+      if (missing) store!.meta.delete("proof_inventory_v2:" + projectId);
+      // What loading a snapshot does: the files change, and the stored names stay behind.
+      const filePath = CHANGED_BY_SNAPSHOT.get(scenario);
+      if (filePath)
+        store!.files.upsertFile({ projectId, filePath, contentHash: "new" });
+      const delta = () =>
+        persister.persist({
+          ...input,
+          parsedResults: [caller],
+          proofInputs: scenario === "batch limit" ? undefined : [target],
+        });
+      await delta();
+      expect(rows()).toHaveLength(
+        isUnknown || scenario === "batch limit" ? 0 : proven,
+      );
+      expect(
+        projectedCallKeys().filter(({ source }) => source === caller.file),
+      ).toHaveLength(1);
+      if (missing) {
+        await delta();
+        expect(rows()).toHaveLength(0);
+        await full();
+        await delta();
+        expect(rows()).toHaveLength(2);
+      }
+    },
+  );
+
   it("[positive][state-diff] persists Q1 dependencies and reconstructs the same site after delete/reparse", async () => {
     const fs = await import("node:fs");
     const os = await import("node:os");
@@ -417,6 +507,22 @@ describe("GraphPersister call-resolution integration", () => {
     expect(projectedCallKeys()).toContainEqual({
       source: "src/caller.ts#call",
       target: "src/implementation.ts#shutdown",
+    });
+
+    const delta = {
+      store,
+      workspaceRoot: tempDir,
+      projectId,
+      parsedResults: [caller],
+      proofInputs: parsedResults.filter(({ file }) => file !== caller.file),
+      tags: [],
+    };
+    await new GraphPersisterService(
+      new CallResolutionHypothesisService(),
+    ).persist(delta);
+    expect(getQ1Resolution()).toMatchObject({
+      dependencies,
+      dependencyFingerprint,
     });
 
     store.callSiteResolutions?.deleteForFile(projectId, caller.file);

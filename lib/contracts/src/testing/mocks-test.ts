@@ -41,7 +41,6 @@ export function makeMockStore(
     },
     graph: {
       deleteNodesForPath: vi.fn().mockReturnValue([]),
-      getSemanticCoverage: vi.fn(),
       getCanarySample: vi.fn().mockReturnValue([]),
       insertNode: vi.fn().mockReturnValue(1),
       insertLink: vi.fn(),

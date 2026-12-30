@@ -1,5 +1,8 @@
 import {
+  goPackageOf,
   isSameLanguage,
+  detectLanguageForFile,
+  SUPPORTED_LANGUAGES,
   LinkTypes,
   splitNodeKey,
   type IGraphStore,
@@ -193,14 +196,51 @@ async function callersAffectedBy(
       for (const alias of versions.flatMap(aliasesIn)) changed.add(alias);
     }
   }
+  // A package clause can change how callers see every sibling, even in a file with no functions.
+  if (await packageChanged(file, readVersions)) {
+    for (const sibling of goPackagesOf(store, [file])) {
+      for (const name of declarationsOf(store, sibling).keys()) {
+        changed.add(lastName(splitNodeKey(name).symbol));
+      }
+    }
+  }
   if (changed.size === 0) return [];
   const sites = store.callSites.getByTargetFunctions(projectId, [...changed]);
   const importers = [...moved, ...missingImports(file)].flatMap((nodeKey) => [
     ...(old.importers.get(nodeKey) ?? []),
     ...(now.importers.get(nodeKey) ?? []),
   ]);
-  return [...sites.keys(), ...importers].filter((caller) =>
+  // A collision with foo also invalidates import { foo as run }.
+  const aliases = aliasCallers(store, file, changed);
+  return [...sites.keys(), ...importers, ...aliases].filter((caller) =>
     isSameLanguage(caller, file),
+  );
+}
+
+function aliasCallers(
+  store: IGraphStore,
+  file: string,
+  names: ReadonlySet<string>,
+) {
+  if (!isScript(file)) return [];
+  return [...names].flatMap((name) =>
+    (store.graph.findTopLevelSymbolsNamed?.(name) ?? []).flatMap(({ id }) =>
+      store.graph
+        .getIncomingRelations(id)
+        .filter((row) => row.linkType === LinkTypes.CALLS)
+        .map(
+          (row) =>
+            splitNodeKey(store.graph.getNodeKeyById?.(row.id) ?? "").file,
+        ),
+    ),
+  );
+}
+
+export function isScript(file: string) {
+  const language = detectLanguageForFile(file);
+  return (
+    language === SUPPORTED_LANGUAGES.TYPESCRIPT ||
+    language === SUPPORTED_LANGUAGES.JAVASCRIPT
   );
 }
 
@@ -305,4 +345,14 @@ function namesBehind(store: IGraphStore, nodeKey: string): string[] {
 
 function lastName(symbol: string): string {
   return symbol.slice(symbol.lastIndexOf(".") + 1);
+}
+
+async function packageChanged(
+  file: string,
+  readVersions: RelinkOptions["readVersions"],
+): Promise<boolean> {
+  if (!file.endsWith(GO_EXTENSION)) return false;
+  const versions = await readVersions(file);
+  const [before, after] = versions.map((text) => goPackageOf(text ?? ""));
+  return before !== after;
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { IGraphStore } from "@workspace/contracts";
 import {
   outsideOfGoFunctions,
+  rememberCallers,
   rememberDeclarations,
 } from "./relink-callers.js";
 
@@ -101,5 +102,89 @@ describe("rememberDeclarations()", () => {
 
   it("[error-handling] takes every function for changed after an interrupted update", async () => {
     expect(await forgottenAfter(true)).toEqual(["caller-of-make.ts"]);
+  });
+});
+
+it("[state-diff] revisits an aliased call when a second declaration appears", async () => {
+  let added = false;
+  const store = {
+    graph: {
+      findNodeIdByName: () => undefined,
+      getSymbolNodes: () => (added ? [{ nodeKey: "new.ts#foo" }] : []),
+      findTopLevelSymbolsNamed: () => [{ id: 1 }, { id: 2 }],
+      getIncomingRelations: (id: number) =>
+        id === 1 ? [{ id: 3, linkType: "calls" }] : [],
+      getNodeKeyById: () => "caller.ts#outer",
+    },
+    callSites: { getByTargetFunctions: () => new Map() },
+  } as unknown as IGraphStore;
+  const affected = rememberCallers(
+    {
+      store,
+      projectId: 1,
+      isInterrupted: false,
+      readVersions: async () => [],
+    },
+    ["new.ts"],
+  );
+  added = true;
+  expect(await affected()).toEqual(["caller.ts"]);
+});
+
+describe("rememberCallers() for Go packages (#711)", () => {
+  const callersAfter = async (
+    before: string,
+    after: string,
+    sibling = false,
+  ) => {
+    const store = {
+      files: {
+        getAllHashes: () => [{ filePath: "p/a.go" }, { filePath: "p/lib.go" }],
+      },
+      graph: {
+        getSymbolNodes: (file: string) =>
+          sibling && file === "p/a.go" ? [] : [{ id: 2, nodeKey: file + "#F" }],
+        findNodeIdByName: () => undefined,
+      },
+      callSites: {
+        getByTargetFunctions: (_project: number, names: string[]) =>
+          new Map(names.map((name) => [`calls-${name}.go`, []])),
+      },
+    } as unknown as IGraphStore;
+    const affected = rememberCallers(
+      {
+        store,
+        projectId: 1,
+        isInterrupted: false,
+        readVersions: async () => [before, after],
+      },
+      ["p/a.go"],
+    );
+    return affected();
+  };
+
+  it("[state-diff] s2b 4 ignores package names in comments on rename", async () => {
+    const header = "/*\n package main\n*/\n";
+    expect(
+      await callersAfter(header + "package a\n", header + "package b\n"),
+    ).toEqual(["calls-F.go"]);
+  });
+
+  it("[state-diff] s2b 7 a package-only file affects sibling callers", async () => {
+    expect(await callersAfter("package old\n", "package new\n", true)).toEqual([
+      "calls-F.go",
+    ]);
+  });
+
+  it("[state-diff] a renamed package affects the callers of its functions", async () => {
+    expect(await callersAfter("package a\n", "package b\n")).toEqual([
+      "calls-F.go",
+    ]);
+  });
+
+  it("[boundary] another change in the file does not", async () => {
+    expect(await callersAfter("package a\n", "// a note\npackage a\n")).toEqual(
+      [],
+    );
   });
 });

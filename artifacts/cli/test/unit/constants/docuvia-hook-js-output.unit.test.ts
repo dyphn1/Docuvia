@@ -233,6 +233,18 @@ describe.skipIf(process.platform === "win32")(
   },
 );
 
+function toolCall(command: string, folder?: string) {
+  if (command === "Grep")
+    return {
+      tool_name: command,
+      tool_input: { pattern: "function gitBlobOid", path: folder },
+    };
+  return {
+    tool_name: command.includes("Select-String") ? "PowerShell" : "Bash",
+    tool_input: { command },
+  };
+}
+
 describe("Claude Code PreToolUse search scope (#644)", () => {
   it.each([
     ["git log --oneline -60 | grep -v release", ""],
@@ -290,12 +302,21 @@ describe("Claude Code PreToolUse search scope (#644)", () => {
     ["Grep", "gitBlobOid", "plugins"],
     ["Grep", "gitBlobOid", "skills/docs"],
     ["Grep", "gitBlobOid"],
+    ["grep -rn alpha src", "alpha", "src"],
+    ["grep -rn 'alpha' ./src/ | head -5", "alpha", "src"],
+    ["git grep -n alpha -- src 2>/dev/null", "alpha", "src"],
+    ["git log | grep beta; rg alpha src # why", "alpha", "src"],
+    ["grep -rn alpha src docs", "alpha"],
+    ["grep -rn alpha src/*.ts", "alpha"],
+    ["rg alpha -A 5", "alpha"],
+    ["grep -rn alpha .", "alpha"],
   ])("[boundary] %s queries %s once at %s", (command, expected, folder) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-search-"));
     try {
       const bin = path.join(dir, "node_modules", ".bin");
       fs.mkdirSync(bin, { recursive: true });
       const log = path.join(dir, "calls");
+      if (folder === "src") fs.mkdirSync(path.join(dir, "src"));
       const fake = path.join(bin, "docuvia");
       const windows = process.platform === "win32";
       fs.writeFileSync(
@@ -310,16 +331,7 @@ describe("Claude Code PreToolUse search scope (#644)", () => {
         );
       const script = path.join(dir, "hook.cjs");
       fs.writeFileSync(script, DOCUVIA_HOOK_JS);
-      const tool_name =
-        command === "Grep"
-          ? command
-          : command.includes("Select-String")
-            ? "PowerShell"
-            : "Bash";
-      const tool_input =
-        command === "Grep"
-          ? { pattern: "function gitBlobOid", path: folder }
-          : { command };
+      const { tool_name, tool_input } = toolCall(command, folder);
       execFileSync(process.execPath, [script], {
         env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
         input: JSON.stringify({

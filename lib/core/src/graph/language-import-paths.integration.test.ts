@@ -761,6 +761,235 @@ describe("links of imports in the graph (#678)", () => {
     expect(links()).toEqual(["calls site/use.go#Run -> page/page.go#Load"]);
   });
 
+  it("[boundary] #711 what the Go file itself declares comes before the rest of the package", async () => {
+    await persist(
+      {
+        "p/a.go": "package p\n\ntype k string\n\nfunc f() {}\n",
+        "p/b.go":
+          'package p\n\nfunc G() {\n\ttype k string\n\t_ = k("a")\n\tf := func() {}\n\tf()\n}\n',
+        "p/c_linux.go": "package p\n\nfunc H() { g() }\n\nfunc g() {}\n",
+        "p/c_windows.go": "package p\n\nfunc g() {}\n",
+      },
+      true,
+    );
+    expect(links()).toEqual([
+      "calls p/b.go#G -> p/b.go#k",
+      "calls p/c_linux.go#H -> p/c_linux.go#g",
+    ]);
+  });
+
+  it("[boundary] ignores a generator regardless of registration order", async () => {
+    fs.writeFileSync(path.join(root, "go.mod"), "module x\n");
+    const sources = {
+      "p/gen.go": "//go:build ignore\npackage main\nfunc F() {}\n",
+      "p/lib.go": "package mypkg\nfunc F() {}\n",
+      "a.go": 'package main\nimport "x/p"\nfunc A(){mypkg.F()}\n',
+      "b.go": 'package main\nimport m "x/p"\nfunc B(){m.F()}\n',
+    };
+    await persist(sources, true);
+    const expected = [
+      "calls a.go#A -> p/lib.go#F",
+      "calls b.go#B -> p/lib.go#F",
+    ];
+    expect(links().filter((l) => l.startsWith("calls"))).toEqual(expected);
+    await persist(
+      {
+        "p/gen.go": sources["p/gen.go"] + "\n",
+        "a.go": sources["a.go"],
+        "b.go": sources["b.go"],
+      },
+      false,
+    );
+    expect(links().filter((l) => l.startsWith("calls"))).toEqual(expected);
+  });
+
+  it("[boundary] dot imports only expose exported names", async () => {
+    fs.writeFileSync(path.join(root, "go.mod"), "module x\n");
+    await persist(
+      {
+        "dot/a.go": "package dot\nfunc helper() {}\n",
+        "app/a.go": "package app\nfunc helper() {}\n",
+        "app/b.go": 'package app\nimport . "x/dot"\nfunc Run(){helper()}\n',
+      },
+      true,
+    );
+    expect(links().filter((l) => l.startsWith("calls"))).toEqual([
+      "calls app/b.go#Run -> app/a.go#helper",
+    ]);
+  });
+
+  it("[boundary] Go initializers shadow names in else", async () => {
+    fs.writeFileSync(path.join(root, "go.mod"), "module x\n");
+    await persist(
+      {
+        "p/a.go": "package p\nfunc F() {}\nfunc f() {}\n",
+        "p/b.go":
+          "package p\nfunc Run(ok bool){if f := func() {}; ok {} else {f()}}\n",
+        "main.go":
+          'package main\nimport "x/p"\nfunc Run(ok bool){if p := get(); ok {} else {p.F()}}\n',
+      },
+      true,
+    );
+    expect(links().filter((l) => l.startsWith("calls"))).toEqual([]);
+  });
+
+  it("[boundary] a commented package is not a declaration", async () => {
+    fs.writeFileSync(path.join(root, "go.mod"), "module x\n");
+    await persist(
+      {
+        "p/a.go":
+          "/*\nExample:\n  package main\n*/\npackage util\nfunc F() {}\n",
+        "main.go": 'package main\nimport "x/p"\nfunc Run(){util.F()}\n',
+      },
+      true,
+    );
+    expect(links().filter((l) => l.startsWith("calls"))).toEqual([
+      "calls main.go#Run -> p/a.go#F",
+    ]);
+  });
+
+  it("[boundary] unrelated signatures cannot receive self calls", async () => {
+    await persist(
+      {
+        "src/inner.rs": "impl Inner { pub fn work(&self) {} }",
+        "src/lib.rs":
+          "trait Unrelated { fn work(&self); }\nstruct Wrapper(inner::Inner);\nimpl std::ops::Deref for Wrapper { type Target = inner::Inner; fn deref(&self) -> &inner::Inner { &self.0 } }\nimpl Wrapper { fn run(&self) { self.work(); } }",
+      },
+      true,
+    );
+    expect(links()).not.toContain(
+      "calls src/lib.rs#Wrapper.run -> src/lib.rs#Unrelated.work",
+    );
+  });
+
+  it("[boundary] an impl of a type with its module path calls its own methods", async () => {
+    await persist(
+      {
+        "src/lib.rs":
+          "impl flags::Stats { fn run(&self) { self.step(); } fn step(&self) {} }",
+      },
+      true,
+    );
+    expect(links()).toContain(
+      "calls src/lib.rs#Stats.run -> src/lib.rs#Stats.step",
+    );
+  });
+
+  it("[boundary] an alias of a type of the crate does not lead into a module of the file", async () => {
+    await persist(
+      {
+        "Cargo.toml": '[package]\nname = "c"\n',
+        "src/lib.rs": "mod other;\nmod sub;",
+        "src/other.rs": "pub struct Real;\nimpl Real { pub fn foo(&self) {} }",
+        "src/sub/other.rs":
+          "pub struct Real;\nimpl Real { pub fn foo(&self) {} }",
+        "src/sub.rs":
+          "mod other;\ntype Alias = crate::other::Real;\nimpl Alias { fn bar(&self) { self.foo(); } }",
+      },
+      true,
+    );
+    expect(links()).not.toContain(
+      "calls src/sub.rs#Alias.bar -> src/sub/other.rs#Real.foo",
+    );
+  });
+
+  it("[boundary] a generic trait gives its default methods", async () => {
+    await persist(
+      {
+        "src/lib.rs":
+          "trait Greeter<T> { fn hello(&self) {} }\nstruct S;\nimpl Greeter<u32> for S {}\nimpl S { fn run(&self) { self.hello(); } }",
+      },
+      true,
+    );
+    expect(links()).toContain(
+      "calls src/lib.rs#S.run -> src/lib.rs#Greeter.hello",
+    );
+  });
+
+  it("[boundary] Deref leads through an alias", async () => {
+    await persist(
+      {
+        "src/lib.rs":
+          "struct Inner;\nimpl Inner { fn foo(&self) {} }\ntype InnerAlias = Inner;\nstruct Outer(InnerAlias);\nimpl std::ops::Deref for Outer { type Target = InnerAlias; fn deref(&self) -> &InnerAlias { &self.0 } }\nimpl Outer { fn bar(&self) { self.foo(); } }",
+      },
+      true,
+    );
+    expect(links()).toContain(
+      "calls src/lib.rs#Outer.bar -> src/lib.rs#Inner.foo",
+    );
+  });
+
+  it("[boundary] a local type alias still sees its underlying methods", async () => {
+    await persist(
+      {
+        "src/lib.rs":
+          "struct Inner<T>(T);\ntype Wrapper<T> = Inner<T>;\nimpl<T> Inner<T> { fn work(&self) {} }\nimpl<T> Wrapper<T> { fn run(&self) { self.work(); } }",
+      },
+      true,
+    );
+    expect(links()).toContain(
+      "calls src/lib.rs#Wrapper.run -> src/lib.rs#Inner.work",
+    );
+  });
+
+  it("[boundary] follows an alias chain to its method", async () => {
+    await persist(
+      {
+        "src/lib.rs":
+          "struct Inner<T>(T);\ntype Wrapper<T> = Inner<T>;\ntype Alias<T> = crate::Wrapper<T>;\nimpl<T> Inner<T> { fn work(&self) {} }\nimpl<T> Alias<T> { fn run(&self) { self.work(); } }",
+      },
+      true,
+    );
+    expect(links()).toContain(
+      "calls src/lib.rs#Alias.run -> src/lib.rs#Inner.work",
+    );
+  });
+
+  it("[boundary] follows an implemented trait's default method", async () => {
+    await persist(
+      {
+        "src/lib.rs":
+          "trait Work { fn work(&self) {} }\nstruct Wrapper;\nimpl Work for Wrapper {}\nimpl Wrapper { fn run(&self) { self.work(); } }",
+      },
+      true,
+    );
+    expect(links()).toContain(
+      "calls src/lib.rs#Wrapper.run -> src/lib.rs#Work.work",
+    );
+  });
+
+  it("[happy] #720 links required methods on the trait and preserves Deref calls", async () => {
+    await persist(
+      {
+        "src/lib.rs": [
+          "trait Matcher {",
+          "    fn find_at(&self);",
+          "    fn find(&self) { self.find_at(); }",
+          "}",
+          "impl<M: Matcher> Matcher for &M {",
+          "    fn find_at(&self) {}",
+          "}",
+          "struct Wrapper(Inner);",
+          "struct Inner;",
+          "impl std::ops::Deref for Wrapper {",
+          "    type Target = Inner;",
+          "    fn deref(&self) -> &Inner { &self.0 }",
+          "}",
+          "impl Wrapper { fn run(&self) { self.work(); } }",
+          "impl Inner { fn work(&self) {} }",
+        ].join("\n"),
+      },
+      true,
+    );
+    expect(store.graph.getAllNodes().map((n) => n.node_key)).toContain(
+      "src/lib.rs#Matcher.find_at",
+    );
+    expect(links()).toEqual([
+      "calls src/lib.rs#Matcher.find -> src/lib.rs#Matcher.find_at",
+      "calls src/lib.rs#Wrapper.run -> src/lib.rs#Inner.work",
+    ]);
+  });
+
   it("[happy] tells members with the same name apart, on both ends of a call", async () => {
     const caller = [
       "use crate::{glob::{Glob, make as build}, kinds::{self, *}};",

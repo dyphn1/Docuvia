@@ -1,7 +1,7 @@
 ---
 id: PLAT-003
 title: Remote Sync Technology Provider
-status: accepted
+status: deprecated
 date: 2026-07-12
 domains: [platform]
 supersedes: []
@@ -9,6 +9,8 @@ superseded_by: []
 ---
 
 # Remote Sync Technology Provider
+
+> Deprecated 2026-12-27 (owner decision): there never was a server, so `publish` and `lib/remote-api` were removed. Decisions are shared through the Git branch ([STOR-001](../storage/STOR-001-git-branch-source-of-truth.md)).
 
 ## Context
 

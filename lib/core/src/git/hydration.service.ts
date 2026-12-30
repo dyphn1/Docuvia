@@ -11,6 +11,7 @@ import type {
   SnapshotCallResolutionRow,
 } from "@workspace/contracts";
 import { forgetCBindings } from "../graph/c-header-calls.js";
+import { forgetProofInventory } from "../graph/persist-ast-graph.js";
 import { createNoopLogger } from "@workspace/contracts";
 import {
   DYNAMIC_DEPENDENCY_EVIDENCE_META_KEY_PREFIX,
@@ -808,6 +809,7 @@ export class HydrationService implements IHydrationService {
     store.callSiteResolutions?.invalidateAll(projectId);
     // It describes the graph that this snapshot replaces.
     forgetCBindings(store, projectId);
+    forgetProofInventory(store, projectId);
     this.restoreSnapshotCallSites(store, projectId, metadata, callSites);
     const loaded = store.graph.bulkLoadGraph({ projectId, nodes, edges });
     this.restoreSnapshotCallResolutions(

@@ -26,3 +26,7 @@ _(Note: Currently deferred/tracked as Task #7 in Docuvia2. No LLM calls are curr
 
 - Requires designing a robust abstraction capable of handling varying tool-calling capabilities across different models.
 - Future-proofs the application against shifting LLM market dynamics.
+
+## Amendment (2026-12-27)
+
+The owner removed the unused LLM bridge that superseded this proposal. Docuvia records decisions supplied by people and agents.

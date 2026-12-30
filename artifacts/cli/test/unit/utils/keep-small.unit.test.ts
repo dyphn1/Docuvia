@@ -7,9 +7,9 @@ const MEMORY_LIMITS = new URL(
   import.meta.url,
 ).href;
 
-/** In MB. Without the setting it was 16 to 63; with it up to 2.5, when Node had just made the space
- *  smaller before the first look. */
-const REAL_GROWTH = 8;
+/** In MB. Without the setting it was 16 to 63; with it up to 2.5, and once 8.25 during the
+ *  full test run, when Node had just made the space smaller before the first look. */
+const REAL_GROWTH = 12;
 
 /** How much the space for short-lived data grows, in MB, while a program creates and drops data. */
 function growth(setUp: string): number {

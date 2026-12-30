@@ -63,22 +63,8 @@ const mockStageAgentAuthoredDecisions = vi.mocked(
 );
 const mockReadStdin = vi.mocked(readStdin);
 
-const ENV_KEYS = [
-  "AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL",
-  "AI_DOCUVIA_INTEGRATIONS_OPENAI_API_KEY",
-  "AI_DOCUVIA_MODEL",
-  "AI_DOCUVIA_FAST_MODEL",
-] as const;
-
 describe("analyzeCommand", () => {
-  let originalEnv: Record<string, string | undefined>;
-
   beforeEach(() => {
-    originalEnv = {};
-    for (const key of ENV_KEYS) {
-      originalEnv[key] = process.env[key];
-      delete process.env[key];
-    }
     mockAnalyze.mockReset();
     mockStageAgentAuthoredDecisions.mockReset();
     mockReadStdin.mockReset();
@@ -92,10 +78,6 @@ describe("analyzeCommand", () => {
   });
 
   afterEach(() => {
-    for (const key of ENV_KEYS) {
-      if (originalEnv[key] === undefined) delete process.env[key];
-      else process.env[key] = originalEnv[key];
-    }
     vi.clearAllMocks();
     vi.restoreAllMocks();
   });
@@ -222,73 +204,24 @@ describe("analyzeCommand", () => {
     });
   });
 
-  describe("target path given (focused LLM decision extraction)", () => {
-    it("does not call docuviaApi.analyze() and exits 1 with ANALYZE_LLM_MISSING_ENV when the base URL env var is missing", async () => {
-      process.env.AI_DOCUVIA_MODEL = "some-model";
+  it("[error-handling] says how to record a decision when only a file is given", async () => {
+    await analyzeCommand("src/foo.ts");
 
-      await analyzeCommand("src/foo.ts");
+    expect(mockAnalyze).not.toHaveBeenCalled();
+    expect(ui.error).toHaveBeenCalledWith(
+      expect.stringContaining("docuvia analyze src/foo.ts --agent-authored"),
+    );
+    expect(process.exitCode).toBe(1);
+  });
 
-      expect(mockAnalyze).not.toHaveBeenCalled();
-      expect(ui.error).toHaveBeenCalledWith(
-        UI_MESSAGES.ANALYZE_LLM_MISSING_ENV,
-      );
-      expect(process.exitCode).toBe(1);
+  describe("what is printed for recorded decisions", () => {
+    beforeEach(() => {
+      mockReadStdin.mockResolvedValue(JSON.stringify({ decisions: [] }));
     });
-
-    it("does not call docuviaApi.analyze() and exits 1 when both model env vars are missing (base URL set)", async () => {
-      process.env.AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL =
-        "http://localhost:8317";
-
-      await analyzeCommand("src/foo.ts");
-
-      expect(mockAnalyze).not.toHaveBeenCalled();
-      expect(ui.error).toHaveBeenCalledWith(
-        UI_MESSAGES.ANALYZE_LLM_MISSING_ENV,
-      );
-      expect(process.exitCode).toBe(1);
-    });
-
-    it("sets targetPath/llmBaseUrl/llmModel into docuviaMemory, passes the API key straight to docuviaApi.analyze(), and never writes the key to memory (issue #109)", async () => {
-      process.env.AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL =
-        "http://localhost:8317";
-      process.env.AI_DOCUVIA_INTEGRATIONS_OPENAI_API_KEY = "secret-key";
-      process.env.AI_DOCUVIA_MODEL = "big-model";
-      mockAnalyze.mockResolvedValue({
-        kind: "decisionExtraction",
-        targetPath: "src/foo.ts",
-        decisions: [],
-        persisted: 0,
-        deduped: 0,
-      });
-      const setSpy = vi.spyOn(docuviaMemory, "set");
-
-      await analyzeCommand("src/foo.ts");
-
-      expect(mockAnalyze).toHaveBeenCalled();
-      const scopeId = mockAnalyze.mock.calls[0][0];
-      expect(setSpy).toHaveBeenCalledWith(scopeId, "targetPath", "src/foo.ts");
-      expect(setSpy).toHaveBeenCalledWith(
-        scopeId,
-        "llmBaseUrl",
-        "http://localhost:8317",
-      );
-      expect(setSpy).toHaveBeenCalledWith(scopeId, "llmModel", "big-model");
-      expect(setSpy).not.toHaveBeenCalledWith(
-        scopeId,
-        "llmApiKey",
-        "secret-key",
-      );
-      expect(mockAnalyze).toHaveBeenCalledWith(
-        scopeId,
-        expect.anything(),
-        "secret-key",
-      );
-    });
+    const analyzeAgentAuthored = () =>
+      analyzeCommand("src/foo.ts", "/workspace", { agentAuthored: true });
 
     it("prints 'title (nodeType, confidence: N)' plus content lines for each decision on success", async () => {
-      process.env.AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL =
-        "http://localhost:8317";
-      process.env.AI_DOCUVIA_MODEL = "big-model";
       mockAnalyze.mockResolvedValue({
         kind: "decisionExtraction",
         targetPath: "src/foo.ts",
@@ -303,7 +236,7 @@ describe("analyzeCommand", () => {
         persisted: 1,
         deduped: 0,
       });
-      await analyzeCommand("src/foo.ts");
+      await analyzeAgentAuthored();
 
       expect(spinnerSucceed).toHaveBeenCalledWith(
         UI_MESSAGES.ANALYZE_FOCUSED_SUCCESS,
@@ -320,9 +253,6 @@ describe("analyzeCommand", () => {
     });
 
     it("reports N persisted, M deduplicated after the per-decision output", async () => {
-      process.env.AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL =
-        "http://localhost:8317";
-      process.env.AI_DOCUVIA_MODEL = "big-model";
       mockAnalyze.mockResolvedValue({
         kind: "decisionExtraction",
         targetPath: "src/foo.ts",
@@ -344,15 +274,12 @@ describe("analyzeCommand", () => {
         deduped: 1,
       });
 
-      await analyzeCommand("src/foo.ts");
+      await analyzeAgentAuthored();
 
       expect(ui.info).toHaveBeenCalledWith("1 persisted, 1 deduplicated");
     });
 
     it("does not print a persisted/deduplicated line when decisions is empty", async () => {
-      process.env.AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL =
-        "http://localhost:8317";
-      process.env.AI_DOCUVIA_MODEL = "big-model";
       mockAnalyze.mockResolvedValue({
         kind: "decisionExtraction",
         targetPath: "src/foo.ts",
@@ -361,7 +288,7 @@ describe("analyzeCommand", () => {
         deduped: 0,
       });
 
-      await analyzeCommand("src/foo.ts");
+      await analyzeAgentAuthored();
 
       expect(ui.info).not.toHaveBeenCalledWith(
         expect.stringContaining("deduplicated"),
@@ -369,9 +296,6 @@ describe("analyzeCommand", () => {
     });
 
     it("prints ANALYZE_FOCUSED_NONE when decisions is empty", async () => {
-      process.env.AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL =
-        "http://localhost:8317";
-      process.env.AI_DOCUVIA_MODEL = "big-model";
       mockAnalyze.mockResolvedValue({
         kind: "decisionExtraction",
         targetPath: "src/foo.ts",
@@ -380,21 +304,18 @@ describe("analyzeCommand", () => {
         deduped: 0,
       });
 
-      await analyzeCommand("src/foo.ts");
+      await analyzeAgentAuthored();
 
       expect(ui.info).toHaveBeenCalledWith(UI_MESSAGES.ANALYZE_FOCUSED_NONE);
     });
 
     it("calls spinner.fail and sets process.exitCode = 1 (not process.exit()) when docuviaApi.analyze() rejects", async () => {
-      process.env.AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL =
-        "http://localhost:8317";
-      process.env.AI_DOCUVIA_MODEL = "big-model";
-      mockAnalyze.mockRejectedValue(new Error("LLM exploded"));
+      mockAnalyze.mockRejectedValue(new Error("disk full"));
 
-      await analyzeCommand("src/foo.ts");
+      await analyzeAgentAuthored();
 
       expect(spinnerFail).toHaveBeenCalledWith(
-        expect.stringContaining("LLM exploded"),
+        expect.stringContaining("disk full"),
       );
       expect(process.exitCode).toBe(1);
     });
@@ -614,26 +535,6 @@ describe("analyzeCommand", () => {
       );
       expect(process.exitCode).toBe(1);
     });
-
-    it("targetPath takes priority over --escalate-to-lsp when both are somehow given", async () => {
-      process.env.AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL =
-        "http://localhost:8317";
-      process.env.AI_DOCUVIA_MODEL = "big-model";
-      mockAnalyze.mockResolvedValue({
-        kind: "decisionExtraction",
-        targetPath: "src/foo.ts",
-        decisions: [],
-        persisted: 0,
-        deduped: 0,
-      });
-
-      await analyzeCommand("src/foo.ts", "/workspace", { escalateToLsp: true });
-
-      expect(mockCheckTierBGate).not.toHaveBeenCalled();
-      expect(spinnerSucceed).toHaveBeenCalledWith(
-        UI_MESSAGES.ANALYZE_FOCUSED_SUCCESS,
-      );
-    });
   });
 
   describe("--agent-authored (issue #42, roadmap items 32-34)", () => {
@@ -648,7 +549,7 @@ describe("analyzeCommand", () => {
       expect(process.exitCode).toBe(1);
     });
 
-    it("reads a valid payload from stdin (default) and sets targetPath/AGENT_AUTHORED/AGENT_AUTHORED_DECISIONS into docuviaMemory, skipping the LLM env requirement entirely", async () => {
+    it("reads a valid payload from stdin (default) and sets targetPath/AGENT_AUTHORED/AGENT_AUTHORED_DECISIONS into docuviaMemory", async () => {
       mockReadStdin.mockResolvedValue(
         JSON.stringify({
           decisions: [
@@ -685,9 +586,6 @@ describe("analyzeCommand", () => {
           confidence: 0.9,
         },
       ]);
-      expect(ui.error).not.toHaveBeenCalledWith(
-        UI_MESSAGES.ANALYZE_LLM_MISSING_ENV,
-      );
     });
 
     it("reads the payload from --decisions-file instead of stdin when decisionsFile is given", async () => {

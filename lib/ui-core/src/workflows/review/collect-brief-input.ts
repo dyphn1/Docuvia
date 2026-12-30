@@ -10,6 +10,7 @@ import {
   type IGraphStore,
 } from "@workspace/contracts";
 
+const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$/;
 const MANIFEST = "package.json";
 const NATIVE_MANIFEST = /(?:^|\/)(?:go\.mod|Cargo\.toml)$/;
 const MIGRATION =
@@ -202,6 +203,7 @@ export async function collectBriefInput(
     nativeManifests: await reader.read(
       changed.filter((file) => NATIVE_MANIFEST.test(file) && !isTest(file)),
     ),
+    workflows: await reader.read(changed.filter((file) => WORKFLOW.test(file))),
     migrations: await reader.read(
       changed.filter((file) => MIGRATION.test(file) && !isTest(file)),
     ),

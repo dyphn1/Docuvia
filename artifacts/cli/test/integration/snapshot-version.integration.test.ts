@@ -100,7 +100,7 @@ describe("a snapshot of a newer version", () => {
       const tree = await git("rev-parse", `${BRANCH}^{tree}`);
       for (const args of [
         ["status"],
-        ["doctor", "--skip-llm"],
+        ["doctor"],
         ["init", "--platform="],
         ["sync-knowledge"],
         ["hydrate", "--force"],

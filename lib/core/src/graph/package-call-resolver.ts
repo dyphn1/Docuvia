@@ -1,8 +1,19 @@
 import fs from "node:fs";
 import path from "node:path";
+import { goPackageOf } from "@workspace/contracts";
 import type { ImportDescriptor } from "./scope-resolver.js";
 import type { StoredNames } from "./stored-names.js";
 import { memberName } from "./symbol-names.js";
+
+const GO_MAIN_PACKAGE = "main";
+const GO_EXPORTED = /^\p{Lu}/u;
+const GO_VERSION = /\/v\d+$/;
+type GoDefinitions = Map<string, ResolvedCall[]>;
+interface GoPackage {
+  regular: GoDefinitions;
+  tests: GoDefinitions;
+  importable: boolean;
+}
 
 const GO_DOT_IMPORT = ".";
 const GO_EXTENSION = ".go";
@@ -58,6 +69,10 @@ export class PackageCallResolver {
     string,
     PackageRoot | undefined
   >();
+  private readonly goIndex = new Map<
+    string,
+    { packages: Map<string, GoPackage>; importable: string }
+  >();
   private readonly goPackageNames = new Map<string, string>();
   private readonly goVariables = new Map<string, ReadonlySet<string>>();
   private goDirectories: ReadonlyMap<string, readonly string[]> | undefined;
@@ -83,6 +98,8 @@ export class PackageCallResolver {
     this.rustCrates = undefined;
     if (!filePath.endsWith(GO_EXTENSION)) return;
     const directory = parent(filePath);
+    this.goIndex.delete(directory);
+    this.goPackageNames.delete(filePath);
     const files = this.goFilesByDirectory.get(directory) ?? new Set();
     files.add(filePath);
     this.goFilesByDirectory.set(directory, files);
@@ -111,8 +128,12 @@ export class PackageCallResolver {
     callee: string,
     scoped = false,
   ): ResolvedCall[] {
-    const directories = this.goImports(sourceFile, imports, receiver);
-    if (!receiver) this.filterDotImports(directories, callee);
+    const directories = this.goImports(
+      sourceFile,
+      imports,
+      receiver || GO_DOT_IMPORT,
+      callee,
+    );
     if (directories.size === 0) {
       return receiver
         ? []
@@ -121,32 +142,43 @@ export class PackageCallResolver {
     if (directories.size > 1) return [];
     if (!scoped && this.goDeclaresVariable(sourceFile, receiver || callee))
       return [];
-    return this.goImportedDefinitions([...directories][0], callee);
+    return this.goDefinitions([...directories][0], callee);
   }
 
-  private filterDotImports(directories: Set<string>, callee: string) {
-    for (const dir of directories) {
-      if (!this.goDefinitions(dir, callee).length) directories.delete(dir);
-    }
-  }
-
-  private goImportedDefinitions(directory: string, callee: string) {
-    if (!/^\p{Lu}/u.test(callee)) return [];
-    return this.goDefinitions(directory, callee);
+  /** An external package has no declaration here. Its path is only a hint for call statistics. */
+  public goBinding(source: string, imp: ImportDescriptor) {
+    const directory = this.goPackageDirectory(source, imp.modulePath);
+    const localName =
+      imp.localName ||
+      (directory === undefined
+        ? path.posix.basename(imp.modulePath.replace(GO_VERSION, ""))
+        : this.goPackageName(directory));
+    return {
+      localName,
+      external:
+        directory === undefined &&
+        !this.goPackageDirectories().has(imp.modulePath),
+    };
   }
 
   private goImports(
     sourceFile: string,
     imports: readonly ImportDescriptor[],
     receiver: string,
+    callee: string,
   ) {
     const directories = new Set<string>();
+    if (!GO_EXPORTED.test(callee)) return directories;
     for (const { localName, modulePath } of imports) {
-      if (!receiver && localName !== GO_DOT_IMPORT) continue;
-      if (receiver && localName && localName !== receiver) continue;
+      if (localName && localName !== receiver) continue;
       const directory = this.goPackageDirectory(sourceFile, modulePath);
       if (directory === undefined) continue;
       if (!localName && this.goPackageName(directory) !== receiver) continue;
+      if (
+        receiver === GO_DOT_IMPORT &&
+        !this.goDefinitions(directory, callee).length
+      )
+        continue;
       directories.add(directory);
     }
     return directories;
@@ -155,37 +187,62 @@ export class PackageCallResolver {
   private goDefinitions(
     directory: string,
     callee: string,
-    sourceFile?: string,
+    sourceFile = "",
   ): ResolvedCall[] {
-    // Also for `f_linux.go`, which is never compiled together with `f_windows.go`.
-    const own = sourceFile ? this.at(sourceFile, callee) : null;
+    const own = this.at(sourceFile, callee);
     if (own) return [own];
-    const targets: ResolvedCall[] = [];
-    const packageName = sourceFile
+    const name = sourceFile
       ? this.goNameOfFile(sourceFile)
       : this.goPackageName(directory);
-    for (const file of this.goFilesSeenFrom(directory, sourceFile)) {
-      const target = this.at(file, callee);
-      if (target && (!packageName || this.goNameOfFile(file) === packageName))
-        targets.push(target);
-    }
-    return targets;
+    if (!sourceFile && !name) return [];
+    const pkg = this.goPackages(directory).packages.get(name);
+    if (!pkg) return [];
+    const regular = pkg.regular.get(callee) ?? [];
+    const tests = pkg.tests.get(callee);
+    return tests && sourceFile.endsWith(GO_TEST_SUFFIX)
+      ? regular.concat(tests)
+      : regular;
   }
 
-  /** Only test files of the same folder see what a test file declares. */
-  private goFilesSeenFrom(directory: string, sourceFile?: string): string[] {
-    const files = [...(this.goFilesByDirectory.get(directory) ?? [])];
-    return sourceFile?.endsWith(GO_TEST_SUFFIX)
-      ? files
-      : files.filter((file) => !file.endsWith(GO_TEST_SUFFIX));
+  private goPackages(directory: string) {
+    const known = this.goIndex.get(directory);
+    if (known) return known;
+    const packages = new Map<string, GoPackage>();
+    for (const file of this.goFilesByDirectory.get(directory) ?? []) {
+      this.indexGoFile(packages, file);
+    }
+    const names = [...packages].filter(
+      ([name, pkg]) => name && name !== GO_MAIN_PACKAGE && pkg.importable,
+    );
+    const index = {
+      packages,
+      importable: names.length === 1 ? names[0][0] : "",
+    };
+    this.goIndex.set(directory, index);
+    return index;
+  }
+
+  private indexGoFile(packages: Map<string, GoPackage>, file: string) {
+    const name = this.goNameOfFile(file);
+    const pkg = packages.get(name) ?? {
+      regular: new Map(),
+      tests: new Map(),
+      importable: false,
+    };
+    packages.set(name, pkg);
+    if (!file.endsWith(GO_TEST_SUFFIX)) pkg.importable = true;
+    const definitions = file.endsWith(GO_TEST_SUFFIX) ? pkg.tests : pkg.regular;
+    for (const symbol of this.symbolsByFile.get(file) ?? []) {
+      const targets = definitions.get(symbol) ?? [];
+      targets.push({ targetFile: file, targetSymbol: symbol });
+      definitions.set(symbol, targets);
+    }
   }
 
   private goNameOfFile(file: string): string {
     let name = this.goPackageNames.get(file);
     if (name === undefined) {
-      name =
-        /^\s*package\s+([\p{L}\p{Nd}_]+)/mu.exec(this.readText(file))?.[1] ??
-        "";
+      name = goPackageOf(this.readText(file));
       this.goPackageNames.set(file, name);
     }
     return name;
@@ -203,10 +260,7 @@ export class PackageCallResolver {
 
   /** The name in the `package` line, which can differ from the folder (#711). */
   private goPackageName(directory: string): string {
-    for (const file of this.goFilesByDirectory.get(directory) ?? []) {
-      if (!file.endsWith(GO_TEST_SUFFIX)) return this.goNameOfFile(file);
-    }
-    return "";
+    return this.goPackages(directory).importable;
   }
 
   /** Several checkouts can hold the same module; the caller's own one is meant. */

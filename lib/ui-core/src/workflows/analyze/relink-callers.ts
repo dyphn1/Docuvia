@@ -1,4 +1,5 @@
 import {
+  goPackageOf,
   isSameLanguage,
   LinkTypes,
   splitNodeKey,
@@ -193,9 +194,13 @@ async function callersAffectedBy(
       for (const alias of versions.flatMap(aliasesIn)) changed.add(alias);
     }
   }
-  // Its callers write the name of the package, so every function of the file is meant.
+  // A package clause can change how callers see every sibling, even in a file with no functions.
   if (await packageChanged(file, readVersions)) {
-    for (const name of now.symbols) changed.add(lastName(name));
+    for (const sibling of goPackagesOf(store, [file])) {
+      for (const name of declarationsOf(store, sibling).keys()) {
+        changed.add(lastName(splitNodeKey(name).symbol));
+      }
+    }
   }
   if (changed.size === 0) return [];
   const sites = store.callSites.getByTargetFunctions(projectId, [...changed]);
@@ -316,8 +321,7 @@ async function packageChanged(
   readVersions: RelinkOptions["readVersions"],
 ): Promise<boolean> {
   if (!file.endsWith(GO_EXTENSION)) return false;
-  const [before, after] = (await readVersions(file)).map(
-    (text) => /^\s*package\s+([\p{L}\p{Nd}_]+)/mu.exec(text)?.[1],
-  );
-  return after !== undefined && before !== after;
+  const versions = await readVersions(file);
+  const [before, after] = versions.map((text) => goPackageOf(text ?? ""));
+  return before !== after;
 }

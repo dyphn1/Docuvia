@@ -1,7 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PackageCallResolver } from "./package-call-resolver.js";
 import { ScopeResolver } from "./scope-resolver.js";
 
 // TDD-SOURCE: #631 a call is confirmed only when the manifests and modules lead to one file
@@ -102,6 +103,39 @@ describe("calls through Go packages and Rust modules", () => {
     expect(cases.map(([file, path]) => run(file, path))).toEqual(
       cases.map(([, , target]) => target),
     );
+  });
+
+  it("[happy] s2b 5 distinguishes external and local unaliased bindings", () => {
+    writeFileSync(join(root, "go.mod"), "module x\n");
+    mkdirSync(join(root, "p"));
+    writeFileSync(join(root, "p/a.go"), "package util\n");
+    const scope = new ScopeResolver(root);
+    scope.registerFile("p/a.go", [], [], []);
+    scope.registerFile(
+      "main.go",
+      ["fmt", "x/p"].map((modulePath) => ({
+        localName: "",
+        originalName: "*",
+        modulePath,
+      })),
+      [],
+      [],
+    );
+    expect([
+      scope.isExternalBinding("main.go", "fmt"),
+      scope.hasBinding("main.go", "util"),
+      scope.isExternalBinding("main.go", "util"),
+    ]).toEqual([true, true, false]);
+  });
+
+  it("[boundary] s2b 8 repeated lookups do not probe each file", () => {
+    const packages = new PackageCallResolver(root);
+    const symbols = new Set(["F"]);
+    const has = vi.spyOn(symbols, "has");
+    for (let i = 0; i < 50; i++) packages.register("p/" + i + ".go", symbols);
+    for (let i = 0; i < 20; i++)
+      expect(packages.resolveGo("p/a.go", [], "", "F")).toHaveLength(50);
+    expect(has.mock.calls.length).toBeLessThanOrEqual(50);
   });
 
   it("[happy] a Go package is known by its own name, not by its folder (#711)", () => {

@@ -437,7 +437,11 @@ export class ScopeResolver {
       );
     if (viaPackage) return viaPackage;
     // `fnv::HashMap::default()` leads somewhere else, not to a `default` of this file.
-    if (isPath && normalizedSource.endsWith(RUST_FILE_EXTENSION)) return null;
+    if (
+      normalizedSource.endsWith(RUST_FILE_EXTENSION) &&
+      (isPath || SELF_RECEIVERS.has(receiverText))
+    )
+      return null;
 
     // 3. Same-file static/local-object heuristic.
     return this.cannotBeLocalMember(normalizedSource, calleeName)
@@ -589,6 +593,12 @@ export class ScopeResolver {
   ): boolean {
     const normalizedSource = sourceFilePath.replace(/\\/g, "/");
     const imports = this.importsByFile.get(normalizedSource) || [];
+    if (normalizedSource.endsWith(GO_FILE_EXTENSION)) {
+      return imports.some((imp) => {
+        const binding = this.packageCalls.goBinding(normalizedSource, imp);
+        return binding.localName === bindingName && binding.external;
+      });
+    }
     return imports.some(
       (imp) =>
         imp.localName === bindingName &&
@@ -599,9 +609,13 @@ export class ScopeResolver {
   /** Whether `sourceFilePath` has any import binding under this local name (issue #230) —
    *  distinguishes "callee is an ambient global" from "callee is an unresolved import". */
   public hasBinding(sourceFilePath: string, bindingName: string): boolean {
-    return (
-      this.importsByFile.get(sourceFilePath.replace(/\\/g, "/")) ?? []
-    ).some((imp) => imp.localName === bindingName);
+    const source = sourceFilePath.replace(/\\/g, "/");
+    return (this.importsByFile.get(source) ?? []).some(
+      (imp) =>
+        (source.endsWith(GO_FILE_EXTENSION)
+          ? this.packageCalls.goBinding(source, imp).localName
+          : imp.localName) === bindingName,
+    );
   }
 
   /** Whether `name` is a symbol declared in `sourceFilePath` itself (issue #230) — the same

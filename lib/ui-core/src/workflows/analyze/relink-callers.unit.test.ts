@@ -106,10 +106,18 @@ describe("rememberDeclarations()", () => {
 });
 
 describe("rememberCallers() for Go packages (#711)", () => {
-  const callersAfter = async (before: string, after: string) => {
+  const callersAfter = async (
+    before: string,
+    after: string,
+    sibling = false,
+  ) => {
     const store = {
+      files: {
+        getAllHashes: () => [{ filePath: "p/a.go" }, { filePath: "p/lib.go" }],
+      },
       graph: {
-        getSymbolNodes: () => [{ id: 2, nodeKey: "p/a.go#F" }],
+        getSymbolNodes: (file: string) =>
+          sibling && file === "p/a.go" ? [] : [{ id: 2, nodeKey: file + "#F" }],
         findNodeIdByName: () => undefined,
       },
       callSites: {
@@ -128,6 +136,19 @@ describe("rememberCallers() for Go packages (#711)", () => {
     );
     return affected();
   };
+
+  it("[state-diff] s2b 4 ignores package names in comments on rename", async () => {
+    const header = "/*\n package main\n*/\n";
+    expect(
+      await callersAfter(header + "package a\n", header + "package b\n"),
+    ).toEqual(["calls-F.go"]);
+  });
+
+  it("[state-diff] s2b 7 a package-only file affects sibling callers", async () => {
+    expect(await callersAfter("package old\n", "package new\n", true)).toEqual([
+      "calls-F.go",
+    ]);
+  });
 
   it("[state-diff] a renamed package affects the callers of its functions", async () => {
     expect(await callersAfter("package a\n", "package b\n")).toEqual([

@@ -55,9 +55,9 @@ The first `docuvia analyze` after an upgrade, or after loading a graph from the 
 
 ## Go and Rust calls
 
-A Go package is known by the name in its `package` line, also through a dot import. When several files of a package declare the same function for different platforms, such as `f_linux.go` and `f_windows.go`, a call links to all of them.
+Docuvia reads the Go package name from the declaration, skipping comments. Imports ignore test files and `package main`. If several importable package names remain in the folder, Docuvia leaves the call unresolved. A dot import exposes only exported names. When several files of a package declare the same function for different platforms, such as `f_linux.go` and `f_windows.go`, a call links to all of them.
 
-A call of `self.f()` in a default method of a Rust trait links to the method of the trait, also when the trait has no body for it.
+A call of `self.f()` in a default method of a Rust trait links to the method of the trait, also when the trait has no body for it. For a missing method on a Rust type, Docuvia can follow a local type alias, an implemented trait’s default method or an explicit `Deref` target declared in the same file. A matching method name alone is insufficient.
 
 ## The call-site fallback (`edgeSource: "lsp-fallback"`, issue #217)
 

@@ -67,9 +67,8 @@ export interface AnalyzeCommandOptions {
    *  every currently-tracked file before the batch drains it. Ignored when `escalateToLsp` is not
    *  also set. */
   full?: boolean;
-  /** `--agent-authored` (issue #42, roadmap items 32-34) -- skips `resolveAnalyzeLlmConfig()`/the
-   *  LLM call entirely; the decisions JSON is read from stdin (default) or `--decisions-file` and
-   *  persisted verbatim with `source='agent-authored'`. Requires `targetPath`. */
+  /** `--agent-authored`: record the decisions from standard input or `--decisions-file`. Needs
+   *  `targetPath`. */
   agentAuthored?: boolean;
   /** `--decisions-file=<path>` -- reads the `--agent-authored` payload from a file instead of
    *  stdin. Ignored when `agentAuthored` is not also set. */
@@ -82,25 +81,6 @@ export interface AnalyzeCommandOptions {
    *  `targetPath` required (and ignored if given -- this flag wins). Checked before every other
    *  dispatch. */
   flushStagedL3?: boolean;
-  /** `--tier-c-all` (issue #145): drains every queued Tier C item in one run. */
-  tierCAll?: boolean;
-}
-
-interface AnalyzeLlmConfig {
-  llmBaseUrl: string;
-  llmApiKey: string | undefined;
-  llmModel: string;
-}
-
-/** Reads the LLM env vars required for focused (`targetPath`) analysis; `null` when incomplete. */
-function resolveAnalyzeLlmConfig(): AnalyzeLlmConfig | null {
-  const llmBaseUrl = process.env.AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL;
-  const llmApiKey = process.env.AI_DOCUVIA_INTEGRATIONS_OPENAI_API_KEY;
-  const llmModel =
-    process.env.AI_DOCUVIA_MODEL || process.env.AI_DOCUVIA_FAST_MODEL;
-
-  if (!llmBaseUrl || !llmModel) return null;
-  return { llmBaseUrl, llmApiKey, llmModel };
 }
 
 /** Reads the decisions from a file or stdin. `undefined` when there is neither, which the caller
@@ -141,30 +121,6 @@ interface TierBEnvConfig {
   lspTimeoutMs: number | undefined;
   lspMaxProcesses: number | undefined;
   tierBCommitCap: number | undefined;
-}
-
-interface TierCEnvConfig {
-  dailyCallCap: number | undefined;
-  dailyTokenCap: number | undefined;
-  wallClockMs: number | undefined;
-  itemCap: number | undefined;
-  loadThreshold: number | undefined;
-}
-
-/** §9c/§9d/§9f's config-tunable Tier C overrides, read once from `process.env` here
- *  (Presentation layer only) and injected via `docuviaMemory` -- mirrors
- *  `resolveTierBEnvConfig`'s shape. */
-function resolveTierCEnvConfig(): TierCEnvConfig {
-  const loadThreshold = Number(
-    process.env.DOCUVIA_TIER_C_LOAD_THRESHOLD || undefined,
-  );
-  return {
-    dailyCallCap: envNumber("DOCUVIA_TIER_C_DAILY_CALL_CAP", 0),
-    dailyTokenCap: envNumber("DOCUVIA_TIER_C_DAILY_TOKEN_CAP", 0),
-    wallClockMs: envNumber("DOCUVIA_TIER_C_WALL_CLOCK_MS", 0),
-    itemCap: envNumber("DOCUVIA_TIER_C_ITEM_CAP", 0),
-    loadThreshold: loadThreshold >= 0 ? loadThreshold : undefined,
-  };
 }
 
 /** The settings of the language server from the environment. A flag wins over its variable. */
@@ -305,30 +261,6 @@ function printTierBBatchResult(
       ),
     );
   }
-  printTierCSummary(result);
-}
-
-/** Tier C's drain summary (§9), appended after Tier B's own -- no separate spinner/header. */
-function printTierCSummary(
-  result: Extract<
-    AnalyzeResult,
-    { kind: typeof ANALYZE_RESULT_KIND.TIER_B_BATCH }
-  >,
-): void {
-  if (result.tierCQueued === 0) return;
-  if (result.tierCSkipped) {
-    ui.info(
-      UI_MESSAGES.ANALYZE_TIER_C_SKIPPED(result.tierCSkippedReason ?? ""),
-    );
-    return;
-  }
-  ui.info(
-    UI_MESSAGES.ANALYZE_TIER_C_SUMMARY(
-      result.tierCProcessed,
-      result.tierCPersisted,
-      result.tierCFailed,
-    ),
-  );
 }
 
 /** Says when the hook is turned off, which is not the same as having nothing to write. */
@@ -435,14 +367,11 @@ function startAnalyzeSpinner(
 function setupAnalyzeMemory(
   scopeId: string,
   cwd: string,
-  targetPath: string | undefined,
-  llmConfig: AnalyzeLlmConfig | undefined,
   escalateToLsp: boolean,
   force?: boolean,
   lspTimeoutMs?: number,
   lspProcesses?: number,
   full?: boolean,
-  tierCAll?: boolean,
   fallbackAst?: boolean,
 ): void {
   docuviaMemory.createScope(scopeId);
@@ -450,11 +379,7 @@ function setupAnalyzeMemory(
   if (force) {
     docuviaMemory.set(scopeId, MemoryKeys.FORCE, true);
   }
-  if (targetPath && llmConfig) {
-    docuviaMemory.set(scopeId, MemoryKeys.TARGET_PATH, targetPath);
-    docuviaMemory.set(scopeId, MemoryKeys.LLM_BASE_URL, llmConfig.llmBaseUrl);
-    docuviaMemory.set(scopeId, MemoryKeys.LLM_MODEL, llmConfig.llmModel);
-  } else if (escalateToLsp) {
+  if (escalateToLsp) {
     docuviaMemory.set(scopeId, MemoryKeys.ESCALATE_TO_LSP, true);
     if (full) {
       docuviaMemory.set(scopeId, MemoryKeys.TIER_B_FULL_RESYNC, true);
@@ -462,58 +387,10 @@ function setupAnalyzeMemory(
     if (fallbackAst) {
       docuviaMemory.set(scopeId, MemoryKeys.TIER_B_FALLBACK_AST, true);
     }
-    if (tierCAll) {
-      docuviaMemory.set(scopeId, MemoryKeys.TIER_C_DRAIN_ALL, true);
-    }
     setTierBEnvMemory(scopeId, lspTimeoutMs, lspProcesses);
-    setTierCMemory(scopeId, llmConfig);
   } else {
     // The reminder after a commit follows DOCUVIA_TIER_B_COMMIT_CAP too.
     setTierBEnvMemory(scopeId);
-  }
-}
-
-/** The LLM is optional here. Its key is not stored in memory but handed over directly (#109). */
-function setTierCMemory(
-  scopeId: string,
-  llmConfig: AnalyzeLlmConfig | undefined,
-): void {
-  if (llmConfig) {
-    docuviaMemory.set(scopeId, MemoryKeys.LLM_BASE_URL, llmConfig.llmBaseUrl);
-    docuviaMemory.set(scopeId, MemoryKeys.LLM_MODEL, llmConfig.llmModel);
-  }
-
-  const envConfig = resolveTierCEnvConfig();
-  if (envConfig.dailyCallCap !== undefined) {
-    docuviaMemory.set(
-      scopeId,
-      MemoryKeys.TIER_C_DAILY_CALL_CAP,
-      envConfig.dailyCallCap,
-    );
-  }
-  if (envConfig.dailyTokenCap !== undefined) {
-    docuviaMemory.set(
-      scopeId,
-      MemoryKeys.TIER_C_DAILY_TOKEN_CAP,
-      envConfig.dailyTokenCap,
-    );
-  }
-  if (envConfig.wallClockMs !== undefined) {
-    docuviaMemory.set(
-      scopeId,
-      MemoryKeys.TIER_C_WALL_CLOCK_MS,
-      envConfig.wallClockMs,
-    );
-  }
-  if (envConfig.itemCap !== undefined) {
-    docuviaMemory.set(scopeId, MemoryKeys.TIER_C_ITEM_CAP, envConfig.itemCap);
-  }
-  if (envConfig.loadThreshold !== undefined) {
-    docuviaMemory.set(
-      scopeId,
-      MemoryKeys.TIER_C_LOAD_THRESHOLD,
-      envConfig.loadThreshold,
-    );
   }
 }
 
@@ -579,9 +456,6 @@ function handleAnalyzeError(
       ? UI_MESSAGES.ANALYZE_TIER_B_FAIL
       : UI_MESSAGES.ANALYZE_FAIL;
   spinner.fail(prefix + message);
-  // process.exitCode (not process.exit()) for both branches — the targetPath branch follows
-  // a real network call (LLM chat completion); forcing an immediate exit while fetch/undici
-  // handles are still closing crashes natively on Windows. See publish.ts's identical fix.
   process.exitCode = 1;
 }
 
@@ -625,20 +499,7 @@ async function confirmTierBGateOrAbort(
   }
 }
 
-/**
- * `analyze <targetPath> --agent-authored`'s own run (issue #42) -- a pure data write, no LLM
- * config/spinner-text-on-LLM-progress concerns. Bypasses `setupAnalyzeMemory()` entirely (a
- *  dedicated small setup block here, rather than growing that function's already-8-positional-
- *  argument signature with a 9th/10th case) and sets `MemoryKeys.TARGET_PATH`/
- *  `MemoryKeys.AGENT_AUTHORED_DECISIONS` directly. Reuses
- * `printAnalyzeResult`/`handleAnalyzeError` unchanged -- agent-authored mode returns the exact
- * same `DECISION_EXTRACTION` result shape the LLM path does (§5.4's "free win").
- *
- * `options.stage` (issue #42, Decision 2's two-stage stage-and-flush design §8.1) branches to
- * `docuviaApi.stageAgentAuthoredDecisions` instead of `docuviaApi.analyze` -- same memory setup,
- * different API entry point, since staging never touches `l3_nodes`/`AnalyzeWorkflow.execute()`'s
- * dispatch chain at all.
- */
+/** Writes the given decisions, or keeps them for a later commit with `--stage`. */
 async function runAgentAuthoredAnalyze(
   targetPath: string,
   cwd: string,
@@ -752,34 +613,9 @@ async function dispatchFlushStagedL3(
 }
 
 /**
- * Thin caller of `docuviaApi.analyze()` — five modes (mutually exclusive; `--flush-staged-l3`
- * wins outright over everything else, then `targetPath` wins if somehow more than one of the
- * remaining four are given):
- * - `--flush-staged-l3` (issue #42 §8.2): the post-commit hook's drain of
- *   `.docuvia/pending-l3-decisions.json` -- no `targetPath` required (any given is ignored). See
- *   `runFlushStagedL3Analyze`. Checked first, ahead of every other dispatch.
- * - No `targetPath`, no `--escalate-to-lsp`: auto mode (PLAT-007 Tier A;
- *   phase1-decision-integration.md §6) — a sha fast-path no-op, full ingestion (empty graph), or
- *   delta ingestion (non-empty graph, `HEAD` moved), each reported with its own
- *   `result.kind`-specific summary below.
- * - `targetPath` + `--agent-authored`: a pure data write of an AI coding agent's own already-
- *   produced decisions (issue #42, roadmap items 32-34) — skips the LLM entirely; see
- *   `runAgentAuthoredAnalyze`. Checked before the plain `targetPath` (LLM) branch below.
- *   `--agent-authored --stage` (issue #42 §8.1) is a variant of this same dispatch that appends
- *   to the staging file instead of writing straight to `l3_nodes`.
- * - `targetPath` given (no `--agent-authored`): focused LLM decision extraction (mirrors old
- *   Docuvia's `runFocusedExtraction`/the old `extract` command). Requires
- *   `AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL` and a model
- *   (`AI_DOCUVIA_MODEL`/`AI_DOCUVIA_FAST_MODEL`) to be set; missing env vars are a hard failure
- *   (exit 1) rather than a silent skip — unlike `publish.ts`'s missing-env behavior — because a
- *   user who explicitly asked to analyze a path expects LLM extraction to actually run.
- * - `--escalate-to-lsp`: the Tier B batch (PLAT-007 Tier B; phase1-decision-integration.md §8) —
- *   a sibling mode, never combined with auto mode's own dispatch (it consumes the queue Tier A
- *   already accumulated, never re-runs Tier A itself). D2's gate (`confirmTierBGateOrAbort`) runs
- *   for every invocation without `--fallback-ast`: interactive gets a prompt, non-interactive now
- *   hard-fails on an unready environment instead of silently degrading. Only `--fallback-ast`
- *   (the pre-push hook's own invocation) skips the gate entirely, straight to the workflow's own
- *   honest-degradation path.
+ * One of four modes, the first that applies: write the decisions that waited for this commit;
+ * write the ones given with `--agent-authored`; confirm calls with `--escalate-to-lsp`; bring the
+ * graph up to date.
  */
 export async function analyzeCommand(
   targetPath?: string,
@@ -806,31 +642,22 @@ async function runStandardAnalyze(
   cwd: string,
   options: AnalyzeCommandOptions,
 ): Promise<void> {
-  let llmConfig: AnalyzeLlmConfig | undefined;
-  const escalateToLsp = !targetPath && Boolean(options.escalateToLsp);
-
   if (targetPath) {
-    const resolved = resolveAnalyzeLlmConfig();
-    if (!resolved) {
-      ui.error(UI_MESSAGES.ANALYZE_LLM_MISSING_ENV);
-      process.exitCode = 1;
-      return;
-    }
-    llmConfig = resolved;
-  } else if (escalateToLsp) {
-    // The LLM is optional here.
-    llmConfig = resolveAnalyzeLlmConfig() ?? undefined;
-    if (!options.fallbackAst) {
-      const proceed = await confirmTierBGateOrAbort(
-        cwd,
-        Boolean(options.isInteractive),
-        options.lspTimeoutMs,
-      );
-      if (!proceed) return;
-    }
+    ui.error(UI_MESSAGES.ANALYZE_PATH_NEEDS_DECISIONS(targetPath));
+    process.exitCode = 1;
+    return;
+  }
+  const escalateToLsp = Boolean(options.escalateToLsp);
+  if (escalateToLsp && !options.fallbackAst) {
+    const proceed = await confirmTierBGateOrAbort(
+      cwd,
+      Boolean(options.isInteractive),
+      options.lspTimeoutMs,
+    );
+    if (!proceed) return;
   }
 
-  const spinner = standardSpinner(targetPath, escalateToLsp, options.format);
+  const spinner = standardSpinner(undefined, escalateToLsp, options.format);
   const scopeId = crypto.randomUUID();
   const logger = createPinoBackedLogger();
   wireSpinnerLogs(logger, spinner);
@@ -838,26 +665,19 @@ async function runStandardAnalyze(
   setupAnalyzeMemory(
     scopeId,
     cwd,
-    targetPath,
-    llmConfig,
     escalateToLsp,
     options.force,
     options.lspTimeoutMs,
     options.lspProcesses,
     options.full,
-    options.tierCAll,
     options.fallbackAst,
   );
 
   try {
-    const result = await docuviaApi.analyze(
-      scopeId,
-      logger,
-      llmConfig?.llmApiKey,
-    );
+    const result = await docuviaApi.analyze(scopeId, logger);
     printAnalyzeResult(result, spinner, Boolean(options.fallbackAst));
   } catch (error: unknown) {
-    handleAnalyzeError(error, targetPath, escalateToLsp, spinner);
+    handleAnalyzeError(error, undefined, escalateToLsp, spinner);
   } finally {
     docuviaMemory.deleteScope(scopeId);
   }

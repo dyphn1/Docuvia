@@ -9,8 +9,10 @@ function makeMockKnowledgeGit(
   return {
     ensureKnowledgeBranch: vi.fn().mockResolvedValue({ created: true }),
     installPostCommitHook: vi.fn().mockResolvedValue({ installed: true }),
+    installPostMergeHook: vi.fn().mockResolvedValue({ installed: true }),
     installPrePushHook: vi.fn().mockResolvedValue({ installed: true }),
     removePostCommitHook: vi.fn(),
+    removePostMergeHook: vi.fn(),
     removePrePushHook: vi.fn(),
     repairDuplicatePostCommitHook: vi.fn(),
     deleteKnowledgeBranch: vi.fn(),
@@ -34,6 +36,10 @@ describe("ensureGitBranchAndHooks", () => {
         callOrder.push("installPostCommitHook");
         return { installed: true };
       }),
+      installPostMergeHook: vi.fn().mockImplementation(async () => {
+        callOrder.push("installPostMergeHook");
+        return { installed: true };
+      }),
       installPrePushHook: vi.fn().mockImplementation(async () => {
         callOrder.push("installPrePushHook");
         return { installed: true };
@@ -49,6 +55,7 @@ describe("ensureGitBranchAndHooks", () => {
     expect(callOrder).toEqual([
       "ensureKnowledgeBranch",
       "installPostCommitHook",
+      "installPostMergeHook",
       "installPrePushHook",
     ]);
     expect(result).toEqual({
@@ -73,6 +80,7 @@ describe("ensureGitBranchAndHooks", () => {
   it("does not throw when installPostCommitHook reports installed:false (non-fatal, handled inside KnowledgeGitService)", async () => {
     const knowledgeGit = makeMockKnowledgeGit({
       installPostCommitHook: vi.fn().mockResolvedValue({ installed: false }),
+      installPostMergeHook: vi.fn().mockResolvedValue({ installed: false }),
     });
 
     const result = await ensureGitBranchAndHooks(
@@ -103,7 +111,9 @@ describe("ensureGitBranchAndHooks", () => {
     await ensureGitBranchAndHooks(knowledgeGit, "/workspace", logger);
 
     expect(
-      logger.events.some((e) => e.message === "Installing post-commit hook..."),
+      logger.events.some(
+        (e) => e.message === "Installing post-commit and post-merge hooks...",
+      ),
     ).toBe(true);
     expect(
       logger.events.some((e) => e.message === "Installing pre-push hook..."),

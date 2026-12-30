@@ -16,6 +16,7 @@ function makeMockGitProvider(
     deleteBranch: vi.fn().mockResolvedValue(undefined),
     commitEmptyTree: vi.fn().mockResolvedValue("deadbeef"),
     updateBranchRef: vi.fn().mockResolvedValue(undefined),
+    untrackedHookFiles: vi.fn().mockResolvedValue([]),
     hooksDirExists: vi.fn().mockResolvedValue(true),
     resolveHooksDir: vi.fn().mockResolvedValue("/workspace/.git/hooks"),
     readHookFile: vi.fn().mockResolvedValue(undefined),
@@ -132,6 +133,20 @@ describe("KnowledgeGitService.ensureKnowledgeBranch()", () => {
 });
 
 describe("KnowledgeGitService.installPostCommitHook()", () => {
+  it("reuses the directory resolved by init for all three hooks", async () => {
+    const git = makeMockGitProvider();
+    const service = new KnowledgeGitService(git);
+    const dir = "/workspace/.husky";
+    await service.installPostCommitHook("/workspace", dir);
+    await service.installPostMergeHook("/workspace", dir);
+    await service.installPrePushHook("/workspace", dir);
+    for (const call of vi.mocked(git.readHookFile).mock.calls)
+      expect(call[2]).toBe(dir);
+    for (const call of vi.mocked(git.appendHookFile).mock.calls)
+      expect(call[3]).toBe(dir);
+    for (const call of vi.mocked(git.makeHookExecutable).mock.calls)
+      expect(call[2]).toBe(dir);
+  });
   it("installs the hook when .git/hooks exists and no marker is present yet", async () => {
     const git = makeMockGitProvider();
     const service = new KnowledgeGitService(git);

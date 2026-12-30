@@ -14,7 +14,6 @@ import { ensureHydrated } from "../../utils/ensure-hydrated.js";
 import { resolveGraphFreshness } from "../../utils/resolve-graph-freshness.js";
 import { listMissingSubmodules } from "../../utils/list-missing-submodules.js";
 import { listDirtyFiles } from "../../utils/resolve-dirty-worktree.js";
-import { readTierCQueue } from "../analyze/tier-c-queue.js";
 
 /**
  * The `status` workflow — opens `.docuvia/local.db` readonly and reports row counts for
@@ -78,9 +77,6 @@ export class StatusWorkflow {
         l3Nodes,
         tierBFilesProcessed: processedFiles,
         tierBFilesTotal: totalFiles,
-        // Issue #58: a permanently-empty Tier C queue is the exact "Tier C never backfills"
-        // symptom -- surface its size alongside the other graph metrics.
-        tierCQueued: readTierCQueue(store, logger).length,
         // Issue #193: see `resolveGraphFreshness` (shared with `impact` since #508 D8).
         graphFreshness: (await resolveGraphFreshness(workspaceRoot, store))
           .state,

@@ -49,6 +49,7 @@ function makeMockGitProvider(
     deleteBranch: vi.fn().mockResolvedValue(undefined),
     commitEmptyTree: vi.fn().mockResolvedValue("sha"),
     updateBranchRef: vi.fn().mockResolvedValue(undefined),
+    untrackedHookFiles: vi.fn().mockResolvedValue([]),
     hooksDirExists: vi.fn().mockResolvedValue(false),
     resolveHooksDir: vi.fn().mockResolvedValue("/workspace/.git/hooks"),
     readHookFile: vi.fn().mockResolvedValue(undefined),
@@ -137,7 +138,6 @@ function makeMockStore(): IGraphStore {
     },
     graph: {
       deleteNodesForPath: vi.fn().mockReturnValue([]),
-      getSemanticCoverage: vi.fn(),
       getCanarySample: vi.fn().mockReturnValue([]),
       insertNode: vi.fn().mockReturnValue(1),
       insertLink: vi.fn(),
@@ -230,8 +230,13 @@ describe("InitWorkflow.execute()", () => {
         callOrder.push("installPostCommitHook");
         return { installed: true };
       }),
+      installPostMergeHook: vi.fn().mockImplementation(async () => {
+        callOrder.push("installPostMergeHook");
+        return { installed: true };
+      }),
       installPrePushHook: vi.fn().mockResolvedValue({ installed: true }),
       removePostCommitHook: vi.fn(),
+      removePostMergeHook: vi.fn(),
       removePrePushHook: vi.fn(),
       repairDuplicatePostCommitHook: vi.fn(),
       deleteKnowledgeBranch: vi.fn(),
@@ -342,8 +347,10 @@ describe("InitWorkflow.execute()", () => {
     docuviaFactory.register(TOKENS.KnowledgeGitService, () => ({
       ensureKnowledgeBranch: vi.fn().mockRejectedValue(new Error("boom")),
       installPostCommitHook: vi.fn(),
+      installPostMergeHook: vi.fn(),
       installPrePushHook: vi.fn(),
       removePostCommitHook: vi.fn(),
+      removePostMergeHook: vi.fn(),
       removePrePushHook: vi.fn(),
       repairDuplicatePostCommitHook: vi.fn(),
       deleteKnowledgeBranch: vi.fn(),
@@ -396,6 +403,7 @@ describe("InitWorkflow.execute()", () => {
     expect(callOrder).toEqual([
       "ensureKnowledgeBranch",
       "installPostCommitHook",
+      "installPostMergeHook",
       "discoverFiles",
       "processFiles",
       "packSnapshotToKnowledgeBranch",
@@ -530,8 +538,10 @@ describe("InitWorkflow.execute()", () => {
     docuviaFactory.register(TOKENS.KnowledgeGitService, () => ({
       ensureKnowledgeBranch: vi.fn().mockResolvedValue({ created: true }),
       installPostCommitHook: vi.fn().mockResolvedValue({ installed: true }),
+      installPostMergeHook: vi.fn().mockResolvedValue({ installed: true }),
       installPrePushHook: vi.fn().mockResolvedValue({ installed: true }),
       removePostCommitHook: vi.fn(),
+      removePostMergeHook: vi.fn(),
       removePrePushHook: vi.fn(),
       repairDuplicatePostCommitHook: vi.fn(),
       deleteKnowledgeBranch: vi.fn(),
@@ -728,6 +738,7 @@ describe("InitWorkflow.execute()", () => {
       expect(callOrder).toEqual([
         "ensureKnowledgeBranch",
         "installPostCommitHook",
+        "installPostMergeHook",
       ]);
       expect(knowledgeGit.installPrePushHook).toHaveBeenCalledTimes(1);
 

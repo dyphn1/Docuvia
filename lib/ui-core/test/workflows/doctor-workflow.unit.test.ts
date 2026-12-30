@@ -12,7 +12,6 @@ import {
   ANALYZE_LOG_FILE_NAME,
   DOCUVIA_DIR_NAME,
   DOCUVIA_LOGS_DIR_NAME,
-  TierCCandidateKinds,
 } from "@workspace/contracts";
 import * as fs from "fs/promises";
 import * as path from "path";
@@ -25,6 +24,11 @@ vi.mock("fs/promises");
 vi.mock("../../src/workflows/doctor/git-hook-resolvability.js", () => ({
   probeDocuviaResolvable: vi.fn(),
 }));
+
+const noHooks = {
+  resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
+  readHookFile: vi.fn().mockResolvedValue(undefined),
+};
 
 describe("DoctorWorkflow", () => {
   const logger = {
@@ -40,7 +44,7 @@ describe("DoctorWorkflow", () => {
     docuviaFactory.reset();
   });
 
-  it("skips all skippable checks when options are passed -- the LLM reachability, agent-hooks and staged-L3 checks have no bearing on skipDb/skipGit/skipLogs and always evaluate", async () => {
+  it("skips all skippable checks when options are passed -- the agent-hooks and staged-L3 checks have no bearing on skipDb/skipGit/skipLogs and always evaluate", async () => {
     vi.mocked(fs.stat).mockRejectedValue(new Error("ENOENT"));
 
     const wf = new DoctorWorkflow("/test", logger);
@@ -51,11 +55,6 @@ describe("DoctorWorkflow", () => {
     });
     expect(result.allPassed).toBe(true);
     expect(result.diagnostics).toEqual({
-      llm_reachability: {
-        status: DiagnosticStatus.PASS,
-        message:
-          "Not configured -- Tier C is inactive (AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL or AI_DOCUVIA_MODEL not set).",
-      },
       agent_hooks_claude: {
         status: DiagnosticStatus.PASS,
         message: "Claude hooks not found (run `docuvia init` to install).",
@@ -931,7 +930,10 @@ describe("DoctorWorkflow", () => {
     function registerGit(headSha: string | undefined) {
       docuviaFactory.register(
         TOKENS.GitProvider,
-        () => ({ getHeadSha: vi.fn().mockResolvedValue(headSha) }) as any,
+        () =>
+          ({
+            getHeadSha: vi.fn().mockResolvedValue(headSha),
+          }) as any,
       );
     }
 
@@ -1000,8 +1002,7 @@ describe("DoctorWorkflow", () => {
 
       expect(result.diagnostics["post_commit_ingestion"]).toEqual({
         status: DiagnosticStatus.PASS,
-        message:
-          "Knowledge graph is up to date with HEAD (Tier C queue: 0 pending).",
+        message: "Knowledge graph is up to date with HEAD.",
       });
       expect(result.allPassed).toBe(true);
       expect(store.close).toHaveBeenCalled();
@@ -1195,7 +1196,10 @@ describe("DoctorWorkflow", () => {
     });
 
     it("reports PASS when no Docuvia post-commit hook is installed", async () => {
-      const git = { readHookFile: vi.fn().mockResolvedValue(undefined) };
+      const git = {
+        resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
+        readHookFile: vi.fn().mockResolvedValue(undefined),
+      };
       docuviaFactory.register(TOKENS.GitProvider, () => git as any);
       docuviaFactory.register(TOKENS.DiagnosticRunnerGit, () => ({
         checkHealth: vi.fn().mockResolvedValue({}),
@@ -1215,7 +1219,10 @@ describe("DoctorWorkflow", () => {
       const hook =
         GitConstants.LEGACY_POST_COMMIT_HOOK_CONTENT +
         GitConstants.POST_COMMIT_HOOK_CONTENT;
-      const git = { readHookFile: vi.fn().mockResolvedValue(hook) };
+      const git = {
+        resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
+        readHookFile: vi.fn().mockResolvedValue(hook),
+      };
       docuviaFactory.register(TOKENS.GitProvider, () => git as any);
 
       const wf = new DoctorWorkflow("/test", logger);
@@ -1234,6 +1241,7 @@ describe("DoctorWorkflow", () => {
 
     it("reports FAIL for a legacy-only hook (never upgraded)", async () => {
       const git = {
+        resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
         readHookFile: vi
           .fn()
           .mockResolvedValue(GitConstants.LEGACY_POST_COMMIT_HOOK_CONTENT),
@@ -1254,6 +1262,7 @@ describe("DoctorWorkflow", () => {
 
     it("reports FAIL for a current-shaped hook that predates the commit-l3-write flush step (issue #48)", async () => {
       const git = {
+        resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
         readHookFile: vi
           .fn()
           .mockImplementation((_cwd: string, hookName: string) =>
@@ -1284,7 +1293,8 @@ describe("DoctorWorkflow", () => {
       const git = {
         readHookFile: vi
           .fn()
-          .mockResolvedValue(GitConstants.POST_COMMIT_HOOK_CONTENT),
+          .mockResolvedValueOnce(GitConstants.POST_COMMIT_HOOK_CONTENT)
+          .mockResolvedValueOnce(GitConstants.POST_MERGE_HOOK_CONTENT),
         resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
       };
       docuviaFactory.register(TOKENS.GitProvider, () => git as any);
@@ -1305,9 +1315,11 @@ describe("DoctorWorkflow", () => {
 
     it("reports FAIL for a healthy-shaped hook when docuvia is not resolvable", async () => {
       const git = {
+        resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
         readHookFile: vi
           .fn()
-          .mockResolvedValue(GitConstants.POST_COMMIT_HOOK_CONTENT),
+          .mockResolvedValueOnce(GitConstants.POST_COMMIT_HOOK_CONTENT)
+          .mockResolvedValueOnce(GitConstants.POST_MERGE_HOOK_CONTENT),
       };
       docuviaFactory.register(TOKENS.GitProvider, () => git as any);
       vi.mocked(probeDocuviaResolvable).mockResolvedValue(false);
@@ -1320,6 +1332,23 @@ describe("DoctorWorkflow", () => {
         "not resolvable",
       );
       expect(result.allPassed).toBe(false);
+    });
+
+    it("omits the hook check when Git is unavailable", async () => {
+      docuviaFactory.register(
+        TOKENS.GitProvider,
+        () =>
+          ({
+            resolveHooksDir: vi
+              .fn()
+              .mockRejectedValue(new Error("Git unavailable")),
+          }) as any,
+      );
+      const result = await new DoctorWorkflow("/test", logger).execute({
+        skipDb: true,
+        skipLogs: true,
+      });
+      expect(result.diagnostics).not.toHaveProperty("git_hook");
     });
 
     it("is skipped entirely when skipGit is set", async () => {
@@ -1342,7 +1371,10 @@ describe("DoctorWorkflow", () => {
         const hook =
           GitConstants.LEGACY_POST_COMMIT_HOOK_CONTENT +
           GitConstants.POST_COMMIT_HOOK_CONTENT;
-        const git = { readHookFile: vi.fn().mockResolvedValue(hook) };
+        const git = {
+          resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
+          readHookFile: vi.fn().mockResolvedValue(hook),
+        };
         const knowledgeGit = {
           repairDuplicatePostCommitHook: vi.fn(),
         };
@@ -1364,7 +1396,10 @@ describe("DoctorWorkflow", () => {
         const hook =
           GitConstants.LEGACY_POST_COMMIT_HOOK_CONTENT +
           GitConstants.POST_COMMIT_HOOK_CONTENT;
-        const git = { readHookFile: vi.fn().mockResolvedValue(hook) };
+        const git = {
+          resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
+          readHookFile: vi.fn().mockResolvedValue(hook),
+        };
         const knowledgeGit = {
           repairDuplicatePostCommitHook: vi
             .fn()
@@ -1393,7 +1428,8 @@ describe("DoctorWorkflow", () => {
         const git = {
           readHookFile: vi
             .fn()
-            .mockResolvedValue(GitConstants.POST_COMMIT_HOOK_CONTENT),
+            .mockResolvedValueOnce(GitConstants.POST_COMMIT_HOOK_CONTENT)
+            .mockResolvedValueOnce(GitConstants.POST_MERGE_HOOK_CONTENT),
           resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
         };
         const knowledgeGit = {
@@ -1420,13 +1456,16 @@ describe("DoctorWorkflow", () => {
       // place, so `--fix` should dispatch to it and note the repair.
       it("calls installPostCommitHook and notes the repair when fix is true and the hook is legacy-only", async () => {
         const git = {
+          resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
           readHookFile: vi
             .fn()
             .mockImplementation((_cwd: string, hookName: string) =>
               Promise.resolve(
                 hookName === GitConstants.POST_COMMIT_HOOK_NAME
                   ? GitConstants.LEGACY_POST_COMMIT_HOOK_CONTENT
-                  : undefined,
+                  : hookName === GitConstants.POST_MERGE_HOOK_NAME
+                    ? GitConstants.POST_MERGE_HOOK_CONTENT
+                    : undefined,
               ),
             ),
         };
@@ -1455,13 +1494,16 @@ describe("DoctorWorkflow", () => {
 
       it("calls installPostCommitHook and notes the repair when fix is true and the hook predates the commit-l3-write flush step (issue #48 stale)", async () => {
         const git = {
+          resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
           readHookFile: vi
             .fn()
             .mockImplementation((_cwd: string, hookName: string) =>
               Promise.resolve(
                 hookName === GitConstants.POST_COMMIT_HOOK_NAME
                   ? GitConstants.PRE_FLUSH_L3_POST_COMMIT_HOOK_CONTENT
-                  : undefined,
+                  : hookName === GitConstants.POST_MERGE_HOOK_NAME
+                    ? GitConstants.POST_MERGE_HOOK_CONTENT
+                    : undefined,
               ),
             ),
         };
@@ -1489,13 +1531,16 @@ describe("DoctorWorkflow", () => {
 
       it("never calls installPostCommitHook when fix is true but the FAIL is only a resolvability failure (all markers present, npx not resolvable)", async () => {
         const git = {
+          resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
           readHookFile: vi
             .fn()
             .mockImplementation((_cwd: string, hookName: string) =>
               Promise.resolve(
                 hookName === GitConstants.POST_COMMIT_HOOK_NAME
                   ? GitConstants.POST_COMMIT_HOOK_CONTENT
-                  : undefined,
+                  : hookName === GitConstants.POST_MERGE_HOOK_NAME
+                    ? GitConstants.POST_MERGE_HOOK_CONTENT
+                    : undefined,
               ),
             ),
         };
@@ -1528,7 +1573,9 @@ describe("DoctorWorkflow", () => {
               Promise.resolve(
                 hookName === GitConstants.POST_COMMIT_HOOK_NAME
                   ? GitConstants.POST_COMMIT_HOOK_CONTENT
-                  : undefined,
+                  : hookName === GitConstants.POST_MERGE_HOOK_NAME
+                    ? GitConstants.POST_MERGE_HOOK_CONTENT
+                    : undefined,
               ),
             ),
           resolveHooksDir: vi.fn().mockResolvedValue("/test/.git/hooks"),
@@ -1558,7 +1605,7 @@ describe("DoctorWorkflow", () => {
 
   describe("Pre-Push Hook Check (phase2-sync-knowledge-scheduling.md SKSCHED-005)", () => {
     it("reports PASS when no Docuvia pre-push hook is installed", async () => {
-      const git = { readHookFile: vi.fn().mockResolvedValue(undefined) };
+      const git = noHooks;
       docuviaFactory.register(TOKENS.GitProvider, () => git as any);
       docuviaFactory.register(TOKENS.DiagnosticRunnerGit, () => ({
         checkHealth: vi.fn().mockResolvedValue({}),
@@ -1839,137 +1886,6 @@ describe("DoctorWorkflow", () => {
     });
   });
 
-  describe("LLM Reachability Check (phase1-decision-integration.md §10e bullet 3, T7)", () => {
-    it("reports PASS 'not configured' when no llmBaseUrl is supplied", async () => {
-      const wf = new DoctorWorkflow("/test", logger);
-      const result = await wf.execute({
-        skipDb: true,
-        skipGit: true,
-        skipLogs: true,
-      });
-
-      expect(result.diagnostics["llm_reachability"]).toEqual({
-        status: DiagnosticStatus.PASS,
-        message: expect.stringContaining("Not configured"),
-      });
-      expect(result.allPassed).toBe(true);
-    });
-
-    it("reports PASS 'reachable' when configured and checkBridgeReachability resolves available:true (issue #134 -- probes the same /v1/chat/completions route Tier C's drain dials, not a bare-baseUrl GET)", async () => {
-      const llmClient = {
-        initialize: vi.fn(),
-        chatCompletion: vi.fn(),
-        streamChatCompletion: vi.fn(),
-        checkBridgeReachability: vi.fn().mockResolvedValue({ available: true }),
-      };
-      docuviaFactory.register(TOKENS.LlmClient, () => () => llmClient as any);
-
-      const wf = new DoctorWorkflow("/test", logger);
-      const result = await wf.execute({
-        skipDb: true,
-        skipGit: true,
-        skipLogs: true,
-        llmBaseUrl: "http://127.0.0.1:8317",
-        llmModel: "gpt-4o-mini",
-      });
-
-      expect(llmClient.initialize).toHaveBeenCalledWith({
-        baseUrl: "http://127.0.0.1:8317",
-        apiKey: undefined,
-      });
-      expect(llmClient.checkBridgeReachability).toHaveBeenCalledWith(
-        "gpt-4o-mini",
-      );
-      expect(result.diagnostics["llm_reachability"].status).toBe(
-        DiagnosticStatus.PASS,
-      );
-      expect(result.allPassed).toBe(true);
-    });
-
-    it("reports PASS 'not configured' when a baseUrl is supplied but no model is (the bridge probe needs a model to dial the completions route)", async () => {
-      const llmClient = {
-        initialize: vi.fn(),
-        chatCompletion: vi.fn(),
-        streamChatCompletion: vi.fn(),
-        checkBridgeReachability: vi.fn(),
-      };
-      docuviaFactory.register(TOKENS.LlmClient, () => () => llmClient as any);
-
-      const wf = new DoctorWorkflow("/test", logger);
-      const result = await wf.execute({
-        skipDb: true,
-        skipGit: true,
-        skipLogs: true,
-        llmBaseUrl: "http://127.0.0.1:8317",
-      });
-
-      expect(llmClient.checkBridgeReachability).not.toHaveBeenCalled();
-      expect(result.diagnostics["llm_reachability"]).toEqual({
-        status: DiagnosticStatus.PASS,
-        message: expect.stringContaining("Not configured"),
-      });
-      expect(result.allPassed).toBe(true);
-    });
-
-    it("reports FAIL when configured but the bridge rejects the probe -- the one real defect this check reports (issue #134's live repro)", async () => {
-      const llmClient = {
-        initialize: vi.fn(),
-        chatCompletion: vi.fn(),
-        streamChatCompletion: vi.fn(),
-        checkBridgeReachability: vi
-          .fn()
-          .mockResolvedValue({ available: false, reason: "ECONNREFUSED" }),
-      };
-      docuviaFactory.register(TOKENS.LlmClient, () => () => llmClient as any);
-
-      const wf = new DoctorWorkflow("/test", logger);
-      const result = await wf.execute({
-        skipDb: true,
-        skipGit: true,
-        skipLogs: true,
-        llmBaseUrl: "http://127.0.0.1:8317",
-        llmModel: "gpt-4o-mini",
-      });
-
-      expect(result.diagnostics["llm_reachability"].status).toBe(
-        DiagnosticStatus.FAIL,
-      );
-      expect(result.diagnostics["llm_reachability"].message).toContain(
-        "ECONNREFUSED",
-      );
-      expect(result.diagnostics["llm_reachability"].suggestion).toBe(
-        DOCTOR_MESSAGES.LLM_UNREACHABLE_SUGGESTION,
-      );
-      expect(result.allPassed).toBe(false);
-    });
-
-    it("skips the check entirely (no diagnostic key, checkBridgeReachability never called) when skipLlm is set -- escape hatch for callers spawning several doctor processes at once (e.g. SQLite concurrency tests), where simultaneous real network probes can time out under contention", async () => {
-      const llmClient = {
-        initialize: vi.fn(),
-        chatCompletion: vi.fn(),
-        streamChatCompletion: vi.fn(),
-        checkBridgeReachability: vi
-          .fn()
-          .mockResolvedValue({ available: false, reason: "timeout" }),
-      };
-      docuviaFactory.register(TOKENS.LlmClient, () => () => llmClient as any);
-
-      const wf = new DoctorWorkflow("/test", logger);
-      const result = await wf.execute({
-        skipDb: true,
-        skipGit: true,
-        skipLogs: true,
-        skipLlm: true,
-        llmBaseUrl: "http://127.0.0.1:8317",
-        llmModel: "gpt-4o-mini",
-      });
-
-      expect(result.diagnostics).not.toHaveProperty("llm_reachability");
-      expect(llmClient.checkBridgeReachability).not.toHaveBeenCalled();
-      expect(result.allPassed).toBe(true);
-    });
-  });
-
   describe("LSP Binary Check (phase1-decision-integration.md §10e bullet 4 / §7a-1, T8; multi-language-lsp-support plan, Finding A/G)", () => {
     it("reports PASS with the positive message, keyed by language id, when the registered provider reports available", async () => {
       const provider = {
@@ -2180,7 +2096,7 @@ describe("DoctorWorkflow", () => {
     });
   });
 
-  describe("Tier C Queue Check (issue #134 -- the stuck-queue half llm_reachability can't see)", () => {
+  describe("Tier B coverage after a run that left nothing behind", () => {
     function registerPassingDbRunners() {
       vi.mocked(fs.stat).mockResolvedValue({} as any);
       docuviaFactory.register(TOKENS.DiagnosticRunnerDb, () => ({
@@ -2188,285 +2104,11 @@ describe("DoctorWorkflow", () => {
       }));
     }
 
-    function makeMockStore(queue: unknown[]) {
-      const metaMap = new Map<string, string>();
-      if (queue.length > 0) {
-        metaMap.set(GitConstants.META_KEY_TIER_C_QUEUE, JSON.stringify(queue));
-      }
+    function makeMockStore() {
       return {
         projects: { getFirst: vi.fn().mockReturnValue({ id: 1 }) },
         graph: {
           count: vi.fn().mockReturnValue({ l2Nodes: 1, l3Nodes: 0 }),
-          getSemanticCoverage: vi.fn().mockReturnValue({
-            totalNodes: 1,
-            describedNodes: 1,
-          }),
-          getCanarySample: vi.fn().mockReturnValue([]),
-        },
-        files: {
-          getTierBCoverage: vi.fn().mockReturnValue({
-            totalFiles: 1,
-            processedFiles: 1,
-          }),
-        },
-        l3: { getAllExportable: vi.fn().mockReturnValue([]) },
-        meta: {
-          get: vi.fn((key: string) => metaMap.get(key)),
-          set: vi.fn((key: string, value: string) => {
-            metaMap.set(key, value);
-          }),
-        },
-        close: vi.fn().mockResolvedValue(undefined),
-      };
-    }
-
-    function registerStore(queue: unknown[]) {
-      const store = makeMockStore(queue);
-      docuviaFactory.register(TOKENS.GraphStoreOpener, () =>
-        vi.fn().mockResolvedValue(store),
-      );
-      return store;
-    }
-
-    it("is skipped silently (no diagnostic key, no crash) when GraphStoreOpener isn't registered", async () => {
-      registerPassingDbRunners();
-
-      const wf = new DoctorWorkflow("/test", logger);
-      const result = await wf.execute({ skipGit: true, skipLogs: true });
-
-      expect(result.diagnostics).not.toHaveProperty("tier_c_queue");
-      expect(result.allPassed).toBe(true);
-    });
-
-    it("is not evaluated at all when skipDb is set", async () => {
-      const openStore = vi.fn();
-      docuviaFactory.register(TOKENS.GraphStoreOpener, () => openStore);
-
-      const wf = new DoctorWorkflow("/test", logger);
-      await wf.execute({ skipDb: true, skipGit: true, skipLogs: true });
-
-      expect(openStore).not.toHaveBeenCalled();
-    });
-
-    it("reports PASS when the queue is empty", async () => {
-      registerPassingDbRunners();
-      registerStore([]);
-
-      const wf = new DoctorWorkflow("/test", logger);
-      const result = await wf.execute({ skipGit: true, skipLogs: true });
-
-      expect(result.diagnostics["tier_c_queue"]).toEqual({
-        status: DiagnosticStatus.PASS,
-        message: "Tier C queue: 0 pending, last drain processed 0 item(s).",
-      });
-      expect(result.allPassed).toBe(true);
-    });
-
-    it("reports FAIL (never drained) when the queue is non-empty but analyze.log has no tierC.summary -- a queue that has sat forever with zero evidence of a drain", async () => {
-      registerPassingDbRunners();
-      registerStore([
-        {
-          kind: TierCCandidateKinds.COMMIT_MESSAGE,
-          target: "sha1",
-          commitSha: "sha1",
-          message: "feat: add x",
-        },
-      ]);
-      vi.mocked(fs.readFile).mockRejectedValue(new Error("ENOENT"));
-
-      const wf = new DoctorWorkflow("/test", logger);
-      const result = await wf.execute({
-        skipGit: true,
-        skipLogs: true,
-        skipLlm: true,
-        llmBaseUrl: "http://localhost",
-        llmModel: "test-model",
-      });
-
-      expect(result.diagnostics["tier_c_queue"].status).toBe(
-        DiagnosticStatus.FAIL,
-      );
-      expect(result.diagnostics["tier_c_queue"].message).toContain(
-        "no drain has ever completed",
-      );
-      expect(result.allPassed).toBe(false);
-    });
-
-    it("[boundary] reports PASS for a stuck queue when there is a URL but no model, like llm_reachability", async () => {
-      registerPassingDbRunners();
-      registerStore([
-        {
-          kind: TierCCandidateKinds.COMMIT_MESSAGE,
-          target: "sha1",
-          commitSha: "sha1",
-          message: "feat: add x",
-        },
-      ]);
-      vi.mocked(fs.readFile).mockResolvedValue(
-        JSON.stringify({
-          event: "analyze.tierC.summary",
-          ts: new Date().toISOString(),
-          processed: 0,
-          persisted: 0,
-        }) + "\n",
-      );
-
-      const run = (llmModel?: string) =>
-        new DoctorWorkflow("/test", logger).execute({
-          skipGit: true,
-          skipLogs: true,
-          skipLlm: true,
-          llmBaseUrl: "http://localhost",
-          llmModel,
-        });
-
-      const { diagnostics } = await run();
-      expect(diagnostics["tier_c_queue"].status).toBe(DiagnosticStatus.PASS);
-      const withModel = await run("test-model");
-      expect(withModel.diagnostics["tier_c_queue"].status).toBe(
-        DiagnosticStatus.FAIL,
-      );
-    });
-
-    it("[boundary] says 'Not enabled' when items wait but nothing has ever run (#641)", async () => {
-      registerPassingDbRunners();
-      const store = registerStore([
-        {
-          kind: TierCCandidateKinds.COMMIT_MESSAGE,
-          target: "sha1",
-          commitSha: "sha1",
-          message: "feat: add x",
-        },
-      ]);
-      store.files.getTierBCoverage.mockReturnValue({
-        totalFiles: 1,
-        processedFiles: 0,
-      });
-      vi.mocked(fs.readFile).mockRejectedValue(
-        Object.assign(new Error("missing"), { code: "ENOENT" }),
-      );
-
-      const wf = new DoctorWorkflow("/test", logger);
-      const result = await wf.execute({ skipGit: true, skipLogs: true });
-
-      expect(result.diagnostics["tier_c_queue"]).toMatchObject({
-        status: DiagnosticStatus.PASS,
-        message: expect.stringContaining("Not enabled: 1 item(s)"),
-      });
-      expect(result.allPassed).toBe(true);
-    });
-
-    it("reports FAIL (stuck) when the queue is non-empty and the last drain processed 0, surfacing the item_failed reason -- issue #134's exact `bridge-unreachable` repro", async () => {
-      registerPassingDbRunners();
-      registerStore([
-        {
-          kind: TierCCandidateKinds.COMMIT_MESSAGE,
-          target: "sha1",
-          commitSha: "sha1",
-          message: "feat: add x",
-        },
-      ]);
-      vi.mocked(fs.readFile).mockResolvedValue(
-        JSON.stringify({
-          event: ANALYZE_EVENTS.TIER_C_ITEM_FAILED,
-          reason: "bridge-unreachable",
-        }) +
-          "\n" +
-          JSON.stringify({
-            event: ANALYZE_EVENTS.TIER_C_SUMMARY,
-            processed: 0,
-            persisted: 0,
-          }) +
-          "\n",
-      );
-
-      const wf = new DoctorWorkflow("/test", logger);
-      const result = await wf.execute({
-        skipGit: true,
-        skipLogs: true,
-        skipLlm: true,
-        llmBaseUrl: "http://localhost",
-        llmModel: "test-model",
-      });
-
-      expect(result.diagnostics["tier_c_queue"].status).toBe(
-        DiagnosticStatus.FAIL,
-      );
-      expect(result.diagnostics["tier_c_queue"].message).toContain(
-        "bridge-unreachable",
-      );
-      expect(result.diagnostics["tier_c_queue"].message).toContain("1 pending");
-      expect(result.allPassed).toBe(false);
-    });
-
-    it("reports PASS when the queue is non-empty and the last drain actually processed items", async () => {
-      registerPassingDbRunners();
-      registerStore([
-        {
-          kind: TierCCandidateKinds.COMMIT_MESSAGE,
-          target: "sha1",
-          commitSha: "sha1",
-          message: "feat: add x",
-        },
-      ]);
-      vi.mocked(fs.readFile).mockResolvedValue(
-        JSON.stringify({
-          event: ANALYZE_EVENTS.TIER_C_SUMMARY,
-          processed: 5,
-          persisted: 5,
-        }) + "\n",
-      );
-
-      const wf = new DoctorWorkflow("/test", logger);
-      const result = await wf.execute({
-        skipGit: true,
-        skipLogs: true,
-        skipLlm: true,
-        llmBaseUrl: "http://localhost",
-        llmModel: "test-model",
-      });
-
-      expect(result.diagnostics["tier_c_queue"].status).toBe(
-        DiagnosticStatus.PASS,
-      );
-      expect(result.diagnostics["tier_c_queue"].message).toContain("5 item(s)");
-      expect(result.allPassed).toBe(true);
-    });
-
-    it("is skipped silently (no diagnostic key) when the db can't be opened -- already covered by db_found's own FAIL", async () => {
-      vi.mocked(fs.stat).mockRejectedValue(new Error("not found"));
-      docuviaFactory.register(TOKENS.DiagnosticRunnerGit, () => ({
-        checkHealth: vi.fn().mockResolvedValue({}),
-      }));
-      docuviaFactory.register(TOKENS.GraphStoreOpener, () =>
-        vi.fn().mockRejectedValue(new Error("ENOENT")),
-      );
-
-      const wf = new DoctorWorkflow("/test", logger);
-      const result = await wf.execute({ skipLogs: true });
-
-      expect(result.diagnostics).not.toHaveProperty("tier_c_queue");
-      expect(result.diagnostics["db_found"].status).toBe(DiagnosticStatus.FAIL);
-    });
-  });
-
-  describe("L2 Semantic Coverage Check (issue #135 -- the semantically-empty graph graph_empty can't see)", () => {
-    function registerPassingDbRunners() {
-      vi.mocked(fs.stat).mockResolvedValue({} as any);
-      docuviaFactory.register(TOKENS.DiagnosticRunnerDb, () => ({
-        checkHealth: vi.fn().mockResolvedValue({}),
-      }));
-    }
-
-    function makeMockStore(coverage: {
-      totalNodes: number;
-      describedNodes: number;
-    }) {
-      return {
-        projects: { getFirst: vi.fn().mockReturnValue({ id: 1 }) },
-        graph: {
-          count: vi.fn().mockReturnValue({ l2Nodes: 1, l3Nodes: 0 }),
-          getSemanticCoverage: vi.fn().mockReturnValue(coverage),
           getCanarySample: vi.fn().mockReturnValue([]),
         },
         files: {
@@ -2484,75 +2126,13 @@ describe("DoctorWorkflow", () => {
       };
     }
 
-    function registerStore(coverage: {
-      totalNodes: number;
-      describedNodes: number;
-    }) {
-      const store = makeMockStore(coverage);
+    function registerStore() {
+      const store = makeMockStore();
       docuviaFactory.register(TOKENS.GraphStoreOpener, () =>
         vi.fn().mockResolvedValue(store),
       );
       return store;
     }
-
-    it("is skipped silently (no diagnostic key, no crash) when GraphStoreOpener isn't registered", async () => {
-      registerPassingDbRunners();
-
-      const wf = new DoctorWorkflow("/test", logger);
-      const result = await wf.execute({ skipGit: true, skipLogs: true });
-
-      expect(result.diagnostics).not.toHaveProperty("l2_semantic_coverage");
-      expect(result.allPassed).toBe(true);
-    });
-
-    it("is not evaluated at all when skipDb is set", async () => {
-      const openStore = vi.fn();
-      docuviaFactory.register(TOKENS.GraphStoreOpener, () => openStore);
-
-      const wf = new DoctorWorkflow("/test", logger);
-      await wf.execute({ skipDb: true, skipGit: true, skipLogs: true });
-
-      expect(openStore).not.toHaveBeenCalled();
-    });
-
-    it("reports PASS with the coverage counts when coverage is at or above the threshold", async () => {
-      registerPassingDbRunners();
-      const store = registerStore({ totalNodes: 1000, describedNodes: 200 });
-
-      const wf = new DoctorWorkflow("/test", logger);
-      const result = await wf.execute({ skipGit: true, skipLogs: true });
-
-      expect(result.diagnostics["l2_semantic_coverage"]).toEqual({
-        status: DiagnosticStatus.PASS,
-        message: "L2 semantic coverage: 200/1000 node(s) carry a description.",
-      });
-      expect(result.allPassed).toBe(true);
-      expect(store.close).toHaveBeenCalled();
-    });
-
-    it("reports FAIL with an actionable suggestion when coverage is below the threshold AND Tier C is configured -- issue #135's 0/6285 live state", async () => {
-      registerPassingDbRunners();
-      registerStore({ totalNodes: 6285, describedNodes: 0 });
-
-      const wf = new DoctorWorkflow("/test", logger);
-      const result = await wf.execute({
-        skipGit: true,
-        skipLogs: true,
-        llmBaseUrl: "http://127.0.0.1:8317",
-        llmModel: "test-model",
-      });
-
-      expect(result.diagnostics["l2_semantic_coverage"].status).toBe(
-        DiagnosticStatus.FAIL,
-      );
-      expect(result.diagnostics["l2_semantic_coverage"].message).toContain(
-        "0/6285",
-      );
-      expect(result.diagnostics["l2_semantic_coverage"].suggestion).toBe(
-        DOCTOR_MESSAGES.L2_SEMANTIC_COVERAGE_LOW_SUGGESTION,
-      );
-      expect(result.allPassed).toBe(false);
-    });
 
     it.each([
       [
@@ -2573,7 +2153,7 @@ describe("DoctorWorkflow", () => {
       "[error-handling] stays FAIL when the steps %s (#641)",
       async (_, log) => {
         registerPassingDbRunners();
-        const store = registerStore({ totalNodes: 6285, describedNodes: 0 });
+        const store = registerStore();
         store.files.getTierBCoverage.mockReturnValue({
           totalFiles: 1,
           processedFiles: 0,
@@ -2584,87 +2164,13 @@ describe("DoctorWorkflow", () => {
         const { diagnostics } = await wf.execute({
           skipGit: true,
           skipLogs: true,
-          skipLlm: true,
-          llmBaseUrl: "http://127.0.0.1:8317",
-          llmModel: "test-model",
         });
 
-        for (const key of ["l2_semantic_coverage", "tier_b_coverage"]) {
-          expect(diagnostics[key].status).toBe(DiagnosticStatus.FAIL);
-        }
+        expect(diagnostics["tier_b_coverage"].status).toBe(
+          DiagnosticStatus.FAIL,
+        );
       },
     );
-
-    it("[boundary] says 'Not enabled' when an LLM is configured but the step has never run (#641)", async () => {
-      vi.mocked(fs.readFile).mockRejectedValue(
-        Object.assign(new Error("missing"), { code: "ENOENT" }),
-      );
-      registerPassingDbRunners();
-      const store = registerStore({ totalNodes: 6285, describedNodes: 0 });
-      store.files.getTierBCoverage.mockReturnValue({
-        totalFiles: 1,
-        processedFiles: 0,
-      });
-
-      const wf = new DoctorWorkflow("/test", logger);
-      const result = await wf.execute({
-        skipGit: true,
-        skipLogs: true,
-        skipLlm: true,
-        llmBaseUrl: "http://127.0.0.1:8317",
-        llmModel: "test-model",
-      });
-
-      expect(result.diagnostics["l2_semantic_coverage"]).toMatchObject({
-        status: DiagnosticStatus.PASS,
-        message: expect.stringContaining("Not enabled: 0/6285"),
-      });
-      expect(result.allPassed).toBe(true);
-    });
-
-    it("reports a visible PASS for low coverage when Tier C is NOT configured -- structural-only is a legitimate state (descriptions can't be written without an LLM bridge), never a permanent red", async () => {
-      registerPassingDbRunners();
-      registerStore({ totalNodes: 6285, describedNodes: 0 });
-
-      const wf = new DoctorWorkflow("/test", logger);
-      const result = await wf.execute({ skipGit: true, skipLogs: true });
-
-      expect(result.diagnostics["l2_semantic_coverage"]).toEqual({
-        status: DiagnosticStatus.PASS,
-        message:
-          "L2 semantic coverage: 0/6285 node(s) carry a description (structural-only graph -- Tier C LLM enrichment is not configured, so descriptions cannot be written yet).",
-      });
-      expect(result.allPassed).toBe(true);
-    });
-
-    it("reports PASS for an empty graph (totalNodes 0 is treated as full coverage, not a semantic defect -- graph_empty owns the empty-graph verdict)", async () => {
-      registerPassingDbRunners();
-      registerStore({ totalNodes: 0, describedNodes: 0 });
-
-      const wf = new DoctorWorkflow("/test", logger);
-      const result = await wf.execute({ skipGit: true, skipLogs: true });
-
-      expect(result.diagnostics["l2_semantic_coverage"].status).toBe(
-        DiagnosticStatus.PASS,
-      );
-      expect(result.allPassed).toBe(true);
-    });
-
-    it("is skipped silently (no diagnostic key) when the db can't be opened -- already covered by db_found's own FAIL", async () => {
-      vi.mocked(fs.stat).mockRejectedValue(new Error("not found"));
-      docuviaFactory.register(TOKENS.DiagnosticRunnerGit, () => ({
-        checkHealth: vi.fn().mockResolvedValue({}),
-      }));
-      docuviaFactory.register(TOKENS.GraphStoreOpener, () =>
-        vi.fn().mockRejectedValue(new Error("ENOENT")),
-      );
-
-      const wf = new DoctorWorkflow("/test", logger);
-      const result = await wf.execute({ skipLogs: true });
-
-      expect(result.diagnostics).not.toHaveProperty("l2_semantic_coverage");
-      expect(result.diagnostics["db_found"].status).toBe(DiagnosticStatus.FAIL);
-    });
   });
 
   describe("Worktree Divergence Check (issue #137 -- per-worktree knowledge-graph fragmentation)", () => {
@@ -2682,7 +2188,10 @@ describe("DoctorWorkflow", () => {
     function registerGit(worktrees: { path: string; branch?: string }[]) {
       docuviaFactory.register(
         TOKENS.GitProvider,
-        () => ({ listWorktrees: vi.fn().mockResolvedValue(worktrees) }) as any,
+        () =>
+          ({
+            listWorktrees: vi.fn().mockResolvedValue(worktrees),
+          }) as any,
       );
     }
 
@@ -2818,10 +2327,6 @@ describe("DoctorWorkflow", () => {
         projects: { getFirst: vi.fn().mockReturnValue({ id: 1 }) },
         graph: {
           count: vi.fn().mockReturnValue({ l2Nodes: 1, l3Nodes: 0 }),
-          getSemanticCoverage: vi.fn().mockReturnValue({
-            totalNodes: 1,
-            describedNodes: 1,
-          }),
           getCanarySample: vi.fn().mockReturnValue([]),
         },
         files: {
@@ -2857,8 +2362,7 @@ describe("DoctorWorkflow", () => {
       return store;
     }
 
-    /** Routes analyze.log reads to a fresh tierC.summary line (so the in-flight post-commit check
-     *  and the tier_c_queue check stay PASS) and pending-l3-decisions.json reads to the given
+    /** Routes analyze.log reads to a fresh line (so the in-flight post-commit check stays PASS) and pending-l3-decisions.json reads to the given
      *  decisions. Everything else (analyze.log absent) rejects. */
     function mockFsReads(decisions: unknown[]) {
       vi.mocked(fs.readFile).mockImplementation((p) => {
@@ -2867,9 +2371,7 @@ describe("DoctorWorkflow", () => {
           return Promise.resolve(
             JSON.stringify({
               ts: new Date().toISOString(),
-              event: ANALYZE_EVENTS.TIER_C_SUMMARY,
-              processed: 3,
-              persisted: 3,
+              event: ANALYZE_EVENTS.AUTO_START,
             }) + "\n",
           );
         }

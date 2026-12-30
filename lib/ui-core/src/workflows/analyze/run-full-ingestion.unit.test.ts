@@ -21,7 +21,7 @@ import {
   type IVcsScanner,
   type ProjectRow,
 } from "@workspace/contracts";
-import { GitConstants, TierCCandidateKinds } from "@workspace/contracts";
+import { GitConstants } from "@workspace/contracts";
 import {
   makeMockStore,
   makeMockGitProvider,
@@ -29,7 +29,6 @@ import {
 } from "@workspace/contracts/testing";
 import { runFullIngestion } from "./run-full-ingestion.js";
 import { readTierBQueue } from "./tier-b-queue.js";
-import { readTierCQueue } from "./tier-c-queue.js";
 
 // Mirrors init-workflow.unit.test.ts's mocking pattern (Factory Lock, pure orchestration unit
 // test) -- runFullIngestion reuses init's own seedProjectRow/runDiscoveryPipeline/
@@ -917,17 +916,6 @@ describe("runFullIngestion()", () => {
         remainingQueue: [{ file: failedFile, commitSha: "old-sha" }],
       }),
     );
-    metadata.set(
-      GitConstants.META_KEY_TIER_C_QUEUE,
-      JSON.stringify([
-        {
-          kind: TierCCandidateKinds.CONTRACT_SYMBOL,
-          target: `${failedFile}#oldBroken`,
-          commitSha: "old-sha",
-          file: failedFile,
-        },
-      ]),
-    );
 
     const currentFiles = [
       { file: failedFile, hash: "new-broken-hash", code: "invalid source" },
@@ -1029,7 +1017,6 @@ describe("runFullIngestion()", () => {
     expect(
       JSON.parse(metadata.get(GitConstants.META_KEY_TIER_B_BATCH_PENDING)!),
     ).toEqual({ headSha: "old-sha", remainingQueue: [] });
-    expect(readTierCQueue(store)).toEqual([]);
     expect(events.indexOf(`deleteFile:${failedFile}`)).toBeLessThan(
       events.indexOf("sourceSha"),
     );

@@ -44,6 +44,7 @@ function makeMockGitProvider(
     commitEmptyTree: vi.fn().mockResolvedValue("sha"),
     updateBranchRef: vi.fn().mockResolvedValue(undefined),
     hooksDirExists: vi.fn().mockResolvedValue(true),
+    untrackedHookFiles: vi.fn().mockResolvedValue([]),
     resolveHooksDir: vi.fn().mockResolvedValue("/workspace/.git/hooks"),
     readHookFile: vi.fn().mockResolvedValue(undefined),
     appendHookFile: vi.fn().mockResolvedValue(undefined),
@@ -107,7 +108,6 @@ function makeMockGraphStore(overrides: Partial<IGraphStore> = {}): IGraphStore {
     },
     graph: {
       deleteNodesForPath: vi.fn(),
-      getSemanticCoverage: vi.fn(),
       getCanarySample: vi.fn().mockReturnValue([]),
       insertNode: vi.fn(),
       insertLink: vi.fn(),
@@ -278,7 +278,6 @@ describe("HydrationService.hydrate()", () => {
     const store = makeMockGraphStore({
       graph: {
         deleteNodesForPath: vi.fn(),
-        getSemanticCoverage: vi.fn(),
         getCanarySample: vi.fn().mockReturnValue([]),
         insertNode: vi.fn(),
         insertLink: vi.fn(),
@@ -1181,7 +1180,6 @@ describe("HydrationService.hydrate()", () => {
     const store = makeMockGraphStore({
       graph: {
         deleteNodesForPath: vi.fn(),
-        getSemanticCoverage: vi.fn(),
         getCanarySample: vi.fn().mockReturnValue([]),
         insertNode: vi.fn(),
         insertLink: vi.fn(),
@@ -1344,7 +1342,6 @@ describe("HydrationService.hydrate() — destructive-rebuild guard (2026-08 vsco
     const store = makeMockGraphStore({
       graph: {
         deleteNodesForPath: vi.fn(),
-        getSemanticCoverage: vi.fn(),
         getCanarySample: vi.fn().mockReturnValue([]),
         insertNode: vi.fn(),
         insertLink: vi.fn(),
@@ -1402,7 +1399,6 @@ describe("HydrationService.hydrate() — destructive-rebuild guard (2026-08 vsco
     const store = makeMockGraphStore({
       graph: {
         deleteNodesForPath: vi.fn(),
-        getSemanticCoverage: vi.fn(),
         getCanarySample: vi.fn().mockReturnValue([]),
         insertNode: vi.fn(),
         insertLink: vi.fn(),
@@ -1445,7 +1441,6 @@ describe("HydrationService.hydrate() — destructive-rebuild guard (2026-08 vsco
     const store = makeMockGraphStore({
       graph: {
         deleteNodesForPath: vi.fn(),
-        getSemanticCoverage: vi.fn(),
         getCanarySample: vi.fn().mockReturnValue([]),
         insertNode: vi.fn(),
         insertLink: vi.fn(),
@@ -1501,7 +1496,6 @@ describe("HydrationService.hydrate() — destructive-rebuild guard (2026-08 vsco
       },
       graph: {
         deleteNodesForPath: vi.fn(),
-        getSemanticCoverage: vi.fn(),
         getCanarySample: vi.fn().mockReturnValue([]),
         insertNode: vi.fn(),
         insertLink: vi.fn(),

@@ -1,7 +1,7 @@
 ---
 id: PLAT-011
 title: Isolate Local Semantic Models in a Feature Provider Package
-status: accepted
+status: deprecated
 date: 2026-09-20
 domains: [platform, impact, retrieval]
 supersedes: []
@@ -9,6 +9,8 @@ superseded_by: []
 ---
 
 # Isolate Local Semantic Models in a Feature Provider Package
+
+> Deprecated 2026-12-27 (owner decision): the package never got a model and nothing called it, so it was removed. If a local model is wanted again, this boundary is still the starting point.
 
 ## Context
 

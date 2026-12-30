@@ -232,3 +232,120 @@ describe.skipIf(process.platform === "win32")(
     });
   },
 );
+
+describe("Claude Code PreToolUse search scope (#644)", () => {
+  it.each([
+    ["git log --oneline -60 | grep -v release", ""],
+    ["npm test 2>&1 | grep pass", ""],
+    ["a | grep alpha", ""],
+    ["a | grep alpha -", ""],
+    ["echo 'grep alpha src'", ""],
+    ["grep 'alpha src", ""],
+    ["a | grep alpha > log", ""],
+    ["a |& grep alpha", ""],
+    ["a | sort | rg alpha", ""],
+    ["grep -v alpha src", ""],
+    ["rg --invert-match alpha src", ""],
+    ["grep -rnv alpha src", ""],
+    ["rg -vn alpha src", ""],
+    ["a | rg -r alpha beta", ""],
+    ["a | grep -r alpha", "alpha"],
+    ["a | grep alpha src", ""],
+    ["a | grep alpha -A 5", ""],
+    ["a | grep alpha -m 1", ""],
+    ["a | grep alpha &>/dev/null", ""],
+    ['x="$(git log | grep alpha)"', ""],
+    ["echo $(git log | grep alpha) done", ""],
+    ['echo "$(grep -rn alpha src | head)"', "alpha"],
+    ["grep alpha src 2>/dev/null -v", ""],
+    ["grep -n alpha src/a.ts # comment -v", "alpha"],
+    ["rg -nr alpha beta src", ""],
+    ['Get-Content "C:\\logs\\" | Select-String "alpha"', ""],
+    ["(Get-ChildItem src) | Select-String alpha", "alpha"],
+    ["Select-String '\\balpha\\b' src", "alpha"],
+    ["a || grep -rn alpha src", "alpha"],
+    ["a && grep alpha src", "alpha"],
+    ['grep -rn "alpha|b" src', "alpha"],
+    ["a | grep alpha && rg beta src", "beta"],
+    ["grep alpha src -v", ""],
+    ["x=$(git log | grep alpha)", ""],
+    ["a | grep alpha 2>&1 | head", ""],
+    ["git grep alpha", "alpha"],
+    ["cd src && (grep -rn alpha .)", "alpha"],
+    ["git ls-files | xargs grep -n alpha", "alpha"],
+    ['grep -rn --include="*.test.ts" alpha src', "alpha"],
+    ["grep -rn alpha src 2>&1 | head", "alpha"],
+    ["grep -rn 'alpha\\|b' src | grep -v beta", "alpha"],
+    ["echo it's; grep -rn alpha src", "alpha"],
+    ["Get-Content log | Select-String alpha", ""],
+    ["Select-String -NotMatch alpha src", ""],
+    ["(Select-String alpha src).Line", "alpha"],
+    ["Get-ChildItem | Where-Object Length | Select-String alpha", "alpha"],
+    ["Get-ChildItem src | Select-String alpha", "alpha"],
+    ["Grep", "", "../outside"],
+    ["Grep", process.platform === "win32" ? "" : "gitBlobOid", "skills%name"],
+    ["Grep", "gitBlobOid", "skills"],
+    ["Grep", "gitBlobOid", "plugins"],
+    ["Grep", "gitBlobOid", "skills/docs"],
+    ["Grep", "gitBlobOid"],
+  ])("[boundary] %s queries %s once at %s", (command, expected, folder) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-search-"));
+    try {
+      const bin = path.join(dir, "node_modules", ".bin");
+      fs.mkdirSync(bin, { recursive: true });
+      const log = path.join(dir, "calls");
+      const fake = path.join(bin, "docuvia");
+      const windows = process.platform === "win32";
+      fs.writeFileSync(
+        fake,
+        '#!/usr/bin/env node\nrequire("fs").appendFileSync("calls", JSON.stringify(process.argv.slice(2)))',
+        { mode: 0o755 },
+      );
+      if (windows)
+        fs.writeFileSync(
+          fake + ".cmd",
+          '@"' + process.execPath + '" "%~dp0docuvia" %*',
+        );
+      const script = path.join(dir, "hook.cjs");
+      fs.writeFileSync(script, DOCUVIA_HOOK_JS);
+      const tool_name =
+        command === "Grep"
+          ? command
+          : command.includes("Select-String")
+            ? "PowerShell"
+            : "Bash";
+      const tool_input =
+        command === "Grep"
+          ? { pattern: "function gitBlobOid", path: folder }
+          : { command };
+      execFileSync(process.execPath, [script], {
+        env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
+        input: JSON.stringify({
+          hook_event_name: "PreToolUse",
+          tool_name,
+          tool_input,
+        }),
+      });
+      const args = expected ? ["query", expected, "--format=prompt"] : [];
+      if (folder && expected) args.push("--path=" + folder);
+      expect(fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "").toBe(
+        expected ? JSON.stringify(args) : "",
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+it("[boundary] a long command with many options is read without delay", () => {
+  const started = Date.now();
+  execFileSync(process.execPath, ["-e", DOCUVIA_HOOK_JS.replace(/^#!.*/, "")], {
+    input: JSON.stringify({
+      tool_name: "Bash",
+      tool_input: { command: "grep" + ' --include="*.ts"'.repeat(60) + " -z" },
+    }),
+    timeout: 20_000,
+  });
+  // It took minutes when every option doubled the number of ways to read the command.
+  expect(Date.now() - started).toBeLessThan(20_000);
+});

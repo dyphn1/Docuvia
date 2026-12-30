@@ -1,7 +1,7 @@
 import { HookNames } from "@workspace/contracts";
 
 /**
- * `INIT_*`/general-CLI/filesystem-helper messages, plus `CLEAN_*`/`STATUS_*`/`PUBLISH_*`/`ANALYZE_*`
+ * `INIT_*`/general-CLI/filesystem-helper messages, plus `CLEAN_*`/`STATUS_*`/`ANALYZE_*`
  * for the commands rebuilt so far — old Docuvia's ~100+ message file also carried `QUERY_*`/
  * `IMPACT_*`/`REVIEW_*`/`SNAPSHOT_*`/`EXPORT_*` for commands that don't exist in this milestone.
  * Port the rest in alongside each command as it's rebuilt.
@@ -12,6 +12,15 @@ export const UI_MESSAGES = {
   CLI_PROMPT_ACTION: "What would you like to do?",
   CLI_UNKNOWN_COMMAND: (command: string | undefined) =>
     `Unknown command: ${command ?? ""}\nRun \`docuvia --help\` to see all commands.`,
+  CLI_REMOVED_FLAG: (flag: string) =>
+    `${flag} has no effect any more: Docuvia no longer uses an LLM.`,
+  /** A script that still calls one of these has to fail, and to say what to do instead. */
+  CLI_REMOVED_COMMANDS: {
+    publish:
+      "`docuvia publish` was removed: there never was a server for it. To share decisions with your team, use `docuvia sync-knowledge`; it uses the Git remote.",
+    "call-resolution":
+      "`docuvia call-resolution` was removed. Rules are still blocked by themselves when a language server proves them wrong. To start without blocked rules, run `docuvia clean` and then `docuvia init`.",
+  } as Readonly<Record<string, string>>,
   CLI_OLD_NODE: (oldest: number, current: string) =>
     `Docuvia needs Node.js ${oldest} or newer; this is ${current}. Errors that follow may come from that.`,
   CLI_FATAL_ERROR: "Fatal error: ",
@@ -54,9 +63,9 @@ export const UI_MESSAGES = {
   /** Issue #630: the hooks fail silently, so this is the only moment to say it. */
   INIT_HOOKS_CANNOT_RUN:
     "The Git hooks cannot find docuvia, so commits will not update the graph. Install it once with `npm install -g docuvia` (or as a dev dependency in a Node project). Until then, run `docuvia analyze` after a commit.",
-  INIT_HOOKS_RUN: "A Git hook updates the graph after each commit.",
+  INIT_HOOKS_RUN: "Git hooks update the graph after commits, pulls and merges.",
   INIT_ALSO_WRITTEN:
-    "Also written: the folder .docuvia/ and the Git hooks post-commit and pre-push.",
+    "Also written: the folder .docuvia/ and the Git hooks post-commit, post-merge and pre-push.",
   INIT_NEXT_STEPS: `Next:
   docuvia review <base branch>   what your change needs you to decide
   docuvia impact <file or name>  what depends on it, before you change it
@@ -104,9 +113,6 @@ export const UI_MESSAGES = {
   STATUS_METRIC_L2_NODES: "L2 Nodes",
   STATUS_METRIC_L3_DECISIONS: "L3 Decisions",
   STATUS_METRIC_TIER_B_COVERAGE: "Tier B Coverage",
-  // Issue #58: pending Tier C (LLM-inferred L3) candidates -- surfaced so a permanently-empty
-  // queue is visible rather than silent.
-  STATUS_METRIC_TIER_C_QUEUE: "Tier C Queue",
   // Issue #193: HEAD-vs-last-ingested freshness for agent/hook quick checks.
   STATUS_METRIC_GRAPH_FRESHNESS: "Graph Freshness",
   STATUS_FRESHNESS_FRESH: "✓ fresh",
@@ -124,23 +130,9 @@ export const UI_MESSAGES = {
       ? `Includes ${count} file(s) with uncommitted changes.`
       : `${count} file(s) have uncommitted changes. New dependents in them are not listed.`,
 
-  // Publish Command (IFCE-005: renamed from `sync`)
-  PUBLISH_HEADER: "Publish to Docuvia",
-  PUBLISH_MISSING_PROJECT_ID:
-    "Project ID is required when not running interactively.",
-  PUBLISH_NO_PROJECT_ID_PROVIDED: "No project ID provided.",
-  PUBLISH_PROMPT_PROJECT_ID: "Enter the project ID to publish to: ",
-  PUBLISH_PROJECT_ID_REQUIRED: "Project ID is required.",
-  PUBLISH_MISSING_ENV: "DOCUVIA_API_URL and/or MCP_PAT are not set.",
-  PUBLISH_SKIP: "Skipping publish.",
-  PUBLISH_START: "Starting publish for project ",
-  PUBLISH_SUCCESS: "Publish complete.",
-  PUBLISH_FAIL: "Publish failed: ",
-
   // Analyze Command
   ANALYZE_HEADER: "Analyze Project",
   ANALYZE_START: "Analyzing project...",
-  ANALYZE_SUCCESS: "Analysis complete.",
   ANALYZE_FAIL: "Analysis failed: ",
   ANALYZE_PROJECT_TYPE: "Project Type: ",
   ANALYZE_SUGGESTED_TAGS: "Suggested Tags: ",
@@ -167,8 +159,8 @@ export const UI_MESSAGES = {
    *  of reporting the same "up to date" as a clean tree. */
   ANALYZE_AUTO_NOOP_DIRTY_WORKTREE_SUCCESS:
     "Already up to date with HEAD -- uncommitted changes in the working tree were not analyzed (commit them, then re-run).",
-  ANALYZE_LLM_MISSING_ENV:
-    "AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL and a model (AI_DOCUVIA_MODEL or AI_DOCUVIA_FAST_MODEL) must be set to analyze a specific path.",
+  ANALYZE_PATH_NEEDS_DECISIONS: (targetPath: string) =>
+    `Docuvia no longer asks an LLM for decisions. To record one, run \`docuvia analyze ${targetPath} --agent-authored\` with the decision as JSON on standard input. To update the graph, run \`docuvia analyze\` without a file.`,
   ANALYZE_FOCUSED_HEADER: "Analyze Path",
   ANALYZE_FOCUSED_START: "Extracting decisions from ",
   ANALYZE_FOCUSED_SUCCESS: "Decision extraction complete.",
@@ -245,23 +237,6 @@ export const UI_MESSAGES = {
     `then run 'docuvia doctor' to confirm. Pass --fallback-ast to proceed with AST-only ` +
     `precision instead.`,
 
-  // Tier C's budgeted async LLM decision-extraction drain, folded into --escalate-to-lsp
-  // (phase1-decision-integration.md §9) -- no separate header/spinner; its summary is appended
-  // after Tier B's own.
-  ANALYZE_TIER_C_SUMMARY: (
-    processed: number,
-    persisted: number,
-    failed: number,
-  ) =>
-    `Tier C: ${processed} candidate(s) processed, ${persisted} decision(s) persisted` +
-    (failed > 0 ? `, ${failed} left queued for the next run.` : "."),
-  ANALYZE_TIER_C_SKIPPED: (reason: string) =>
-    `Tier C: drain skipped this run (${reason}).`,
-
-  // --agent-authored (issue #42, roadmap items 32-34): a pure data write of an AI coding agent's
-  // own already-produced decisions, no LLM call. Reuses ANALYZE_FOCUSED_* for the spinner
-  // header/start/success text and printFocusedResult() as-is -- the printed result shape is
-  // identical to the LLM path's (analyze-result.ts's DECISION_EXTRACTION kind).
   ANALYZE_AGENT_AUTHORED_MISSING_TARGET:
     "--agent-authored requires a target path, e.g. docuvia analyze <path> --agent-authored",
   ANALYZE_AGENT_AUTHORED_MISSING_PAYLOAD:
@@ -413,8 +388,9 @@ export const UI_MESSAGES = {
   UNINSTALL_GIT_HOOKS_SUCCESS: (
     postCommitRemoved: boolean,
     prePushRemoved: boolean,
+    postMergeRemoved: boolean,
   ) =>
-    `Removed git hooks (post-commit: ${postCommitRemoved ? "removed" : "not removed"}, pre-push: ${prePushRemoved ? "removed" : "not removed"}).`,
+    `Removed git hooks (post-commit: ${postCommitRemoved ? "removed" : "not removed"}, post-merge: ${postMergeRemoved ? "removed" : "not removed"}, pre-push: ${prePushRemoved ? "removed" : "not removed"}).`,
   UNINSTALL_GIT_HOOKS_FAIL: "Failed to remove git hooks: ",
   UNINSTALL_GIT_HOOKS_FAIL_LOG: "uninstall's git hooks removal failed",
   UNINSTALL_GIT_HOOKS_FAILURE_NAME: "git hooks removal",
@@ -457,7 +433,6 @@ export const UI_MESSAGES = {
   DOCTOR_CATEGORY_LOGS: "Logs",
   DOCTOR_CATEGORY_TIER_B: "Tier B Batch",
   DOCTOR_CATEGORY_TIER_B_COVERAGE: "Tier B Coverage",
-  DOCTOR_CATEGORY_LLM: "LLM Integration",
   DOCTOR_CATEGORY_LSP: "LSP Providers",
   DOCTOR_CATEGORY_AGENT_HOOKS: "AI Agent Hooks",
   DOCTOR_CATEGORY_AGENT_ADOPTION: "Recorded Decisions",
@@ -591,35 +566,4 @@ export const UI_MESSAGES = {
     `Unknown hook '${hookName ?? ""}' -- valid names: ${validNames.join(", ")}`,
   HOOKS_UNKNOWN_SUBCOMMAND: (subcommand: string | undefined) =>
     `Unknown 'docuvia hooks' subcommand '${subcommand ?? ""}' -- expected list, enable or disable. Run \`docuvia hooks --help\`.`,
-  CALL_RESOLUTION_QUARANTINE_HEADER: "Call-resolution Rule Quarantines",
-  CALL_RESOLUTION_QUARANTINE_AUDIT_HEADER: "Quarantine Clear Audit",
-  CALL_RESOLUTION_QUARANTINE_CLEAR_PREVIEW: "Quarantine Clear Preview",
-  CALL_RESOLUTION_QUARANTINE_NONE: "No active call-resolution quarantines.",
-  CALL_RESOLUTION_QUARANTINE_ALREADY_CLEARED:
-    "No active quarantine exists; the latest clear audit is unchanged.",
-  CALL_RESOLUTION_QUARANTINE_CLEAR_SUCCESS: (signature: string) =>
-    `Cleared call-resolution quarantine for ${signature}.`,
-  CALL_RESOLUTION_QUARANTINE_LIST_FAIL:
-    "Failed to list call-resolution quarantines: ",
-  CALL_RESOLUTION_QUARANTINE_CLEAR_FAIL:
-    "Failed to clear call-resolution quarantine: ",
-  CALL_RESOLUTION_QUARANTINE_INVALID_SUBCOMMAND: (
-    subcommand: string | undefined,
-  ) =>
-    `Unknown 'docuvia call-resolution quarantine' subcommand '${subcommand ?? ""}' -- expected list or clear`,
-  CALL_RESOLUTION_QUARANTINE_USAGE:
-    "Usage: docuvia call-resolution quarantine list | clear <ruleSignature> (--artifact <path> --trusted-inputs <path> | --operator <identity> --reason <text>)",
-  CALL_RESOLUTION_QUARANTINE_EVIDENCE_REQUIRED:
-    "Clear requires either --artifact with --trusted-inputs, or both --operator and --reason.",
-  CALL_RESOLUTION_QUARANTINE_EVIDENCE_EXCLUSIVE:
-    "Give either --operator with --reason, or --artifact with --trusted-inputs.",
-  CALL_RESOLUTION_QUARANTINE_COL_SIGNATURE: "Rule signature",
-  CALL_RESOLUTION_QUARANTINE_COL_CREATED: "Quarantined at",
-  CALL_RESOLUTION_QUARANTINE_COL_REASON: "Reason",
-  CALL_RESOLUTION_QUARANTINE_COL_PREVIOUS_HASH: "Previous config SHA-256",
-  CALL_RESOLUTION_QUARANTINE_COL_NEW_HASH: "New config SHA-256",
-  CALL_RESOLUTION_QUARANTINE_COL_METHOD: "Clear method",
-  CALL_RESOLUTION_QUARANTINE_COL_EVIDENCE: "Evidence SHA-256",
-  CALL_RESOLUTION_QUARANTINE_COL_OPERATOR: "Operator",
-  CALL_RESOLUTION_QUARANTINE_COL_CLEARED: "Cleared at",
 };

@@ -1,7 +1,7 @@
 ---
 id: IFCE-005
 title: Rename `sync` to `publish`; Keep `sync-knowledge` Separate
-status: accepted — implemented (2026-07-28)
+status: deprecated
 date: 2026-07-28
 domains: [interface]
 supersedes: []
@@ -9,6 +9,8 @@ superseded_by: []
 ---
 
 # Rename `sync` to `publish`; Keep `sync-knowledge` Separate
+
+> Deprecated 2026-12-27 (owner decision): `publish` was removed because there never was a server for it. `sync-knowledge` stays as described here.
 
 ## Context
 

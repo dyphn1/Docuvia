@@ -1,11 +1,5 @@
 import { CLI_FLAGS } from "./cli-flags.js";
 
-/**
- * `init`/`mcp`/`clean`/`status`/`publish`/`analyze`/`review`/`impact`/`query`/`export-topology`/
- * `snapshot` are wired so far — the dispatch shape (`CLI_COMMANDS`/`CLI_COMMAND_DESCRIPTIONS`/
- * `getUsageText`/`COMMAND_HANDLERS` in `cli.ts`) is intentionally kept general so future
- * commands can be added as one more entry in a later pass, without restructuring dispatch.
- */
 export const CLI_COMMANDS = {
   REVIEW: "review",
   IMPACT: "impact",
@@ -13,7 +7,6 @@ export const CLI_COMMANDS = {
   MCP: "mcp",
   CLEAN: "clean",
   STATUS: "status",
-  PUBLISH: "publish",
   ANALYZE: "analyze",
   QUERY: "query",
   EXPORT_TOPOLOGY: "export-topology",
@@ -23,7 +16,6 @@ export const CLI_COMMANDS = {
   UNINSTALL: "uninstall",
   DOCTOR: "doctor",
   HOOKS: "hooks",
-  CALL_RESOLUTION: "call-resolution",
 } as const;
 
 export type CliCommand = (typeof CLI_COMMANDS)[keyof typeof CLI_COMMANDS];
@@ -132,6 +124,11 @@ const COMMAND_HELP: Record<CliCommand, CommandHelp> = {
         text: "human (default), prompt (for an agent) or json",
       },
       {
+        flag: CLI_FLAGS.QUERY_PATH,
+        value: "<file or folder>",
+        text: "Look up an exact name within this project-relative path",
+      },
+      {
         flag: CLI_FLAGS.LIMIT,
         value: "<number>",
         text: "Show at most this many results, callers and callees; 1 or more",
@@ -171,7 +168,6 @@ const COMMAND_HELP: Record<CliCommand, CommandHelp> = {
         flag: CLI_FLAGS.SKIP_LSP,
         text: "Skip the search for language servers",
       },
-      { flag: CLI_FLAGS.SKIP_LLM, text: "Skip the connection to the LLM" },
     ],
     examples: ["doctor", "doctor --conflicts=found.json > conflicts.html"],
   },
@@ -212,10 +208,8 @@ const COMMAND_HELP: Record<CliCommand, CommandHelp> = {
   },
   [CLI_COMMANDS.ANALYZE]: {
     summary: "Bring the graph up to date, or record decisions",
-    usage: ["[flags]", "<file> --agent-authored [flags]", "<file>"],
-    notes: [
-      "The Git hook runs it after each commit. With only a <file>, an LLM looks for decisions in it, which needs an API key.",
-    ],
+    usage: ["[flags]", "<file> --agent-authored [flags]"],
+    notes: ["The Git hook runs it after each commit."],
     flags: [
       {
         flag: CLI_FLAGS.FORCE,
@@ -265,10 +259,6 @@ const COMMAND_HELP: Record<CliCommand, CommandHelp> = {
         flag: CLI_FLAGS.LSP_PROCESSES,
         value: "<number>",
         text: "How many language servers to run at once; each takes memory",
-      },
-      {
-        flag: CLI_FLAGS.TIER_C_ALL,
-        text: "Let the LLM work through its whole queue",
       },
       ASK,
     ],
@@ -328,47 +318,6 @@ const COMMAND_HELP: Record<CliCommand, CommandHelp> = {
     ],
     examples: ["mcp"],
   },
-  [CLI_COMMANDS.PUBLISH]: {
-    summary: "Send recorded decisions to a Docuvia server",
-    usage: ["<project id> [flags]"],
-    notes: ["Needs DOCUVIA_API_URL and MCP_PAT."],
-    flags: [
-      {
-        flag: CLI_FLAGS.COMMIT_SHA,
-        value: "<sha>",
-        text: "The commit they belong to",
-      },
-      ASK,
-    ],
-    examples: ["publish 42"],
-  },
-  [CLI_COMMANDS.CALL_RESOLUTION]: {
-    summary: "Inspect and clear blocked rules for matching calls",
-    usage: [
-      "quarantine list",
-      "quarantine clear <rule> --operator=<name> --reason=<text>",
-      "quarantine clear <rule> --artifact=<file> --trusted-inputs=<file>",
-    ],
-    flags: [
-      {
-        flag: CLI_FLAGS.OPERATOR,
-        value: "<name>",
-        text: "Who clears the rule",
-      },
-      { flag: CLI_FLAGS.REASON, value: "<text>", text: "Why it is safe" },
-      {
-        flag: CLI_FLAGS.ARTIFACT,
-        value: "<file>",
-        text: "The certification that shows it is safe",
-      },
-      {
-        flag: CLI_FLAGS.TRUSTED_INPUTS,
-        value: "<file>",
-        text: "The inputs that certification was made with",
-      },
-    ],
-    examples: ["call-resolution quarantine list"],
-  },
 };
 
 function forEveryCommand<T>(
@@ -422,8 +371,6 @@ const COMMAND_GROUPS: [string, CliCommand[]][] = [
       CLI_COMMANDS.HYDRATE,
       CLI_COMMANDS.SYNC_KNOWLEDGE,
       CLI_COMMANDS.MCP,
-      CLI_COMMANDS.PUBLISH,
-      CLI_COMMANDS.CALL_RESOLUTION,
     ],
   ],
 ];

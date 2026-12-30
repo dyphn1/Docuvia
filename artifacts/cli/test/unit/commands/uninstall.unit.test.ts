@@ -25,6 +25,7 @@ vi.mock("@workspace/ui-core", () => ({
     clean: vi.fn(),
     uninstallGitHooks: vi.fn().mockResolvedValue({
       postCommitRemoved: true,
+      postMergeRemoved: true,
       prePushRemoved: true,
       knowledgeBranchDeleted: true,
       failed: [],
@@ -102,6 +103,7 @@ describe("uninstallCommand", () => {
     mockUninstallGitHooks.mockReset();
     mockUninstallGitHooks.mockResolvedValue({
       postCommitRemoved: true,
+      postMergeRemoved: true,
       prePushRemoved: true,
       knowledgeBranchDeleted: true,
       failed: [],
@@ -125,6 +127,7 @@ describe("uninstallCommand", () => {
       logger.warn("The Docuvia block in the post-commit hook was edited");
       return {
         postCommitRemoved: false,
+        postMergeRemoved: false,
         prePushRemoved: true,
         knowledgeBranchDeleted: false,
         failed: [],
@@ -182,6 +185,7 @@ describe("uninstallCommand", () => {
     mockClean.mockResolvedValue({ message: "Cleaned" } as any);
     mockUninstallGitHooks.mockResolvedValue({
       postCommitRemoved: false,
+      postMergeRemoved: false,
       prePushRemoved: true,
       knowledgeBranchDeleted: false,
       failed: ["post-commit hook"],

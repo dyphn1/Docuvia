@@ -28,7 +28,6 @@ import {
   dispatchTierBLanguage,
 } from "./tier-b-language-dispatch.js";
 import { isTierBCommitCapExceeded } from "./tier-b-commit-cap.js";
-import { runTierCDrain } from "./run-tier-c-drain.js";
 import type { CallResolutionTierBCanaryPolicy } from "./call-resolution-tier-b-canary.js";
 import {
   getTrustedCallResolutionCertificationEvidence,
@@ -55,19 +54,6 @@ interface PendingTierBBatch {
 const JSONL_LOG_LEVEL_ERROR = 50;
 const JSONL_LOG_LEVEL_WARN = 40;
 
-/** Tier B's own result shape, before the wrapper merges in Tier C's drain summary (§9d) --
- *  `runTierBBatchCore`/`emptyResult`/`finalizeBatch` only ever know about Tier B's own fields. */
-type TierBOnlyResult = Omit<
-  TierBBatchResult,
-  | "tierCQueued"
-  | "tierCProcessed"
-  | "tierCPersisted"
-  | "tierCDeduped"
-  | "tierCFailed"
-  | "tierCSkipped"
-  | "tierCSkippedReason"
->;
-
 export interface TierBBatchDeps {
   workspaceRoot: string;
   logger: ILogger;
@@ -76,18 +62,7 @@ export interface TierBBatchDeps {
   knowledgeGit: IKnowledgeGitService;
   providerConfig?: EdgeResolutionProviderConfig;
   commitCap?: number;
-  // --- Tier C's §9d "fold into the same pre-push composition" fields (phase1-decision-integration.md §9) ---
-  llmBaseUrl?: string;
-  llmApiKey?: string;
-  llmModel?: string;
-  tierCDailyCallCap?: number;
-  tierCDailyTokenCap?: number;
-  tierCWallClockMs?: number;
-  tierCItemCap?: number;
-  tierCLoadThreshold?: number;
   force?: boolean;
-  /** `--tier-c-all` (issue #145): drains every queued Tier C item in one run. */
-  tierCDrainAll?: boolean;
   /** `analyze --escalate-to-lsp --full` (typescript-cli-benchmark.md §5.3/§5.7 item 1) --
    *  pre-populates `tierBQueue` with every currently-tracked file before the batch drains it. */
   full?: boolean;
@@ -99,35 +74,12 @@ export interface TierBBatchDeps {
   callResolutionCanary?: CallResolutionTierBCanaryPolicy;
 }
 
-/**
- * `analyze --escalate-to-lsp` -- the Tier B batch (phase1-decision-integration.md §8; PLAT-007
- * Tier B), with Tier C's queue drain folded into the same run (§9d). A thin wrapper around
- * `runTierBBatchCore` (Tier B's own logic, unchanged) that also drains `tierCQueue` and merges
- * its summary into the same `TierBBatchResult` -- Tier C never gets its own CLI surface (§9d's
- * "no new command" ruling).
- */
+/** `analyze --escalate-to-lsp`: language servers confirm the calls of the waiting files. */
 export async function runTierBBatch(
   deps: TierBBatchDeps,
 ): Promise<TierBBatchResult> {
   await logCallResolutionCertificationDecision(deps);
-  const tierBResult = await runTierBBatchCore(deps);
-  const tierC = await runTierCDrain({
-    workspaceRoot: deps.workspaceRoot,
-    logger: deps.logger,
-    store: deps.store,
-    git: deps.git,
-    llmBaseUrl: deps.llmBaseUrl,
-    llmApiKey: deps.llmApiKey,
-    llmModel: deps.llmModel,
-    dailyCallCap: deps.tierCDailyCallCap,
-    dailyTokenCap: deps.tierCDailyTokenCap,
-    wallClockMs: deps.tierCWallClockMs,
-    itemCap: deps.tierCItemCap,
-    loadThreshold: deps.tierCLoadThreshold,
-    force: deps.force,
-    drainAll: deps.tierCDrainAll,
-  });
-  return { ...tierBResult, ...tierC };
+  return await runTierBBatchCore(deps);
 }
 
 /** Records the trusted-artifact gate once at the batch boundary. A missing or rejected decision
@@ -188,7 +140,7 @@ const degradedLogLevel = ({ fallbackAst }: TierBBatchDeps) =>
  */
 async function runTierBBatchCore(
   deps: TierBBatchDeps,
-): Promise<TierBOnlyResult> {
+): Promise<TierBBatchResult> {
   const { workspaceRoot, logger, store, git, knowledgeGit } = deps;
 
   logger.info(ANALYZE_MESSAGES.TIER_B_STARTING);
@@ -431,7 +383,7 @@ function collectDegradedBucketFiles(
 function emptyResult(
   headSha: string | null,
   commitCapExceeded: boolean,
-): TierBOnlyResult {
+): TierBBatchResult {
   return {
     kind: AnalyzeResultKind.TIER_B_BATCH,
     headSha,
@@ -882,7 +834,7 @@ interface FinalizeArgs {
 async function finalizeBatch(
   deps: TierBBatchDeps,
   args: FinalizeArgs,
-): Promise<TierBOnlyResult> {
+): Promise<TierBBatchResult> {
   const { workspaceRoot, logger, store, knowledgeGit } = deps;
   const {
     headSha,

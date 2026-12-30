@@ -62,36 +62,6 @@ export {
   EdgeResolutionSources,
   TIER_B_LANGUAGE_IDS,
 } from "./interfaces/edge-resolution.interfaces.js";
-export type {
-  ISemanticDecisionProvider,
-  SemanticDecisionCallOptions,
-  SemanticDecisionCapability,
-  SemanticDecisionEvidenceIdentity,
-  SemanticDecisionRequestIdentity,
-  SemanticDecisionScoredOutcome,
-  SemanticDecisionUnavailableOutcome,
-  SemanticDecisionPolicyResult,
-  SemanticDecisionAttributeValue,
-  SemanticDecisionAvailability,
-  SemanticDecisionContext,
-  SemanticDecisionModelIdentity,
-  SemanticDecisionOption,
-  SemanticDecisionOptionKind,
-  SemanticDecisionOutcome,
-  SemanticDecisionRequest,
-  SemanticDecisionScore,
-  SemanticDecisionTask,
-} from "./interfaces/semantic-decision.interfaces.js";
-export {
-  SemanticDecisionSchemaVersion,
-  SemanticDecisionLimits,
-  SemanticDecisionStatuses,
-  SemanticDecisionScoreKinds,
-  SemanticDecisionUnavailableCodes,
-  SemanticDecisionTaskSemantics,
-  SemanticDecisionOptionKinds,
-  SemanticDecisionTasks,
-} from "./interfaces/semantic-decision.interfaces.js";
 export { KnowledgeBranchSyncStatuses } from "./interfaces/knowledge-git.interfaces.js";
 export type {
   DiscoveredFile,
@@ -225,8 +195,6 @@ export type {
   CallSiteRuleQuarantineClearRequest,
   CallSiteRuleQuarantineClearAudit,
   CallSiteRuleQuarantineClearResult,
-  CallResolutionQuarantineClearEvidenceInput,
-  CallResolutionQuarantineListResult,
   CallSiteVerificationApplyResult,
   ICallSiteResolutionsRepo,
   L3DecisionSource,
@@ -263,36 +231,6 @@ export type {
   IGraphPersister,
   CallResolutionStats,
 } from "./interfaces/graph-persister.interfaces.js";
-export type {
-  RemoteL2NodeSummary,
-  CreateL3EventPayload,
-  SyncPushEvent,
-  SyncPushEventType,
-  SyncPushResult,
-  RemoteSyncClientConfig,
-  IRemoteSyncClient,
-} from "./interfaces/remote-sync.interfaces.js";
-export { SyncPushEventTypes } from "./interfaces/remote-sync.interfaces.js";
-export type {
-  LlmClientConfig,
-  ChatMessageRole,
-  ChatToolCall,
-  ChatMessage,
-  ChatToolDefinition,
-  ChatCompletionRequest,
-  ChatCompletionChoice,
-  ChatCompletionResult,
-  ChatCompletionChunkDelta,
-  ChatCompletionChunkChoice,
-  ChatCompletionChunk,
-  ILlmClient,
-  LlmClientAvailability,
-} from "./interfaces/llm-client.interfaces.js";
-export {
-  ChatMessageRoles,
-  CHAT_TOOL_TYPE,
-  ChatToolChoiceModes,
-} from "./interfaces/llm-client.interfaces.js";
 export {
   RiskLevels,
   EpistemicLevels,
@@ -338,6 +276,7 @@ export type {
   QueryResultLayer,
   QueryMatchType,
   IQueryService,
+  QueryOptions,
   ITierBCoverageHintProvider,
 } from "./interfaces/query.interfaces.js";
 export { CallCertainties } from "./interfaces/call-resolution-output.interfaces.js";
@@ -379,15 +318,6 @@ export {
   HookNames,
   DEFAULT_HOOKS_CONFIG,
 } from "./interfaces/hooks.interfaces.js";
-export type {
-  TierCCommitMessageEntry,
-  TierCContractSymbolEntry,
-  TierCQueueEntry,
-} from "./interfaces/tier-c-queue.interfaces.js";
-export { TierCCandidateKinds } from "./constants/tier-c-queue.js";
-export type { TierCCandidateKind } from "./constants/tier-c-queue.js";
-export { decodeTierCQueue } from "./utils/tier-c-queue.js";
-export type { TierCQueueDecodeResult } from "./utils/tier-c-queue.js";
 
 export { createMockLogger, resetFactoryForTests } from "./testing/mocks.js";
 export type { MockLogger } from "./testing/mocks.js";
@@ -400,7 +330,6 @@ export {
   INIT_LOG_FILE_NAME,
   CLEAN_LOG_FILE_NAME,
   STATUS_LOG_FILE_NAME,
-  SYNC_LOG_FILE_NAME,
   ANALYZE_LOG_FILE_NAME,
   REVIEW_LOG_FILE_NAME,
   IMPACT_LOG_FILE_NAME,
@@ -410,9 +339,7 @@ export {
   HYDRATE_LOG_FILE_NAME,
   SYNC_KNOWLEDGE_LOG_FILE_NAME,
   LOCAL_DB_FILE_NAME,
-  SYNC_STATE_FILE_NAME,
   INIT_COMMAND_LOCK_FILE_NAME,
-  TIER_C_LOCK_FILE_NAME,
   HOOKS_CONFIG_FILE_NAME,
   PENDING_L3_DECISIONS_FILE_NAME,
   NODE_MODULES_DIR_NAME,
@@ -481,8 +408,6 @@ export {
   CallsProjectionCallerPolicies,
   isCallsProjectionCallerPolicy,
   DEFAULT_CALLS_PROJECTION_CALLER_POLICY,
-  CALLS_PROJECTION_CALLER_POLICY_ENV,
-  resolveActiveCallsProjectionCallerPolicy,
   CALLS_PROJECTION_CALLER_POLICY_META_KEY_PREFIX,
   SNAPSHOT_CALLS_PROJECTION_CALLER_POLICY_VERSION,
 } from "./constants/calls-projection-policy.js";

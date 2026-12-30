@@ -3,6 +3,40 @@
 /** Git's conventional name for the default/primary remote. */
 export const GIT_DEFAULT_REMOTE_NAME = "origin" as const;
 
+const pathOnlyHook =
+  `#!/bin/bash\n# Docuvia Knowledge Graph Evolver Hook\n` +
+  `# Non-intrusively extracts AST deltas in the background\n` +
+  `if command -v docuvia > /dev/null 2>&1 || command -v npx > /dev/null 2>&1; then\n` +
+  `  mkdir -p .docuvia/logs\n` +
+  `  # In the background, so that the commit does not wait, and one after the other, so that only one\n` +
+  `  # process needs memory. The second step writes the decisions that waited for this commit.\n` +
+  `  nohup sh -c 'PATH="$PWD/node_modules/.bin:$PATH"; command -v docuvia > /dev/null || docuvia() { npx --no-install docuvia "$@"; }; docuvia analyze; docuvia analyze --flush-staged-l3' >> .docuvia/logs/post-commit-hook.log 2>&1 &\n` +
+  `fi\n`;
+const backgroundHook =
+  `#!/bin/bash\n# Docuvia Knowledge Graph Evolver Hook\n` +
+  `# Non-intrusively extracts AST deltas in the background\n` +
+  `if [ -e node_modules/.bin/docuvia ] || command -v docuvia > /dev/null 2>&1 || command -v npx > /dev/null 2>&1; then\n` +
+  `  mkdir -p .docuvia/logs\n` +
+  `  # In the background, so that the commit does not wait, and one after the other, so that only one\n` +
+  `  # process needs memory. The second step writes the decisions that waited for this commit.\n` +
+  `  nohup sh -c 'PATH="$PWD/node_modules/.bin:$PATH"; command -v docuvia > /dev/null || docuvia() { npx --no-install docuvia "$@"; }; docuvia analyze; docuvia analyze --flush-staged-l3' >> .docuvia/logs/post-commit-hook.log 2>&1 &\n` +
+  `fi\n`;
+const previousPushHook =
+  `#!/bin/bash\n# Docuvia Tier B Batch Hook (LSP escalation + snapshot + knowledge sync)\n` +
+  `# Runs synchronously (generous timeout) so pushed code carries corrected knowledge -- see\n` +
+  `# docs/gitbook/analysis/phase1-decision-integration.md §8h and\n` +
+  `# docs/gitbook/analysis/phase2-sync-knowledge-scheduling.md.\n` +
+  `PATH="$PWD/node_modules/.bin:$PATH"\n` +
+  `command -v docuvia > /dev/null 2>&1 || docuvia() { npx --no-install docuvia "$@"; }\n` +
+  `if docuvia hooks check tier-b-c-prepush 2> /dev/null; then\n` +
+  `  { docuvia analyze --escalate-to-lsp --fallback-ast && docuvia snapshot && docuvia sync-knowledge; } || echo "docuvia: tier-b/sync failed for this push -- run 'docuvia doctor' for details"\n` +
+  `elif grep -q '"tier-b-c-prepush": *true' .docuvia/hooks-config.json 2> /dev/null; then\n` +
+  `  echo "docuvia: this push did not share the graph, because docuvia was not found or did not start -- run 'docuvia doctor' for details"\n` +
+  `fi\n` +
+  `# Never blocks the push on a Tier B/sync-knowledge failure -- PLAT-007's reliability\n` +
+  `# requirement (failures surface as a one-line push-time hint plus JSONL logs / doctor,\n` +
+  `# never as a blocked push).\n` +
+  `exit 0\n`;
 /** Docuvia-specific git conventions — the domain semantics layered on top of `IGitProvider`'s raw primitives. */
 export const GitConstants = {
   KNOWLEDGE_ROOT: "docuvia-knowledge",
@@ -34,6 +68,17 @@ export const GitConstants = {
   /** The first line of every version of the hook. `doctor --fix` finds the blocks by it, also
    *  when somebody edited them. */
   DOCUVIA_HOOK_HEADER_COMMENT: "# Docuvia Knowledge Graph Evolver Hook",
+  HUSKY_SHIM_DIR: "_",
+  POST_MERGE_HOOK_NAME: "post-merge",
+  /** A pull can bring in someone else's commit while a local decision is still staged. */
+  POST_MERGE_HOOK_CONTENT:
+    `#!/bin/bash\n# Docuvia Knowledge Graph Evolver Hook\n` +
+    `# Non-intrusively extracts AST deltas in the background\n` +
+    `if git show-ref --verify --quiet refs/heads/docuvia-knowledge 2>/dev/null && { [ -e node_modules/.bin/docuvia ] || command -v docuvia > /dev/null 2>&1 || command -v npx > /dev/null 2>&1; }; then\n` +
+    `  mkdir -p .docuvia/logs\n` +
+    `  # In the background, so that the merge does not wait.\n` +
+    `  nohup sh -c 'PATH="$PWD/node_modules/.bin:$PATH"; command -v docuvia > /dev/null || docuvia() { npx --no-install docuvia "$@"; }; docuvia analyze' >> .docuvia/logs/post-merge-hook.log 2>&1 &\n` +
+    `fi\n`,
   /** Plain `sh`: husky runs hooks with `sh -e` whatever their first line says. `nohup`, because
    *  the process otherwise ended with the shell of the hook and the graph silently stopped
    *  (#58); `disown` and `setsid` are not available everywhere. The output goes to a log for the
@@ -44,22 +89,14 @@ export const GitConstants = {
   POST_COMMIT_HOOK_CONTENT:
     `#!/bin/bash\n# Docuvia Knowledge Graph Evolver Hook\n` +
     `# Non-intrusively extracts AST deltas in the background\n` +
-    `if [ -e node_modules/.bin/docuvia ] || command -v docuvia > /dev/null 2>&1 || command -v npx > /dev/null 2>&1; then\n` +
+    `if git show-ref --verify --quiet refs/heads/docuvia-knowledge 2>/dev/null && { [ -e node_modules/.bin/docuvia ] || command -v docuvia > /dev/null 2>&1 || command -v npx > /dev/null 2>&1; }; then\n` +
     `  mkdir -p .docuvia/logs\n` +
     `  # In the background, so that the commit does not wait, and one after the other, so that only one\n` +
     `  # process needs memory. The second step writes the decisions that waited for this commit.\n` +
     `  nohup sh -c 'PATH="$PWD/node_modules/.bin:$PATH"; command -v docuvia > /dev/null || docuvia() { npx --no-install docuvia "$@"; }; docuvia analyze; docuvia analyze --flush-staged-l3' >> .docuvia/logs/post-commit-hook.log 2>&1 &\n` +
     `fi\n`,
-  /** Earlier hook: it did nothing when only the project had `docuvia` (#758). */
-  PATH_ONLY_POST_COMMIT_HOOK_CONTENT:
-    `#!/bin/bash\n# Docuvia Knowledge Graph Evolver Hook\n` +
-    `# Non-intrusively extracts AST deltas in the background\n` +
-    `if command -v docuvia > /dev/null 2>&1 || command -v npx > /dev/null 2>&1; then\n` +
-    `  mkdir -p .docuvia/logs\n` +
-    `  # In the background, so that the commit does not wait, and one after the other, so that only one\n` +
-    `  # process needs memory. The second step writes the decisions that waited for this commit.\n` +
-    `  nohup sh -c 'PATH="$PWD/node_modules/.bin:$PATH"; command -v docuvia > /dev/null || docuvia() { npx --no-install docuvia "$@"; }; docuvia analyze; docuvia analyze --flush-staged-l3' >> .docuvia/logs/post-commit-hook.log 2>&1 &\n` +
-    `fi\n`,
+  PREVIOUS_POST_COMMIT_HOOK_CONTENT: backgroundHook,
+  PATH_ONLY_POST_COMMIT_HOOK_CONTENT: pathOnlyHook,
   /** The hook before it ran one step after the other, kept to replace and to remove it. */
   PARALLEL_POST_COMMIT_HOOK_CONTENT:
     `#!/bin/bash\n# Docuvia Knowledge Graph Evolver Hook\n` +
@@ -156,10 +193,6 @@ export const GitConstants = {
   /** Share of files checked by a language server below which `doctor` fails. A guess. */
   DEFAULT_TIER_B_COVERAGE_FAIL_THRESHOLD: 0.5,
 
-  /** Share of symbols with a description below which `doctor` fails. Low, because few symbols
-   *  need one; none at all means that the step is broken (#135). */
-  DEFAULT_L2_SEMANTIC_COVERAGE_FAIL_THRESHOLD: 0.1,
-
   /** After a day in the staging file `doctor` calls a decision stranded. Normally the next
    *  commit of its file writes it; two once waited for five days without anybody noticing. */
   DEFAULT_STAGED_L3_STRANDED_AFTER_MS: 24 * 60 * 60 * 1000,
@@ -203,6 +236,7 @@ export const GitConstants = {
     `# Runs synchronously (generous timeout) so pushed code carries corrected knowledge -- see\n` +
     `# docs/gitbook/analysis/phase1-decision-integration.md §8h and\n` +
     `# docs/gitbook/analysis/phase2-sync-knowledge-scheduling.md.\n` +
+    `git show-ref --verify --quiet refs/heads/docuvia-knowledge 2>/dev/null || exit 0\n` +
     `PATH="$PWD/node_modules/.bin:$PATH"\n` +
     `command -v docuvia > /dev/null 2>&1 || docuvia() { npx --no-install docuvia "$@"; }\n` +
     `if docuvia hooks check tier-b-c-prepush 2> /dev/null; then\n` +
@@ -214,6 +248,7 @@ export const GitConstants = {
     `# requirement (failures surface as a one-line push-time hint plus JSONL logs / doctor,\n` +
     `# never as a blocked push).\n` +
     `exit 0\n`,
+  PREVIOUS_PRE_PUSH_HOOK_CONTENT: previousPushHook,
   /** Earlier hook: it knew only `npx`, and said nothing without it (#778). */
   NPX_ONLY_PRE_PUSH_HOOK_CONTENT:
     `#!/bin/bash\n# Docuvia Tier B Batch Hook (LSP escalation + snapshot + knowledge sync)\n` +
@@ -278,28 +313,6 @@ export const GitConstants = {
     `# Never blocks the push on a Tier B failure -- PLAT-007's reliability requirement (failures\n` +
     `# only ever surface via JSONL logs / doctor, never to the pushing developer).\n` +
     `exit 0\n`,
-
-  /** JSON array of what the LLM should look at: commits and changed symbols, one entry per
-   *  target. An entry leaves when its decision is stored. */
-  META_KEY_TIER_C_QUEUE: "tierCQueue",
-  /** JSON `{ date, calls, tokens }` of a UTC day. Counts as zero when the date is not today. */
-  META_KEY_TIER_C_BUDGET: "tierCBudget",
-  /** Default Tier C daily LLM call-budget cap (§9c/§9f) -- config-tunable via
-   *  `DOCUVIA_TIER_C_DAILY_CALL_CAP` (read by the Presentation layer only). */
-  DEFAULT_TIER_C_DAILY_CALL_CAP: 50,
-  /** Estimated tokens per day, because the bridge does not report them.
-   *  `DOCUVIA_TIER_C_DAILY_TOKEN_CAP`. */
-  DEFAULT_TIER_C_DAILY_TOKEN_CAP: 100_000,
-  /** Time per run in ms; what is left waits for the next one. `DOCUVIA_TIER_C_WALL_CLOCK_MS`. */
-  DEFAULT_TIER_C_WALL_CLOCK_MS: 12_000,
-  /** Default Tier C per-run item-count cap (§9d) -- config-tunable via `DOCUVIA_TIER_C_ITEM_CAP`. */
-  DEFAULT_TIER_C_ITEM_CAP: 20,
-  /** Load per core above which the step waits. Windows always reports 0.
-   *  `DOCUVIA_TIER_C_LOAD_THRESHOLD`. */
-  DEFAULT_TIER_C_LOAD_THRESHOLD: 0.8,
-  /** After this many failures in a row an entry is dropped, so that it does not block the
-   *  others. */
-  DEFAULT_TIER_C_MAX_ITEM_FAILURES: 3,
 } as const;
 
 /** Where `docuvia_meta` has the source commit up to which decisions were compared with the code

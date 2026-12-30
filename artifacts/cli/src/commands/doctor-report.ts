@@ -52,14 +52,6 @@ const CATEGORY_RULES: CategoryRule[] = [
     test: (k) => k === "tier_b_coverage",
   },
   {
-    category: UI_MESSAGES.DOCTOR_CATEGORY_LLM,
-    test: (k) =>
-      k === "llm_reachability" ||
-      // Issue #134: the permanently-stuck Tier C queue is an LLM-bridge symptom, grouped with
-      // the reachability check that (on its own) misses it.
-      k === "tier_c_queue",
-  },
-  {
     category: UI_MESSAGES.DOCTOR_CATEGORY_LSP,
     test: (k) => k.startsWith("lsp_binary"),
   },
@@ -87,7 +79,6 @@ export const DOCTOR_CATEGORY_ORDER: readonly string[] = [
   UI_MESSAGES.DOCTOR_CATEGORY_LOGS,
   UI_MESSAGES.DOCTOR_CATEGORY_TIER_B,
   UI_MESSAGES.DOCTOR_CATEGORY_TIER_B_COVERAGE,
-  UI_MESSAGES.DOCTOR_CATEGORY_LLM,
   UI_MESSAGES.DOCTOR_CATEGORY_LSP,
   UI_MESSAGES.DOCTOR_CATEGORY_AGENT_HOOKS,
   UI_MESSAGES.DOCTOR_CATEGORY_AGENT_ADOPTION,

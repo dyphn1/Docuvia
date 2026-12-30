@@ -75,7 +75,11 @@ describe("removeDocuviaDataDir()", () => {
     expect(logs.length).toBeGreaterThan(5);
     const logsDir = path.join(tmpDir, ".docuvia", "logs");
     fs.mkdirSync(logsDir, { recursive: true });
-    for (const file of [...logs, "post-commit-hook.log"]) {
+    for (const file of [
+      ...logs,
+      "post-commit-hook.log",
+      "post-merge-hook.log",
+    ]) {
       fs.writeFileSync(path.join(logsDir, file), "{}\n");
     }
 

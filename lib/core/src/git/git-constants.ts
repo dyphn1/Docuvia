@@ -45,8 +45,16 @@ export const GitMessages = {
   CONCURRENT_INITIAL_COMMIT_SKIPPED:
     "Knowledge branch was created by a concurrent process; skipping duplicate initial commit",
   CREATED_KNOWLEDGE_BRANCH: "Created hidden knowledge branch",
-  NO_GIT_HOOKS_DIR:
-    "No .git/hooks directory; skipping post-commit hook install",
+  NO_GIT_HOOKS_DIR: "No .git/hooks directory; skipping hook install",
+  POST_MERGE_HOOK_ALREADY_INSTALLED: "Post-merge hook already installed",
+  CONCURRENT_POST_MERGE_HOOK_INSTALL_SKIPPED:
+    "Post-merge hook was installed by a concurrent process; skipping duplicate append",
+  FAILED_TO_INSTALL_POST_MERGE_HOOK: "Failed to install post-merge hook",
+  INSTALLED_POST_MERGE_HOOK: "Installed post-merge hook",
+  UPGRADED_POST_MERGE_HOOK: "Upgraded post-merge hook",
+  NO_POST_MERGE_HOOK_TO_REMOVE: "No Docuvia post-merge hook to remove",
+  FAILED_TO_REMOVE_POST_MERGE_HOOK: "Failed to remove post-merge hook",
+  REMOVED_POST_MERGE_HOOK: "Removed post-merge hook",
   POST_COMMIT_HOOK_ALREADY_INSTALLED: "Post-commit hook already installed",
   CONCURRENT_HOOK_INSTALL_SKIPPED:
     "Post-commit hook was installed by a concurrent process; skipping duplicate append",

@@ -41,7 +41,6 @@ export function makeMockStore(
     },
     graph: {
       deleteNodesForPath: vi.fn().mockReturnValue([]),
-      getSemanticCoverage: vi.fn(),
       getCanarySample: vi.fn().mockReturnValue([]),
       insertNode: vi.fn().mockReturnValue(1),
       insertLink: vi.fn(),
@@ -127,6 +126,7 @@ export function makeMockGitProvider(
     deleteBranch: vi.fn().mockResolvedValue(undefined),
     commitEmptyTree: vi.fn().mockResolvedValue("sha"),
     updateBranchRef: vi.fn().mockResolvedValue(undefined),
+    untrackedHookFiles: vi.fn().mockResolvedValue([]),
     hooksDirExists: vi.fn().mockResolvedValue(false),
     resolveHooksDir: vi.fn().mockResolvedValue("/workspace/.git/hooks"),
     readHookFile: vi.fn().mockResolvedValue(undefined),
@@ -178,8 +178,10 @@ export function makeMockKnowledgeGit(
   return {
     ensureKnowledgeBranch: vi.fn().mockResolvedValue({ created: false }),
     installPostCommitHook: vi.fn().mockResolvedValue({ installed: false }),
+    installPostMergeHook: vi.fn().mockResolvedValue({ installed: false }),
     installPrePushHook: vi.fn().mockResolvedValue({ installed: false }),
     removePostCommitHook: vi.fn().mockResolvedValue({ removed: false }),
+    removePostMergeHook: vi.fn().mockResolvedValue({ removed: false }),
     removePrePushHook: vi.fn().mockResolvedValue({ removed: false }),
     deleteKnowledgeBranch: vi.fn().mockResolvedValue({ deleted: false }),
     repairDuplicatePostCommitHook: vi

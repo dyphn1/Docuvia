@@ -15,7 +15,7 @@ describe("Command: docuvia doctor, on a real repository", () => {
 
   /** The status in the table of each check. */
   async function check(): Promise<Record<string, string>> {
-    const { stdout } = await sandbox.runCli(["doctor", "--skip-llm"], {
+    const { stdout } = await sandbox.runCli(["doctor"], {
       reject: false,
     });
     return Object.fromEntries(
@@ -66,7 +66,6 @@ describe("Command: docuvia doctor, on a real repository", () => {
             "git_hook",
             "git_reachability",
             "graph_empty",
-            "l2_semantic_coverage",
             "logs",
             "lsp_binary_typescript",
             "post_commit_ingestion",
@@ -76,7 +75,6 @@ describe("Command: docuvia doctor, on a real repository", () => {
             "staged_l3_decisions",
             "tier_b_commit_cap",
             "tier_b_coverage",
-            "tier_c_queue",
             "worktree_divergence",
           ].map((name) => [name, "PASS"]),
         ),

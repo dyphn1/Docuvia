@@ -51,7 +51,6 @@ function makeMockStore(overrides: Partial<IGraphStore> = {}): IGraphStore {
     },
     graph: {
       deleteNodesForPath: vi.fn(),
-      getSemanticCoverage: vi.fn(),
       getCanarySample: vi.fn().mockReturnValue([]),
       insertNode: vi.fn(),
       insertLink: vi.fn(),
@@ -246,7 +245,6 @@ describe("SnapshotWorkflow.execute()", () => {
     const store = makeMockStore({
       graph: {
         deleteNodesForPath: vi.fn(),
-        getSemanticCoverage: vi.fn(),
         getCanarySample: vi.fn().mockReturnValue([]),
         insertNode: vi.fn(),
         insertLink: vi.fn(),
@@ -288,8 +286,10 @@ describe("SnapshotWorkflow.execute()", () => {
     const knowledgeGit: IKnowledgeGitService = {
       ensureKnowledgeBranch: vi.fn(),
       installPostCommitHook: vi.fn(),
+      installPostMergeHook: vi.fn(),
       installPrePushHook: vi.fn(),
       removePostCommitHook: vi.fn(),
+      removePostMergeHook: vi.fn(),
       removePrePushHook: vi.fn(),
       repairDuplicatePostCommitHook: vi.fn(),
       deleteKnowledgeBranch: vi.fn(),
@@ -350,8 +350,10 @@ describe("SnapshotWorkflow.execute()", () => {
     docuviaFactory.register(TOKENS.KnowledgeGitService, () => ({
       ensureKnowledgeBranch: vi.fn(),
       installPostCommitHook: vi.fn(),
+      installPostMergeHook: vi.fn(),
       installPrePushHook: vi.fn(),
       removePostCommitHook: vi.fn(),
+      removePostMergeHook: vi.fn(),
       removePrePushHook: vi.fn(),
       repairDuplicatePostCommitHook: vi.fn(),
       deleteKnowledgeBranch: vi.fn(),
@@ -384,8 +386,10 @@ describe("SnapshotWorkflow.execute()", () => {
     docuviaFactory.register(TOKENS.KnowledgeGitService, () => ({
       ensureKnowledgeBranch: vi.fn(),
       installPostCommitHook: vi.fn(),
+      installPostMergeHook: vi.fn(),
       installPrePushHook: vi.fn(),
       removePostCommitHook: vi.fn(),
+      removePostMergeHook: vi.fn(),
       removePrePushHook: vi.fn(),
       repairDuplicatePostCommitHook: vi.fn(),
       deleteKnowledgeBranch: vi.fn(),
@@ -421,8 +425,10 @@ describe("SnapshotWorkflow.execute()", () => {
     docuviaFactory.register(TOKENS.KnowledgeGitService, () => ({
       ensureKnowledgeBranch: vi.fn(),
       installPostCommitHook: vi.fn(),
+      installPostMergeHook: vi.fn(),
       installPrePushHook: vi.fn(),
       removePostCommitHook: vi.fn(),
+      removePostMergeHook: vi.fn(),
       removePrePushHook: vi.fn(),
       repairDuplicatePostCommitHook: vi.fn(),
       deleteKnowledgeBranch: vi.fn(),
@@ -490,7 +496,6 @@ describe("SnapshotWorkflow.execute()", () => {
     const store = makeMockStore({
       graph: {
         deleteNodesForPath: vi.fn(),
-        getSemanticCoverage: vi.fn(),
         getCanarySample: vi.fn().mockReturnValue([]),
         insertNode: vi.fn(),
         insertLink: vi.fn(),
@@ -536,8 +541,10 @@ describe("SnapshotWorkflow.execute()", () => {
     docuviaFactory.register(TOKENS.KnowledgeGitService, () => ({
       ensureKnowledgeBranch: vi.fn(),
       installPostCommitHook: vi.fn(),
+      installPostMergeHook: vi.fn(),
       installPrePushHook: vi.fn(),
       removePostCommitHook: vi.fn(),
+      removePostMergeHook: vi.fn(),
       removePrePushHook: vi.fn(),
       repairDuplicatePostCommitHook: vi.fn(),
       deleteKnowledgeBranch: vi.fn(),
@@ -627,8 +634,10 @@ describe("SnapshotWorkflow.execute()", () => {
     docuviaFactory.register(TOKENS.KnowledgeGitService, () => ({
       ensureKnowledgeBranch: vi.fn(),
       installPostCommitHook: vi.fn(),
+      installPostMergeHook: vi.fn(),
       installPrePushHook: vi.fn(),
       removePostCommitHook: vi.fn(),
+      removePostMergeHook: vi.fn(),
       removePrePushHook: vi.fn(),
       repairDuplicatePostCommitHook: vi.fn(),
       deleteKnowledgeBranch: vi.fn(),
@@ -753,8 +762,10 @@ describe("SnapshotWorkflow.execute()", () => {
     const knowledgeGit: IKnowledgeGitService = {
       ensureKnowledgeBranch: vi.fn(),
       installPostCommitHook: vi.fn(),
+      installPostMergeHook: vi.fn(),
       installPrePushHook: vi.fn(),
       removePostCommitHook: vi.fn(),
+      removePostMergeHook: vi.fn(),
       removePrePushHook: vi.fn(),
       repairDuplicatePostCommitHook: vi.fn(),
       deleteKnowledgeBranch: vi.fn(),
@@ -831,8 +842,10 @@ describe("SnapshotWorkflow.execute()", () => {
     const knowledgeGit: IKnowledgeGitService = {
       ensureKnowledgeBranch: vi.fn(),
       installPostCommitHook: vi.fn(),
+      installPostMergeHook: vi.fn(),
       installPrePushHook: vi.fn(),
       removePostCommitHook: vi.fn(),
+      removePostMergeHook: vi.fn(),
       removePrePushHook: vi.fn(),
       repairDuplicatePostCommitHook: vi.fn(),
       deleteKnowledgeBranch: vi.fn(),

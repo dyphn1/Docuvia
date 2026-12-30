@@ -83,6 +83,8 @@ export interface CallResolutionHypothesisWorkspaceInput {
   readonly sourceFingerprint: string;
   /** True only when the caller supplied every source file in the workspace index. */
   readonly sourceIndexComplete: boolean;
+  /** Partial proof input. The graph supplies global name checks at projection time. */
+  readonly proofPaths?: readonly string[];
   readonly sourceFiles: readonly CallResolutionHypothesisSourceFile[];
   /** Parsed once at the source boundary, from the exact hashed configuration bytes. */
   readonly configuredPathAliases?: CallResolutionConfiguredPathAliases;

@@ -62,6 +62,10 @@ export interface IGraphPersister {
     /** True only for a full discovery pass that parsed every candidate source file. Absent on
      *  delta/default calls; strict source-index proofs must fail closed without this assertion. */
     sourceIndexComplete?: boolean;
+    /** Read-only syntax inputs for a delta. Only parsedResults replace graph nodes. */
+    proofInputs?: ParsedAstFileResult[];
+    /** All indexed paths, including alternatives that make a module ambiguous. */
+    proofPaths?: readonly string[];
   }): Promise<{
     updatedCount: number;
     /** Issue #221: per-run aggregate + per-file call-site resolution counters. Optional so

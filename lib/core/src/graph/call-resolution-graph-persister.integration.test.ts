@@ -419,6 +419,17 @@ describe("GraphPersister call-resolution integration", () => {
       target: "src/implementation.ts#shutdown",
     });
 
+    const delta = {
+      store,
+      workspaceRoot: tempDir,
+      projectId,
+      parsedResults: [caller],
+      proofInputs: parsedResults.filter(({ file }) => file !== caller.file),
+      tags: [],
+    };
+    await new GraphPersisterService(new CallResolutionHypothesisService()).persist(delta);
+    expect(getQ1Resolution()).toMatchObject({ dependencies, dependencyFingerprint });
+
     store.callSiteResolutions?.deleteForFile(projectId, caller.file);
     expect(getQ1Resolution()).toBeUndefined();
     await persist();

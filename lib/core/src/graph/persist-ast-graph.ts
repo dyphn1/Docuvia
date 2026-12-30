@@ -9,6 +9,9 @@ import {
   type IGraphStore,
   type ParsedAstFileResult,
   type CallResolutionStats,
+  CALL_RESOLUTION_Q1_NAMED_IMPORT_RULE_SIGNATURE,
+  CALL_RESOLUTION_Q2_REEXPORT_RULE_SIGNATURE,
+  splitNodeKey,
   aggregateCallResolution,
   L2NodeTypes,
   LinkTypes,
@@ -117,14 +120,7 @@ export class GraphPersisterService implements IGraphPersister {
     private readonly callsProjectionCallerPolicy: CallsProjectionCallerPolicy = DEFAULT_CALLS_PROJECTION_CALLER_POLICY,
   ) {}
 
-  public async persist(input: {
-    store: IGraphStore;
-    workspaceRoot: string;
-    projectId: number;
-    parsedResults: ParsedAstFileResult[];
-    tags: string[];
-    sourceIndexComplete?: boolean;
-  }): Promise<{
+  public async persist(input: Parameters<IGraphPersister["persist"]>[0]): Promise<{
     updatedCount: number;
     callResolution?: CallResolutionStats;
     callResolutionByFile?: Record<string, CallResolutionStats>;
@@ -155,6 +151,8 @@ export class GraphPersisterService implements IGraphPersister {
         tags,
         sourceIndexComplete === true,
         batch,
+        input.proofInputs,
+        input.proofPaths,
       );
     });
   }
@@ -175,6 +173,8 @@ export class GraphPersisterService implements IGraphPersister {
     tags: string[],
     sourceIndexComplete: boolean,
     headerFiles: ReturnType<typeof refreshCCallers>,
+    proofInputs?: ParsedAstFileResult[],
+    proofPaths?: readonly string[],
   ): {
     updatedCount: number;
     callResolution?: CallResolutionStats;
@@ -256,6 +256,8 @@ export class GraphPersisterService implements IGraphPersister {
         functionNodeRefsByFile,
         resolver,
         this.callsProjectionCallerPolicy,
+        proofInputs,
+        proofPaths,
       );
       store.l3?.reattachDetached?.();
       if (sourceIndexComplete) {
@@ -665,28 +667,33 @@ export class GraphPersisterService implements IGraphPersister {
     functionNodeRefsByFile: Map<string, FunctionNodeReference[]>,
     resolver: ScopeResolver,
     callerPolicy: CallsProjectionCallerPolicy,
+    proofInputs?: ParsedAstFileResult[],
+    proofPaths?: readonly string[],
   ): StrictCallProofExclusion[] {
     const repo = store.callSiteResolutions;
     const service = this.hypothesisService;
+    const sources = proofInputs ? [...parsedResults, ...proofInputs] : parsedResults;
     if (
       !repo ||
       !service ||
-      !sourceIndexComplete ||
+      (!sourceIndexComplete && !proofInputs) ||
       parsedResults.length === 0 ||
-      parsedResults.some(
+      sources.some(
         (result) => !isSha256(sourceContentHashForProof(result)),
       )
     ) {
       return [];
     }
 
+    const paths = proofInputs ? proofPaths ?? store.files.getAllHashes().map(({filePath}) => filePath) : undefined;
     const workspaceIndex = service.indexWorkspace({
       sourceFingerprint: sourceManifestFingerprint(
-        parsedResults,
+        sources,
         sourceIndexComplete,
       ),
       sourceIndexComplete,
-      sourceFiles: parsedResults.map((result) => ({
+      proofPaths: paths,
+      sourceFiles: sources.map((result) => ({
         filePath: result.file,
         sourceContentHash: sourceContentHashForProof(result),
         imports: result.data.imports ?? [],
@@ -696,9 +703,20 @@ export class GraphPersisterService implements IGraphPersister {
         declaredTypeFacts: result.data.declaredTypeFacts ?? null,
       })),
     });
+    for (const result of proofInputs ?? []) {
+      const used = new Set<string>();
+      const refs = [];
+      for (const fn of result.data.functions) {
+        const key = buildUniqueNodeKey(used, buildQualifiedBaseKey(result.file, fn.name, fn.containerName), fn.startLine);
+        used.add(key);
+        if (store.graph.findNodeIdByNodeKey(key) !== undefined)
+          refs.push(createFunctionNodeReference(result, fn, key));
+      }
+      functionNodeRefsByFile.set(result.file, refs);
+    }
     const nodeKeyById = new Map<number, string>();
     // "" matches every file; whole rows would take 25 MB for 1,000 files.
-    for (const { id, nodeKey } of store.graph.getNamesInFiles([""])) {
+    for (const { id, nodeKey } of sourceIndexComplete ? store.graph.getNamesInFiles([""]) : parsedResults.flatMap(({file}) => store.graph.getSymbolNodes?.(file) ?? [])) {
       nodeKeyById.set(id, nodeKey);
     }
 
@@ -718,6 +736,7 @@ export class GraphPersisterService implements IGraphPersister {
           nodeKeyById,
           resolver,
           callerPolicy,
+          !sourceIndexComplete,
         ),
       );
     }
@@ -739,6 +758,7 @@ export class GraphPersisterService implements IGraphPersister {
     nodeKeyById: ReadonlyMap<number, string>,
     resolver: ScopeResolver,
     callerPolicy: CallsProjectionCallerPolicy,
+    partial: boolean,
   ): StrictCallProofExclusion[] {
     const collection = collectStrictCallSiteProofs({
       service,
@@ -747,8 +767,13 @@ export class GraphPersisterService implements IGraphPersister {
       functionNodes: functionNodeRefsByFile.get(result.file) ?? [],
       functionNodesByFile: functionNodeRefsByFile,
     });
-    if (collection.proofs.length === 0) return [...collection.exclusions];
-    const proofs = collection.proofs;
+    const proofs = partial ? collection.proofs.filter(({resolution}) => {
+      if (resolution.ruleSignature !== CALL_RESOLUTION_Q1_NAMED_IMPORT_RULE_SIGNATURE && resolution.ruleSignature !== CALL_RESOLUTION_Q2_REEXPORT_RULE_SIGNATURE) return true;
+      const { file, symbol } = splitNodeKey(resolution.selectedTargetNodeKey!);
+      const matches = store.graph.findTopLevelSymbolsNamed?.(symbol);
+      return matches?.length === 1 && matches[0]?.filePath === file;
+    }) : collection.proofs;
+    if (proofs.length === 0) return [...collection.exclusions];
 
     const sourceFileId = fileIdMap.get(result.file)!;
     const projectionCallers = this.projectionCallersForProofs(

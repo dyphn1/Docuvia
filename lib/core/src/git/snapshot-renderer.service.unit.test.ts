@@ -9,6 +9,7 @@ import {
   type NodeLinkRow,
   type SnapshotCallResolutionRow,
 } from "@workspace/contracts";
+import { toDecisionCard, parseL3Card } from "./l3-card-renderer.js";
 import { SnapshotRendererService } from "./snapshot-renderer.service.js";
 
 function makeL3(overrides: Partial<L3NodeRow> = {}): L3NodeRow {
@@ -94,6 +95,52 @@ describe("SnapshotRendererService.render()", () => {
 
   afterEach(() => {
     fs.rmSync(outDir, { recursive: true, force: true });
+  });
+
+  it("[boundary] keeps case and truncation collisions distinct and links their cards (#748)", async () => {
+    const names = [
+      "Lock",
+      "lock",
+      "x".repeat(100) + "A",
+      "x".repeat(100) + "B",
+      "unique",
+    ];
+    const symbols = names.map((name, i) =>
+      makeL2({ id: i + 2, name, node_key: "src/a.ts#" + name }),
+    );
+    const input = {
+      outDir,
+      l2Rows: [makeL2({ node_key: "src/a.ts" }), ...symbols],
+      linkRows: symbols.map(({ id }) => makeLink({ id, target_node_id: id })),
+      l3Rows: symbols.map(({ id }) =>
+        makeL3({ id, l2_node_id: id, content_hash: "card" + id }),
+      ),
+    };
+    const paths = async () => {
+      const result = await renderer.render(input);
+      expect(result.markdownFilesWritten).toBe(6);
+      return symbols.map(({ id, node_key }) => {
+        const card = fs.readFileSync(
+          path.join(outDir, "knowledge", "_l3", "card" + id + ".md"),
+          "utf8",
+        );
+        const { l2_path } = JSON.parse(card.split("---")[1]);
+        expect(fs.readFileSync(path.join(outDir, l2_path), "utf8")).toContain(
+          node_key,
+        );
+        return l2_path as string;
+      });
+    };
+    const first = await paths();
+    expect(new Set(first.map((p) => p.toLowerCase())).size).toBe(5);
+    expect(first[4]).toBe("knowledge/src/a/unique.md");
+    const card = toDecisionCard(
+      { row: input.l3Rows[0], nodeKey: symbols[0].node_key! },
+      first,
+    );
+    expect(parseL3Card(card!.content)?.l2_path).toBe(first[0]);
+    input.l2Rows.reverse();
+    expect(await paths()).toEqual(first);
   });
 
   it("writes graph/nodes.jsonl and graph/edges.jsonl reflecting every l2/link row", async () => {

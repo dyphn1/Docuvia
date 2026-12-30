@@ -19,7 +19,9 @@ What counts as breaking follows each ecosystem: npm and Cargo treat a new `0.x` 
 
 ## What it says it did not check
 
-The brief ends with the gaps that apply to this change, for example manifests it cannot read (`pyproject.toml`, `pom.xml` and others), flags in Go or Rust code, `replace` lines in `go.mod`, Cargo features, and submodules that could not be read. Changed permission or security rules and changed defaults are never looked for, and the brief says so every time.
+If one way to write a documented flag is gone from the source, such as `--out=`, but its name remains, the brief asks you to check whether the parser still accepts it.
+
+The brief ends with the gaps that apply to this change, for example manifests it cannot read (`pyproject.toml`, `pom.xml` and others), flags in Go or Rust code, `replace` lines in `go.mod`, Cargo features, and submodules that could not be read. The brief compares simple workflow-level GitHub Actions permission lists. It leaves job overrides, other security rules and changed defaults unchecked.
 
 > **Note:** This command performs file-level change detection and risk scoring. It is completely unrelated to the deferred "Parallel Swarm Review" concept.
 

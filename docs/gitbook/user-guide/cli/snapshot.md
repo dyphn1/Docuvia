@@ -4,6 +4,8 @@ Pack the local knowledge graph onto the hidden git knowledge branch (`docuvia-kn
 
 A save writes the current format. If the branch already has a newer format or section, Docuvia keeps that graph and saves any new decisions. Update Docuvia before sharing a new graph. Releases published before this change can still replace the graph without warning.
 
+When Markdown paths under `knowledge/` clash after case folding or shortening a name to 100 characters, each distinct name gets a stable suffix. Decision cards use the resulting paths.
+
 ## Usage
 
 ```bash

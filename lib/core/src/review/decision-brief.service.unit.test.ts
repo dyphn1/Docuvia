@@ -225,6 +225,36 @@ describe("DecisionBriefService.buildBrief()", () => {
       ]);
     });
 
+    it("[boundary] marks a retained diagnostic after --out= disappears as unverified (#607)", () => {
+      const brief = only({
+        commandSources: [
+          {
+            file: "src/cli.ts",
+            base: 'parse("--out=")',
+            head: 'parse("--output="); warn("--out")',
+          },
+        ],
+        documents: [{ file: "README.md", base: "Use --out=file" }],
+      });
+      expect(brief.decisions).toEqual([]);
+      expect(brief.unverified.join()).toContain("--out");
+    });
+
+    it("[boundary] is silent when a flag is only written less often", () => {
+      const brief = only({
+        commandSources: [
+          {
+            file: "src/cli.ts",
+            base: 'parse("--out="); again("--out=")',
+            head: 'parse("--out=")',
+          },
+        ],
+        documents: [{ file: "README.md", base: "Use --out=file" }],
+      });
+      expect(brief.decisions).toEqual([]);
+      expect(brief.unverified.join()).not.toContain("--out");
+    });
+
     it("[state-transition] stays silent when the flag only moved, or was never documented", () => {
       const removed = { file: "src/a.ts", base: '"--fast"', head: "" };
       expect(
@@ -423,5 +453,46 @@ describe("DecisionBriefService.buildBrief()", () => {
     it("[boundary] ignores a comment-only edit", () => {
       expect(only("-- a\nSELECT 1;", "-- b\n\n  SELECT 1;")).toEqual([]);
     });
+  });
+});
+
+describe("workflow permissions (#610)", () => {
+  const review = (
+    head: string | undefined,
+    base = "permissions:\n  contents: write\n  id-token: write\n",
+  ) =>
+    build(undefined, undefined, {
+      manifests: [],
+      workflows: [{ file: ".github/workflows/release.yml", base, head }],
+    });
+  it("[happy] quotes the changed workflow permission", () => {
+    const brief = review("permissions:\n  contents: write\n  id-token: none\n");
+    expect(brief.decisions[0]?.evidence.map((e) => e.text)).toEqual([
+      "id-token: write",
+      "id-token: none",
+    ]);
+    expect(brief.unverified.join()).toContain("security rules");
+  });
+  it("[boundary] ignores comments and ordering", () => {
+    expect(
+      review("permissions:\n  id-token: write # comment\n  contents: write\n")
+        .decisions,
+    ).toEqual([]);
+  });
+  it.each([
+    ["a workflow that is gone", undefined, undefined],
+    [
+      "permissions that stay, in a form it cannot read",
+      "permissions: read-all\non: push\n",
+      "permissions: read-all\non: pull_request\n",
+    ],
+  ])("[boundary] says nothing about %s", (_name, head, base) => {
+    const brief = review(head, base);
+    expect(brief.decisions).toEqual([]);
+    expect(brief.unverified.join()).not.toContain("release.yml");
+  });
+  it("[boundary] says so when it cannot read a change", () => {
+    const brief = review("permissions: write-all\n", "permissions: read-all\n");
+    expect(brief.unverified.join()).toContain("release.yml");
   });
 });

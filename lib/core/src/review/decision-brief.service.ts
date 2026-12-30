@@ -9,6 +9,7 @@ import { DecisionBriefMessages as Messages } from "./decision-brief-messages.js"
 import { manifestDecisions } from "./manifest-decisions.js";
 import { migrationDecisions } from "./migration-decisions.js";
 import { nativeManifestDecisions } from "./native-manifest-decisions.js";
+import { workflowDecisions } from "./workflow-decisions.js";
 import { checklistOf, compareWithRequest } from "./request.js";
 
 function versionGaps({
@@ -36,6 +37,7 @@ export class DecisionBriefService implements IDecisionBriefService {
       ...manifestDecisions(manifests, documents, unverified),
       ...nativeManifestDecisions(nativeManifests, documents, unverified),
       ...cliDecisions(input, unverified),
+      ...workflowDecisions(input.workflows ?? [], unverified),
       ...migrationDecisions(input.migrations),
     ];
     unverified.push(...coverageGaps(input.changes));

@@ -17,6 +17,8 @@ export const DecisionKinds = {
   DEPENDENCIES: "dependencies",
   /** A documented command or flag of a shipped CLI is gone. */
   CLI_REMOVAL: "cli-removal",
+  /** What the token of a GitHub workflow may do changed. */
+  WORKFLOW_PERMISSIONS: "workflow-permissions",
   /** A database migration is added, edited or removed. */
   MIGRATION: "migration",
 } as const;
@@ -69,6 +71,8 @@ export interface DecisionBriefInput {
   nativeManifests: FileSides[];
   /** Changed migration files. */
   migrations: FileSides[];
+  /** Changed GitHub workflows. */
+  workflows?: FileSides[];
   /** Every source file of the packages that ship a command and were changed, so that a flag that
    *  only moved to another file is not reported as removed. */
   commandSources: FileSides[];

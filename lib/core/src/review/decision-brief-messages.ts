@@ -93,13 +93,15 @@ export const DecisionBriefMessages = {
   unreadSources: (extensions: string[]) =>
     `Removed commands and flags are only looked for in JavaScript and TypeScript, not in the changed ${extensions.join(", ")} files.`,
   NOT_COVERED:
-    "Not looked for: changed permission or security rules, and changed defaults or behaviour.",
+    "Not looked for: other permission or security rules beyond simple workflow-level permissions, and changed defaults or behaviour.",
   dependenciesAffected: (name: string) =>
     `Everyone who installs ${name} also installs these. Their licence, size and supported platforms were not checked.`,
   removeFlag: (flag: string) => `Remove ${flag} from the command line?`,
   removeCommand: (command: string) => `Remove the "${command}" command?`,
   cliAffected: (name: string) =>
     `Scripts, hooks and CI jobs that still call ${name} stop working.`,
+  retainedFlag: (flag: string) =>
+    `${flag} still appears in source, but one way to write it is gone. Check whether the parser still accepts it.`,
   undocumentedFlag: (flag: string) =>
     `${flag} is gone from the source, but no document mentions it, so it may not have been a public flag.`,
   destructiveMigration: (file: string) =>

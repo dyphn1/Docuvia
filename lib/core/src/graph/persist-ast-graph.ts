@@ -1588,7 +1588,20 @@ function existingFunctionRefs(store: IGraphStore, result: ParsedAstFileResult) {
   return refs;
 }
 
-/** A delta can update a full inventory but must never bootstrap one from a subset. */
+/** The names describe a graph that is being replaced, or a file could not be read. */
+export function forgetProofInventory(store: IGraphStore, projectId: number) {
+  store.meta.delete?.(
+    GraphPersisterService.proofInventoryKeyPrefix + projectId,
+  );
+}
+
+type ProofInventory = Map<
+  string,
+  ReturnType<typeof fileProofInventory> & { hash: string }
+>;
+
+/** The names of all script files, or nothing when that is not known for certain: a delta can keep
+ *  a full inventory up to date but must never start one from a part of the files. */
 function updateProofCounts(
   store: IGraphStore,
   projectId: number,
@@ -1596,21 +1609,20 @@ function updateProofCounts(
   complete: boolean,
 ) {
   const scripts = results.filter(({ file }) => hasQ1SourceFactsExtension(file));
-  if (!scripts.length) return undefined;
+  if (!scripts.length && !complete) return undefined;
   const key = GraphPersisterService.proofInventoryKeyPrefix + projectId;
-  const previous = complete ? undefined : store.meta.get(key);
-  if (!complete && !previous) return undefined;
-  const files = new Map<string, ReturnType<typeof fileProofInventory>>(
-    previous ? JSON.parse(previous) : [],
-  );
-  if (previous) {
-    const tracked = new Set(
-      store.files.getAllHashes().map(({ filePath }) => filePath),
-    );
-    for (const file of files.keys()) if (!tracked.has(file)) files.delete(file);
-  }
+  const previous = complete ? "[]" : store.meta.get(key);
+  if (!previous) return undefined;
+  const files: ProofInventory = new Map(JSON.parse(previous));
   for (const result of scripts) {
-    files.set(result.file, fileProofInventory(proofSource(result)));
+    files.set(result.file, {
+      ...fileProofInventory(proofSource(result)),
+      hash: result.hash,
+    });
+  }
+  if (!complete && !describesGraph(files, store)) {
+    store.meta.delete?.(key);
+    return undefined;
   }
   store.meta.set(key, JSON.stringify([...files]));
   const entries = [...files.values()];
@@ -1619,6 +1631,19 @@ function updateProofCounts(
     proofNamedCounts: countNames(entries.map(({ named }) => named)),
     proofNamedComplete: entries.every(({ complete }) => complete),
   };
+}
+
+/** Whether these are the names of the files in the graph, in the same versions. They are not when
+ *  the graph came from a snapshot or another process changed it. Drops files that are gone. */
+function describesGraph(files: ProofInventory, store: IGraphStore): boolean {
+  const tracked = new Map(
+    store.files.getAllHashes().map((row) => [row.filePath, row.contentHash]),
+  );
+  for (const file of files.keys()) if (!tracked.has(file)) files.delete(file);
+  return [...tracked].every(
+    ([file, hash]) =>
+      !hasQ1SourceFactsExtension(file) || files.get(file)?.hash === hash,
+  );
 }
 
 function countNames(files: string[][]) {

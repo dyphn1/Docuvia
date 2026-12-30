@@ -88,6 +88,9 @@ export async function runDeltaIngestion(deps: {
     fromSha,
     headSha,
   } = deps;
+  const ingestedBefore = store.meta.get(
+    GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA,
+  );
 
   // GRPH-006's migration guard: a stale/missing `node_key` format stamp means the graph predates
   // qualified/structural keys -- an incremental re-parse of only the changed files below would
@@ -185,7 +188,13 @@ export async function runDeltaIngestion(deps: {
   // local.db mid-delta.
   let failures: AstParseFailure[] = [];
   let filesParsed = 0;
+  let isOvertaken = false;
   await knowledgeGit.runUnderKnowledgeLock(workspaceRoot, async () => {
+    // Another update can have finished while this one waited, as after two quick commits.
+    isOvertaken =
+      store.meta.get(GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA) !==
+      ingestedBefore;
+    if (isOvertaken) return;
     const persisted = await persistDelta(deps, {
       pathsToRetire,
       filesToParse,
@@ -201,6 +210,7 @@ export async function runDeltaIngestion(deps: {
         ),
         new Map(filesToParse.map(({ file, hash }) => [file, hash])),
       ),
+      skipped: skippedOversized.map(({ file }) => file),
       added: changedEntries.flatMap(({ status, file }) =>
         status === ChangedFileStatuses.ADDED ? [file] : [],
       ),
@@ -208,6 +218,8 @@ export async function runDeltaIngestion(deps: {
     failures = persisted.failures;
     filesParsed = persisted.filesParsed;
   });
+
+  if (isOvertaken) return continueFromNewer(deps);
 
   const filesReparsed = filesParsed - failures.length;
 
@@ -235,6 +247,30 @@ export async function runDeltaIngestion(deps: {
 }
 
 type DeltaDeps = Parameters<typeof runDeltaIngestion>[0];
+
+/** The graph has moved on: nothing is left to do when it includes this commit already, and
+ *  otherwise the update starts from there. Writing the older state would undo the newer one. */
+async function continueFromNewer(deps: DeltaDeps): Promise<AutoModeResult> {
+  const { workspaceRoot, git, store, headSha } = deps;
+  const now = store.meta.get(GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA);
+  const isIncluded =
+    now !== undefined &&
+    (now === headSha ||
+      (await git.isAncestor(workspaceRoot, headSha, now).catch(() => false)));
+  if (now === undefined || isIncluded) {
+    await appendAnalyzeLogLine(workspaceRoot, {
+      event: ANALYZE_EVENTS.DELTA_NOOP,
+      headSha,
+      dirtyWorktree: false,
+    });
+    return {
+      kind: AnalyzeResultKind.AUTO_DELTA_NOOP,
+      headSha,
+      dirtyWorktree: false,
+    };
+  }
+  return runDeltaIngestion({ ...deps, fromSha: now });
+}
 
 async function collectChangedDependencyHashes(
   deps: DeltaDeps,
@@ -494,6 +530,8 @@ async function persistDelta(
     changedBytes: number;
     moves: Moves;
     added: string[];
+    /** Too large to be read. */
+    skipped: string[];
   },
 ): Promise<{ failures: AstParseFailure[]; filesParsed: number }> {
   const filesToPersist = await prepareDeltaFiles(deps, work);
@@ -510,6 +548,8 @@ async function persistDelta(
   ];
   let affectedCallers = rememberCallers(relink, changed);
   const forgetCallsBehind = rememberDeclarations(relink, changed);
+  // A file that is too large has no names, so the names of the project are not complete.
+  if (work.skipped.some(isScript)) forgetProofNames(deps);
   const deleted = readDeclarations(
     deps.store.graph,
     [...work.pathsToRetire].filter((file) => !work.moves.has(file)),
@@ -638,8 +678,13 @@ async function parseDeltaFiles(
   const result = await runParseAndPersist({
     astProcessor,
     graphPersister: {
-      persist: async (input) =>
-        graphPersister.persist({
+      persist: async (input) => {
+        const read = new Set(input.parsedResults.map(({ file }) => file));
+        if (
+          filesToPersist.some(({ file }) => isScript(file) && !read.has(file))
+        )
+          forgetProofNames(deps);
+        return graphPersister.persist({
           ...input,
           ...(await collectProofInputs(
             deps,
@@ -647,7 +692,8 @@ async function parseDeltaFiles(
             graphPersister,
             input.parsedResults,
           )),
-        }),
+        });
+      },
     },
     store,
     workspaceRoot,
@@ -672,6 +718,13 @@ async function parseDeltaFiles(
 const MISSING_PROOF_INVENTORY = "missing_full_inventory";
 const MAX_PROOF_FILES = 128;
 const MAX_PROOF_BYTES = 1024 * 1024;
+
+function forgetProofNames({ store, projectId }: DeltaDeps): void {
+  const prefix = docuviaFactory.resolve(
+    TOKENS.GraphPersister,
+  ).proofInventoryKeyPrefix;
+  if (prefix) store.meta.delete?.(prefix + projectId);
+}
 
 function hasProofInventory(deps: DeltaDeps, persister: IGraphPersister) {
   const prefix = persister.proofInventoryKeyPrefix;
@@ -729,12 +782,7 @@ async function collectProofInputs(
     );
     if (seen.size > MAX_PROOF_FILES) return skipped();
     if (!files.length) return { proofInputs, proofPaths };
-    const inputs = await collectDependentCallerFiles(
-      deps,
-      files,
-      new Set(),
-      [],
-    );
+    const inputs = await readProofFiles(deps, files);
     bytes += inputs.reduce(
       (total, { code }) => total + Buffer.byteLength(code, UTF8_ENCODING),
       0,
@@ -745,6 +793,19 @@ async function collectProofInputs(
     pending = result.parsed;
     proofInputs.push(...pending);
   }
+}
+
+/** Only read, never stored, so their hash in Git is not needed. */
+async function readProofFiles(
+  { git, workspaceRoot, headSha }: DeltaDeps,
+  files: string[],
+): Promise<DiscoveredFile[]> {
+  const found: DiscoveredFile[] = [];
+  for (const file of files) {
+    const code = await git.readFileAtRef(workspaceRoot, headSha, file);
+    if (code !== undefined) found.push({ file, hash: hashContent(code), code });
+  }
+  return found;
 }
 
 function proofFiles(

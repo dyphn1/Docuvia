@@ -8,6 +8,7 @@ import {
   TOKENS,
   resetFactoryForTests,
   createMockLogger,
+  AnalyzeResultKind,
   type ChangedFileEntry,
   type CallSiteResolutionDependency,
   type CallSiteResolutionInvalidationResult,
@@ -1306,6 +1307,42 @@ describe("runDeltaIngestion()", () => {
       expect.any(Function),
     );
   });
+
+  it.each([
+    ["includes this commit", true, AnalyzeResultKind.AUTO_DELTA_NOOP, 0],
+    ["is older", false, AnalyzeResultKind.AUTO_DELTA, 1],
+  ])(
+    "[state-diff] an update that waited does not undo a finished one that %s",
+    async (_name, isIncluded, kind, restarts) => {
+      const store = makeMockStore();
+      const key = GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA;
+      store.meta.set(key, FROM_SHA);
+      let runs = 0;
+      const git = makeMockGitProvider({
+        isAncestor: vi.fn(async (_cwd, ancestor) =>
+          ancestor === HEAD_SHA ? isIncluded : true,
+        ),
+      });
+      const result = await runDeltaIngestion({
+        workspaceRoot: tmpDir,
+        logger: createMockLogger(),
+        store,
+        git,
+        knowledgeGit: makeMockKnowledgeGit({
+          runUnderKnowledgeLock: async (_cwd, run) => {
+            if (runs++ === 0) store.meta.set(key, NEXT_HEAD_SHA);
+            return run();
+          },
+        }),
+        projectId: 1,
+        fromSha: FROM_SHA,
+        headSha: HEAD_SHA,
+      });
+      expect(result.kind).toBe(kind);
+      expect(runs).toBe(1 + restarts);
+      expect(store.meta.get(key)).toBe(isIncluded ? NEXT_HEAD_SHA : HEAD_SHA);
+    },
+  );
 
   it("writes the last-ingested-source-sha meta key to headSha even when nothing needed re-parsing", async () => {
     const git = makeMockGitProvider({

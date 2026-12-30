@@ -67,6 +67,9 @@ export async function runFullIngestion(deps: {
   const project = await seedProjectRow(store.projects, git, workspaceRoot);
   await store.withWriteLock(() => {
     store.callSiteResolutions?.invalidateAll(project.id);
+    // Written again when every file can be read; otherwise later updates prove nothing.
+    if (graphPersister.proofInventoryKeyPrefix)
+      store.meta.delete?.(graphPersister.proofInventoryKeyPrefix + project.id);
   });
 
   const discoveryResult = await runDiscoveryPipeline({

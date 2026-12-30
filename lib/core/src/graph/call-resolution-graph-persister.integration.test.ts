@@ -14,6 +14,12 @@ import { CallResolutionHypothesisService } from "../semantic/call-resolution-hyp
 import { buildParseResponse } from "../ast/ast-worker.js";
 import { GraphPersisterService } from "./phase393-graph-persister.js";
 
+const WITHOUT_NAMES = new Set(["older graph", "knowledge branch"]);
+const CHANGED_BY_SNAPSHOT = new Map([
+  ["snapshot with another file", "src/copy.ts"],
+  ["snapshot with another version", "src/api.ts"],
+]);
+
 describe("GraphPersister call-resolution integration", () => {
   const callbackOwnerSource = [
     "export class Owner {",
@@ -322,6 +328,8 @@ describe("GraphPersister call-resolution integration", () => {
     "object method",
     "mixed sites",
     "batch limit",
+    "snapshot with another file",
+    "snapshot with another version",
   ])(
     "[state-diff] checks the full inventory and fallback for %s",
     async (scenario) => {
@@ -368,12 +376,13 @@ describe("GraphPersister call-resolution integration", () => {
       await full();
       const proven = scenario === "mixed sites" ? 1 : 2;
       expect(rows()).toHaveLength(proven);
-      const missing =
-        scenario === "older graph" || scenario === "knowledge branch";
-      if (missing) {
-        store!.meta.delete("proof_candidate_counts_v1:" + projectId);
-        store!.meta.delete("proof_inventory_v2:" + projectId);
-      }
+      const missing = WITHOUT_NAMES.has(scenario);
+      const isUnknown = missing || CHANGED_BY_SNAPSHOT.has(scenario);
+      if (missing) store!.meta.delete("proof_inventory_v2:" + projectId);
+      // What loading a snapshot does: the files change, and the stored names stay behind.
+      const filePath = CHANGED_BY_SNAPSHOT.get(scenario);
+      if (filePath)
+        store!.files.upsertFile({ projectId, filePath, contentHash: "new" });
       const delta = () =>
         persister.persist({
           ...input,
@@ -382,7 +391,7 @@ describe("GraphPersister call-resolution integration", () => {
         });
       await delta();
       expect(rows()).toHaveLength(
-        missing || scenario === "batch limit" ? 0 : proven,
+        isUnknown || scenario === "batch limit" ? 0 : proven,
       );
       expect(
         projectedCallKeys().filter(({ source }) => source === caller.file),

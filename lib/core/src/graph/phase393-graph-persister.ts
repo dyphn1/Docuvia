@@ -61,6 +61,10 @@ export class GraphPersisterService implements IGraphPersister {
     paths: readonly string[],
   ): string[] {
     const names = proofBindings(result);
+    // `import { x } from "./impl"; export { x }` passes x on under the name of the import.
+    for (const item of result.data.reexports ?? []) {
+      if ("localName" in item && item.localName) names.add(item.localName);
+    }
     const routes = [
       ...result.data.imports.filter(
         (item) => item.viaReexport || names.has(item.localName),

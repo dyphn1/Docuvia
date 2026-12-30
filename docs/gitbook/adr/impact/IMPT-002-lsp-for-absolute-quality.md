@@ -93,3 +93,7 @@ C#, and Java shipped in the same session, each adding one more registry key behi
 `{ typescript, python, go, rust, cpp, java, csharp, php, ruby }` — and `register.ts` registers
 every one of them. The matrix above now reflects full LSP escalation coverage for all eleven
 language/extension rows.
+
+## Amendment (2026-12-27)
+
+The owner removed automated L3 synthesis because it required a separate service and went unused. AST and optional LSP verification remain. People and agents supply decisions.

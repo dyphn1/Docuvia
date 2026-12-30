@@ -54,73 +54,16 @@ sequenceDiagram
     CLI-->>User: prints outcome-specific summary
 ```
 
-## Mode B — `targetPath` given: Focused LLM Decision Extraction
+## Mode B — Record a decision
+
+`docuvia analyze <file> --agent-authored` validates decisions from standard input or `--decisions-file`. A path alone fails. The workflow records the supplied text in the graph or stages it until the file can be linked.
 
 ```mermaid
-sequenceDiagram
-    actor User as User / AI Agent
-    participant CLI as CLI (commands/analyze.ts)
-    participant Env as process.env
-    participant API as docuviaApi.analyze()
-    participant WF as AnalyzeWorkflow
-    participant Files as collectSourceFiles
-    participant LLM as ILlmClient (CLIProxyAPI bridge)
-    participant Log as analyze.log (JSONL)
-
-    User->>CLI: docuvia analyze targetPath
-    CLI->>Env: read AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL, AI_DOCUVIA_MODEL
-    alt base url or model missing
-        CLI-->>User: error, exit 1, hard failure not a silent skip
-    end
-    Note right of Env: Unlike sync.ts, missing LLM env is a hard failure here, by design.
-
-    CLI->>API: docuviaApi.analyze scopeId logger, targetPath, llm config
-    API->>WF: new AnalyzeWorkflow execute
-    WF->>Log: analyze.focused.start
-
-    alt target path does not exist
-        WF-->>API: throw FS_READ_FAILED
-    end
-
-    WF->>Files: collectSourceFiles targetPath
-    Files-->>WF: files, droppedFiles
-    alt no files collected
-        WF-->>API: decisions empty array
-    end
-
-    WF->>LLM: initialize baseUrl, apiKey
-    WF->>LLM: chatCompletion system prompt plus file contents
-    Note right of LLM: MATCH LLM-002 shape, one thin ILlmClient over CLIProxyAPI's OpenAI compatible endpoint.
-    LLM-->>WF: raw content
-
-    WF->>WF: strip markdown code fence, JSON.parse
-    alt not valid JSON array
-        WF-->>API: throw LLM_INVALID_RESPONSE
-    else valid
-        WF->>WF: map to ExtractedDecision records
-        WF->>Log: analyze.focused.summary
-        WF-->>API: kind decisionExtraction, decisions
-    end
-    API-->>CLI: result
-    CLI-->>User: prints extracted decisions
+flowchart TD
+    Input[Decisions and target path] --> Validate{Valid payload?}
+    Validate -->|No| Fail[Report the error]
+    Validate -->|Yes| Stage{Requested staging or missing graph anchor?}
+    Stage -->|Yes| Pending[Save pending decisions]
+    Stage -->|No| Save[Write decisions and save cards]
+    Pending --> Flush[Flush after ingestion]
 ```
-
-## Step → ADR Mapping
-
-| Step                                                                                            | Governing ADR(s)                                                                                                                           | Verdict                                      |
-| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
-| Auto mode (fast-path / full ingestion / delta ingestion)                                        | [PLAT-007](../adr/platform/PLAT-007-tiered-background-knowledge-evolution.md#tier-a--every-commit-ast-delta-only-deterministic-sub-second) | ✅ Match                                     |
-| Config scan (project type + tags) — now a step of full ingestion, not the whole command         | — (no dedicated ADR; feeds `init`'s discovery pipeline)                                                                                    | —                                            |
-| `ILlmClient` over CLIProxyAPI's OpenAI-compatible endpoint, config injected via `docuviaMemory` | [LLM-002](../adr/llm/LLM-002-cliproxyapi-bridge.md)                                                                                        | ✅ Match                                     |
-| Missing LLM env vars → hard failure (exit 1), not silent skip                                   | code comment in `analyze.ts` contrasting itself with `sync.ts`'s missing-env behavior                                                      | ✅ Match (internally consistent, deliberate) |
-| `analyze.start`/`analyze.focused.start`/`.summary` JSONL log                                    | [IFCE-003](../adr/interface/IFCE-003-persisted-structured-command-log.md)                                                                  | ✅ Match                                     |
-
-## Conflicts Found
-
-None. [LLM-002](../adr/llm/LLM-002-cliproxyapi-bridge.md) is marked "Accepted / Fully Verified"
-and `AnalyzeWorkflow.executeDecisionExtraction()` (`analyze-workflow.ts`) resolves `TOKENS.LlmClient`,
-calls `chatCompletion()`, and parses the response into `ExtractedDecision` records — a complete,
-working consumer, matching LLM-002's decision exactly (one thin client, OpenAI-compatible endpoint,
-config injected via `docuviaMemory`). Since Slice 4, the Tier C budgeted queue
-([PLAT-007](../adr/platform/PLAT-007-tiered-background-knowledge-evolution.md#tier-c--async-queue-with-budget-llm-l3-extraction))
-is a second consumer of the same client.

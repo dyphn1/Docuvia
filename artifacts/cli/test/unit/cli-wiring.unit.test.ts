@@ -210,7 +210,7 @@ const ROWS: Row[] = [
     { made: { options: { escalateToLsp: true, fallbackAst: true } } },
   ],
   [
-    `${lsp} --full --force --tier-c-all`,
+    `${lsp} --full --force`,
     "AnalyzeWorkflow",
     {
       made: {
@@ -274,7 +274,6 @@ const ROWS: Row[] = [
       ["--skip-hooks", { skipHooks: true }],
       ["--skip-logs", { skipLogs: true }],
       ["--skip-lsp", { skipLsp: true }],
-      ["--skip-llm", {}],
       ["--fix", { fix: true }],
     ] as const
   ).map(([flag, wanted]): Row => [
@@ -576,7 +575,7 @@ describe("init and uninstall", () => {
 
 it.each([
   ["publish 42", "sync-knowledge"],
-  ["call-resolution quarantine list", "docuvia clean"],
+  ["call-resolution quarantine list", "docuvia impact"],
 ])("%s fails and says what to use instead", async (argv, instead) => {
   await run(argv.split(" "), () => expect(said()).toContain(instead));
   expect(said()).toContain("was removed");
@@ -589,4 +588,17 @@ it.each([
 ])("%s still runs and says that the flag does nothing", async (argv, name) => {
   await run(argv.split(" "), called(name));
   expect(said()).toContain("has no effect any more");
+});
+
+it("[boundary] only doctor names unused variables, once and without their values", async () => {
+  const env = {
+    DOCUVIA_API_URL: "private-value",
+    AI_DOCUVIA_MODEL: "private-value",
+  };
+  await run(["status"], called("StatusWorkflow"), env);
+  expect(said()).not.toContain("DOCUVIA_API_URL");
+  await run(["doctor"], called("DoctorWorkflow"), env);
+  // The machine that runs the test may have others of them set.
+  expect(said()).toMatch(/no longer uses.*DOCUVIA_API_URL.*AI_DOCUVIA_MODEL/);
+  expect(said()).not.toContain("private-value");
 });

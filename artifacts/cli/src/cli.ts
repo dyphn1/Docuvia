@@ -238,8 +238,25 @@ async function handleUninstall(ctx: CommandContext): Promise<void> {
   );
 }
 
+/** Variables of removed features. Only `doctor` names them: every other command would repeat it. */
+const REMOVED_SETTINGS = [
+  "DOCUVIA_CALLS_CALLER_POLICY",
+  "DOCUVIA_API_URL",
+  "AI_DOCUVIA_INTEGRATIONS_OPENAI_API_KEY",
+  "AI_DOCUVIA_INTEGRATIONS_OPENAI_BASE_URL",
+  "AI_DOCUVIA_MODEL",
+  "AI_DOCUVIA_FAST_MODEL",
+  "DOCUVIA_TIER_C_DAILY_CALL_CAP",
+  "DOCUVIA_TIER_C_DAILY_TOKEN_CAP",
+  "DOCUVIA_TIER_C_ITEM_CAP",
+  "DOCUVIA_TIER_C_LOAD_THRESHOLD",
+  "DOCUVIA_TIER_C_WALL_CLOCK_MS",
+] as const;
+
 async function handleDoctor(ctx: CommandContext): Promise<void> {
   checkFlags(ctx, CLI_COMMANDS.DOCTOR, CLI_FLAGS.SKIP_LLM);
+  const unused = REMOVED_SETTINGS.filter((key) => process.env[key]);
+  if (unused.length > 0) ui.warn(UI_MESSAGES.CLI_REMOVED_SETTINGS(unused));
   const file = ctx.parser.getFlagValue(CLI_FLAGS.CONFLICTS);
   if (file !== undefined) {
     await conflictsCommand(

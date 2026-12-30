@@ -121,3 +121,7 @@ The currently available System-1 v2 temporal and test sets have already informed
 Implement phases and exit gates in the [Tiered Call Resolution Implementation Plan](../../analysis/tiered-call-resolution-implementation-plan.md). Begin with #561, then complete Phase 0 before Phase 1. Keep the capability on the Tier B path until its per-signature certification gate passes.
 
 References: [#468](https://github.com/dyphn1/Docuvia/issues/468), [#553](https://github.com/dyphn1/Docuvia/issues/553), [#559](https://github.com/dyphn1/Docuvia/issues/559), [#561](https://github.com/dyphn1/Docuvia/issues/561), [IMPT-002](../impact/IMPT-002-lsp-for-absolute-quality.md), [PLAT-007](../platform/PLAT-007-tiered-background-knowledge-evolution.md), [System-1 analysis](../../analysis/semantic-decision-phase2-system1-query-routing.md).
+
+## Amendment (2026-12-27)
+
+The owner removed the unfinished `call-resolution` command and `DOCUVIA_CALLS_CALLER_POLICY` override. Automatic quarantine remains. Older graphs retain their recorded policy until the next rebuild.

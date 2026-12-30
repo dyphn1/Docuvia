@@ -7,37 +7,7 @@
 in the Orchestration layer — the CLI layer only parses flags, calls `docuviaApi.doctor()`, and
 prints the result.
 
-> **Status update (Slice 5, §10c/§10d/§10e):** every new check this slice adds (the git
-> post-commit-hook health check, the Tier B commit-cap backup, the Tier C LLM endpoint
-> reachability probe, and the LSP binary presence check) goes through `DoctorWorkflow`, per
-> decision 1b below — closing the asymmetry gap for the _new_ checks. The pre-existing
-> Claude/Cursor hooks check in `doctor.ts` was left as-is at the time (out of scope for that
-> slice). `doctor --fix` (T6) is also new: an opt-in, non-default flag that repairs the
-> legacy-hook duplicate-block condition the git-hook check can detect but never silently repairs
-> on its own.
->
-> **Status update (2026-07-19):** the Claude/Cursor hooks check has now been folded into
-> `DoctorWorkflow` too (`runAgentHooksDiagnostic`, keys `agent_hooks_claude`/`agent_hooks_cursor`),
-> closing the one remaining asymmetry. It reuses `CLAUDE_HOOKS_DIR`/`CURSOR_HOOKS_DIR`/
-> `DOCUVIA_HOOK_JS_FILENAME`/`DOCUVIA_HOOK_CJS_FILENAME`, moved from `artifacts/cli`'s
-> `init-templates.ts` into `@workspace/core`'s `constants/paths.ts` so both the platform installers
-> and `DoctorWorkflow` read the same path without a `lib/ui-core` -> `artifacts/cli` dependency.
-> Always PASS regardless of presence/absence (owner-chosen, matching `LLM_NOT_CONFIGURED`'s "not
-> configured is PASS" precedent) — a platform never selected at `init` is a legitimate state, not a
-> defect; `DiagnosticStatus` has no severity between PASS and FAIL, so this never affects
-> `allPassed`/exit code. `skipHooks` moved from a `doctor.ts`-only option onto `DoctorWorkflow`'s
-> own `DoctorOptions`, closing the interface duplication this doc used to note.
->
-> **Status update (2026-07-29, 2026-07 C#/TS benchmark environment-detection follow-up):** the LSP
-> binary check (`lsp_binary_<language>`) is no longer always-PASS -- it now reports `FAIL` when a
-> queued language's provider is unavailable, since a wasted/inaccurate `analyze --escalate-to-lsp`
-> run over an unbuilt target is a real defect, not merely informative. It's also no longer scoped
-> to every registered language's provider; it reuses `checkTierBGate`'s own
-> `resolveQueuedLanguages` scoping (falling back to the full registry only when the queue can't be
-> determined), so a project using a single language never fails doctor over an unrelated language's
-> missing binary. New `skipLsp`/`--skip-lsp` option, mirroring `skipGit`'s existing precedent, for
-> callers that care about `doctor`'s other diagnostics but whose fixture deliberately has no LSP
-> environment set up.
+The checks cover the database, hooks, ingestion, recorded decisions and language servers. A missing server can fail the check after the project starts using that step. Use `doctor --fix` to repair Git hooks, including a missing post-merge hook after upgrading.
 
 ## Sequence Diagram
 
@@ -52,11 +22,10 @@ sequenceDiagram
     participant FS as .docuvia/logs, hook files
     participant Git as IGitProvider
     participant KGit as IKnowledgeGitService
-    participant Llm as ILlmClient
     participant Lsp as IEdgeResolutionProvider (per registered language)
 
     User->>CLI: docuvia doctor, skip flags, --fix
-    CLI->>API: docuviaApi.doctor scopeId logger, skipDb, skipGit, skipHooks, skipLogs, skipLsp, fix, llmBaseUrl, llmApiKey
+    CLI->>API: docuviaApi.doctor scopeId logger, skipDb, skipGit, skipHooks, skipLogs, skipLsp, fix
 
     API->>WF: new DoctorWorkflow execute
     opt not skipDb
@@ -87,10 +56,6 @@ sequenceDiagram
         Note right of WF: reads a store-persisted cumulative-changed-bytes counter (section 9m item 1) -- no IGitProvider call, gated by skipDb alone.
         Note right of WF: always PASS (decision 1d) -- a normal, expected state either way.
     end
-    opt llmBaseUrl supplied
-        WF->>Llm: initialize baseUrl apiKey, checkAvailability
-        Note right of Llm: not configured is PASS; configured-but-unreachable is the one real FAIL this check reports.
-    end
     opt not skipLsp
         WF->>Lsp: checkAvailability workspaceRoot, once per language actually queued in tierBQueue
         Note right of Lsp: resolveQueuedLanguages scoping (shared with checkTierBGate) -- falls back to every registered provider only when the queue can't be determined. One diagnostic key per checked language (DOCTOR_DIAGNOSTIC_KEYS.LSP_BINARY(languageId)). FAIL (not PASS) when unavailable, as of 2026-07-29; same checkAvailability() method analyze --escalate-to-lsp's own gate uses.
@@ -109,13 +74,13 @@ sequenceDiagram
 
 ## Step → ADR Mapping
 
-| Step                                                                                                                    | Governing ADR(s)                                                                                         | Verdict                        |
-| ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| DB / git / logs diagnostics via `docuviaApi.doctor()`                                                                   | `architecture/virtual-contracts-architecture.md` (Orchestration Layer)                                   | ✅ Match                       |
-| Git diagnostics map specific error codes to actionable suggestions                                                      | `architecture/error-handling-architecture.md`                                                            | ✅ Match                       |
-| Git-hook health / commit-cap / LLM reachability / LSP binary checks all go through `DoctorWorkflow`, resolving by token | [PLAT-007](../adr/platform/PLAT-007-tiered-background-knowledge-evolution.md#reliability-slice-5-doctor) | ✅ Match                       |
-| `doctor --fix`'s repair is opt-in only, never runs without the flag                                                     | [PLAT-007](../adr/platform/PLAT-007-tiered-background-knowledge-evolution.md#reliability-slice-5-doctor) | ✅ Match                       |
-| Claude/Cursor hooks check goes through `DoctorWorkflow`, same as every other diagnostic                                 | `architecture/virtual-contracts-architecture.md` (Orchestration Layer)                                   | ✅ Match (RESOLVED, see below) |
+| Step                                                                                                 | Governing ADR(s)                                                                                         | Verdict                        |
+| ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| DB / git / logs diagnostics via `docuviaApi.doctor()`                                                | `architecture/virtual-contracts-architecture.md` (Orchestration Layer)                                   | ✅ Match                       |
+| Git diagnostics map specific error codes to actionable suggestions                                   | `architecture/error-handling-architecture.md`                                                            | ✅ Match                       |
+| Git-hook health / commit-cap / LSP binary checks all go through `DoctorWorkflow`, resolving by token | [PLAT-007](../adr/platform/PLAT-007-tiered-background-knowledge-evolution.md#reliability-slice-5-doctor) | ✅ Match                       |
+| `doctor --fix`'s repair is opt-in only, never runs without the flag                                  | [PLAT-007](../adr/platform/PLAT-007-tiered-background-knowledge-evolution.md#reliability-slice-5-doctor) | ✅ Match                       |
+| Claude/Cursor hooks check goes through `DoctorWorkflow`, same as every other diagnostic              | `architecture/virtual-contracts-architecture.md` (Orchestration Layer)                                   | ✅ Match (RESOLVED, see below) |
 
 ## Conflicts Found
 
@@ -130,7 +95,7 @@ former Claude/Cursor hooks check (`fs.stat` on the Claude/Cursor hook file paths
 `lib/core`/`lib/schema`, so it never broke that specific rule — but it did mean `doctor` had two
 different shapes for what should be the same kind of check: seven diagnostics (`db_found`/
 `db_runner`, `git_reachability`/`git_runner`, `logs`, `tier_b_commit_cap`, `git_hook`,
-`llm_reachability`, `lsp_binary`) went through `DoctorWorkflow`/`docuviaApi.doctor()` in the
+`lsp_binary`) went through `DoctorWorkflow`/`docuviaApi.doctor()` in the
 Orchestration layer, while the Claude/Cursor hooks presence check was plain filesystem logic living
 directly in the CLI command. `DoctorOptions` was even duplicated as two separate interfaces
 (`doctor-workflow.ts` and `doctor.ts`) with `skipHooks` only on the CLI-side one. Slice 5

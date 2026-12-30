@@ -14,12 +14,14 @@ export const UI_MESSAGES = {
     `Unknown command: ${command ?? ""}\nRun \`docuvia --help\` to see all commands.`,
   CLI_REMOVED_FLAG: (flag: string) =>
     `${flag} has no effect any more: Docuvia no longer uses an LLM.`,
+  CLI_REMOVED_SETTINGS: (names: readonly string[]) =>
+    `Docuvia no longer uses these environment variables: ${names.join(", ")}.`,
   /** A script that still calls one of these has to fail, and to say what to do instead. */
   CLI_REMOVED_COMMANDS: {
     publish:
       "`docuvia publish` was removed: there never was a server for it. To share decisions with your team, use `docuvia sync-knowledge`; it uses the Git remote.",
     "call-resolution":
-      "`docuvia call-resolution` was removed. Rules are still blocked by themselves when a language server proves them wrong. To start without blocked rules, run `docuvia clean` and then `docuvia init`.",
+      "`docuvia call-resolution` was removed. Docuvia still blocks rules automatically when a language server proves them wrong. Use `docuvia impact` or `docuvia query` to inspect calls.",
   } as Readonly<Record<string, string>>,
   CLI_OLD_NODE: (oldest: number, current: string) =>
     `Docuvia needs Node.js ${oldest} or newer; this is ${current}. Errors that follow may come from that.`,

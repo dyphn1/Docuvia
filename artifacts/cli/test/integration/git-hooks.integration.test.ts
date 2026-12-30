@@ -64,7 +64,7 @@ describe("the installed Git hooks", () => {
   const init = () => sandbox.runDistCli(["init", "--platform="]);
   const doctor = async (cwd: string, fix = false) => {
     const result = await sandbox.runDistCli(
-      ["doctor", "--skip-llm", ...(fix ? ["--fix"] : [])],
+      ["doctor", ...(fix ? ["--fix"] : [])],
       { cwd, reject: false },
     );
     return result.stdout + result.stderr;

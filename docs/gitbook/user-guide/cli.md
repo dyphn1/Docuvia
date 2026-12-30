@@ -43,3 +43,11 @@ A number that cannot be used is ignored.
 | `DOCUVIA_WORKSPACE_ROOT`                                                                        | current folder                  | The project of the [MCP server](cli/mcp.md).                                                                                 |
 | `DOCUVIA_LSP_BINARY`, `DOCUVIA_LSP_ARGS`, `DOCUVIA_LSP_TIMEOUT_MS`, `DOCUVIA_LSP_MAX_PROCESSES` | see [`analyze`](cli/analyze.md) | The language server.                                                                                                         |
 | `DOCUVIA_TIER_B_COMMIT_CAP`                                                                     | 512000                          | After this many bytes of changed source, `analyze` reminds you to run the language server step. It does not limit that step. |
+
+## Upgrading from 1.39
+
+Use `sync-knowledge` to share decisions through Git. The `publish` command is gone. Use `query` or `impact` to inspect calls. Docuvia still blocks rules automatically when a language server proves them wrong. The `call-resolution` command and caller policy setting are gone.
+
+Record decisions with `analyze <file> --agent-authored`. Docuvia ignores the old extraction queue and budget. Remove `--tier-c-all` from analyze scripts and `--skip-llm` from doctor scripts. Both flags still work with a warning and have no effect. Remove the old `AI_DOCUVIA_*` and `DOCUVIA_TIER_C_*` settings, `DOCUVIA_CALLS_CALLER_POLICY`, `DOCUVIA_API_URL` and `MCP_PAT` from your Docuvia configuration.
+
+Run `docuvia init` again: it adds the `post-merge` hook and updates the hook of the agent. `doctor` fails until then, and names variables that are still set but no longer used.

@@ -108,10 +108,9 @@ describe("a decision stays linked to its file (#620)", () => {
 
       const { stdout, stderr } = await sandbox.runCli(["query", "Always one"]);
       expect(stdout + stderr).toContain("its file is no longer in the graph");
-      const report = await sandbox.runCli(
-        ["doctor", "--skip-lsp", "--skip-llm"],
-        { reject: false },
-      );
+      const report = await sandbox.runCli(["doctor", "--skip-lsp"], {
+        reject: false,
+      });
       expect(report.stdout + report.stderr).toMatch(
         /detached_decisions[^\n]*PASS[\s\S]{0,1500}Always[\s│]+one/,
       );

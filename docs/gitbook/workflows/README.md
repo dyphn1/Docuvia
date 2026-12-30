@@ -11,22 +11,22 @@ diagrams instead of one large one, so each stays legible), a Step → ADR mappin
 
 ## Commands
 
-| Command                                              | What it does                                                                            | Conflicts found                                    |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| [init](init-execution-flow.md)                       | Workspace bootstrap: DB, knowledge branch, AST indexing, agent integrations             | None (2 historical conflicts resolved — see below) |
-| [clean](clean-execution-flow.md)                     | Wholesale-deletes `local.db`                                                            | None                                               |
-| [status](status-execution-flow.md)                   | Row-count health check                                                                  | None                                               |
-| [analyze](analyze-execution-flow.md)                 | Auto-mode ingestion (Tier A), focused LLM decision extraction, or Tier B LSP escalation | None                                               |
-| [review](review-execution-flow.md)                   | Change-detection + blast-radius risk aggregation since a base ref                       | None (resolved — see below)                        |
-| [impact](impact-execution-flow.md)                   | 1-hop blast-radius lookup by target name                                                | None (resolved — see below)                        |
-| [query](query-execution-flow.md)                     | Local-first keyword + structural lookup                                                 | None                                               |
-| [export-topology](export-topology-execution-flow.md) | Projects the graph into `topology.json`/`.html`                                         | None                                               |
-| [snapshot](snapshot-execution-flow.md)               | Re-renders SQLite into the `docuvia-knowledge` git branch                               | None                                               |
-| [hydrate](hydrate-execution-flow.md)                 | Manual, unconditional git → SQLite rebuild                                              | None                                               |
-| [sync-knowledge](sync-knowledge-execution-flow.md)   | Cross-clone reconciliation of the knowledge branch                                      | None                                               |
-| [doctor](doctor-execution-flow.md)                   | DB/git/hooks/commit-cap/LLM/LSP diagnostics                                             | None                                               |
-| [uninstall](uninstall-execution-flow.md)             | Reverses `init`'s platform hooks + optionally the DB                                    | None (resolved — see below)                        |
-| [mcp](mcp-execution-flow.md)                         | Stdio JSON-RPC server exposing `docuviaApi` to AI agents                                | None (resolved — see below)                        |
+| Command                                              | What it does                                                                | Conflicts found                                    |
+| ---------------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------- |
+| [init](init-execution-flow.md)                       | Workspace bootstrap: DB, knowledge branch, AST indexing, agent integrations | None (2 historical conflicts resolved — see below) |
+| [clean](clean-execution-flow.md)                     | Wholesale-deletes `local.db`                                                | None                                               |
+| [status](status-execution-flow.md)                   | Row-count health check                                                      | None                                               |
+| [analyze](analyze-execution-flow.md)                 | Auto-mode ingestion (Tier A), recording decisions, or Tier B LSP escalation | None                                               |
+| [review](review-execution-flow.md)                   | Change-detection + blast-radius risk aggregation since a base ref           | None (resolved — see below)                        |
+| [impact](impact-execution-flow.md)                   | 1-hop blast-radius lookup by target name                                    | None (resolved — see below)                        |
+| [query](query-execution-flow.md)                     | Local-first keyword + structural lookup                                     | None                                               |
+| [export-topology](export-topology-execution-flow.md) | Projects the graph into `topology.json`/`.html`                             | None                                               |
+| [snapshot](snapshot-execution-flow.md)               | Re-renders SQLite into the `docuvia-knowledge` git branch                   | None                                               |
+| [hydrate](hydrate-execution-flow.md)                 | Manual, unconditional git → SQLite rebuild                                  | None                                               |
+| [sync-knowledge](sync-knowledge-execution-flow.md)   | Cross-clone reconciliation of the knowledge branch                          | None                                               |
+| [doctor](doctor-execution-flow.md)                   | DB/git/hooks/commit-cap/LSP diagnostics                                     | None                                               |
+| [uninstall](uninstall-execution-flow.md)             | Reverses `init`'s platform hooks + optionally the DB                        | None (resolved — see below)                        |
+| [mcp](mcp-execution-flow.md)                         | Stdio JSON-RPC server exposing `docuviaApi` to AI agents                    | None (resolved — see below)                        |
 
 ## Cross-cutting findings (all resolved)
 

@@ -79,7 +79,7 @@ shells where piping is awkward, e.g. Windows PowerShell):
   "decisions": [
     {
       "title": "Use optimistic locking for the session table",
-      "content": "Chosen over pessimistic locks to avoid holding a row lock across the LLM round-trip; a retry-on-conflict loop wraps the write instead.",
+      "content": "Chosen over pessimistic locks to avoid holding a row lock during a remote request; a retry-on-conflict loop wraps the write instead.",
       "nodeType": "decision",
       "confidence": 0.9
     }
@@ -89,8 +89,7 @@ shells where piping is awkward, e.g. Windows PowerShell):
 
 - `title` (string, non-empty), `content` (string), `nodeType` (one of `"change"`, `"rule"`,
   `"decision"`, `"context"`), `confidence` (number, `0`-`1`) — all four are required per entry.
-- Unlike the LLM path (which coerces an invalid/missing `nodeType` to `"context"` rather than
-  failing), `--agent-authored` **hard-fails** on a schema violation — missing/empty `title`, an
+- `--agent-authored` **hard-fails** on a schema violation — missing/empty `title`, an
   out-of-range `confidence`, an unrecognized `nodeType`, or malformed JSON all exit non-zero with a
   message naming the problem. An agent's own structured payload is a caller that can simply fix its
   input; silently coercing it would hide a real bug in whatever produced the payload.
@@ -178,12 +177,6 @@ Update the graph from the current source state (auto mode):
 docuvia analyze
 ```
 
-Extract decisions from a specific module (focused LLM extraction):
-
-```bash
-docuvia analyze src/auth/
-```
-
 Run the Tier B LSP-escalation batch manually (what the pre-push hook does automatically):
 
 ```bash
@@ -201,7 +194,7 @@ docuvia analyze --escalate-to-lsp --fallback-ast && docuvia snapshot
 Stage an agent-authored decision for a file, piping the payload on stdin (flag _after_ the path):
 
 ```bash
-echo '{"decisions":[{"title":"Use optimistic locking here","content":"Avoids holding a row lock across the LLM round-trip.","nodeType":"decision","confidence":0.9}]}' | docuvia analyze src/auth/session.ts --agent-authored --stage
+echo '{"decisions":[{"title":"Use optimistic locking here","content":"Avoids holding a row lock during a remote request.","nodeType":"decision","confidence":0.9}]}' | docuvia analyze src/auth/session.ts --agent-authored --stage
 ```
 
 It flushes into `l3_nodes` automatically the next time you commit a change touching

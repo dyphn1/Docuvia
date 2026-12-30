@@ -417,3 +417,7 @@ describes what shipped, not what's still under discussion.
 - **Amendment (2026-12-25, issue #640)**: the pre-push batch (Tier B, `snapshot`, `sync-knowledge`)
   is off by default. It pushes the knowledge branch to the remote, which a team has to choose.
   `docuvia hooks enable tier-b-c-prepush` turns it on.
+
+## Amendment (2026-12-27)
+
+The owner removed focused extraction, the Tier C queue and its doctor probe because the separate LLM service went unused. Record decisions with `analyze <file> --agent-authored`. Tier A and Tier B remain.

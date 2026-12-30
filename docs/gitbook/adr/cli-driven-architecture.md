@@ -62,7 +62,7 @@ This document adopts a **Top-Down** perspective. By starting from the CLI comman
 - **What it does**: Performs a single-hop dependency reverse-lookup within SQLite for modified files or targets as a fast Heuristic Filter. It explicitly dictates that an LSP must be used to guarantee the absolute precision of the final dependencies.
 - **Corresponding ADRs**:
   - [IMPT-001] SQL Single-hop Blast Radius (Fast heuristic query)
-  - [IMPT-002] LSP Escalation for Absolute Quality (AST + LSP + LLM Tri-Layer architecture, prioritizing quality)
+  - [IMPT-002] LSP Escalation for Absolute Quality (AST and LSP, prioritizing quality)
   - [GRPH-005] Read-side Query Layer
 
 ### `docuvia export --topology`
@@ -81,3 +81,7 @@ This document adopts a **Top-Down** perspective. By starting from the CLI comman
 - **What it does**: Starts the Stdio server, directly exposing the core functionalities (which share the exact same `@workspace/core` logic as the CLI) to Cursor/Claude.
 - **Corresponding ADRs**:
   - [IFCE-003] Persisted Structured Command Log (Notes that `mcp` is a long-running process and does not apply to one-shot logging).
+
+## Amendment (2026-12-27)
+
+The owner removed the unused LLM bridge and automatic decision extraction. People and agents supply decisions.

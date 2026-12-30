@@ -38,6 +38,8 @@ interface Syntax {
   results(fn: Node): string[];
 }
 
+const CRATE_PREFIX = /^crate::/;
+
 const fieldText = (node: Node, field: string) =>
   node.childForFieldName(field)?.text ?? "";
 const named = (node: Node | null): Node[] =>
@@ -331,10 +333,14 @@ export class ReceiverTypes {
   }
 
   private indexSelfTargets() {
-    const targets = this.indexAliases();
+    const aliases = this.indexAliases();
+    const targets = new Map(aliases);
     for (const impl of this.root.descendantsOfType("impl_item")) {
       if (!impl) continue;
-      const trait = fieldText(impl, "trait");
+      const trait = RUST.typeName(impl.childForFieldName("trait")).replace(
+        /^self::/,
+        "",
+      );
       const type = RUST.typeName(impl.childForFieldName("type"));
       if (!trait || !type) continue;
       if (trait.split("::").pop() !== "Deref") {
@@ -345,13 +351,14 @@ export class ReceiverTypes {
         (item) =>
           item.type === "type_item" && fieldText(item, "name") === "Target",
       );
-      if (target)
-        targets.set(
-          type,
-          targets.has(type)
-            ? UNKNOWN_TYPE
-            : RUST.typeName(target.childForFieldName("type")),
-        );
+      if (!target) continue;
+      const to = RUST.typeName(target.childForFieldName("type"));
+      targets.set(
+        type,
+        targets.has(type)
+          ? UNKNOWN_TYPE
+          : (aliases.get(to.replace(CRATE_PREFIX, "")) ?? to),
+      );
     }
     return targets;
   }
@@ -361,18 +368,21 @@ export class ReceiverTypes {
     for (const alias of named(this.root)) {
       if (alias.type !== "type_item") continue;
       const type = RUST.typeName(alias.childForFieldName("type"));
-      if (type)
-        aliases.set(fieldText(alias, "name"), type.replace(/^crate::/, ""));
+      if (type) aliases.set(fieldText(alias, "name"), type);
     }
     const targets = new Map<string, string>();
     for (const [name, type] of aliases) {
       const seen = new Set([name]);
       let target = type;
-      while (aliases.has(target) && !seen.has(target)) {
-        seen.add(target);
-        target = aliases.get(target)!;
+      // Only to find the next alias: a type keeps its `crate::`, or it would be looked for in
+      // the module of this file.
+      let next = target.replace(CRATE_PREFIX, "");
+      while (aliases.has(next) && !seen.has(next)) {
+        seen.add(next);
+        target = aliases.get(next)!;
+        next = target.replace(CRATE_PREFIX, "");
       }
-      if (!seen.has(target)) targets.set(name, target);
+      if (!seen.has(next)) targets.set(name, target);
     }
     return targets;
   }

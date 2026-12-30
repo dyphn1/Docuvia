@@ -152,6 +152,7 @@ for (const name of names.split(",")) {
       if (process.env.ONLY === "init") continue;
       await cli("impact", "impact", symbol);
       await cli("query", "query", symbol);
+      // The older version that this is compared with would otherwise call an LLM.
       await cli("doctor", "doctor", "--skip-llm");
       fs.appendFileSync(path.join(dir, file), `\n${comment} changed\n`);
       await measure(

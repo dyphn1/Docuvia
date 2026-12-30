@@ -875,6 +875,50 @@ describe("links of imports in the graph (#678)", () => {
     );
   });
 
+  it("[boundary] an alias of a type of the crate does not lead into a module of the file", async () => {
+    await persist(
+      {
+        "Cargo.toml": '[package]\nname = "c"\n',
+        "src/lib.rs": "mod other;\nmod sub;",
+        "src/other.rs": "pub struct Real;\nimpl Real { pub fn foo(&self) {} }",
+        "src/sub/other.rs":
+          "pub struct Real;\nimpl Real { pub fn foo(&self) {} }",
+        "src/sub.rs":
+          "mod other;\ntype Alias = crate::other::Real;\nimpl Alias { fn bar(&self) { self.foo(); } }",
+      },
+      true,
+    );
+    expect(links()).not.toContain(
+      "calls src/sub.rs#Alias.bar -> src/sub/other.rs#Real.foo",
+    );
+  });
+
+  it("[boundary] a generic trait gives its default methods", async () => {
+    await persist(
+      {
+        "src/lib.rs":
+          "trait Greeter<T> { fn hello(&self) {} }\nstruct S;\nimpl Greeter<u32> for S {}\nimpl S { fn run(&self) { self.hello(); } }",
+      },
+      true,
+    );
+    expect(links()).toContain(
+      "calls src/lib.rs#S.run -> src/lib.rs#Greeter.hello",
+    );
+  });
+
+  it("[boundary] Deref leads through an alias", async () => {
+    await persist(
+      {
+        "src/lib.rs":
+          "struct Inner;\nimpl Inner { fn foo(&self) {} }\ntype InnerAlias = Inner;\nstruct Outer(InnerAlias);\nimpl std::ops::Deref for Outer { type Target = InnerAlias; fn deref(&self) -> &InnerAlias { &self.0 } }\nimpl Outer { fn bar(&self) { self.foo(); } }",
+      },
+      true,
+    );
+    expect(links()).toContain(
+      "calls src/lib.rs#Outer.bar -> src/lib.rs#Inner.foo",
+    );
+  });
+
   it("[boundary] a local type alias still sees its underlying methods", async () => {
     await persist(
       {

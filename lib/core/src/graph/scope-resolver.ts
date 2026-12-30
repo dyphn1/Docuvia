@@ -1,7 +1,4 @@
-import {
-  GO_TEST_SUFFIX,
-  PackageCallResolver,
-} from "./package-call-resolver.js";
+import { PackageCallResolver } from "./package-call-resolver.js";
 import {
   hasOwnImportRules,
   isCFile,
@@ -77,7 +74,7 @@ const RESOLVABLE_FILE_EXTENSIONS = [
 const RESOLVABLE_INDEX_SUFFIXES = ["/index.ts", "/index.js"];
 
 /** Go source file extension — used to gate the directory-scoped same-package fallback in
- *  `resolveCall`/`resolveGoSamePackageCall` below (roadmap item 19). */
+ *  `resolveCall`/`resolveGoCalls` below (roadmap item 19). */
 const GO_FILE_EXTENSION = ".go";
 const RUST_FILE_EXTENSION = ".rs";
 
@@ -115,7 +112,6 @@ export class ScopeResolver {
   private importsByFile: Map<string, ImportDescriptor[]> = new Map();
   private localsByFile: Map<string, Set<string>> = new Map();
   private tsConfigPaths: Record<string, string[]> = {};
-  private goFilesByDirectory: Map<string, Set<string>> = new Map();
   private readonly packageCalls: PackageCallResolver;
   private readonly languageImports: LanguageImportPaths;
 
@@ -221,19 +217,36 @@ export class ScopeResolver {
   private registerSymbols(normalizedPath: string, { all, exact }: SymbolNames) {
     this.localsByFile.set(normalizedPath, new Set(all));
     this.packageCalls.register(normalizedPath, new Set(exact));
-
-    if (normalizedPath.endsWith(GO_FILE_EXTENSION)) {
-      const dir = path.posix.dirname(normalizedPath);
-      let siblings = this.goFilesByDirectory.get(dir);
-      if (!siblings) {
-        siblings = new Set();
-        this.goFilesByDirectory.set(dir, siblings);
-      }
-      siblings.add(normalizedPath);
-    }
   }
 
   private cTargets = new Map<string, Map<string, string>>();
+
+  public resolveGoCalls(
+    sourceFile: string,
+    receiver: string,
+    callee: string,
+    type?: string,
+    scoped = false,
+  ) {
+    const imports = this.importsByFile.get(sourceFile) ?? [];
+    if (type === undefined)
+      return this.packageCalls.resolveGo(
+        sourceFile,
+        imports,
+        receiver,
+        callee,
+        scoped,
+      );
+    if (!type) return [];
+    const [pkg, name] = type.split(".");
+    return this.packageCalls.resolveGo(
+      sourceFile,
+      imports,
+      name ? pkg : "",
+      memberName(name ?? pkg, callee),
+      true,
+    );
+  }
 
   public registerHeaderCalls(batch: Parameters<typeof headerTargets>[0]) {
     this.cTargets = headerTargets(batch, (file, include) =>
@@ -247,6 +260,10 @@ export class ScopeResolver {
   ): { targetFile: string; targetSymbol: string } | null {
     const normalizedSource = sourceFilePath.replace(/\\/g, "/");
 
+    if (normalizedSource.endsWith(GO_FILE_EXTENSION)) {
+      const targets = this.resolveGoCalls(normalizedSource, "", callName);
+      return singleTarget(targets);
+    }
     // 1. Check if it's local
     // In Go and Rust, a plain name never means a method.
     const isLocal = PackageCallResolver.supports(normalizedSource)
@@ -287,16 +304,6 @@ export class ScopeResolver {
       callName,
     );
     if (viaPackage) return viaPackage;
-
-    // 3. Go packages are directory-scoped: check for a same-directory sibling `.go` file that
-    // declares this symbol with no explicit import (see resolveGoSamePackageCall's doc comment).
-    if (normalizedSource.endsWith(GO_FILE_EXTENSION)) {
-      const goResult = this.resolveGoSamePackageCall(
-        normalizedSource,
-        callName,
-      );
-      if (goResult) return goResult;
-    }
 
     return null;
   }
@@ -360,10 +367,17 @@ export class ScopeResolver {
   ): { targetFile: string; targetSymbol: string } | null {
     const normalizedSource = sourceFilePath.replace(/\\/g, "/");
 
+    if (normalizedSource.endsWith(GO_FILE_EXTENSION)) {
+      const targets = this.resolveGoCalls(
+        normalizedSource,
+        receiverText,
+        calleeName,
+        type,
+      );
+      return singleTarget(targets);
+    }
     if (type !== undefined && type !== "Self") {
-      return type
-        ? this.resolveOnType(normalizedSource, type, calleeName)
-        : null;
+      return this.resolveOnType(normalizedSource, type, calleeName);
     }
     const own = this.ownMember(
       normalizedSource,
@@ -387,21 +401,14 @@ export class ScopeResolver {
 
   /** The method of a type as a Go or Rust file names it: `Type`, `pkg.Type` or `m::Type`. */
   private resolveOnType(sourceFile: string, type: string, callee: string) {
+    if (!type) return null;
     const own = this.sameFileSymbol(sourceFile, memberName(type, callee));
     if (own) return own;
-    const isGo = sourceFile.endsWith(GO_FILE_EXTENSION);
-    const [pkg, name] = type.split(".");
-    if (isGo && !name) {
-      return this.resolveGoSamePackageCall(
-        sourceFile,
-        memberName(type, callee),
-      );
-    }
     return this.packageCalls.resolve(
       sourceFile,
       this.importsByFile.get(sourceFile) ?? [],
-      isGo ? pkg : type,
-      isGo ? memberName(name, callee) : callee,
+      type,
+      callee,
     );
   }
 
@@ -430,7 +437,11 @@ export class ScopeResolver {
       );
     if (viaPackage) return viaPackage;
     // `fnv::HashMap::default()` leads somewhere else, not to a `default` of this file.
-    if (isPath && normalizedSource.endsWith(RUST_FILE_EXTENSION)) return null;
+    if (
+      normalizedSource.endsWith(RUST_FILE_EXTENSION) &&
+      (isPath || SELF_RECEIVERS.has(receiverText))
+    )
+      return null;
 
     // 3. Same-file static/local-object heuristic.
     return this.cannotBeLocalMember(normalizedSource, calleeName)
@@ -582,6 +593,12 @@ export class ScopeResolver {
   ): boolean {
     const normalizedSource = sourceFilePath.replace(/\\/g, "/");
     const imports = this.importsByFile.get(normalizedSource) || [];
+    if (normalizedSource.endsWith(GO_FILE_EXTENSION)) {
+      return imports.some((imp) => {
+        const binding = this.packageCalls.goBinding(normalizedSource, imp);
+        return binding.localName === bindingName && binding.external;
+      });
+    }
     return imports.some(
       (imp) =>
         imp.localName === bindingName &&
@@ -592,9 +609,13 @@ export class ScopeResolver {
   /** Whether `sourceFilePath` has any import binding under this local name (issue #230) —
    *  distinguishes "callee is an ambient global" from "callee is an unresolved import". */
   public hasBinding(sourceFilePath: string, bindingName: string): boolean {
-    return (
-      this.importsByFile.get(sourceFilePath.replace(/\\/g, "/")) ?? []
-    ).some((imp) => imp.localName === bindingName);
+    const source = sourceFilePath.replace(/\\/g, "/");
+    return (this.importsByFile.get(source) ?? []).some(
+      (imp) =>
+        (source.endsWith(GO_FILE_EXTENSION)
+          ? this.packageCalls.goBinding(source, imp).localName
+          : imp.localName) === bindingName,
+    );
   }
 
   /** Whether `name` is a symbol declared in `sourceFilePath` itself (issue #230) — the same
@@ -692,33 +713,6 @@ export class ScopeResolver {
     if (!this.storedNames || !/^\w+$/.test(alias)) return undefined;
     const text = readFileWithinRoot(this.workspaceRoot, file) ?? "";
     return new RegExp(`(\\w+)\\s+as\\s+${alias}\\b`).exec(text)?.[1];
-  }
-
-  /** Files in one folder see each other's functions without an import. The folder stands for the
-   *  package: a `foo_test` package in it is mistaken for `foo`, which is rare. */
-  private resolveGoSamePackageCall(
-    normalizedSource: string,
-    callName: string,
-  ): { targetFile: string; targetSymbol: string } | null {
-    const dir = path.posix.dirname(normalizedSource);
-    const siblings = this.goFilesByDirectory.get(dir);
-    if (!siblings) return null;
-    let first: string | undefined;
-    for (const file of siblings) {
-      if (file === normalizedSource) continue;
-      // Only test files can call what a test file declares.
-      if (
-        file.endsWith(GO_TEST_SUFFIX) &&
-        !normalizedSource.endsWith(GO_TEST_SUFFIX)
-      ) {
-        continue;
-      }
-      if (first !== undefined && file > first) continue;
-      if (this.packageCalls.declares(file, callName)) first = file;
-    }
-    return first === undefined
-      ? null
-      : { targetFile: first, targetSymbol: callName };
   }
 
   /**
@@ -987,4 +981,8 @@ export class ScopeResolver {
       RESOLVABLE_INDEX_SUFFIXES.map((suffix) => basePath + suffix),
     );
   }
+}
+
+function singleTarget(targets: ReturnType<ScopeResolver["resolveGoCalls"]>) {
+  return targets.length === 1 ? targets[0] : null;
 }

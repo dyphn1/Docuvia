@@ -295,15 +295,101 @@ export class ReceiverTypes {
   /** The type of `a` in the callee `a.f`: empty when `a` is a variable of an unknown type, and
    *  undefined when nothing here declares `a`, so that it can be a package. */
   public receiverTypeOf(callee: Node): string | undefined {
+    if (this.syntax === GO && callee.type === "identifier") {
+      // A variable that holds a function hides the function of the package.
+      const isVariable = this.typeOfVariable(callee) !== undefined;
+      return isVariable ? UNKNOWN_TYPE : undefined;
+    }
     if (callee.type !== this.syntax.fieldAccess) return undefined;
     const receiver = named(callee)[0];
-    if (!receiver || receiver.type === "self") return undefined;
+    if (!receiver) return undefined;
+    if (receiver.type === "self") return this.selfTarget(callee);
     const type =
       receiver.type === "identifier"
         ? this.typeOfVariable(receiver)
         : this.typeOf(receiver);
     // A type declared in a function hides one of the file, which the graph knows.
     return type && this.typesInFunctions().has(type) ? UNKNOWN_TYPE : type;
+  }
+
+  private selfTargets?: Map<string, string>;
+  private readonly traitMethods = new Map<string, string>();
+
+  /** Where `self.f()` leads when the type has no `f` of its own in this file: a default method of a
+   *  trait, or the target of an alias or a `Deref`. */
+  private selfTarget(callee: Node): string | undefined {
+    const owner = this.selfTypeAt(callee);
+    if (!owner) return undefined;
+    const member = fieldText(callee, "field");
+    // Its own method: the graph names it without the path of the module.
+    if (this.results().has(owner + "." + member))
+      return owner.split("::").pop();
+    this.selfTargets ??= this.indexSelfTargets();
+    return (
+      this.traitMethods.get(owner + "." + member) ?? this.selfTargets.get(owner)
+    );
+  }
+
+  private indexSelfTargets() {
+    const targets = this.indexAliases();
+    for (const impl of this.root.descendantsOfType("impl_item")) {
+      if (!impl) continue;
+      const trait = fieldText(impl, "trait");
+      const type = RUST.typeName(impl.childForFieldName("type"));
+      if (!trait || !type) continue;
+      if (trait.split("::").pop() !== "Deref") {
+        this.indexTraitDefaults(type, trait);
+        continue;
+      }
+      const target = named(impl.childForFieldName("body")).find(
+        (item) =>
+          item.type === "type_item" && fieldText(item, "name") === "Target",
+      );
+      if (target)
+        targets.set(
+          type,
+          targets.has(type)
+            ? UNKNOWN_TYPE
+            : RUST.typeName(target.childForFieldName("type")),
+        );
+    }
+    return targets;
+  }
+
+  private indexAliases() {
+    const aliases = new Map<string, string>();
+    for (const alias of named(this.root)) {
+      if (alias.type !== "type_item") continue;
+      const type = RUST.typeName(alias.childForFieldName("type"));
+      if (type)
+        aliases.set(fieldText(alias, "name"), type.replace(/^crate::/, ""));
+    }
+    const targets = new Map<string, string>();
+    for (const [name, type] of aliases) {
+      const seen = new Set([name]);
+      let target = type;
+      while (aliases.has(target) && !seen.has(target)) {
+        seen.add(target);
+        target = aliases.get(target)!;
+      }
+      if (!seen.has(target)) targets.set(name, target);
+    }
+    return targets;
+  }
+
+  private indexTraitDefaults(type: string, trait: string) {
+    const declaration = named(this.root).find(
+      (item) => item.type === "trait_item" && fieldText(item, "name") === trait,
+    );
+    if (!declaration) return;
+    for (const method of named(declaration.childForFieldName("body"))) {
+      if (method.type !== "function_item") continue;
+      const key = type + "." + fieldText(method, "name");
+      this.traitMethods.set(
+        key,
+        this.traitMethods.has(key) ? UNKNOWN_TYPE : trait,
+      );
+    }
   }
 
   private typesInFunctions(): ReadonlySet<string> {
@@ -433,7 +519,10 @@ export class ReceiverTypes {
     // Set first: reading the type of `x := x.y` asks for the variables before it.
     this.variables.set(scope.id, variables);
     // What `if let` binds is not visible in `else`.
-    const to = (scope.childForFieldName("consequence") ?? scope).endIndex;
+    const to =
+      this.syntax === RUST
+        ? (scope.childForFieldName("consequence") ?? scope).endIndex
+        : scope.endIndex;
     // The variable of a `for` or a `match` arm is visible in the node itself.
     this.declare(scope, scope.startIndex, to, variables);
     // No recursion: an expression can be nested deeper than the stack allows.

@@ -1,7 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PackageCallResolver } from "./package-call-resolver.js";
 import { ScopeResolver } from "./scope-resolver.js";
 
 // TDD-SOURCE: #631 a call is confirmed only when the manifests and modules lead to one file
@@ -24,7 +25,7 @@ describe("calls through Go packages and Rust modules", () => {
     for (const [file, symbols] of Object.entries(files)) {
       if (typeof symbols === "string") continue;
       const imports = file.endsWith(".go")
-        ? [{ localName: "p", originalName: "*", modulePath: "x/p" }]
+        ? [{ localName: "", originalName: "*", modulePath: "x/p" }]
         : [];
       scope.registerFile(file, imports, [], symbols);
     }
@@ -104,6 +105,39 @@ describe("calls through Go packages and Rust modules", () => {
     );
   });
 
+  it("[happy] s2b 5 distinguishes external and local unaliased bindings", () => {
+    writeFileSync(join(root, "go.mod"), "module x\n");
+    mkdirSync(join(root, "p"));
+    writeFileSync(join(root, "p/a.go"), "package util\n");
+    const scope = new ScopeResolver(root);
+    scope.registerFile("p/a.go", [], [], []);
+    scope.registerFile(
+      "main.go",
+      ["fmt", "x/p"].map((modulePath) => ({
+        localName: "",
+        originalName: "*",
+        modulePath,
+      })),
+      [],
+      [],
+    );
+    expect([
+      scope.isExternalBinding("main.go", "fmt"),
+      scope.hasBinding("main.go", "util"),
+      scope.isExternalBinding("main.go", "util"),
+    ]).toEqual([true, true, false]);
+  });
+
+  it("[boundary] s2b 8 repeated lookups do not probe each file", () => {
+    const packages = new PackageCallResolver(root);
+    const symbols = new Set(["F"]);
+    const has = vi.spyOn(symbols, "has");
+    for (let i = 0; i < 50; i++) packages.register("p/" + i + ".go", symbols);
+    for (let i = 0; i < 20; i++)
+      expect(packages.resolveGo("p/a.go", [], "", "F")).toHaveLength(50);
+    expect(has.mock.calls.length).toBeLessThanOrEqual(50);
+  });
+
   it("[happy] a Go package is known by its own name, not by its folder (#711)", () => {
     const run = resolver({
       "go.mod": "module x\n",
@@ -114,6 +148,7 @@ describe("calls through Go packages and Rust modules", () => {
     writeFileSync(join(root, "p/a.go"), "// Package q\npackage q // import\n");
     expect(run("main.go", "q")).toBe("p/a.go");
     expect(run("main.go", "other")).toBeNull();
+    expect(run("main.go", "p")).toBeNull();
   });
 
   it("[invalid-input] a Go variable with the name of a package is not the package", () => {
@@ -174,6 +209,8 @@ describe("calls through Go packages and Rust modules", () => {
       "three/go.mod": "module y\n",
       "three/main.go": [],
     });
+    mkdirSync(join(root, "one/p"), { recursive: true });
+    writeFileSync(join(root, "one/p/a.go"), "package p\n");
     expect(run("one/main.go", "p")).toBe("one/p/a.go");
     expect(run("three/main.go", "p")).toBeNull();
   });

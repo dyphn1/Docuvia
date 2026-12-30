@@ -1,4 +1,5 @@
 import {
+  goPackageOf,
   isSameLanguage,
   LinkTypes,
   splitNodeKey,
@@ -193,6 +194,14 @@ async function callersAffectedBy(
       for (const alias of versions.flatMap(aliasesIn)) changed.add(alias);
     }
   }
+  // A package clause can change how callers see every sibling, even in a file with no functions.
+  if (await packageChanged(file, readVersions)) {
+    for (const sibling of goPackagesOf(store, [file])) {
+      for (const name of declarationsOf(store, sibling).keys()) {
+        changed.add(lastName(splitNodeKey(name).symbol));
+      }
+    }
+  }
   if (changed.size === 0) return [];
   const sites = store.callSites.getByTargetFunctions(projectId, [...changed]);
   const importers = [...moved, ...missingImports(file)].flatMap((nodeKey) => [
@@ -305,4 +314,14 @@ function namesBehind(store: IGraphStore, nodeKey: string): string[] {
 
 function lastName(symbol: string): string {
   return symbol.slice(symbol.lastIndexOf(".") + 1);
+}
+
+async function packageChanged(
+  file: string,
+  readVersions: RelinkOptions["readVersions"],
+): Promise<boolean> {
+  if (!file.endsWith(GO_EXTENSION)) return false;
+  const versions = await readVersions(file);
+  const [before, after] = versions.map((text) => goPackageOf(text ?? ""));
+  return before !== after;
 }

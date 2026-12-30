@@ -111,11 +111,6 @@ function isDiskFailure(err: unknown): boolean {
   return DISK_FAILURES.has((err as NodeJS.ErrnoException)?.code ?? "");
 }
 
-/** macOS and Windows take `Name.md` and `name.md` for one file. */
-function sameFileKey(file: string): string {
-  return process.platform === "linux" ? file : file.toLowerCase();
-}
-
 /**
  * Renders the current knowledge-graph state (already persisted to `IGraphStore`) into the
  * git-diffable directory shape `snapshot` packs onto the hidden knowledge branch — `graph/
@@ -238,13 +233,21 @@ export class SnapshotRendererService implements ISnapshotRenderer {
       edges: edges.length,
     });
 
+    const l2GitPaths = computeL2GitPathsByNodeId(l2Rows, linkRows);
+    const paths = new Map(
+      Array.from(l2GitPaths, ([id, gitPath]) => [
+        nodeKeyById.get(id)!,
+        gitPath,
+      ]),
+    );
     const { markdownFilesWritten, errors } = await this.writeMarkdownFiles(
       knowledgeDir,
       nodes,
+      paths,
     );
 
     if (l3Rows && l3Rows.length > 0) {
-      await this.writeL3Cards(outDir, l3Rows, l2Rows, linkRows);
+      await this.writeL3Cards(outDir, l3Rows, l2GitPaths);
     }
 
     return {
@@ -258,6 +261,7 @@ export class SnapshotRendererService implements ISnapshotRenderer {
   private async writeMarkdownFiles(
     knowledgeDir: string,
     nodes: readonly RenderNode[],
+    paths: Map<string, string>,
   ): Promise<{ markdownFilesWritten: number; errors: string[] }> {
     // Per-node failures (e.g. a malformed/AST-derived `filePath`/`name` that still resolves
     // outside `knowledgeDir` after sanitization) are collected here rather than failing the whole
@@ -284,15 +288,20 @@ export class SnapshotRendererService implements ISnapshotRenderer {
     const nodeByFile = new Map<string, RenderNode>();
     for (const node of nodes) {
       await attempt(node, () => {
-        const mdPath = markdownPathFor(knowledgeDir, node);
-        if (mdPath) nodeByFile.set(sameFileKey(mdPath), node);
+        const gitPath = paths.get(node.id);
+        if (!gitPath) return;
+        const mdPath = resolveWithinKnowledgeDir(
+          knowledgeDir,
+          gitPath.slice(GitConstants.KNOWLEDGE_DIR_NAME.length + 1),
+        );
+        if (mdPath) nodeByFile.set(mdPath, node);
       });
     }
-    const waiting = nodeByFile.values();
+    const waiting = nodeByFile.entries();
     const writeWaiting = async () => {
-      for (const node of waiting) {
+      for (const [mdPath, node] of waiting) {
         await attempt(node, async () => {
-          await this.writeMarkdown(markdownPathFor(knowledgeDir, node)!, node);
+          await this.writeMarkdown(mdPath, node);
           markdownFilesWritten++;
         });
       }
@@ -422,10 +431,8 @@ export class SnapshotRendererService implements ISnapshotRenderer {
   private async writeL3Cards(
     outDir: string,
     l3Rows: NonNullable<SnapshotRenderInput["l3Rows"]>,
-    l2Rows: SnapshotRenderInput["l2Rows"],
-    linkRows: SnapshotRenderInput["linkRows"],
+    l2GitPaths: Map<number, string>,
   ): Promise<void> {
-    const l2GitPaths = computeL2GitPathsByNodeId(l2Rows, linkRows);
     const l3Dir = path.join(
       outDir,
       GitConstants.KNOWLEDGE_DIR_NAME,
@@ -465,97 +472,6 @@ export class SnapshotRendererService implements ISnapshotRenderer {
   }
 }
 
-// Characters illegal (or reserved) in filenames on common filesystems, plus ASCII control chars.
-const ILLEGAL_FILENAME_CHARS = /[<>:"/\\|?*\x00-\x1f\s]/g;
-
-/** Path segments meaning "current directory" / "parent directory" — rejected outright by
- *  `sanitizeRelativePath` rather than sanitized, since they carry traversal semantics no
- *  character-replacement can neutralize. */
-const CURRENT_DIR_SEGMENT = ".";
-const PARENT_DIR_SEGMENT = "..";
-
-/** Extension applied to every rendered knowledge-branch markdown file (`{name}.md`). */
-const MARKDOWN_FILE_EXTENSION = ".md";
-
-/** Windows/DOS reserved device names, matched case-insensitively against a segment's name *before*
- *  its first `.` — git's own cross-platform path protection (`core.protectNTFS`) rejects any tree
- *  path built from one of these outright, regardless of the host OS actually running git (it's a
- *  portability guard, not a Windows-only check). Confirmed live: a Go symbol literally named `Aux`
- *  (moby's real `pkg/progress.Aux` / Docker's `JSONMessage.Aux` field) rendered to
- *  `knowledge/.../Aux.md` and `git fast-import` aborted the entire ~136K-node commit with
- *  `fatal: invalid path` (go-cli-benchmark.md §1.1) — the knowledge-branch pack-step crash
- *  ultimately traced back to this, not to the pipe write itself (see `runFastImport`'s own doc
- *  comment on the missing `child.stdin` error handler that turned this into an unhandled crash
- *  instead of a clean failure). */
-const WINDOWS_RESERVED_DEVICE_NAMES = new Set([
-  "con",
-  "prn",
-  "aux",
-  "nul",
-  "com0",
-  "com1",
-  "com2",
-  "com3",
-  "com4",
-  "com5",
-  "com6",
-  "com7",
-  "com8",
-  "com9",
-  "lpt0",
-  "lpt1",
-  "lpt2",
-  "lpt3",
-  "lpt4",
-  "lpt5",
-  "lpt6",
-  "lpt7",
-  "lpt8",
-  "lpt9",
-]);
-
-/** Appended after a reserved-device-name segment (before any extension) so the mangled form can
- *  never collide back onto a real reserved name. */
-const RESERVED_NAME_MANGLE_SUFFIX = "_" as const;
-
-/**
- * Sanitizes a single path segment (a directory or file name, never a full path) for safe use on
- * disk: illegal/control characters are replaced with `_`, then a Windows-reserved device name
- * (`aux`, `com1`, ...) is mangled so the tree still round-trips through `git fast-import` on every
- * platform. Does not handle `..`/`.` traversal — callers filter those out at the segment-splitting
- * stage in `sanitizeRelativePath`.
- */
-function sanitizeSegment(segment: string): string {
-  let replaced = segment.replace(ILLEGAL_FILENAME_CHARS, "_");
-  if (replaced.length > 100) replaced = replaced.slice(0, 100);
-  const dotIndex = replaced.indexOf(".");
-  const namePart = dotIndex === -1 ? replaced : replaced.slice(0, dotIndex);
-  if (!WINDOWS_RESERVED_DEVICE_NAMES.has(namePart.toLowerCase()))
-    return replaced;
-  return dotIndex === -1
-    ? `${namePart}${RESERVED_NAME_MANGLE_SUFFIX}`
-    : `${namePart}${RESERVED_NAME_MANGLE_SUFFIX}${replaced.slice(dotIndex)}`;
-}
-
-/**
- * Sanitizes a `/`- or `\`-separated relative path (e.g. a DB-sourced `filePath`, which may be
- * malformed or AST-derived with unusual characters) for safe use under `knowledgeDir`: rejects
- * `..`/`.` traversal segments and empty segments, and replaces filesystem-illegal characters
- * within each remaining segment.
- */
-function sanitizeRelativePath(relPath: string): string {
-  return relPath
-    .split(/[\\/]+/)
-    .filter(
-      (segment) =>
-        segment.length > 0 &&
-        segment !== CURRENT_DIR_SEGMENT &&
-        segment !== PARENT_DIR_SEGMENT,
-    )
-    .map(sanitizeSegment)
-    .join(path.sep);
-}
-
 /**
  * Joins `relPath` onto `knowledgeDir` and asserts the resolved path is still contained within
  * `knowledgeDir` — defense-in-depth against path traversal beyond `sanitizeRelativePath`'s segment
@@ -578,31 +494,6 @@ function resolveWithinKnowledgeDir(
     );
   }
   return resolved;
-}
-
-function markdownPathFor(
-  knowledgeDir: string,
-  node: RenderNode,
-): string | undefined {
-  if (node.kind === TopologyNodeKinds.FILE) {
-    if (!node.filePath) return undefined;
-    return resolveWithinKnowledgeDir(
-      knowledgeDir,
-      `${sanitizeRelativePath(node.filePath)}${MARKDOWN_FILE_EXTENSION}`,
-    );
-  }
-
-  if (!node.filePath) return undefined;
-  const parsedPath = path.parse(sanitizeRelativePath(node.filePath));
-  const safeName = sanitizeSegment(node.name);
-  return resolveWithinKnowledgeDir(
-    knowledgeDir,
-    path.join(
-      parsedPath.dir,
-      parsedPath.name,
-      `${safeName}${MARKDOWN_FILE_EXTENSION}`,
-    ),
-  );
 }
 
 function parsePathPattern(raw: string | null): string | undefined {

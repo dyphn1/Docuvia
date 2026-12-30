@@ -32,17 +32,37 @@ function mentions(flag: string): (line: string) => boolean {
   return (line) => whole.test(line);
 }
 
+// A diagnostic can retain the name after the parser loses its value-taking form.
+function flagForms(sources: FileSides[], side: "base" | "head") {
+  const forms = new Set<string>();
+  for (const source of sources) {
+    for (const [literal, flag] of (source[side] ?? "").matchAll(FLAG_LITERAL))
+      forms.add(literal.slice(literal.indexOf(flag), -1));
+  }
+  return forms;
+}
+
 function removedFlags(
   sources: FileSides[],
   documents: FileSides[],
   unverified: string[],
 ): NamedDecision[] {
   const kept = new Set(sources.flatMap(({ head }) => flagsIn(head)));
-  const removed = new Set(
-    sources
-      .flatMap(({ base }) => flagsIn(base))
-      .filter((flag) => !kept.has(flag)),
-  );
+  const before = flagForms(sources, "base");
+  const after = flagForms(sources, "head");
+  const changed = new Set<string>();
+  for (const form of before) {
+    if (!after.has(form)) changed.add(form.split(/[= ]/)[0]);
+  }
+  const removed = new Set([...changed].filter((flag) => !kept.has(flag)));
+  for (const flag of changed) {
+    if (
+      kept.has(flag) &&
+      documents.some(({ base }) => base?.split("\n").some(mentions(flag)))
+    ) {
+      unverified.push(Messages.retainedFlag(flag));
+    }
+  }
   return [...removed].sort().flatMap((flag) => {
     const isMention = mentions(flag);
     // A flag nobody documented may just be an argument passed to another program.

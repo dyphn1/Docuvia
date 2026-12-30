@@ -188,10 +188,12 @@ async function handleQuery(ctx: CommandContext): Promise<void> {
     { prompt: true },
   );
   const limit = ctx.parser.getNumber(CLI_FLAGS.LIMIT, 1);
+  const path = ctx.parser.getFlagValue(CLI_FLAGS.QUERY_PATH);
   await queryCommand(
     target,
     {
       format,
+      path: ctx.parser.hasFlag(CLI_FLAGS.QUERY_PATH) ? (path ?? "") : undefined,
       limit,
       explainResolution: ctx.parser.hasFlag(CLI_FLAGS.EXPLAIN_RESOLUTION),
     },

@@ -25,6 +25,7 @@ export const MemoryKeys = {
   TIER_B_FULL_RESYNC: "tierBFullResync",
   /** `--fallback-ast`: going on without a language server is what the user asked for. */
   TIER_B_FALLBACK_AST: "tierBFallbackAst",
+  QUERY_PATH: "queryPath",
   LIMIT: "limit",
   EXPLAIN_RESOLUTION: "explainResolution",
   /** Issue #523: `impact`/`status` leave uncommitted changes out of the answer. */

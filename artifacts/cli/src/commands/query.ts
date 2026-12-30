@@ -2,6 +2,7 @@ import { versionedJson } from "../logging/version-warnings.js";
 import { formatCallResolution } from "../utils/format-call-resolution.js";
 import process from "process";
 import crypto from "node:crypto";
+import path from "node:path";
 import {
   docuviaMemory,
   type LocalQueryResult,
@@ -258,14 +259,21 @@ async function runQuery(
   cwd: string,
   queryTarget: string,
   limit: number | undefined,
-  explainResolution: boolean,
+  options: { explainResolution?: boolean; path?: string },
   spinner: ReturnType<typeof ui.spinner> | undefined,
 ): Promise<LocalQueryResult | undefined> {
   docuviaMemory.createScope(scopeId);
   docuviaMemory.set(scopeId, MemoryKeys.WORKSPACE_ROOT, cwd);
   docuviaMemory.set(scopeId, MemoryKeys.TARGET, queryTarget);
   if (limit !== undefined) docuviaMemory.set(scopeId, MemoryKeys.LIMIT, limit);
-  if (explainResolution) {
+  if (options.path !== undefined) {
+    // As the graph names files. Empty is the whole project.
+    const folder = path
+      .relative(cwd, path.resolve(cwd, options.path.replaceAll("\\", "/")))
+      .replaceAll("\\", "/");
+    if (folder) docuviaMemory.set(scopeId, MemoryKeys.QUERY_PATH, folder);
+  }
+  if (options.explainResolution) {
     docuviaMemory.set(scopeId, MemoryKeys.EXPLAIN_RESOLUTION, true);
   }
 
@@ -298,6 +306,7 @@ export async function queryCommand(
   options: {
     format?: CliOutputFormat;
     limit?: number;
+    path?: string;
     explainResolution?: boolean;
   } = {},
   cwd: string = process.cwd(),
@@ -319,7 +328,7 @@ export async function queryCommand(
     cwd,
     queryTarget,
     limit,
-    options.explainResolution ?? false,
+    options,
     spinner,
   );
   if (!result) return;

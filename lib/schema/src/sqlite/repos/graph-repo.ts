@@ -579,14 +579,22 @@ export class GraphNodesRepo implements IGraphNodesRepo {
    */
   findNodeByName(
     target: string,
+    path?: string,
   ): { id: number; name: string; type: string; filePath?: string } | undefined {
     try {
+      const file = `CASE WHEN json_valid(${SchemaColumns.PATH_PATTERNS}) THEN json_extract(${SchemaColumns.PATH_PATTERNS}, '$[0]') END`;
+      const scope =
+        path === undefined
+          ? ""
+          : `AND (${file} = ? OR instr(${file}, ? || '/') = 1)`;
       const exact = this.db
         .prepare(
-          `SELECT id, name, type, ${SchemaColumns.PATH_PATTERNS} FROM ${SchemaTables.L2_NODES} WHERE name = ? ORDER BY (${SchemaColumns.PATH_PATTERNS} LIKE '%test%' OR ${SchemaColumns.PATH_PATTERNS} LIKE '%spec%') ASC, (SELECT COUNT(*) FROM ${SchemaTables.NODE_LINKS} WHERE ${SchemaColumns.SOURCE_NODE_ID} = ${SchemaTables.L2_NODES}.id OR ${SchemaColumns.TARGET_NODE_ID} = ${SchemaTables.L2_NODES}.id) DESC LIMIT 1`,
+          `SELECT id, name, type, ${SchemaColumns.PATH_PATTERNS} FROM ${SchemaTables.L2_NODES} WHERE name = ? ${scope} ORDER BY (${SchemaColumns.PATH_PATTERNS} LIKE '%test%' OR ${SchemaColumns.PATH_PATTERNS} LIKE '%spec%') ASC, (SELECT COUNT(*) FROM ${SchemaTables.NODE_LINKS} WHERE ${SchemaColumns.SOURCE_NODE_ID} = ${SchemaTables.L2_NODES}.id OR ${SchemaColumns.TARGET_NODE_ID} = ${SchemaTables.L2_NODES}.id) DESC LIMIT 1`,
         )
-        .get(target) as FindNodeByNameRow | undefined;
+        .get(...(path === undefined ? [target] : [target, path, path])) as
+        FindNodeByNameRow | undefined;
       if (exact) return mapFindNodeByNameRow(exact);
+      if (path !== undefined) return undefined;
 
       const escaped = target.replace(/[\\%_]/g, (m) => `\\${m}`);
       const like = this.db

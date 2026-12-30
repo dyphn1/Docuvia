@@ -203,7 +203,14 @@ echo "done" >> "$DOCUVIA_TEST_CALLS"
       ).toHaveLength(2);
       for (const name of hooks)
         expect(first.stdout + first.stderr).toContain(".husky/" + name);
-      await sandbox.runGit(["add", ...hooks.map((name) => ".husky/" + name)]);
+      expect(first.stdout + first.stderr).toContain(".husky/* text eol=lf");
+      // Without it, Git on Windows checks the hooks out with line endings that `sh` cannot run.
+      fs.writeFileSync(at(".gitattributes"), ".husky/* text eol=lf\n");
+      await sandbox.runGit([
+        "add",
+        ".gitattributes",
+        ...hooks.map((name) => ".husky/" + name),
+      ]);
       await sandbox.runGit([
         "-c",
         "core.hooksPath=.git/empty",
@@ -229,8 +236,9 @@ echo "done" >> "$DOCUVIA_TEST_CALLS"
       // husky 9 starts these files with `sh`, so they need not be executable.
       for (const name of hooks)
         fs.chmodSync(path.join(other, ".husky", name), 0o644);
-      expect(await doctor(other)).toMatch(/git_hook[^\n]*PASS/);
+      // This also installs docuvia in the worktree; a machine need not have one of its own.
       await checkWorktree(other);
+      expect(await doctor(other)).toMatch(/git_hook[^\n]*PASS/);
       const clone = at(".git/clone");
       await sandbox.runGit(["clone", ".", clone]);
       installHusky(clone);

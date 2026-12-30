@@ -11,4 +11,4 @@ There are two clear paths:
 
 Each successful clear stores a durable audit snapshot of the quarantine, clear time, previous and new hashes, and evidence hash or operator/reason, then removes the active quarantine in the same transaction. Repeating a clear after it succeeds is idempotent. A later contradiction creates a new active quarantine, so the usual canary and Tier B verification path still applies after recertification. Time passing or a lack of new contradictions never clears state.
 
-The CLI entry point and examples are documented in [`docuvia call-resolution`](../user-guide/cli/call-resolution.md). The Q1 candidate certification artifact is not loaded by this runtime path.
+The CLI entry point, `docuvia call-resolution`, was removed on 2026-12-27. The Q1 candidate certification artifact is not loaded by this runtime path.

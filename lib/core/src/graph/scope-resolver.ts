@@ -228,6 +228,7 @@ export class ScopeResolver {
     type?: string,
     scoped = false,
   ) {
+    sourceFile = sourceFile.replace(/\\/g, "/");
     const imports = this.importsByFile.get(sourceFile) ?? [];
     if (type === undefined)
       return this.packageCalls.resolveGo(

@@ -50,4 +50,4 @@ Use `sync-knowledge` to share decisions through Git. The `publish` command is go
 
 Record decisions with `analyze <file> --agent-authored`. Docuvia ignores the old extraction queue and budget. Remove `--tier-c-all` from analyze scripts and `--skip-llm` from doctor scripts. Both flags still work with a warning and have no effect. Remove the old `AI_DOCUVIA_*` and `DOCUVIA_TIER_C_*` settings, `DOCUVIA_CALLS_CALLER_POLICY`, `DOCUVIA_API_URL` and `MCP_PAT` from your Docuvia configuration.
 
-Run `docuvia init` again: it adds the `post-merge` hook and updates the hook of the agent. `doctor` fails until then, and names variables that are still set but no longer used.
+Run `docuvia init` again: it adds the `post-merge` hook and updates the hook of the agent. `doctor` fails until then, and names variables that are still set but no longer used (not `MCP_PAT`, which other tools use too).

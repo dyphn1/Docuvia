@@ -194,6 +194,7 @@ export class PackageCallResolver {
     const name = sourceFile
       ? this.goNameOfFile(sourceFile)
       : this.goPackageName(directory);
+    // For a file that could not be read the name is unknown, not different.
     if (!sourceFile && !name) return [];
     const pkg = this.goPackages(directory).packages.get(name);
     if (!pkg) return [];
@@ -589,7 +590,7 @@ function readGoModule(
 function goVariableNames(text: string): ReadonlySet<string> {
   const names = new Set<string>();
   const code = text.replace(/\/\/.*/g, "");
-  for (const [, list] of code.matchAll(/([\w, \t]+):=/g)) {
+  for (const [, list] of code.matchAll(/(?<![\w, \t])([\w, \t]+):=/g)) {
     for (const name of list.match(/\w+/g) ?? []) names.add(name);
   }
   for (const [, name] of code.matchAll(/\bvar[ \t]+(\w+)/g)) names.add(name);
@@ -616,7 +617,10 @@ function readCargoPackage(
 
   const rootIn = (section: string) => {
     const file = valueIn(section, "path");
-    return file?.endsWith(RUST_EXTENSION) ? join(directory, file) : undefined;
+    return file?.endsWith(RUST_EXTENSION)
+      ? // Windows projects can write `src\\lib.rs`.
+        join(directory, file.replace(/\\+/g, "/"))
+      : undefined;
   };
   return {
     directory,

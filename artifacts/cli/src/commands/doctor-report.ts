@@ -22,10 +22,7 @@ const CATEGORY_RULES: CategoryRule[] = [
       k === "db_runner" ||
       k === "db_found" ||
       k === "graph_empty" ||
-      // Issue #135: L2 semantic coverage is a graph-content property, rendered with the rest of
-      // the database/knowledge-graph diagnostics.
-      k === "l2_semantic_coverage" ||
-      // Issue #221: call-graph resolution health is likewise a graph-content property.
+      // Issue #221: call-graph resolution health is a property of the graph content.
       k === "call_graph_resolution" ||
       // Issue #221 P3: the canary self-test probes graph-content read paths (lookup + FTS).
       k === "canary_self_test",

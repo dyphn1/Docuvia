@@ -2,6 +2,33 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+# [2.0.0](https://github.com/dyphn1/Docuvia/compare/v1.44.1...v2.0.0) (2026-12-30)
+
+### Bug Fixes
+
+- findings of the field test of 1.44.1 ([f528c00](https://github.com/dyphn1/Docuvia/commit/f528c004bfa2f38316096d9708f2bc5f2375cccc))
+- findings of the second review ([f9d04a5](https://github.com/dyphn1/Docuvia/commit/f9d04a527985a18895e80b6617ccc864d700e26f))
+- **graph:** an update proves affected TypeScript calls like a new init ([#702](https://github.com/dyphn1/Docuvia/issues/702), [#705](https://github.com/dyphn1/Docuvia/issues/705)) ([38151b0](https://github.com/dyphn1/Docuvia/commit/38151b0d2d53bac340854b0363502364c62287a6))
+- **graph:** Go packages by their own name, all platforms, and Rust trait methods ([4048f5a](https://github.com/dyphn1/Docuvia/commit/4048f5abc48a7176ff00f9c047efa0de195dde89)), closes [#711](https://github.com/dyphn1/Docuvia/issues/711) [#720](https://github.com/dyphn1/Docuvia/issues/720)
+- **graph:** Go packages of a folder and self calls in Rust, after the review ([4b0acfe](https://github.com/dyphn1/Docuvia/commit/4b0acfe6f16b87b76c6e0abc3f13be32218a7875))
+- **graph:** prove calls after an update only with names of the present graph ([d84c37f](https://github.com/dyphn1/Docuvia/commit/d84c37f552e997ab3ef0cc521a3e11fc3e80f5ad))
+- **graph:** Rust aliases keep the crate of their type, and other corrections after the review ([705f26d](https://github.com/dyphn1/Docuvia/commit/705f26d6d08ba8a1ad691285c95c556f8c9126f8))
+
+### Features
+
+- **review:** one rule for the ways a flag can be used ([0294d2f](https://github.com/dyphn1/Docuvia/commit/0294d2ff2652979ca5a655c8a0af07bfdccbc132))
+- **review:** workflow permissions, flags that lost a form, and distinct snapshot names ([#610](https://github.com/dyphn1/Docuvia/issues/610), [#607](https://github.com/dyphn1/Docuvia/issues/607), [#748](https://github.com/dyphn1/Docuvia/issues/748)) ([6fc08c2](https://github.com/dyphn1/Docuvia/commit/6fc08c270d57852e6e54b1de43e5a3c98fc89e23))
+
+### BREAKING CHANGES
+
+- **review:** `docuvia publish`, `docuvia call-resolution` and every step that asked an LLM are
+  gone. Share decisions with `docuvia sync-knowledge` and record them with
+  `docuvia analyze <file> --agent-authored`. Run `docuvia init` again, and once
+  `docuvia analyze --force` for an existing graph.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RPz4xRP2NPkXK5CMJphe4J
+
 ## [1.44.1](https://github.com/dyphn1/Docuvia/compare/v1.44.0...v1.44.1) (2026-12-30)
 
 ### Bug Fixes

@@ -506,6 +506,7 @@ export const docuviaApi = {
     logger: ILogger,
   ): Promise<{
     postCommitRemoved: boolean;
+    postMergeRemoved: boolean;
     prePushRemoved: boolean;
     knowledgeBranchDeleted: boolean;
     failed: string[];

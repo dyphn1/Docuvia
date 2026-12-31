@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process";
+import { channel } from "node:diagnostics_channel";
+import { TOKENS, type DiscoveryResult } from "@workspace/contracts";
 import os from "node:os";
 import process from "node:process";
 import v8 from "node:v8";
@@ -22,6 +24,22 @@ const LIMITS = [
 ];
 /** 128 + SIGABRT, and what Node reports on Windows as well. */
 const ABORT_EXIT_CODE = 134;
+const RESTART_EXIT_CODE = 75;
+const FIRST_PASS = "1";
+const WIDE_PASS = "2";
+// The measured VS Code run reached the 1 GiB limit during parsing.
+const LARGE_FILE_COUNT = 5000;
+const LARGE_SOURCE_LENGTH = 64 * 1024 * 1024;
+
+function requestWiderHeap(event: unknown) {
+  const request = event as Pick<DiscoveryResult, "filesToParse" | "restart">;
+  if (
+    request.filesToParse.length >= LARGE_FILE_COUNT &&
+    request.filesToParse.reduce((sum, file) => sum + file.code.length, 0) >=
+      LARGE_SOURCE_LENGTH
+  )
+    request.restart = () => process.exit(RESTART_EXIT_CODE);
+}
 
 interface Outcome {
   code: number;
@@ -44,7 +62,10 @@ function runOnce(
       [...process.execArgv, ...limits, ...command],
       {
         stdio: "inherit",
-        env: { ...process.env, [LIMITED_ENV_VAR]: "1" },
+        env: {
+          ...process.env,
+          [LIMITED_ENV_VAR]: limits === LIMITS[0] ? FIRST_PASS : WIDE_PASS,
+        },
         windowsHide: true,
       },
     );
@@ -74,6 +95,15 @@ function runOnce(
   });
 }
 
+function listenForDiscovery() {
+  if (
+    process.env[LIMITED_ENV_VAR] === FIRST_PASS &&
+    process.execArgv.includes(LIMITS[0][1])
+  ) {
+    channel(TOKENS.FileDiscovery).subscribe(requestWiderHeap);
+  }
+}
+
 function mustLeaveAlone(): boolean {
   return [...process.execArgv, process.env.NODE_OPTIONS ?? ""].some((option) =>
     LEAVE_ALONE.test(option),
@@ -90,6 +120,7 @@ function mustLeaveAlone(): boolean {
 export async function runWithMemoryLimits(
   command: string[] = process.argv.slice(1),
 ): Promise<boolean> {
+  listenForDiscovery();
   if (process.env[LIMITED_ENV_VAR] || mustLeaveAlone()) return false;
 
   for (const limits of LIMITS) {
@@ -97,7 +128,9 @@ export async function runWithMemoryLimits(
     if (!outcome) return false;
     process.exitCode = outcome.code;
     const isLast = limits === LIMITS[LIMITS.length - 1];
-    if (outcome.stopped || outcome.code !== ABORT_EXIT_CODE || isLast) break;
+    if (outcome.stopped || isLast) break;
+    if (outcome.code === RESTART_EXIT_CODE) continue;
+    if (outcome.code !== ABORT_EXIT_CODE) break;
     ui.warn(UI_MESSAGES.MEMORY_LIMIT_REACHED);
   }
   return true;

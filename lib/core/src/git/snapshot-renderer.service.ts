@@ -7,11 +7,9 @@ import {
   type SnapshotRenderResult,
   type SnapshotCallSiteRow,
   type SnapshotCallResolutionRow,
-  type TopologyNodeKind,
   KNOWLEDGE_SNAPSHOT_FORMAT_VERSION,
   SNAPSHOT_CALL_SITES_JSONL_FILE_NAME,
   SNAPSHOT_CALL_RESOLUTIONS_JSONL_FILE_NAME,
-  LinkTypes,
   UTF8_ENCODING,
   DocuviaError,
   ErrorCodes,
@@ -20,7 +18,8 @@ import {
 import { GitConstants } from "@workspace/contracts";
 import { GitMessages } from "./git-constants.js";
 import {
-  computeL2GitPathsByNodeId,
+  classifyNodes,
+  distinctPaths,
   lastKnownPath,
   renderL3Card,
 } from "./l3-card-renderer.js";
@@ -32,12 +31,10 @@ import { toL2NodeId } from "../constants/node-ids.js";
 // small files.
 const MARKDOWN_WRITE_CONCURRENCY = os.cpus().length * 4;
 
-interface RenderNode {
-  id: string;
-  kind: TopologyNodeKind;
-  name: string;
-  type: string;
-  filePath?: string;
+type RenderNode = ReturnType<typeof classifyNodes>[number];
+
+function nodeKind(node: RenderNode) {
+  return node.isSymbol ? TopologyNodeKinds.SYMBOL : TopologyNodeKinds.FILE;
 }
 
 function compareText(left: string, right: string): number {
@@ -143,24 +140,9 @@ export class SnapshotRendererService implements ISnapshotRenderer {
     await fs.mkdir(graphDir, { recursive: true });
     await fs.mkdir(knowledgeDir, { recursive: true });
 
-    const filePathById = new Map<number, string | undefined>();
-    for (const row of l2Rows)
-      filePathById.set(row.id, parsePathPattern(row.path_patterns));
-
-    // A node is a "symbol" iff some `contains` link targets it; its containing file's id comes
-    // from that same link's source.
-    const containingFileIdByNodeId = new Map<number, number>();
-    for (const link of linkRows) {
-      if (link.link_type === LinkTypes.CONTAINS) {
-        containingFileIdByNodeId.set(link.target_node_id, link.source_node_id);
-      }
-    }
-
-    // node_key (STOR-005) is the deterministic, cross-machine export identity; rowid ("l2:<id>")
-    // is only a fallback for rows persisted before the node_key column existed.
+    const nodes = classifyNodes(l2Rows, linkRows);
     const nodeKeyById = new Map<number, string>();
-    for (const row of l2Rows)
-      nodeKeyById.set(row.id, row.node_key ?? toL2NodeId(row.id));
+    for (const node of nodes) nodeKeyById.set(node.id, node.key);
 
     // Sorted by the exported node_key/id, not left in `l2Rows`' raw SQL row order: that order
     // tracks insertion (rowid) order, which in turn tracks AST-parse/worker-pool completion
@@ -169,24 +151,7 @@ export class SnapshotRendererService implements ISnapshotRenderer {
     // order previously produced byte-different `nodes.jsonl`/`edges.jsonl` -- and therefore a
     // different knowledge-branch tree hash -- for identical logical content. Sorting here makes
     // the rendered snapshot a pure function of graph *content*, independent of persistence order.
-    const nodes: RenderNode[] = l2Rows
-      .map((row) => {
-        const containingFileId = containingFileIdByNodeId.get(row.id);
-        return {
-          id: nodeKeyById.get(row.id)!,
-          kind:
-            containingFileId !== undefined
-              ? TopologyNodeKinds.SYMBOL
-              : TopologyNodeKinds.FILE,
-          name: row.name,
-          type: row.type,
-          filePath:
-            containingFileId !== undefined
-              ? filePathById.get(containingFileId)
-              : filePathById.get(row.id),
-        };
-      })
-      .sort((a, b) => a.id.localeCompare(b.id));
+    nodes.sort((a, b) => a.key.localeCompare(b.key));
 
     const edges = linkRows
       .map((link) => ({
@@ -210,8 +175,8 @@ export class SnapshotRendererService implements ISnapshotRenderer {
         path.join(graphDir, GitConstants.NODES_JSONL_NAME),
         nodes,
         (node) => ({
-          id: node.id,
-          type: node.kind,
+          id: node.key,
+          type: nodeKind(node),
           name: node.name,
           filePath: node.filePath,
         }),
@@ -233,17 +198,11 @@ export class SnapshotRendererService implements ISnapshotRenderer {
       edges: edges.length,
     });
 
-    const l2GitPaths = computeL2GitPathsByNodeId(l2Rows, linkRows);
-    const paths = new Map(
-      Array.from(l2GitPaths, ([id, gitPath]) => [
-        nodeKeyById.get(id)!,
-        gitPath,
-      ]),
-    );
+    const l2GitPaths = distinctPaths(nodes);
     const { markdownFilesWritten, errors } = await this.writeMarkdownFiles(
       knowledgeDir,
       nodes,
-      paths,
+      l2GitPaths,
     );
 
     if (l3Rows && l3Rows.length > 0) {
@@ -261,7 +220,7 @@ export class SnapshotRendererService implements ISnapshotRenderer {
   private async writeMarkdownFiles(
     knowledgeDir: string,
     nodes: readonly RenderNode[],
-    paths: Map<string, string>,
+    paths: Map<number, string>,
   ): Promise<{ markdownFilesWritten: number; errors: string[] }> {
     // Per-node failures (e.g. a malformed/AST-derived `filePath`/`name` that still resolves
     // outside `knowledgeDir` after sanitization) are collected here rather than failing the whole
@@ -275,7 +234,7 @@ export class SnapshotRendererService implements ISnapshotRenderer {
         if (isDiskFailure(err)) throw err;
         errors.push(
           GitMessages.failedToWriteMarkdown(
-            node.id,
+            node.key,
             node.name,
             err instanceof Error ? err.message : String(err),
           ),
@@ -457,14 +416,14 @@ export class SnapshotRendererService implements ISnapshotRenderer {
     await fs.mkdir(path.dirname(mdPath), { recursive: true });
 
     const frontmatter = GitMessages.markdownFrontmatter(
-      node.id,
-      node.kind,
+      node.key,
+      nodeKind(node),
       node.name,
       node.filePath,
     );
 
     const body =
-      node.kind === TopologyNodeKinds.FILE
+      nodeKind(node) === TopologyNodeKinds.FILE
         ? GitMessages.markdownFileBody(node.name, node.filePath)
         : GitMessages.markdownSymbolBody(node.name, node.filePath);
 
@@ -494,15 +453,4 @@ function resolveWithinKnowledgeDir(
     );
   }
   return resolved;
-}
-
-function parsePathPattern(raw: string | null): string | undefined {
-  if (typeof raw !== "string" || raw.length === 0) return undefined;
-  try {
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) return String(parsed[0]);
-  } catch (e) {
-    void e;
-  }
-  return raw;
 }

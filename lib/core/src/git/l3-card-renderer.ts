@@ -152,7 +152,7 @@ function foldersByOneName(paths: string[]): (path: string) => string {
   };
 }
 
-function distinctPaths<T>(
+export function distinctPaths<T>(
   nodes: Iterable<{
     id: T;
     key: string;
@@ -193,16 +193,8 @@ function distinctPaths<T>(
   return paths;
 }
 
-/**
- * `l3_nodes.l2_node_id` (a local rowid) -> that L2 node's git-relative markdown path — the
- * `l2_path` value `snapshot`'s L3 card renderer stamps onto each card (L3DIST-004). Reuses the
- * exact node-classification algorithm `SnapshotRendererService.render()` already applies to
- * `l2Rows`/`linkRows` (file vs. symbol, containing-file resolution), restated here in posix form.
- */
-export function computeL2GitPathsByNodeId(
-  l2Rows: L2NodeRow[],
-  linkRows: NodeLinkRow[],
-): Map<number, string> {
+/** Resolve ownership once for the JSON rows, markdown paths and decision cards. */
+export function classifyNodes(l2Rows: L2NodeRow[], linkRows: NodeLinkRow[]) {
   const filePathById = new Map<number, string | undefined>();
   for (const row of l2Rows)
     filePathById.set(row.id, parsePathPattern(row.path_patterns));
@@ -214,18 +206,24 @@ export function computeL2GitPathsByNodeId(
     }
   }
 
-  return distinctPaths(
-    l2Rows.map((row) => {
-      const parent = containingFileIdByNodeId.get(row.id);
-      return {
-        id: row.id,
-        key: row.node_key ?? toL2NodeId(row.id),
-        name: row.name,
-        filePath: filePathById.get(parent ?? row.id),
-        isSymbol: parent !== undefined,
-      };
-    }),
-  );
+  return l2Rows.map((row) => {
+    const parent = containingFileIdByNodeId.get(row.id);
+    return {
+      id: row.id,
+      key: row.node_key ?? toL2NodeId(row.id),
+      name: row.name,
+      filePath: filePathById.get(parent ?? row.id),
+      isSymbol: parent !== undefined,
+    };
+  });
+}
+
+/** Local node id to the markdown path stamped on its L3 cards. */
+export function computeL2GitPathsByNodeId(
+  l2Rows: L2NodeRow[],
+  linkRows: NodeLinkRow[],
+): Map<number, string> {
+  return distinctPaths(classifyNodes(l2Rows, linkRows));
 }
 
 /** The same path for one node, from its key alone. */

@@ -28,6 +28,7 @@ import {
   SnapshotCallSiteAvailabilityStates,
   SnapshotCallResolutionAvailabilityStates,
 } from "@workspace/contracts";
+import { channel } from "node:diagnostics_channel";
 import { InitWorkflow, resolveDbPath } from "./init-workflow.js";
 import { readTierBQueue } from "../analyze/tier-b-queue.js";
 
@@ -339,6 +340,27 @@ describe("InitWorkflow.execute()", () => {
       dbPath: resolveDbPath(tmpDir),
     });
     expect(store.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("[state-diff] closes the store before restarting a large init without parsing", async () => {
+    const discovery = channel(TOKENS.FileDiscovery);
+    const restart = vi.fn(() => {
+      expect(store.close).toHaveBeenCalledTimes(1);
+      throw new Error("restart");
+    });
+    const subscribe = (event: unknown) => {
+      Object.assign(event as object, { restart });
+    };
+    discovery.subscribe(subscribe);
+    try {
+      await expect(
+        new InitWorkflow(tmpDir, createMockLogger()).execute(),
+      ).rejects.toThrow("restart");
+      expect(callOrder).toContain("discoverFiles");
+      expect(callOrder).not.toContain("processFiles");
+    } finally {
+      discovery.unsubscribe(subscribe);
+    }
   });
 
   it("closes the store even when a phase throws", async () => {

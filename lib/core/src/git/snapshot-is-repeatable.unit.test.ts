@@ -78,6 +78,23 @@ describe("a snapshot of the same graph is the same", () => {
     expect(result.edgesWritten).toBe(2500);
   });
 
+  it("[state-diff] shares the node classification between JSON and markdown", async () => {
+    const rows = graphWith(2);
+    let reads = 0;
+    for (const row of rows.l2Rows) {
+      const pattern = row.path_patterns;
+      Object.defineProperty(row, "path_patterns", {
+        get() {
+          reads++;
+          return pattern;
+        },
+      });
+    }
+    const { read } = await render("shared", rows);
+    expect(await read("knowledge/src/a/run.md")).toContain("src/a.rs#run@L3");
+    expect(reads).toBe(rows.l2Rows.length);
+  });
+
   it("[boundary] exactly one part, and a graph without links", async () => {
     const { read } = await render("part", graphWith(999));
     expect((await read("graph/nodes.jsonl")).split("\n").length).toBe(1001);

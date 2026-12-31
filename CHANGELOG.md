@@ -2,6 +2,20 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [2.0.2](https://github.com/dyphn1/Docuvia/compare/v2.0.1...v2.0.2) (2026-12-31)
+
+### Bug Fixes
+
+- **cli:** missing help, menu, flags and leftovers found in the test on Windows ([#817](https://github.com/dyphn1/Docuvia/issues/817), [#819](https://github.com/dyphn1/Docuvia/issues/819), [#820](https://github.com/dyphn1/Docuvia/issues/820), [#821](https://github.com/dyphn1/Docuvia/issues/821), [#822](https://github.com/dyphn1/Docuvia/issues/822), [#828](https://github.com/dyphn1/Docuvia/issues/828), [#829](https://github.com/dyphn1/Docuvia/issues/829), [#830](https://github.com/dyphn1/Docuvia/issues/830)) ([8914733](https://github.com/dyphn1/Docuvia/commit/8914733c5137e4f486bb86f6253acdd49834c922))
+- **cli:** warnings on the terminal are sentences instead of JSON ([#817](https://github.com/dyphn1/Docuvia/issues/817)) ([02cd4de](https://github.com/dyphn1/Docuvia/commit/02cd4dedf880f86649f686ef554baf8b2146f4b5))
+- **graph:** an update never adds a wrong call, and says when calls may be missing ([#815](https://github.com/dyphn1/Docuvia/issues/815)) ([1f6ec86](https://github.com/dyphn1/Docuvia/commit/1f6ec86df055c38b701389d31a72c83233c5884d))
+- **graph:** the first graph and an update take a file from the same bytes ([#827](https://github.com/dyphn1/Docuvia/issues/827)) ([5785631](https://github.com/dyphn1/Docuvia/commit/578563112b98c888b2eb42241475cf84268e6b3e))
+- **hooks:** the hooks of the project keep working next to Docuvia ([#818](https://github.com/dyphn1/Docuvia/issues/818), [#831](https://github.com/dyphn1/Docuvia/issues/831), [#832](https://github.com/dyphn1/Docuvia/issues/832)) ([9e25744](https://github.com/dyphn1/Docuvia/commit/9e257444a2b2adc66296c2cba652db5ebd81cb22))
+- **init:** edits inside the instructions are never lost, and other findings of the review ([69ae5c6](https://github.com/dyphn1/Docuvia/commit/69ae5c683a90d81bb129f1b864429698f854b081))
+- **lsp:** an empty answer of a language server is not a check, and an import is not a call ([#823](https://github.com/dyphn1/Docuvia/issues/823), [#826](https://github.com/dyphn1/Docuvia/issues/826)) ([9665e76](https://github.com/dyphn1/Docuvia/commit/9665e763f0008ede2dc9cda6d5c40d4399b0e1e6))
+- **lsp:** the language server gets the real name of the folder ([1c0e9d4](https://github.com/dyphn1/Docuvia/commit/1c0e9d48114514e1dada87a43563da806e4b683b))
+- **query:** searches answer at once after a large change, and logging never fails a command ([#824](https://github.com/dyphn1/Docuvia/issues/824), [#825](https://github.com/dyphn1/Docuvia/issues/825)) ([8e061a6](https://github.com/dyphn1/Docuvia/commit/8e061a6a2079d688ac4764cfb21ffffe232565c3))
+
 ## [2.0.1](https://github.com/dyphn1/Docuvia/compare/v2.0.0...v2.0.1) (2026-12-31)
 
 ### Bug Fixes

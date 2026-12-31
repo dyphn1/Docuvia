@@ -17,6 +17,7 @@ import { docuviaApi } from "@workspace/ui-core";
 import "../registration.js";
 import { ui } from "../ui/wizard.js";
 import { createPinoBackedLogger } from "../logging/create-logger.js";
+import { UsageError } from "../constants/cli-errors.js";
 import { UI_MESSAGES } from "../constants/ui-messages.js";
 import { CLI_COMMANDS } from "../constants/cli-commands.js";
 import {
@@ -216,10 +217,7 @@ async function resolveQueryTarget(
   if (target) return target;
 
   // Prompt is opt-in (IFCE-004) -- only when --interactive/-i was passed.
-  if (!isInteractive) {
-    ui.error(UI_MESSAGES.QUERY_MISSING_TARGET);
-    process.exit(1);
-  }
+  if (!isInteractive) throw new UsageError(UI_MESSAGES.QUERY_MISSING_TARGET);
 
   ui.header(UI_MESSAGES.QUERY_HEADER);
   const queryTarget = await ui.askInput(UI_MESSAGES.QUERY_PROMPT_TARGET);

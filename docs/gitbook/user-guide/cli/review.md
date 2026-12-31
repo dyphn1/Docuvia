@@ -12,6 +12,7 @@ The terminal prints the decisions first, then one impact summary with the reason
 | Dependencies       | A published npm package, a Go module or a Rust crate adds a dependency, or moves one to a version that may break it.                                                                              |
 | Commands and flags | A documented flag, a documented command, or an executable of a shipped npm CLI is gone. Other languages are not checked.                                                                          |
 | Migrations         | A database migration is added, edited or removed. Statements that delete or rewrite data are quoted.                                                                                              |
+| Permissions        | The `permissions` of a whole GitHub Actions workflow change.                                                                                                                                      |
 
 Every item quotes its file and line. Private npm packages, development dependencies and comment-only edits are ignored.
 
@@ -19,7 +20,7 @@ What counts as breaking follows each ecosystem: npm and Cargo treat a new `0.x` 
 
 ## What it says it did not check
 
-If one way to write a documented flag is gone from the source, such as `--out=`, but its name remains, the brief asks you to check whether the parser still accepts it.
+If one way to write a documented flag is gone from the source, such as `--out=` or its short form `-o`, but its name remains, the brief asks you to check whether the parser still accepts it.
 
 The brief ends with the gaps that apply to this change, for example manifests it cannot read (`pyproject.toml`, `pom.xml` and others), flags in Go or Rust code, `replace` lines in `go.mod`, Cargo features, and submodules that could not be read. The brief compares simple workflow-level GitHub Actions permission lists. It leaves job overrides, other security rules and changed defaults unchecked.
 

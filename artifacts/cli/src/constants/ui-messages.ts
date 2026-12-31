@@ -243,7 +243,7 @@ export const UI_MESSAGES = {
     `precision instead.`,
 
   ANALYZE_AGENT_AUTHORED_MISSING_TARGET:
-    "--agent-authored requires a target path, e.g. docuvia analyze <path> --agent-authored",
+    "--agent-authored requires a target path, e.g. docuvia analyze <path> --agent-authored. Run `docuvia analyze --help`.",
   ANALYZE_AGENT_AUTHORED_MISSING_PAYLOAD:
     "No decisions payload found -- pipe JSON via stdin or pass --decisions-file=<path>",
   ANALYZE_AGENT_AUTHORED_INVALID_JSON: (err: string) =>
@@ -322,6 +322,7 @@ export const UI_MESSAGES = {
 
   // Impact Command
   IMPACT_HEADER: "Impact Analysis",
+  IMPACT_PROMPT_TARGET: "Which file or symbol?",
   IMPACT_MISSING_TARGET: "A target symbol/module name is required.",
   IMPACT_START: "Resolving blast radius for ",
   IMPACT_SUCCESS: "Resolved blast radius for ",
@@ -570,7 +571,7 @@ export const UI_MESSAGES = {
   HOOKS_ENABLED: (hookName: string) => `Enabled hook: ${hookName}`,
   HOOKS_DISABLED: (hookName: string) => `Disabled hook: ${hookName}`,
   HOOKS_INVALID_NAME: (hookName: string | undefined, validNames: string[]) =>
-    `Unknown hook '${hookName ?? ""}' -- valid names: ${validNames.join(", ")}`,
+    `Unknown hook '${hookName ?? ""}' -- valid names: ${validNames.join(", ")}. Run \`docuvia hooks --help\`.`,
   HOOKS_UNKNOWN_SUBCOMMAND: (subcommand: string | undefined) =>
     `Unknown 'docuvia hooks' subcommand '${subcommand ?? ""}' -- expected list, enable or disable. Run \`docuvia hooks --help\`.`,
 };

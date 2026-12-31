@@ -21,8 +21,9 @@ export class ImpactService extends Phase6ImpactService {
   public override getBlastRadius(
     store: IGraphStore,
     target: string,
+    options?: { explainResolution?: boolean },
   ): BlastRadiusEntry[] | undefined {
-    const blastRadius = super.getBlastRadius(store, target);
+    const blastRadius = super.getBlastRadius(store, target, options);
     if (!blastRadius) return undefined;
 
     const targetFile = store.graph.findNodeByName(target)?.filePath;

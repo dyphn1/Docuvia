@@ -8,6 +8,8 @@ Find code with Grep/Glob/Read as usual. Before editing a symbol or file, check i
 Run: `npx --no-install docuvia impact <symbolOrFile>`
 Run: `npx --no-install docuvia query "<concept_or_file>" --format=prompt`
 
+In Windows PowerShell, write `npx.cmd` instead of `npx` in these commands: scripts such as `npx.ps1` are blocked there by default.
+
 Before you hand a finished change to a person, run the review and pass on what it says they need to decide and what it could not verify:
 
 Run: `npx --no-install docuvia review <baseRef>`

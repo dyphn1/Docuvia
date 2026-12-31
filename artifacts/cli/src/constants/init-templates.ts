@@ -416,6 +416,10 @@ export function outdatedHooksJsons(stock: string): string[] {
   return [unquoted, unquoted.replace(HOOK_MATCHER, OLD_HOOK_MATCHER)];
 }
 
+/** PowerShell starts `npx.ps1` first, and Windows blocks scripts by default (#828). */
+export const NPX_ON_WINDOWS =
+  "In Windows PowerShell, write `npx.cmd` instead of `npx` in these commands: scripts such as `npx.ps1` are blocked there by default.";
+
 export const AGENT_INSTRUCTIONS = `
 <!-- ${AGENT_INSTRUCTIONS_MARKER} -->
 # Docuvia — What a Change Needs Decided
@@ -425,6 +429,8 @@ Find code with Grep/Glob/Read as usual. Before editing a symbol or file, check i
 
 Run: \`npx --no-install docuvia impact <symbolOrFile>\`
 Run: \`npx --no-install docuvia query "<concept_or_file>" --format=prompt\`
+
+${NPX_ON_WINDOWS}
 
 Before you hand a finished change to a person, run the review and pass on what it says they need to decide and what it could not verify:
 
@@ -441,3 +447,8 @@ Pipe a JSON payload on stdin (default) — \`{"decisions":[{"title":string,"cont
 \`--stage\` is a conditional variant, not the default: it defers the write until a later commit whose diff contains that exact file, so a decision about a file you do not touch again waits indefinitely and silently. Only use it when the write genuinely cannot happen now.
 <!-- docuvia:end -->
 `;
+
+/** Texts of earlier versions that nobody edited; `init` replaces them without a backup. */
+export const OUTDATED_AGENT_INSTRUCTIONS = [
+  AGENT_INSTRUCTIONS.replace(`${NPX_ON_WINDOWS}\n\n`, ""),
+];

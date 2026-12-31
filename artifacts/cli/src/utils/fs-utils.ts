@@ -1,6 +1,12 @@
 import * as fs from "fs/promises";
 import * as path from "path";
 import { ERRNO_ENOENT, UTF8_ENCODING } from "@workspace/contracts";
+import {
+  AGENT_INSTRUCTIONS,
+  AGENT_INSTRUCTIONS_END_MARKER,
+  AGENT_INSTRUCTIONS_MARKER,
+  OUTDATED_AGENT_INSTRUCTIONS,
+} from "../constants/init-templates.js";
 import { ui } from "../ui/wizard.js";
 import { UI_MESSAGES } from "../constants/ui-messages.js";
 import { resolveErrorMessage } from "./resolve-error-message.js";
@@ -31,10 +37,45 @@ export async function writeOrAppend(
   if (!existing.includes(marker)) {
     await fs.appendFile(filePath, `\n${content}`);
     ui.success(UI_MESSAGES.FS_APPENDED + filePath);
-  } else {
+  } else if (!(await refreshInstructions(filePath, existing, content))) {
     ui.info(UI_MESSAGES.FS_ALREADY_EXISTS + filePath);
   }
 }
+
+const START = `<!-- ${AGENT_INSTRUCTIONS_MARKER} -->`;
+const END = `<!-- ${AGENT_INSTRUCTIONS_END_MARKER} -->`;
+
+function instructionsIn(text: string): string | undefined {
+  const start = text.indexOf(START);
+  const end = text.indexOf(END, start);
+  return start === -1 || end === -1
+    ? undefined
+    : text.slice(start, end + END.length);
+}
+
+/** Puts the current text between the markers; the rest of the file stays. What somebody may have
+ *  written between them goes to a backup. */
+async function refreshInstructions(
+  filePath: string,
+  existing: string,
+  content: string,
+): Promise<boolean> {
+  const old = instructionsIn(existing);
+  const wanted = instructionsIn(content);
+  if (!old || !wanted || old.replaceAll("\r\n", "\n") === wanted) return false;
+  if (!isStockText(old)) await createBackup(filePath);
+  await fs.writeFile(
+    filePath,
+    existing.replace(old, () => wanted),
+  );
+  ui.success(UI_MESSAGES.FS_WRITTEN + filePath);
+  return true;
+}
+
+const isStockText = (block: string) =>
+  [AGENT_INSTRUCTIONS, ...OUTDATED_AGENT_INSTRUCTIONS].some(
+    (text) => instructionsIn(text) === block.replaceAll("\r\n", "\n"),
+  );
 
 /** Writes a hook script that Docuvia alone owns, and says so. */
 export async function writeHookScript(
@@ -122,7 +163,7 @@ export async function createBackup(filePath: string): Promise<string | null> {
   }
 }
 
-/** False when the file or the block is not there; throws when the block cannot be removed. */
+/** A file without anything else goes too (#821). False when the file or the block is not there; throws when the block cannot be removed. */
 export async function removeBlock(
   filePath: string,
   startMarker: string,
@@ -136,11 +177,13 @@ export async function removeBlock(
   const endIndex = existing.indexOf(endMarker, startIndex);
   if (endIndex === -1) return false;
 
-  await createBackup(filePath);
-
   const before = existing.slice(0, startIndex);
   const after = existing.slice(endIndex + endMarker.length);
-  await fs.writeFile(filePath, (before + after).trim() + "\n", UTF8_ENCODING);
+  const rest = (before + after).trim();
+  const block = existing.slice(startIndex, endIndex + endMarker.length);
+  if (rest !== "" || !isStockText(block)) await createBackup(filePath);
+  if (rest === "") await fs.unlink(filePath);
+  else await fs.writeFile(filePath, rest + "\n", UTF8_ENCODING);
   ui.success(
     `${UI_MESSAGES.FS_BLOCK_REMOVED_PREFIX}${filePath}${UI_MESSAGES.FS_BLOCK_REMOVED_SUFFIX}`,
   );

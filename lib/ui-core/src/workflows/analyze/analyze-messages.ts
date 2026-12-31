@@ -9,7 +9,7 @@ export const ANALYZE_MESSAGES = {
    *  would, so it gets the same immediate pack rather than waiting for the next push/manual
    *  `docuvia snapshot`. */
   SNAPSHOT_AFTER_FULL_INGESTION_FAILED:
-    "Failed to pack the knowledge graph onto the knowledge branch (non-fatal -- the local graph is intact; run `docuvia snapshot` manually or push to retry)",
+    "The graph is ready to use, but it could not be packed for sharing. Run `docuvia snapshot` to try again",
   AUTO_DELTA_INGESTION: "Re-parsing changed files since the last analysis...",
   /** GRPH-006's delta-ingestion guard: printed instead of `AUTO_DELTA_INGESTION` when the graph's
    *  stamped `node_key` format version is missing/stale -- an incremental re-parse on top of it

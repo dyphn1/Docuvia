@@ -133,8 +133,7 @@ export const GitMessages = {
     "Nothing to hydrate from yet — knowledge branch doesn't exist",
   HYDRATED_KNOWLEDGE_GRAPH: "Hydrated knowledge graph from git",
   HYDRATE_REFUSED_PENDING_WRITE:
-    "Refused automatic hydration: a knowledge-branch write from this workspace has not been " +
-    "confirmed yet (its pack attempt is pending or failed); local.db was left untouched",
+    "The local graph is used and has not been packed for sharing yet. Run `docuvia snapshot`",
   HYDRATE_REFUSED_LOCAL_NEWER:
     "Kept local.db: the snapshot on the knowledge branch is of an older commit or of another line of work; only its decisions were read",
   HYDRATE_REFUSED_LOCAL_CHANGED:

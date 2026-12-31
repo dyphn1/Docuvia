@@ -100,8 +100,8 @@ export const DecisionBriefMessages = {
   removeCommand: (command: string) => `Remove the "${command}" command?`,
   cliAffected: (name: string) =>
     `Scripts, hooks and CI jobs that still call ${name} stop working.`,
-  retainedFlag: (flag: string) =>
-    `${flag} still appears in source, but one way to write it is gone. Check whether the parser still accepts it.`,
+  retainedFlag: (flag: string, lostShorts: string[]) =>
+    `${flag} still appears in source, but ${lostShorts.length > 0 ? `its short form ${lostShorts.join(", ")}` : "one way to write it"} is gone. Check whether the parser still accepts it.`,
   undocumentedFlag: (flag: string) =>
     `${flag} is gone from the source, but no document mentions it, so it may not have been a public flag.`,
   destructiveMigration: (file: string) =>

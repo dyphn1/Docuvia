@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { realpathSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -305,6 +306,16 @@ interface MethodCall {
   symbol: LspDocumentSymbol;
 }
 
+/** gopls refuses a folder whose name is written in another way than on the disk: `RUNNER~1`, or
+ *  other upper and lower case. */
+function realFolder(folder: string): string {
+  try {
+    return realpathSync.native(folder);
+  } catch {
+    return folder;
+  }
+}
+
 /** One part of the project that the server could not load (#823). The other parts have answers, so
  *  the whole would look complete. */
 function withoutHollow(outcome: EdgeResolutionOutcome): EdgeResolutionOutcome {
@@ -568,11 +579,15 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
   }
 
   async resolveEdges(
-    request: EdgeResolutionRequest,
+    asked: EdgeResolutionRequest,
   ): Promise<EdgeResolutionOutcome> {
-    if (request.files.length === 0) {
+    if (asked.files.length === 0) {
       return { edges: [], filesProcessed: [], filesFailed: [] };
     }
+    const request = {
+      ...asked,
+      workspaceRoot: realFolder(asked.workspaceRoot),
+    };
 
     const timeoutMs = this.config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     const processCount = this.effectiveProcesses(request.files.length);

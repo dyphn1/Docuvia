@@ -56,7 +56,9 @@ function createTypescriptProvider(
 }
 
 function makeWorkspace(files: Record<string, string>): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-lsp-test-"));
+  const dir = fs.realpathSync.native(
+    fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-lsp-test-")),
+  );
   for (const [relPath, content] of Object.entries(files)) {
     fs.writeFileSync(path.join(dir, relPath), content, "utf8");
   }
@@ -433,8 +435,8 @@ describe("TypescriptLspEdgeProvider.resolveEdges()", () => {
     // portable, same-drive version of the same gap (a reference above workspaceRoot, so
     // `path.relative()` returns a `..`-prefixed path) since it doesn't depend on a second drive
     // letter being available in CI.
-    const outsideDir = fs.mkdtempSync(
-      path.join(os.tmpdir(), "docuvia-lsp-outside-"),
+    const outsideDir = fs.realpathSync.native(
+      fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-lsp-outside-")),
     );
     const outsideFile = path.join(outsideDir, "external.ts");
     fs.writeFileSync(outsideFile, "// not part of the workspace\n", "utf8");
@@ -1691,8 +1693,8 @@ describe("TypescriptLspEdgeProvider.resolveEdges() forward path (FWD-002, issue 
 
   it("emits no edge when definition is empty or resolves outside the workspace (IMPT-002 honest degradation)", async () => {
     const aUri = uriFor(workspaceRoot, "a.ts");
-    const outsideDir = fs.mkdtempSync(
-      path.join(os.tmpdir(), "docuvia-lsp-forward-outside-"),
+    const outsideDir = fs.realpathSync.native(
+      fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-lsp-forward-outside-")),
     );
     const outsideFile = path.join(outsideDir, "external.ts");
     fs.writeFileSync(outsideFile, "// not part of the workspace\n", "utf8");
@@ -1752,8 +1754,10 @@ describe("TypescriptLspEdgeProvider.resolveEdges() forward path (FWD-002, issue 
   it("picks the first in-workspace target when definition returns multiple locations (overload / multi-module case)", async () => {
     const aUri = uriFor(workspaceRoot, "a.ts");
     const bUri = uriFor(workspaceRoot, "b.ts");
-    const outsideDir = fs.mkdtempSync(
-      path.join(os.tmpdir(), "docuvia-lsp-forward-multi-outside-"),
+    const outsideDir = fs.realpathSync.native(
+      fs.mkdtempSync(
+        path.join(os.tmpdir(), "docuvia-lsp-forward-multi-outside-"),
+      ),
     );
     const outsideFile = path.join(outsideDir, "external.ts");
     fs.writeFileSync(outsideFile, "// not part of the workspace\n", "utf8");
@@ -1829,8 +1833,8 @@ describe("TypescriptLspEdgeProvider.checkAvailability()", () => {
   it(
     "reports unavailable with a reason when node_modules is missing",
     async () => {
-      const dir = fs.mkdtempSync(
-        path.join(os.tmpdir(), "docuvia-lsp-avail-test-"),
+      const dir = fs.realpathSync.native(
+        fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-lsp-avail-test-")),
       );
       try {
         const provider = createTypescriptProvider(createMockLogger());

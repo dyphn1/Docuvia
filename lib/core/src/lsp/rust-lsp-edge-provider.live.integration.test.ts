@@ -107,8 +107,8 @@ describe("RustLspEdgeProvider live rust-analyzer (issue #31: Object-kind impl co
   let skipReason = "";
 
   beforeAll(async () => {
-    workspaceRoot = fs.mkdtempSync(
-      path.join(os.tmpdir(), "docuvia-rust-live-"),
+    workspaceRoot = fs.realpathSync.native(
+      fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-rust-live-")),
     );
     fs.mkdirSync(path.join(workspaceRoot, "src"), { recursive: true });
     fs.writeFileSync(path.join(workspaceRoot, "Cargo.toml"), CARGO_TOML);

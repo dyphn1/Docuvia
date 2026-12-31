@@ -255,7 +255,15 @@ describe("Command: docuvia uninstall", () => {
       const waiting = readFileSync(staged, "utf8");
 
       rmSync(source);
-      await sandbox.runGit(["commit", "-qam", "gone", "--no-verify"]);
+      await sandbox.runGit([
+        // The hook would analyze in the background, in the folder that is removed below.
+        "-c",
+        "core.hooksPath=no-hooks",
+        "commit",
+        "-qam",
+        "gone",
+        "--no-verify",
+      ]);
       await sandbox.runCli(["analyze", "--force"]);
       chmodSync(staged, 0o000);
       await sandbox.runCli(["uninstall", "--keep-decisions"]);
@@ -277,7 +285,15 @@ describe("Command: docuvia uninstall", () => {
 
       writeFileSync(source, code);
       await sandbox.runGit(["add", "src"]);
-      await sandbox.runGit(["commit", "-qm", "back", "--no-verify"]);
+      await sandbox.runGit([
+        // The hook would analyze in the background, in the folder that is removed below.
+        "-c",
+        "core.hooksPath=no-hooks",
+        "commit",
+        "-qm",
+        "back",
+        "--no-verify",
+      ]);
       rmSync(resolve(sandbox.dir, ".docuvia"), { recursive: true });
       await sandbox.runCli(["init", "--platform="]);
       rmSync(resolve(sandbox.dir, ".docuvia"), { recursive: true });

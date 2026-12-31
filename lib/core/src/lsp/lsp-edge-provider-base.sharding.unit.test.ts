@@ -44,7 +44,9 @@ function asClient(fake: FakeLspClient): LspJsonRpcClient {
 }
 
 function makeWorkspace(files: Record<string, string>): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-lsp-shard-test-"));
+  const dir = fs.realpathSync.native(
+    fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-lsp-shard-test-")),
+  );
   for (const [relPath, content] of Object.entries(files)) {
     const absolute = path.join(dir, relPath);
     fs.mkdirSync(path.dirname(absolute), { recursive: true });

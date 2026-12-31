@@ -1,4 +1,3 @@
-import { createReadStream } from "node:fs";
 import { spawn } from "node:child_process";
 import fs from "fs/promises";
 import path from "path";
@@ -154,26 +153,38 @@ export async function* streamDirectory(
     const contents = await Promise.all(
       batch.map((file) => readSmallFile(path.join(sourceDir, file))),
     );
-    for (const [index, { size, content }] of contents.entries()) {
-      yield `${modifyLine(batch[index]!)}\n${FAST_IMPORT_COMMAND.DATA} ${size}\n`;
-      if (content) yield content;
-      else {
-        const file = path.join(sourceDir, batch[index]!);
-        yield* createReadStream(file, { end: size - 1 });
-      }
+    for (const [index, content] of contents.entries()) {
+      yield `${modifyLine(batch[index]!)}\n`;
+      if (content) {
+        yield `${FAST_IMPORT_COMMAND.DATA} ${content.length}\n`;
+        yield content;
+      } else yield* streamFile(path.join(sourceDir, batch[index]!));
       yield "\n";
     }
   }
   yield `${FAST_IMPORT_COMMAND.DONE}\n`;
 }
 
-async function readSmallFile(
-  file: string,
-): Promise<{ size: number; content?: Buffer }> {
-  const { size } = await fs.stat(file);
-  if (size > LARGE_FILE_BYTES) return { size };
-  const content = await fs.readFile(file);
-  return { size: content.length, content };
+/** Nothing for a large file. */
+async function readSmallFile(file: string): Promise<Buffer | undefined> {
+  const handle = await fs.open(file);
+  try {
+    const { size } = await handle.stat();
+    return size > LARGE_FILE_BYTES ? undefined : await handle.readFile();
+  } finally {
+    await handle.close();
+  }
+}
+
+async function* streamFile(file: string): AsyncGenerator<string | Buffer> {
+  const handle = await fs.open(file);
+  try {
+    const { size } = await handle.stat();
+    yield `${FAST_IMPORT_COMMAND.DATA} ${size}\n`;
+    yield* handle.createReadStream({ end: size - 1, autoClose: false });
+  } finally {
+    await handle.close();
+  }
 }
 
 function modifyLine(filePath: string): string {

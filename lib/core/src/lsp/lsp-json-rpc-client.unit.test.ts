@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { LspJsonRpcClient } from "./lsp-json-rpc-client.js";
+import { buildMinimalLspEnv } from "./lsp-process-env.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE_PATH = path.join(
@@ -337,5 +338,29 @@ describe("LspJsonRpcClient (spawning the bare npx command)", () => {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("the environment of a language server", () => {
+  // TDD-SOURCE: #823, gopls had no build cache on Windows and answered everything with nothing
+  it("[happy] has the folders that gopls needs, also those the user chose", () => {
+    const folders = {
+      LOCALAPPDATA: "C:/Local",
+      APPDATA: "C:/Roaming",
+      GOCACHE: "D:/cache",
+      GOMODCACHE: "D:/mod",
+      GOPATH: "D:/go",
+    };
+    expect(buildMinimalLspEnv(folders)).toEqual(folders);
+  });
+
+  it("[security] has nothing that can hold a credential", () => {
+    expect(
+      buildMinimalLspEnv({
+        GOPROXY: "https://user:secret@proxy",
+        GOFLAGS: "-x",
+        GITHUB_TOKEN: "secret",
+      }),
+    ).toEqual({});
   });
 });

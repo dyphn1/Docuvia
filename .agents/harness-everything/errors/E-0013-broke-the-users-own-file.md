@@ -8,7 +8,7 @@ sites:
   - "lib/contracts/src/constants/git-conventions.ts"
 scope: in
 status: mechanism
-mechanism_ref: artifacts/cli/test/integration/hooks-beside-own.integration.test.ts
+mechanism_ref: artifacts/cli/test/integration/windows-findings-1231.integration.test.ts
 episodes:
   - episode: 831-failed-check-let-through
     closed: true

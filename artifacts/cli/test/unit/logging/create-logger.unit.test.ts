@@ -23,9 +23,19 @@ describe("what a warning looks like on the terminal", () => {
     logger.info("Reading files");
     logger.debug("Details");
     logger.warn("The snapshot was not packed", { error: "disk full", n: 1 });
-    logger.error("It stopped", { error: new Error("no access") });
-    expect(written).toBe(
-      "Warning: The snapshot was not packed (disk full)\nError: It stopped (no access)\n",
-    );
+    expect(written).toBe("Warning: The snapshot was not packed (disk full)\n");
+  });
+
+  it("[error-handling] an error names its cause without a stack", () => {
+    createPinoBackedLogger().error("It stopped", {
+      error: new Error("no access"),
+    });
+    expect(written).toBe("Error: It stopped (no access)\n");
+  });
+
+  it("[invalid-input] a level that does not exist is named, and logging goes on", () => {
+    vi.stubEnv("LOG_LEVEL", "loud");
+    createPinoBackedLogger();
+    expect(written).toContain('Ignoring LOG_LEVEL="loud"');
   });
 });

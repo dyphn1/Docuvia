@@ -36,13 +36,13 @@ The CLI is built with a script-first philosophy. Commands execute non-interactiv
 
 A number that cannot be used is ignored.
 
-| Variable                                                                                        | Default                         | Effect                                                                                                                       |
-| ----------------------------------------------------------------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `LOG_LEVEL`                                                                                     | `warn`                          | Detail of the JSON log on `stderr`: `silent`, `fatal`, `error`, `warn`, `info`, `debug` or `trace`.                          |
-| `DOCUVIA_PRETTY_LOGS`                                                                           | off                             | `1` makes that log readable. Needs the package `pino-pretty`.                                                                |
-| `DOCUVIA_WORKSPACE_ROOT`                                                                        | current folder                  | The project of the [MCP server](cli/mcp.md).                                                                                 |
-| `DOCUVIA_LSP_BINARY`, `DOCUVIA_LSP_ARGS`, `DOCUVIA_LSP_TIMEOUT_MS`, `DOCUVIA_LSP_MAX_PROCESSES` | see [`analyze`](cli/analyze.md) | The language server.                                                                                                         |
-| `DOCUVIA_TIER_B_COMMIT_CAP`                                                                     | 512000                          | After this many bytes of changed source, `analyze` reminds you to run the language server step. It does not limit that step. |
+| Variable                                                                                        | Default                         | Effect                                                                                                                                      |
+| ----------------------------------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LOG_LEVEL`                                                                                     | off                             | Warnings and errors are plain text. With a level, `stderr` gets a JSON log: `silent`, `fatal`, `error`, `warn`, `info`, `debug` or `trace`. |
+| `DOCUVIA_PRETTY_LOGS`                                                                           | off                             | `1` makes that log readable. Needs the package `pino-pretty`.                                                                               |
+| `DOCUVIA_WORKSPACE_ROOT`                                                                        | current folder                  | The project of the [MCP server](cli/mcp.md).                                                                                                |
+| `DOCUVIA_LSP_BINARY`, `DOCUVIA_LSP_ARGS`, `DOCUVIA_LSP_TIMEOUT_MS`, `DOCUVIA_LSP_MAX_PROCESSES` | see [`analyze`](cli/analyze.md) | The language server.                                                                                                                        |
+| `DOCUVIA_TIER_B_COMMIT_CAP`                                                                     | 512000                          | After this many bytes of changed source, `analyze` reminds you to run the language server step. It does not limit that step.                |
 
 ## Upgrading from 1.39
 

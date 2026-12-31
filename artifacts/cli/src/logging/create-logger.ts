@@ -71,11 +71,31 @@ function resolveLevel(wanted: string | undefined): string {
  * every other layer only ever sees the pure `ILogger` interface and emits structured events.
  */
 export function createPinoBackedLogger(): Logger {
+  const logger = new Logger();
+  const isForPeople =
+    !process.env.LOG_LEVEL &&
+    process.env.DOCUVIA_PRETTY_LOGS !== DOCUVIA_PRETTY_LOGS_ENABLED_VALUE;
+  logger.onLog(isForPeople ? printForPeople : createPinoSink());
+  return logger;
+}
+
+/** Progress is on the spinner and in .docuvia/logs. A warning in JSON is easy to miss (#817). */
+function printForPeople(event: LogEvent): void {
+  if (handleVersionWarning(event)) return;
+  if (event.level !== LogLevels.WARN && event.level !== LogLevels.ERROR) return;
+  const name = event.level === LogLevels.WARN ? "Warning" : "Error";
+  const { error } = event.context ?? {};
+  const cause =
+    error === undefined
+      ? ""
+      : ` (${error instanceof Error ? error.message : String(error)})`;
+  process.stderr.write(`${name}: ${event.message}${cause}\n`);
+}
+
+function createPinoSink(): (event: LogEvent) => void {
   const transport = buildTransport();
   const pinoInstance = pino(
     {
-      // Progress is on the spinner and in .docuvia/logs; as JSON on the terminal it reads like a
-      // failure. LOG_LEVEL=info brings it back.
       level: resolveLevel(process.env.LOG_LEVEL),
       redact: {
         paths: [...PINO_REDACT_PATHS],
@@ -88,10 +108,8 @@ export function createPinoBackedLogger(): Logger {
     transport ? undefined : pino.destination(2),
   );
 
-  const logger = new Logger();
-  logger.onLog((event: LogEvent) => {
+  return (event) => {
     if (handleVersionWarning(event)) return;
     pinoInstance[event.level](event.context ?? {}, event.message);
-  });
-  return logger;
+  };
 }

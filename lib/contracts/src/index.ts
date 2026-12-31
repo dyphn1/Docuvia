@@ -433,6 +433,10 @@ export {
   hasDuplicatePostCommitBlock,
   hasDuplicatePrePushBlock,
   hasHookBlock,
+  isHookCutShort,
+  isPushSharingSkipped,
+  isShellHook,
+  withHookBlock,
 } from "./utils/git-hooks.js";
 export { resolveTierBCoverageHint } from "./utils/tier-b-coverage.js";
 export {

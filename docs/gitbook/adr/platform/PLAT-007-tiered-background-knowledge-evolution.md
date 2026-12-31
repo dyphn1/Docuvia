@@ -421,3 +421,14 @@ describes what shipped, not what's still under discussion.
 ## Amendment (2026-12-27)
 
 The owner removed focused extraction, the Tier C queue and its doctor probe because the separate LLM service went unused. Record decisions with `analyze <file> --agent-authored`. Tier A and Tier B remain.
+
+## Amendment (2026-12-31, issues #818, #831, #832)
+
+The owner decided how Docuvia joins a hook that the project already has.
+Its lines go to the top, after `#!`. After a commit or merge they start the background update. On a push they only
+register a step for the end of the hook (`trap … EXIT`), so the checks of the project run first, a failed check still
+stops the push and shares nothing, and the exit code is the project's. Before, the lines stood at the end with a fixed
+`exit 0`: they did not run after the project's own `exit 0`, and they let a push through after a failed check.
+A hook that is not a shell script is never changed; `init` and `doctor` name the commands to call from it. `doctor`
+fails for a hook that an earlier version set up the old way, and `init` or `doctor --fix` moves the lines.
+Known limit: on a push, `exec` or the project's own `trap … EXIT` skips the step; `doctor` fails for that when sharing is on.

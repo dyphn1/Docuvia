@@ -82,6 +82,8 @@ export const GitMessages = {
   FAILED_TO_REMOVE_POST_COMMIT_HOOK: "Failed to remove post-commit hook",
   HOOK_EDITED_BY_HAND: (hookName: string) =>
     `The Docuvia block in the ${hookName} hook was edited, so it was left in place. Remove it by hand.`,
+  HOOK_NOT_SHELL: (hookName: string) =>
+    `The ${hookName} hook is not a shell script, so Docuvia did not add its lines. Run \`docuvia doctor\` to see which commands to call from it.`,
   FAILED_TO_REMOVE_PRE_PUSH_HOOK: "Failed to remove pre-push hook",
   NO_KNOWLEDGE_BRANCH_TO_DELETE: "No knowledge branch to delete",
   DELETED_KNOWLEDGE_BRANCH: "Deleted hidden knowledge branch",

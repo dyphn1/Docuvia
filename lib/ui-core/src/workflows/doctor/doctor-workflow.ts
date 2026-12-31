@@ -20,6 +20,10 @@ import {
   GitConstants,
   hasCrlfHookBlock,
   hasHookBlock,
+  HookNames,
+  isHookCutShort,
+  isPushSharingSkipped,
+  isShellHook,
   hasDuplicatePostCommitBlock,
   hasDuplicatePrePushBlock,
   CLAUDE_HOOKS_DIR,
@@ -42,6 +46,7 @@ import { resolveQueuedLanguages } from "../analyze/tier-b-gate.js";
 import { readPendingDecisions } from "../analyze/pending-l3-decisions-store.js";
 import { ANALYZE_EVENTS } from "../analyze/analyze-messages.js";
 import { aggregateStoredCallResolution } from "../analyze/call-resolution-stats.js";
+import { readHooksConfig } from "../hooks/hooks-config-store.js";
 import { resolveDbPath } from "../../utils/resolve-db-path.js";
 import { probeDocuviaResolvable } from "./git-hook-resolvability.js";
 import {
@@ -116,9 +121,92 @@ function isHealthyMergeHook(hook: string): boolean {
   return (
     hook.includes(GitConstants.POST_COMMIT_HOOK_MARKER) &&
     !hasDuplicatePostCommitBlock(hook) &&
-    !hasCrlfHookBlock(hook)
+    !hasCrlfHookBlock(hook) &&
+    !isHookCutShort(hook)
   );
 }
+
+/** A hook in another language: broken by an earlier version (#832), or not Docuvia's to change.
+ *  `undefined` for a shell script. */
+function checkHookLanguage(
+  hook: string,
+  hookName: string,
+  suggestion: string,
+): DiagnosticResult | undefined {
+  if (isShellHook(hook)) return undefined;
+  if (hasHookBlock(hook)) {
+    return {
+      status: DiagnosticStatus.FAIL,
+      message: DOCTOR_MESSAGES.HOOK_BROKEN(hookName),
+      suggestion: DOCTOR_MESSAGES.HOOK_CUT_SHORT_SUGGESTION,
+    };
+  }
+  if (/docuvia/i.test(hook)) {
+    return {
+      status: DiagnosticStatus.PASS,
+      message: DOCTOR_MESSAGES.HOOK_CALLS_DOCUVIA(hookName),
+    };
+  }
+  return {
+    status: DiagnosticStatus.FAIL,
+    message: DOCTOR_MESSAGES.HOOK_OTHER_LANGUAGE(hookName),
+    suggestion,
+  };
+}
+
+/** `undefined` for a healthy hook. */
+function checkMergeHook(hook: string): DiagnosticResult | undefined {
+  const inOtherLanguage = checkHookLanguage(
+    hook,
+    GitConstants.POST_MERGE_HOOK_NAME,
+    DOCTOR_MESSAGES.GIT_HOOK_OTHER_LANGUAGE_SUGGESTION,
+  );
+  if (inOtherLanguage?.status === DiagnosticStatus.FAIL) return inOtherLanguage;
+  if (inOtherLanguage || isHealthyMergeHook(hook)) return undefined;
+  return {
+    status: DiagnosticStatus.FAIL,
+    message: DOCTOR_MESSAGES.MERGE_HOOK_MISSING,
+    suggestion: DOCTOR_MESSAGES.GIT_HOOK_DUPLICATE_SUGGESTION,
+  };
+}
+
+/** A pre-push hook in another language. Without sharing, Docuvia has nothing to do on a push, so
+ *  nothing is missing. */
+function checkPushLanguage(
+  hook: string,
+  isSharing: boolean,
+): DiagnosticResult | undefined {
+  const result = checkHookLanguage(
+    hook,
+    GitConstants.PRE_PUSH_HOOK_NAME,
+    DOCTOR_MESSAGES.PRE_PUSH_HOOK_OTHER_LANGUAGE_SUGGESTION,
+  );
+  return !result || hasHookBlock(hook) || isSharing
+    ? result
+    : { status: DiagnosticStatus.PASS, message: result.message };
+}
+
+/** Whether Docuvia's lines in a pre-push hook run, and leave the project's own checks in charge. */
+function checkPushPlacement(
+  hook: string,
+  isSharing: boolean,
+): DiagnosticResult | undefined {
+  if (hasCrlfHookBlock(hook)) return CRLF_HOOK_RESULT;
+  if (isHookCutShort(hook))
+    return cutShortResult(GitConstants.PRE_PUSH_HOOK_NAME);
+  if (!isSharing || !isPushSharingSkipped(hook)) return undefined;
+  return {
+    status: DiagnosticStatus.FAIL,
+    message: DOCTOR_MESSAGES.PRE_PUSH_HOOK_SKIPPED,
+    suggestion: DOCTOR_MESSAGES.PRE_PUSH_HOOK_SKIPPED_SUGGESTION,
+  };
+}
+
+const cutShortResult = (hookName: string): DiagnosticResult => ({
+  status: DiagnosticStatus.FAIL,
+  message: DOCTOR_MESSAGES.HOOK_CUT_SHORT(hookName),
+  suggestion: DOCTOR_MESSAGES.HOOK_CUT_SHORT_SUGGESTION,
+});
 
 const MISSING_WORKTREE_HOOK: DiagnosticResult = {
   status: DiagnosticStatus.FAIL,
@@ -424,18 +512,9 @@ export class DoctorWorkflow {
       !(await this.hasDispatch(dispatch, GitConstants.POST_COMMIT_HOOK_NAME))
     )
       return MISSING_WORKTREE_HOOK;
-    if (!isHealthyMergeHook(hook)) {
-      return this.repairGitHookIfRequested(
-        fix,
-        {
-          status: DiagnosticStatus.FAIL,
-          message: DOCTOR_MESSAGES.MERGE_HOOK_MISSING,
-          suggestion: DOCTOR_MESSAGES.GIT_HOOK_DUPLICATE_SUGGESTION,
-        },
-        hook,
-        false,
-        name,
-      );
+    const problem = checkMergeHook(hook);
+    if (problem) {
+      return this.repairGitHookIfRequested(fix, problem, hook, false, name);
     }
     if (husky && !(await this.hasDispatch(dispatch, name))) {
       return {
@@ -532,7 +611,11 @@ export class DoctorWorkflow {
     if (hasDuplicatePostCommitBlock(hook)) {
       return this.repairDuplicateGitHookIfRequested(result, name);
     }
-    const isStale = !hasFlushMarker || hasCrlfHookBlock(hook);
+    const isStale =
+      !hasFlushMarker ||
+      hasCrlfHookBlock(hook) ||
+      isHookCutShort(hook) ||
+      !isShellHook(hook);
     if (result.status === DiagnosticStatus.FAIL && isStale) {
       return this.repairStaleGitHookIfRequested(result, name);
     }
@@ -571,6 +654,12 @@ export class DoctorWorkflow {
     hasLegacy: boolean,
     hasFlushMarker: boolean,
   ): Promise<DiagnosticResult> {
+    const inOtherLanguage = checkHookLanguage(
+      hook,
+      GitConstants.POST_COMMIT_HOOK_NAME,
+      DOCTOR_MESSAGES.GIT_HOOK_OTHER_LANGUAGE_SUGGESTION,
+    );
+    if (inOtherLanguage) return inOtherLanguage;
     if (!hasCurrent && !hasLegacy) {
       return {
         status: DiagnosticStatus.PASS,
@@ -602,6 +691,8 @@ export class DoctorWorkflow {
     }
 
     if (hasCrlfHookBlock(hook)) return CRLF_HOOK_RESULT;
+    if (isHookCutShort(hook))
+      return cutShortResult(GitConstants.POST_COMMIT_HOOK_NAME);
 
     if (!(await this.canHookFindDocuvia(hook))) {
       return {
@@ -698,7 +789,9 @@ export class DoctorWorkflow {
         hasHooksCheck,
         hasFailureHint &&
           !hasCrlfHookBlock(hook) &&
-          !hasDuplicatePrePushBlock(hook),
+          !hasDuplicatePrePushBlock(hook) &&
+          !isHookCutShort(hook) &&
+          isShellHook(hook),
       );
 
       result = await this.requireExecutable(
@@ -765,6 +858,12 @@ export class DoctorWorkflow {
     hasHooksCheck: boolean,
     hasFailureHint: boolean,
   ): Promise<DiagnosticResult> {
+    const { [HookNames.TIER_B_C_PREPUSH]: isSharing } = await readHooksConfig(
+      this.workspaceRoot,
+      this.logger,
+    );
+    const inOtherLanguage = checkPushLanguage(hook, isSharing);
+    if (inOtherLanguage) return inOtherLanguage;
     if (!hasCurrent) {
       return {
         status: DiagnosticStatus.PASS,
@@ -811,7 +910,8 @@ export class DoctorWorkflow {
       };
     }
 
-    if (hasCrlfHookBlock(hook)) return CRLF_HOOK_RESULT;
+    const misplaced = checkPushPlacement(hook, isSharing);
+    if (misplaced) return misplaced;
 
     if (!(await this.canHookFindDocuvia(hook))) {
       return {

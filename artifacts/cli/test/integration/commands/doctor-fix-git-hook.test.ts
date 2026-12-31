@@ -103,7 +103,8 @@ describe("Command: docuvia doctor --fix repairs a duplicate-block post-commit ho
     expect(
       repairedContent.split(GitConstants.POST_COMMIT_HOOK_MARKER).length - 1,
     ).toBe(2);
-    expect((repairedContent.match(/^#!.*$/gm) ?? []).length).toBe(1);
+    // The hook of the user had no first line of its own.
+    expect(repairedContent).not.toMatch(/^#!/m);
     expect(repairedContent).toContain('echo "before"');
     expect(repairedContent).toContain('echo "after"');
 
@@ -130,7 +131,7 @@ describe("Command: docuvia doctor --fix repairs a duplicate-block post-commit ho
     await sandbox.runCli(["doctor", "--fix"], { reject: false });
     expect(readFileSync(hookPath, "utf8")).toBe(edited);
     expect(readFileSync(prePush, "utf8")).toBe(
-      `echo mine\n${GitConstants.PRE_PUSH_HOOK_CONTENT}`,
+      `${GitConstants.PRE_PUSH_HOOK_CONTENT}echo mine`,
     );
 
     // An edited block is not doubled either.

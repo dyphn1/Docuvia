@@ -23,8 +23,9 @@ export class ImpactService extends BaseImpactService {
   public override getBlastRadius(
     store: IGraphStore,
     target: string,
+    options?: { explainResolution?: boolean },
   ): BlastRadiusEntry[] | undefined {
-    const direct = super.getBlastRadius(store, target);
+    const direct = super.getBlastRadius(store, target, options);
     if (!direct) return undefined;
 
     const node = store.graph.findNodeByName(target);

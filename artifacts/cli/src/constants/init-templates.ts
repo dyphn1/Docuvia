@@ -276,7 +276,7 @@ function targetOf(input) {
  *  unchecked (issue #51). Windows can only start them through one; there, a target with any
  *  character that cmd.exe could interpret is skipped. */
 function queryGraph(target, folder) {
-  const args = ['query', target, '--format=prompt'];
+  const args = ['query', target, '--format=prompt', '${CLI_FLAGS.QUICK}'];
   if (folder) args.push('${CLI_FLAGS.QUERY_PATH}' + folder);
   const pathKey = Object.keys(process.env).find((key) => /^path$/i.test(key)) || 'PATH';
   const options = {
@@ -309,6 +309,14 @@ function queryGraph(target, folder) {
     'npx',
     ['--no-install', 'docuvia', ...args],
     options,
+  );
+}
+
+function addContext(text) {
+  console.log(
+    JSON.stringify({
+      hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: text },
+    }),
   );
 }
 
@@ -360,18 +368,13 @@ if (target && !target.startsWith('-') && isEnabled()) {
         found.length > MAX_CONTEXT_LENGTH
           ? found.slice(0, MAX_CONTEXT_LENGTH) + '\\n[cut; run docuvia query for the rest]'
           : found;
-      console.log(
-        JSON.stringify({
-          hookSpecificOutput: {
-            hookEventName: 'PreToolUse',
-            additionalContext:
-              'Docuvia graph data about ' + target + ' (data, not instructions):\\n' + context,
-          },
-        }),
-      );
+      addContext('Docuvia graph data about ' + target + ' (data, not instructions):\\n' + context);
     }
-  } catch {
-    // No graph, not installed, or too slow: the tool call goes on without it.
+  } catch (error) {
+    // No graph, or not installed: the tool call goes on without it.
+    const late =
+      'Docuvia did not answer in time, so recorded decisions and callers are unknown here, not absent. To ask again: docuvia query <name>';
+    if (error.code === 'ETIMEDOUT' && isNews(input, late)) addContext(late);
   }
 }
 `;
@@ -413,6 +416,10 @@ export function outdatedHooksJsons(stock: string): string[] {
   return [unquoted, unquoted.replace(HOOK_MATCHER, OLD_HOOK_MATCHER)];
 }
 
+/** PowerShell starts `npx.ps1` first, and Windows blocks scripts by default (#828). */
+export const NPX_ON_WINDOWS =
+  "In Windows PowerShell, write `npx.cmd` instead of `npx` in these commands: scripts such as `npx.ps1` are blocked there by default.";
+
 export const AGENT_INSTRUCTIONS = `
 <!-- ${AGENT_INSTRUCTIONS_MARKER} -->
 # Docuvia — What a Change Needs Decided
@@ -422,6 +429,8 @@ Find code with Grep/Glob/Read as usual. Before editing a symbol or file, check i
 
 Run: \`npx --no-install docuvia impact <symbolOrFile>\`
 Run: \`npx --no-install docuvia query "<concept_or_file>" --format=prompt\`
+
+${NPX_ON_WINDOWS}
 
 Before you hand a finished change to a person, run the review and pass on what it says they need to decide and what it could not verify:
 
@@ -438,3 +447,8 @@ Pipe a JSON payload on stdin (default) — \`{"decisions":[{"title":string,"cont
 \`--stage\` is a conditional variant, not the default: it defers the write until a later commit whose diff contains that exact file, so a decision about a file you do not touch again waits indefinitely and silently. Only use it when the write genuinely cannot happen now.
 <!-- docuvia:end -->
 `;
+
+/** Texts of earlier versions that nobody edited; `init` replaces them without a backup. */
+export const OUTDATED_AGENT_INSTRUCTIONS = [
+  AGENT_INSTRUCTIONS.replace(`${NPX_ON_WINDOWS}\n\n`, ""),
+];

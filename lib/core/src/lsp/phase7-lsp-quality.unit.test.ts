@@ -23,7 +23,9 @@ const FIXTURE_PATH = path.join(
 const tempDirs: string[] = [];
 
 function tempWorkspace(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-phase7-lsp-"));
+  const dir = fs.realpathSync.native(
+    fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-phase7-lsp-")),
+  );
   tempDirs.push(dir);
   return dir;
 }

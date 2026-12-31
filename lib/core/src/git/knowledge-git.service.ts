@@ -19,6 +19,8 @@ import {
   GitConstants,
   hasDuplicatePostCommitBlock,
   hasHookBlock,
+  isShellHook,
+  withHookBlock,
   parseSourceTrailer,
 } from "@workspace/contracts";
 import { GitMessages, isDecisionsCommit } from "./git-constants.js";
@@ -102,6 +104,7 @@ const hooks = {
     name: GitConstants.PRE_PUSH_HOOK_NAME,
     versions: [
       GitConstants.PRE_PUSH_HOOK_CONTENT,
+      GitConstants.APPENDED_PRE_PUSH_HOOK_CONTENT,
       GitConstants.PREVIOUS_PRE_PUSH_HOOK_CONTENT,
       GitConstants.NPX_ONLY_PRE_PUSH_HOOK_CONTENT,
       GitConstants.HOOKS_CHECK_PRE_PUSH_HOOK_CONTENT,
@@ -136,13 +139,13 @@ const withCrlf = (text: string) => text.replaceAll("\n", "\r\n");
 const withoutShebang = (block: string) => block.replace(/^#!.*\n/, "");
 
 function withoutBlocks(hook: string, versions: readonly string[]): string {
-  return [...versions, ...versions.map(withoutShebang)]
+  const rest = [...versions, ...versions.map(withoutShebang)]
     .flatMap((block) => [block, withCrlf(block)])
-    .reduce((rest, block) => rest.split(block).join(""), hook);
+    .reduce((text, block) => text.split(block).join(""), hook);
+  // The first line of the block can be the one of the project, whose lines need the same shell.
+  const [shebang] = /^#!.*\n/.exec(hook) ?? [""];
+  return rest.trim() === "" || rest.startsWith("#!") ? rest : shebang + rest;
 }
-
-const withFinalNewline = (hook: string) =>
-  hook === "" || hook.endsWith("\n") ? hook : `${hook}\n`;
 
 /** True for a block of an earlier version, with CRLF, or twice, each with or without its `#!` line.
  *  One that somebody edited stays. */
@@ -253,9 +256,17 @@ export class KnowledgeGitService implements IKnowledgeGitService {
   ): Promise<{ installed: boolean }> {
     const { name, versions, markers } = hook;
     const dir = hooksDir ? [hooksDir] : [];
-    const current = (text = "") =>
-      markers.every((marker) => text.includes(marker)) &&
-      !hasOutdatedBlock(text, versions);
+    const current = (text = "") => {
+      const own = withoutBlocks(text, versions);
+      return (
+        markers.every((marker) => text.includes(marker)) &&
+        !hasOutdatedBlock(text, versions) &&
+        // Without a known block, the project calls Docuvia in its own way.
+        (own === text ||
+          hasHookBlock(own) ||
+          text === withHookBlock(own, versions[0]))
+      );
+    };
     if (!(await this.git.hooksDirExists(cwd, hooksDir))) {
       this.logger.debug(GitMessages.NO_GIT_HOOKS_DIR);
       return { installed: false };
@@ -278,16 +289,22 @@ export class KnowledgeGitService implements IKnowledgeGitService {
       }
       const upgrade = hook.present(text);
       try {
-        // Without a line feed at its end, the last line of the user would run into the block.
-        if (upgrade || withFinalNewline(text) !== text) {
+        if (!isShellHook(rest)) {
+          // Lines of `sh` broke it (#832), so what an earlier version added goes.
+          if (rest !== text)
+            await this.git.writeHookFile(cwd, name, rest, ...dir);
+          this.logger.warn(GitMessages.HOOK_NOT_SHELL(name));
+          return { installed: false };
+        }
+        if (text === "") {
+          await this.git.appendHookFile(cwd, name, versions[0], ...dir);
+        } else {
           await this.git.writeHookFile(
             cwd,
             name,
-            withFinalNewline(rest) + versions[0],
+            withHookBlock(rest, versions[0]),
             ...dir,
           );
-        } else {
-          await this.git.appendHookFile(cwd, name, versions[0], ...dir);
         }
         await this.git.makeHookExecutable(cwd, name, ...dir);
       } catch (err) {
@@ -379,7 +396,7 @@ export class KnowledgeGitService implements IKnowledgeGitService {
         }
         const repaired = hasHookBlock(rest)
           ? rest
-          : withFinalNewline(rest) + versions[0];
+          : withHookBlock(rest, versions[0]);
         await this.git.writeHookFile(cwd, hookName, repaired);
       } catch (err) {
         this.logger.warn(GitMessages.FAILED_TO_INSTALL_HOOK, {

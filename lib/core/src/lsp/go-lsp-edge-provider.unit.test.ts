@@ -41,7 +41,9 @@ function asClient(fake: FakeLspClient): LspJsonRpcClient {
 }
 
 function makeWorkspace(files: Record<string, string>): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-golsp-test-"));
+  const dir = fs.realpathSync.native(
+    fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-golsp-test-")),
+  );
   for (const [relPath, content] of Object.entries(files)) {
     fs.writeFileSync(path.join(dir, relPath), content, "utf8");
   }
@@ -121,6 +123,25 @@ describe("GoLspEdgeProvider.resolveEdges()", () => {
 
     expect(methodsCalled).toContain(LspMethods.REFERENCES);
     expect(methodsCalled).not.toContain(LspMethods.DEFINITION);
+  });
+
+  // TDD-SOURCE: Windows CI of PR #833, gopls answered "no views" for a folder named RUNNER~1
+  it("[boundary] the server gets the name that the folder has on the disk", async () => {
+    const other = `${workspaceRoot}-link`;
+    fs.symlinkSync(workspaceRoot, other, "junction");
+    const roots: string[] = [];
+    const fake = new FakeLspClient((method, params) => {
+      if (method === LspMethods.INITIALIZE) roots.push(params.rootUri);
+      return method === LspMethods.DOCUMENT_SYMBOL ? [] : null;
+    });
+    try {
+      await new GoLspEdgeProvider(createMockLogger(), () =>
+        asClient(fake),
+      ).resolveEdges({ workspaceRoot: other, files: ["a.go"] });
+    } finally {
+      fs.unlinkSync(other);
+    }
+    expect(roots).toEqual([pathToFileURL(workspaceRoot).href]);
   });
 
   it("resolves a cross-file symbol-level calls edge via documentSymbol + references", async () => {
@@ -346,8 +367,8 @@ describe("GoLspEdgeProvider.resolveEdges()", () => {
 
 describe("GoLspEdgeProvider.checkAvailability()", () => {
   it("reports unavailable with a reason when no go.mod marker is present", async () => {
-    const dir = fs.mkdtempSync(
-      path.join(os.tmpdir(), "docuvia-golsp-avail-test-"),
+    const dir = fs.realpathSync.native(
+      fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-golsp-avail-test-")),
     );
     try {
       const provider = new GoLspEdgeProvider(createMockLogger());

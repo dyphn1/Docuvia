@@ -173,6 +173,23 @@ export const DOCTOR_MESSAGES = {
   GIT_HOOK_DUPLICATE_SUGGESTION: "run `docuvia doctor --fix` to repair",
   HOOK_CRLF:
     "The hook has Windows line endings (CRLF), with which `sh` cannot run it.",
+  HOOK_CUT_SHORT: (hookName: string) =>
+    `Docuvia stands after the project's own lines in the ${hookName} hook. There, either it does not run, or a failed check of the project no longer stops the push.`,
+  HOOK_BROKEN: (hookName: string) =>
+    `The ${hookName} hook is not a shell script, but an earlier version of Docuvia added shell lines to it, so it cannot run.`,
+  HOOK_CUT_SHORT_SUGGESTION: "run `docuvia doctor --fix` to repair the hook",
+  HOOK_OTHER_LANGUAGE: (hookName: string) =>
+    `The ${hookName} hook is not a shell script. Docuvia does not change it, and does not run from it.`,
+  GIT_HOOK_OTHER_LANGUAGE_SUGGESTION:
+    "Call `docuvia analyze` and then `docuvia analyze --flush-staged-l3` from your hook",
+  PRE_PUSH_HOOK_OTHER_LANGUAGE_SUGGESTION:
+    "Call `docuvia analyze --escalate-to-lsp --fallback-ast`, `docuvia snapshot` and `docuvia sync-knowledge` from your hook after its checks, or run `docuvia hooks disable tier-b-c-prepush`",
+  HOOK_CALLS_DOCUVIA: (hookName: string) =>
+    `The ${hookName} hook is not a shell script; it names docuvia itself.`,
+  PRE_PUSH_HOOK_SKIPPED:
+    "The project's own lines in the pre-push hook use `exec` or their own `trap … EXIT`, so Docuvia may not run there and a push may not share the graph.",
+  PRE_PUSH_HOOK_SKIPPED_SUGGESTION:
+    "Remove `exec` from the last command of the hook, or call Docuvia from your own trap",
   GIT_HOOK_LEGACY_ONLY:
     "The post-commit hook is still running the legacy `docuvia snapshot` command, which no longer performs Tier A delta ingestion.",
   GIT_HOOK_LEGACY_ONLY_SUGGESTION:

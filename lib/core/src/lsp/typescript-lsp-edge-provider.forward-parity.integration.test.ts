@@ -90,8 +90,8 @@ describe("TypescriptLspEdgeProvider forward-vs-reverse parity (real typescript-l
   let skipReason = "";
 
   beforeAll(async () => {
-    workspaceRoot = fs.mkdtempSync(
-      path.join(os.tmpdir(), "docuvia-ts-forward-parity-"),
+    workspaceRoot = fs.realpathSync.native(
+      fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-ts-forward-parity-")),
     );
     fs.mkdirSync(path.join(workspaceRoot, "src"), { recursive: true });
     fs.writeFileSync(path.join(workspaceRoot, "tsconfig.json"), TSCONFIG_SRC);

@@ -36,7 +36,7 @@ Also included:
 
 ### Not done yet
 
-- `review` does not detect changed permission or security rules, or changed defaults and behaviour. The brief says this each time.
+- `review` compares the permissions of a GitHub Actions workflow, but not those of a single job, other security rules, or changed defaults and behaviour. The brief says this each time.
 - It does not infer what the author intended. It reports what the files show.
 - Docuvia does not find contradictions in meaning by itself. An agent can report them, and `docuvia doctor --conflicts=<file>` checks the quotes and puts both statements side by side for you to decide.
 

@@ -13,6 +13,7 @@ import { resolveDbPath } from "../../utils/resolve-db-path.js";
 import { ensureHydrated } from "../../utils/ensure-hydrated.js";
 import { resolveGraphFreshness } from "../../utils/resolve-graph-freshness.js";
 import { listMissingSubmodules } from "../../utils/list-missing-submodules.js";
+import { readUnprovenFiles } from "../../utils/read-unproven-files.js";
 import { listDirtyFiles } from "../../utils/resolve-dirty-worktree.js";
 
 /**
@@ -70,6 +71,7 @@ export class StatusWorkflow {
       const changedFiles = options?.ignoreUncommitted
         ? 0
         : (await listDirtyFiles(workspaceRoot)).length;
+      const unprovenFiles = readUnprovenFiles(store).length;
       const missingSubmodules = await listMissingSubmodules(workspaceRoot);
       const result: StatusResult = {
         projects: store.projects.count(),
@@ -80,6 +82,7 @@ export class StatusWorkflow {
         // Issue #193: see `resolveGraphFreshness` (shared with `impact` since #508 D8).
         graphFreshness: (await resolveGraphFreshness(workspaceRoot, store))
           .state,
+        ...(unprovenFiles > 0 ? { unprovenFiles } : {}),
         ...(changedFiles > 0 ? { dirtyWorktree: { changedFiles } } : {}),
         ...(missingSubmodules.length > 0 ? { missingSubmodules } : {}),
       };

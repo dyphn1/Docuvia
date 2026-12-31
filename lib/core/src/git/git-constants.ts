@@ -82,6 +82,8 @@ export const GitMessages = {
   FAILED_TO_REMOVE_POST_COMMIT_HOOK: "Failed to remove post-commit hook",
   HOOK_EDITED_BY_HAND: (hookName: string) =>
     `The Docuvia block in the ${hookName} hook was edited, so it was left in place. Remove it by hand.`,
+  HOOK_NOT_SHELL: (hookName: string) =>
+    `The ${hookName} hook is not a shell script, so Docuvia did not add its lines. Run \`docuvia doctor\` to see which commands to call from it.`,
   FAILED_TO_REMOVE_PRE_PUSH_HOOK: "Failed to remove pre-push hook",
   NO_KNOWLEDGE_BRANCH_TO_DELETE: "No knowledge branch to delete",
   DELETED_KNOWLEDGE_BRANCH: "Deleted hidden knowledge branch",
@@ -131,8 +133,7 @@ export const GitMessages = {
     "Nothing to hydrate from yet — knowledge branch doesn't exist",
   HYDRATED_KNOWLEDGE_GRAPH: "Hydrated knowledge graph from git",
   HYDRATE_REFUSED_PENDING_WRITE:
-    "Refused automatic hydration: a knowledge-branch write from this workspace has not been " +
-    "confirmed yet (its pack attempt is pending or failed); local.db was left untouched",
+    "The local graph is used and has not been packed for sharing yet. Run `docuvia snapshot`",
   HYDRATE_REFUSED_LOCAL_NEWER:
     "Kept local.db: the snapshot on the knowledge branch is of an older commit or of another line of work; only its decisions were read",
   HYDRATE_REFUSED_LOCAL_CHANGED:

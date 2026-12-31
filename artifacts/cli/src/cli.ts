@@ -161,7 +161,11 @@ async function handleReview(ctx: CommandContext): Promise<void> {
 
 async function handleImpact(ctx: CommandContext): Promise<void> {
   ctx.parser.checkUnknownFlags(CLI_COMMAND_FLAGS[CLI_COMMANDS.IMPACT]);
-  const target = ctx.parser.getPositional(0);
+  const target =
+    ctx.parser.getPositional(0) ??
+    (ctx.isInteractive
+      ? await ui.askInput(UI_MESSAGES.IMPACT_PROMPT_TARGET)
+      : undefined);
   if (!target) {
     throw new UsageError(UI_MESSAGES.IMPACT_MISSING_TARGET);
   }
@@ -193,6 +197,7 @@ async function handleQuery(ctx: CommandContext): Promise<void> {
       path: ctx.parser.hasFlag(CLI_FLAGS.QUERY_PATH) ? (path ?? "") : undefined,
       limit,
       explainResolution: ctx.parser.hasFlag(CLI_FLAGS.EXPLAIN_RESOLUTION),
+      isQuick: ctx.parser.hasFlag(CLI_FLAGS.QUICK),
     },
     ctx.workspaceRoot,
     ctx.isInteractive,
@@ -288,7 +293,9 @@ async function handleSyncKnowledge(ctx: CommandContext): Promise<void> {
 
 async function handleHooks(ctx: CommandContext): Promise<void> {
   ctx.parser.checkUnknownFlags(CLI_COMMAND_FLAGS[CLI_COMMANDS.HOOKS]);
-  const subcommand = ctx.parser.getPositional(0);
+  // The menu of `docuvia -i` has no subcommand to give.
+  const subcommand =
+    ctx.parser.getPositional(0) ?? (ctx.isInteractive ? "list" : undefined);
   const hookName = ctx.parser.getPositional(1);
   await hooksCommand(subcommand, hookName, ctx.workspaceRoot);
 }

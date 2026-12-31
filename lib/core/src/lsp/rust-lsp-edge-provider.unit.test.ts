@@ -53,7 +53,9 @@ function makeRustProvider(
 }
 
 function makeWorkspace(files: Record<string, string>): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-rustlsp-test-"));
+  const dir = fs.realpathSync.native(
+    fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-rustlsp-test-")),
+  );
   for (const [relPath, content] of Object.entries(files)) {
     fs.writeFileSync(path.join(dir, relPath), content, "utf8");
   }

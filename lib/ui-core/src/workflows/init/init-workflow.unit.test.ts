@@ -647,20 +647,25 @@ describe("InitWorkflow.execute()", () => {
   it("stops the temp cleanup lifecycle and removes signal handlers when a post-initialization step throws (issue #452)", async () => {
     const sigtermBefore = process.listenerCount("SIGTERM");
     const sigintBefore = process.listenerCount("SIGINT");
-    const docuviaDir = path.join(tmpDir, ".docuvia");
 
-    // initTempLifecycle() calls getTempDirPath() only after initialize() succeeds. Sabotage the
-    // command-log directory at that exact point so writeInitSummary() fails after the lifecycle
-    // and signal handlers have both been established.
-    (tempFileManager.getTempDirPath as any).mockImplementationOnce(() => {
-      fs.rmSync(docuviaDir, { recursive: true, force: true });
-      fs.writeFileSync(docuviaDir, "block post-init summary write");
-      return path.join(docuviaDir, "tmp");
+    // The result is put together after the lifecycle and the signal handlers were set up.
+    const skippedOversized: { file: string; sizeBytes: number }[] = [];
+    skippedOversized.map = () => {
+      throw new Error("post-init step failed");
+    };
+    const discovery = docuviaFactory.resolve(TOKENS.FileDiscovery, {
+      logger: createMockLogger(),
+    });
+    vi.mocked(discovery.discoverFiles).mockResolvedValueOnce({
+      filesToParse: [],
+      skippedCount: 0,
+      skippedOversized,
+      existingHashes: new Map(),
     });
 
     await expect(
       new InitWorkflow(tmpDir, createMockLogger()).execute(),
-    ).rejects.toThrow();
+    ).rejects.toThrow("post-init step failed");
 
     expect(tempFileManager.stopCleanup).toHaveBeenCalledTimes(1);
     expect(process.listenerCount("SIGTERM")).toBe(sigtermBefore);

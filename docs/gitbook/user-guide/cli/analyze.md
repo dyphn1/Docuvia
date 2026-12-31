@@ -60,7 +60,9 @@ Auto mode picks one of three outcomes, in this order:
 For TypeScript and JavaScript, a delta checks affected calls again using the callers and their
 imports, re-exports and receiver types. Each batch can use up to 128 files and 1 MiB of additional
 source text. If the inputs exceed either limit or cannot be read or parsed, the batch drops the old
-proofs and logs `analyze.delta.proofs_skipped_unproven`.
+proofs and logs `analyze.delta.proofs_skipped_unproven`. Some calls may then be missing, but none is
+added on a guess. `status` and `impact` say so until `docuvia analyze --force`, or until later
+updates have checked all of these files.
 
 An older graph or one loaded from the knowledge branch may lack the full list of candidate names.
 In that case, updates leave affected calls unproven and log the same event with the reason

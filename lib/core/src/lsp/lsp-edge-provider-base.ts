@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { realpathSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -267,12 +268,14 @@ function fileHashes(text: string): string[] {
 }
 
 function edgeKey(edge: ResolvedCallEdge): string {
-  return edge.site
+  // An import must not stand for the call further down in the file.
+  const at = edge.site ?? edge.topLevelReference;
+  return at
     ? JSON.stringify([
         edge.sourceNodeKey,
         edge.targetNodeKey,
-        edge.site.line,
-        edge.site.column,
+        at.line,
+        at.column,
       ])
     : `${edge.sourceNodeKey}->${edge.targetNodeKey}`;
 }
@@ -302,6 +305,35 @@ interface MethodCall {
   ref: LspLocation;
   symbol: LspDocumentSymbol;
 }
+
+/** gopls refuses a folder whose name is written in another way than on the disk: `RUNNER~1`, or
+ *  other upper and lower case. */
+function realFolder(folder: string): string {
+  try {
+    return realpathSync.native(folder);
+  } catch {
+    return folder;
+  }
+}
+
+/** One part of the project that the server could not load (#823). The other parts have answers, so
+ *  the whole would look complete. */
+function withoutHollow(outcome: EdgeResolutionOutcome): EdgeResolutionOutcome {
+  const { serverError, edges, filesProcessed, filesFailed } = outcome;
+  if (!serverError || edges.length > 0) return outcome;
+  const reason = LSP_MESSAGES.projectNotLoaded(serverError);
+  return {
+    ...outcome,
+    filesProcessed: [],
+    filesFailed: [
+      ...filesFailed,
+      ...filesProcessed.map((file) => ({ file, reason, retryable: true })),
+    ],
+  };
+}
+
+const firstServerError = (outcomes: EdgeResolutionOutcome[]) =>
+  outcomes.find(({ serverError }) => serverError)?.serverError;
 
 const isSameFile = (a: string, b: string) =>
   path.relative(fileURLToPath(a), fileURLToPath(b)) === "";
@@ -547,11 +579,15 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
   }
 
   async resolveEdges(
-    request: EdgeResolutionRequest,
+    asked: EdgeResolutionRequest,
   ): Promise<EdgeResolutionOutcome> {
-    if (request.files.length === 0) {
+    if (asked.files.length === 0) {
       return { edges: [], filesProcessed: [], filesFailed: [] };
     }
+    const request = {
+      ...asked,
+      workspaceRoot: realFolder(asked.workspaceRoot),
+    };
 
     const timeoutMs = this.config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     const processCount = this.effectiveProcesses(request.files.length);
@@ -569,7 +605,10 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
         return this.runBatch(client, shard, timeoutMs);
       }),
     );
-    return this.mergeShardOutcomes(outcomes, request.files);
+    return this.mergeShardOutcomes(
+      outcomes.length > 1 ? outcomes.map(withoutHollow) : outcomes,
+      request.files,
+    );
   }
   private languageIdFor(filePath: string): string {
     return (
@@ -682,6 +721,7 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
           }
         : {}),
     };
+    merged.serverError = firstServerError(outcomes);
     if (unavailableReasons === outcomes.length && outcomes.length > 0)
       merged.unavailableReason = outcomes.find(
         (o) => o.unavailableReason,
@@ -792,7 +832,8 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
         timeoutMs,
         request.collectCallEvidence,
       );
-      return outcome;
+      const serverError = client.reportedError;
+      return serverError ? { ...outcome, serverError } : outcome;
     } finally {
       await this.shutdownSession(client);
     }
@@ -1802,6 +1843,15 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
       sourceNodeKey,
       targetNodeKey: calleeNodeKey,
       source: EdgeResolutionSources.LSP,
+      ...(sourceNodeKey === caller.relativePath
+        ? {
+            topLevelReference: {
+              file: caller.relativePath,
+              line: ref.range.start.line,
+              column: ref.range.start.character,
+            },
+          }
+        : {}),
       ...(state.collectCallEvidence ? { requiresCallEvidence: true } : {}),
       ...siteEvidence(caller, callee, ref.range.start),
     };

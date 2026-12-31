@@ -16,6 +16,7 @@ import {
   type IGraphStore,
   type IKnowledgeGitService,
   type ILogger,
+  type UncommittedNotIncluded,
 } from "@workspace/contracts";
 import { resolveDbPath } from "./resolve-db-path.js";
 import { isNodeKeyFormatStale } from "../workflows/analyze/node-key-format-guard.js";
@@ -32,7 +33,11 @@ const WORKTREE_REF = "worktree";
 /** shortcut: with more changed files than this a query would wait too long, so the committed graph
  *  answers; raise it when parsing is faster. */
 const MAX_CHANGED_FILES = 1000;
-const ABANDONED_AFTER_MS = 60 * 60 * 1000;
+/** One copy is built at a time; another query waits for it instead of building its own. */
+const BUILD_LOCK_FILE_NAME = "build.lock";
+const FAILED_SUFFIX = ".failed";
+const LOCK_IS_OLD_AFTER_MS = 60_000;
+const MAX_WAIT_FOR_BUILD_MS = 120_000;
 
 /** The changed files with their content, read once so that the name of a copy matches what is in
  *  it. */
@@ -45,6 +50,14 @@ interface Changes {
   hasTooLarge: boolean;
 }
 
+const BUILD_FAILED = "The graph of the working tree could not be built";
+
+export interface WorktreeGraph {
+  store?: IGraphStore;
+  /** What an answer from `local.db` does not know. */
+  missing?: UncommittedNotIncluded;
+}
+
 /**
  * The graph of what is on disk now: `HEAD` plus uncommitted edits, new files, and commits inside a
  * submodule that the superproject does not record yet.
@@ -52,16 +65,20 @@ interface Changes {
  * It is a disposable copy. `local.db` keeps describing commits only, because that is what gets
  * shared (PLAT-007). The copy is reused until a changed file or `local.db` changes.
  *
- * Returns undefined when nothing changed, when it cannot be built completely, or when only the last
- * commit has `target`: a deleted symbol still shows the callers it breaks. `local.db` then answers.
+ * There is no `store` when nothing changed, when it cannot be built completely, or when only the last
+ * commit has `target`: a deleted symbol still shows the callers it breaks. `local.db` then answers,
+ * and `missing` says what the answer leaves out.
+ *
+ * Building takes seconds after a large change. With `isQuick` only a copy that exists is used.
  */
 export async function openWorktreeGraph(
   workspaceRoot: string,
   target: string,
   logger: ILogger,
-): Promise<IGraphStore | undefined> {
+  isQuick = false,
+): Promise<WorktreeGraph> {
   try {
-    if (!docuviaFactory.has(TOKENS.GitProvider)) return undefined;
+    if (!docuviaFactory.has(TOKENS.GitProvider)) return {};
     const git = docuviaFactory.resolve(TOKENS.GitProvider);
     const openStore = docuviaFactory.resolve(TOKENS.GraphStoreOpener);
     const base = await openStore({
@@ -69,18 +86,25 @@ export async function openWorktreeGraph(
       readonly: true,
     });
     try {
-      const dbPath = await prepare(workspaceRoot, base, git);
-      if (!dbPath) return undefined;
+      const { dbPath, missing } = await prepare(
+        workspaceRoot,
+        base,
+        git,
+        logger,
+        isQuick,
+      );
+      if (!dbPath) return { missing };
       const store = await openStore({ dbPath, readonly: true });
-      if (hasExactly(store, target) || !hasExactly(base, target)) return store;
+      if (hasExactly(store, target) || !hasExactly(base, target))
+        return { store };
       await store.close();
-      return undefined;
+      return {};
     } finally {
       await base.close();
     }
   } catch (error) {
-    logger.debug("The graph of the working tree could not be built", { error });
-    return undefined;
+    logger.debug(BUILD_FAILED, { error });
+    return {};
   }
 }
 
@@ -94,48 +118,134 @@ async function prepare(
   workspaceRoot: string,
   base: IGraphStore,
   git: IGitProvider,
-): Promise<string | undefined> {
+  logger: ILogger,
+  isQuick: boolean,
+): Promise<{ dbPath?: string; missing?: UncommittedNotIncluded }> {
   const fromSha = base.meta.get(GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA);
   const project = base.projects.getFirst();
   if (!fromSha || !project || !base.copyTo || isNodeKeyFormatStale(base)) {
-    return undefined;
+    return {};
   }
   // A graph behind HEAD is reported as stale (#508); a copy must not hide that.
-  if ((await git.getHeadSha(workspaceRoot)) !== fromSha) return undefined;
+  if ((await git.getHeadSha(workspaceRoot)) !== fromSha) return {};
   const changes = await readChanges(workspaceRoot, git, fromSha);
-  if (!changes) return undefined;
+  if (!changes) return {};
+  if (typeof changes === "number") {
+    return { missing: { changedFiles: changes, needsBuild: false } };
+  }
+  return findOrBuild(
+    workspaceRoot,
+    base,
+    git,
+    project.id,
+    changes,
+    logger,
+    isQuick,
+  );
+}
 
+async function findOrBuild(
+  workspaceRoot: string,
+  base: IGraphStore,
+  git: IGitProvider,
+  projectId: number,
+  changes: Changes,
+  logger: ILogger,
+  isQuick: boolean,
+): Promise<{ dbPath?: string; missing?: UncommittedNotIncluded }> {
   const directory = path.join(
     workspaceRoot,
     DOCUVIA_DIR_NAME,
     WORKTREE_DIR_NAME,
   );
-  const name = `${changes.fingerprint}.db`;
-  const target = path.join(directory, name);
-  if (await exists(target)) return target;
+  const target = path.join(directory, `${changes.fingerprint}.db`);
+  if (await exists(target)) return { dbPath: target };
 
-  await fs.mkdir(directory, { recursive: true });
+  const changedFiles = changes.entries.length;
+  const lock = path.join(directory, BUILD_LOCK_FILE_NAME);
+  // Otherwise every quick query would start a build that fails again.
+  const failed = path.join(directory, `${changes.fingerprint}${FAILED_SUFFIX}`);
+  if (isQuick) {
+    const needsBuild = !(await isHeld(lock)) && !(await exists(failed));
+    return { missing: { changedFiles, needsBuild } };
+  }
+  try {
+    await fs.mkdir(directory, { recursive: true });
+    const acquire = docuviaFactory.resolve(TOKENS.ProcessLock);
+    const held = await acquire(lock, { maxWaitMs: MAX_WAIT_FOR_BUILD_MS });
+    try {
+      // The one that was waited for may have built this copy.
+      if (!(await exists(target))) {
+        await build(workspaceRoot, base, git, projectId, changes, target);
+      }
+    } finally {
+      await held.release();
+    }
+    return { dbPath: target };
+  } catch (error) {
+    // For example in a sandbox that may only read (#825).
+    logger.debug(BUILD_FAILED, { error });
+    await fs.writeFile(failed, "").catch(() => undefined);
+    return { missing: { changedFiles, needsBuild: false } };
+  }
+}
+
+/** Its holder touches the lock file every 10 s. A stopped one leaves it, and the next build takes it
+ *  over. */
+async function isHeld(lock: string): Promise<boolean> {
+  const stat = await fs.stat(lock).catch(() => undefined);
+  return stat !== undefined && Date.now() - stat.mtimeMs < LOCK_IS_OLD_AFTER_MS;
+}
+
+/** Under the lock. */
+async function build(
+  workspaceRoot: string,
+  base: IGraphStore,
+  git: IGitProvider,
+  projectId: number,
+  changes: Changes,
+  target: string,
+): Promise<void> {
+  const directory = path.dirname(target);
+  await removeInterruptedBuilds(directory);
   const building = path.join(directory, `${crypto.randomUUID()}.tmp`);
   try {
-    await base.copyTo(building);
-    await ingest(workspaceRoot, building, git, project.id, fromSha, changes);
+    await base.copyTo!(building);
+    await ingest(
+      workspaceRoot,
+      building,
+      git,
+      projectId,
+      changes.fromSha,
+      changes,
+    );
     await fs.rename(building, target);
   } finally {
     await removeDatabase(building);
   }
-  await removeOlderCopies(directory, name);
-  return target;
+  await removeOlderCopies(directory, path.basename(target));
 }
 
+/** Each is as large as the graph. Only the holder of the lock builds, so none is in use (#824). */
+async function removeInterruptedBuilds(directory: string): Promise<void> {
+  const files = await fs.readdir(directory);
+  await Promise.all(
+    files
+      .filter((file) => file.endsWith(".tmp") || file.endsWith(FAILED_SUFFIX))
+      .map((file) => removeDatabase(path.join(directory, file))),
+  );
+}
+
+/** Only how many there are, when they are too many or cannot be read. */
 async function readChanges(
   workspaceRoot: string,
   git: IGitProvider,
   fromSha: string,
-): Promise<Changes | undefined> {
+): Promise<Changes | number | undefined> {
   const all = await listChanges(workspaceRoot, git, fromSha);
   const sources = new Set(all.filter(isSource));
   if (all.some(isUnreadable) || sources.size > MAX_CHANGED_FILES) {
-    return undefined;
+    return all.length;
   }
 
   const hash = crypto.createHash("sha256");
@@ -346,13 +456,6 @@ async function removeOlderCopies(
     const stat = await lstat(directory, file).catch(() => undefined);
     if (!stat || file === current) continue;
     if (file.endsWith(".db")) copies.push({ file, mtimeMs: stat.mtimeMs });
-    // Left by a run that was stopped; a recent one is still being written.
-    if (
-      file.endsWith(".tmp") &&
-      Date.now() - stat.mtimeMs > ABANDONED_AFTER_MS
-    ) {
-      await removeDatabase(path.join(directory, file));
-    }
   }
   copies.sort((a, b) => b.mtimeMs - a.mtimeMs);
   for (const { file } of copies.slice(1)) {

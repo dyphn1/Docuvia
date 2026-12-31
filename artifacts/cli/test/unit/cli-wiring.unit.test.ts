@@ -412,6 +412,19 @@ describe("the questions of --interactive", () => {
     expect(calls[0].args[0]).toBe("login");
   });
 
+  // TDD-SOURCE: #829, `impact` in the menu always failed
+  it("the menu asks what impact is about", async () => {
+    answer({ askSelect: "impact", askInput: "login" });
+    await run(["-i"], called("ImpactWorkflow"));
+    expect(calls[0].args[0]).toBe("login");
+  });
+
+  it("[boundary] hooks from the menu shows the list", async () => {
+    answer({ askSelect: "hooks" });
+    await run(["-i"], () => expect(said()).toContain("tier-b-c-prepush"));
+    expect(process.exitCode ?? 0).toBe(0);
+  });
+
   it("the menu runs the chosen command", async () => {
     answer({ askSelect: "status" });
     await run(["-i"], called("StatusWorkflow"));

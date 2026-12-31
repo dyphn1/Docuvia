@@ -144,7 +144,7 @@ describe("ensureHydrated()", () => {
     expect(store.close).toHaveBeenCalledTimes(1);
   });
 
-  it("logs a warning and does not throw when hydrate() refuses (destructive-rebuild guard tripped); store.close() still runs exactly once", async () => {
+  it("does not throw when hydrate() refuses, and leaves the warning to it (#817); store.close() still runs exactly once", async () => {
     const store = makeMockStore();
     docuviaFactory.register(TOKENS.GraphStoreOpener, () =>
       vi.fn().mockResolvedValue(store),
@@ -173,7 +173,7 @@ describe("ensureHydrated()", () => {
 
     expect(logger.events).toContainEqual(
       expect.objectContaining({
-        level: "warn",
+        level: "debug",
         context: expect.objectContaining({
           refusalReason: "catastrophic-shrink",
         }),

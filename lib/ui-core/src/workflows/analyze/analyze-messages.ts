@@ -9,7 +9,7 @@ export const ANALYZE_MESSAGES = {
    *  would, so it gets the same immediate pack rather than waiting for the next push/manual
    *  `docuvia snapshot`. */
   SNAPSHOT_AFTER_FULL_INGESTION_FAILED:
-    "Failed to pack the knowledge graph onto the knowledge branch (non-fatal -- the local graph is intact; run `docuvia snapshot` manually or push to retry)",
+    "The graph is ready to use, but it could not be packed for sharing. Run `docuvia snapshot` to try again",
   AUTO_DELTA_INGESTION: "Re-parsing changed files since the last analysis...",
   /** GRPH-006's delta-ingestion guard: printed instead of `AUTO_DELTA_INGESTION` when the graph's
    *  stamped `node_key` format version is missing/stale -- an incremental re-parse on top of it
@@ -83,7 +83,7 @@ export const ANALYZE_MESSAGES = {
     notApplicable: number,
     complete: boolean,
   ) =>
-    `Tier B batch ${complete ? "complete" : "incomplete"}: ${processed} file(s) processed, ${edges} corrected edge(s) applied` +
+    `Tier B batch ${complete ? "complete" : "incomplete"}: ${processed} file(s) processed, ${edges} new link(s) added` +
     (notApplicable > 0
       ? `, ${notApplicable} file(s) not applicable to their LSP project (kept at Tier A)`
       : "") +
@@ -94,6 +94,9 @@ export const ANALYZE_MESSAGES = {
    *  reverse" apart from "callsByFile came back empty and the run silently measured
    *  reverse-vs-reverse" (false parity, see this event's own doc comment on `ANALYZE_EVENTS`).
    *  `staleSkipped` is the D5 guard's own count, folded in here rather than a separate line. */
+  TIER_B_HOLLOW_ANSWER: (languageId: string, serverError?: string) =>
+    `the language server for ${languageId} found no caller at all, although the code has calls between these files, so nothing counts as checked` +
+    (serverError ? `. It reported: ${serverError}` : ""),
   TIER_B_FORWARD_SEEDED: (
     languageId: string,
     seeded: number,

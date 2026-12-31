@@ -274,6 +274,7 @@ export type {
   LocalQueryResult,
   LocalQueryResultL3Entry,
   QueryResultLayer,
+  UncommittedNotIncluded,
   QueryMatchType,
   IQueryService,
   QueryOptions,
@@ -427,12 +428,17 @@ export type {
   ProcessLockOptions,
   ProcessLockHandle,
 } from "./utils/process-lock.js";
+export { isBlobOf } from "./utils/git-blob.js";
 export { parseSourceTrailer } from "./utils/git-trailers.js";
 export {
   hasCrlfHookBlock,
   hasDuplicatePostCommitBlock,
   hasDuplicatePrePushBlock,
   hasHookBlock,
+  isHookCutShort,
+  isPushSharingSkipped,
+  isShellHook,
+  withHookBlock,
 } from "./utils/git-hooks.js";
 export { resolveTierBCoverageHint } from "./utils/tier-b-coverage.js";
 export {

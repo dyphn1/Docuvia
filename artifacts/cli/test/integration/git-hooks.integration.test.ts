@@ -6,6 +6,8 @@ import { GitConstants } from "@workspace/contracts";
 import { SUBPROCESS_TEST_TIMEOUT_MS } from "@workspace/contracts/testing/timeouts";
 import { TestSandbox } from "../support/sandbox.js";
 
+const withoutFirstLine = (block: string) => block.replace(/^#!.*\n/, "");
+
 /** The hooks that `init` installs, started by a real commit and a real push. Only `npx` is a stand-in
  *  that writes down what it was asked to run. */
 describe("the installed Git hooks", () => {
@@ -269,6 +271,7 @@ echo "done" >> "$DOCUVIA_TEST_CALLS"
     async () => {
       const file = at(".git/hooks/post-merge");
       const own = "#!/bin/sh\necho mine\n";
+      const installed = `#!/bin/sh\n${withoutFirstLine(GitConstants.POST_MERGE_HOOK_CONTENT)}echo mine\n`;
       fs.writeFileSync(file, own);
       const local = at("node_modules/.bin");
       fs.mkdirSync(local, { recursive: true });
@@ -277,17 +280,13 @@ echo "done" >> "$DOCUVIA_TEST_CALLS"
       });
       expect(await doctor(sandbox.dir)).toContain("post-merge");
       await doctor(sandbox.dir, true);
-      expect(fs.readFileSync(file, "utf8")).toBe(
-        own + GitConstants.POST_MERGE_HOOK_CONTENT,
-      );
+      expect(fs.readFileSync(file, "utf8")).toBe(installed);
       fs.writeFileSync(
         file,
         own + GitConstants.POST_MERGE_HOOK_CONTENT.replaceAll("\n", "\r\n"),
       );
       await init();
-      expect(fs.readFileSync(file, "utf8")).toBe(
-        own + GitConstants.POST_MERGE_HOOK_CONTENT,
-      );
+      expect(fs.readFileSync(file, "utf8")).toBe(installed);
       fs.writeFileSync(
         file,
         fs
@@ -463,7 +462,7 @@ echo "done" >> "$DOCUVIA_TEST_CALLS"
       fs.writeFileSync(push, crlf(GitConstants.PRE_PUSH_HOOK_CONTENT));
       await sandbox.runDistCli(["init", "--platform="]);
       expect(fs.readFileSync(hook, "utf8")).toBe(
-        own + GitConstants.POST_COMMIT_HOOK_CONTENT,
+        `#!/bin/sh\r\n${withoutFirstLine(GitConstants.POST_COMMIT_HOOK_CONTENT)}echo mine\r\n`,
       );
       expect(fs.readFileSync(push, "utf8")).toBe(
         GitConstants.PRE_PUSH_HOOK_CONTENT,

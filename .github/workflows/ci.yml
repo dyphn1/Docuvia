@@ -78,6 +78,14 @@ jobs:
         # it so the real-server documentSymbol/references assertions actually exercise rust-analyzer.
         run: rustup component add rust-analyzer
 
+      - name: Install gopls (live language server test)
+        # On both systems: gopls looks for its cache in another place on Windows, and Docuvia did
+        # not pass that place on (#823). The test skips itself without gopls, so nobody noticed.
+        shell: bash
+        run: |
+          go install golang.org/x/tools/gopls@v0.23.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
       - name: Run tests
         run: pnpm run test
 

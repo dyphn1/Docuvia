@@ -161,7 +161,9 @@ describe("KnowledgeGitService and hooks of the user", () => {
     expect(git.writeHookFile).toHaveBeenCalledWith(
       "/workspace",
       GitConstants.POST_COMMIT_HOOK_NAME,
-      "#!/bin/sh\necho mine\n" + GitConstants.POST_COMMIT_HOOK_CONTENT,
+      "#!/bin/sh\n" +
+        bare(GitConstants.POST_COMMIT_HOOK_CONTENT) +
+        `echo mine${block && "\n"}`,
     );
   });
 });
@@ -213,7 +215,7 @@ describe("KnowledgeGitService.installPostCommitHook()", () => {
       readHookFile: vi
         .fn()
         .mockResolvedValue(
-          `#!/bin/bash\n${GitConstants.POST_COMMIT_HOOK_CONTENT}\n`,
+          `${GitConstants.POST_COMMIT_HOOK_CONTENT}echo mine\n`,
         ),
     });
     const service = new KnowledgeGitService(git);
@@ -244,7 +246,7 @@ describe("KnowledgeGitService.installPostCommitHook()", () => {
       .fn()
       .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce(
-        `#!/bin/bash\n${GitConstants.POST_COMMIT_HOOK_CONTENT}\n`,
+        `${GitConstants.POST_COMMIT_HOOK_CONTENT}echo mine\n`,
       );
     const git = makeMockGitProvider({ readHookFile });
     const logger = createMockLogger();
@@ -451,7 +453,7 @@ describe("KnowledgeGitService.installPostCommitHook()", () => {
     });
     expect(
       vi.mocked(git.writeHookFile).mock.calls.map(([, , content]) => content),
-    ).toEqual([user + GitConstants.POST_COMMIT_HOOK_CONTENT, user]);
+    ).toEqual([`${GitConstants.POST_COMMIT_HOOK_CONTENT}echo "user"\n`, user]);
   });
 
   describe("nohup hook upgrade (issue #58)", () => {
@@ -534,14 +536,14 @@ describe("KnowledgeGitService.installPrePushHook() (phase1-decision-integration.
     );
   });
 
-  it("fresh-installed hook groups the chain with a failure hint and still ends in exit 0 (issue #196)", () => {
+  it("fresh-installed hook groups the chain with a failure hint and keeps the exit code of the project (issues #196, #831)", () => {
     // Structural lock on the hook's push-time contract: failures print one line
     // and never block the push. Marker assertions alone would not catch a broken
     // grouping.
     const content = GitConstants.PRE_PUSH_HOOK_CONTENT;
     expect(content).toContain("{ docuvia analyze --escalate-to-lsp");
     expect(content).toContain('|| echo "docuvia: tier-b/sync failed');
-    expect(content.trimEnd().endsWith("exit 0")).toBe(true);
+    expect(content).toContain('  exit "$docuvia_code"\n');
     expect(content).toContain(GitConstants.PRE_PUSH_FAILURE_HINT_MARKER);
   });
 
@@ -878,7 +880,9 @@ describe("KnowledgeGitService.removePostCommitHook() (phase1-decision-integratio
       const git = makeMockGitProvider({
         readHookFile: vi
           .fn()
-          .mockResolvedValue(content.replace("\nfi\n", "\n# mine\nfi\n")),
+          .mockResolvedValue(
+            content.replace(/  (?:mkdir|trap -)/, "  # mine\n$&"),
+          ),
       });
       const logger = createMockLogger();
       const result = await new KnowledgeGitService(git, logger)[remove](
@@ -1179,11 +1183,8 @@ describe("KnowledgeGitService.repairDuplicatePostCommitHook() (phase1-decision-i
     // Unrelated user content survives, in order.
     expect(writtenContent).toContain('echo "before"');
     expect(writtenContent).toContain('echo "after"');
-    // No orphaned shebang lines: each stripped block's own leading `#!/bin/bash` must be removed
-    // along with its header/body, leaving exactly the one shebang line the freshly-appended
-    // canonical block itself carries -- not three (one from each un-merged original block, plus
-    // one from the newly-appended block).
-    expect((writtenContent.match(/^#!.*$/gm) ?? []).length).toBe(1);
+    // The first line of a block means nothing below the top, and this hook had none there.
+    expect(writtenContent).not.toMatch(/^#!/m);
     expect(
       logger.events.some(
         (e) => e.level === "info" && /Repaired duplicate/.test(e.message),
@@ -1844,4 +1845,40 @@ describe("KnowledgeGitService.resolveKnowledgeCommitForSource()", () => {
       ),
     ).resolves.toBeUndefined();
   });
+});
+
+describe("where the block goes in a hook of the project", () => {
+  const block = GitConstants.PRE_PUSH_HOOK_CONTENT;
+  const bare = block.replace(/^#!.*\n/, "");
+  const install = async (own: string) => {
+    const git = makeMockGitProvider({
+      readHookFile: vi.fn().mockResolvedValue(own),
+    });
+    await new KnowledgeGitService(git).installPrePushHook("/workspace");
+    return vi.mocked(git.writeHookFile).mock.calls.map((call) => call[2]);
+  };
+
+  it.each([
+    ["zsh through env", "#!/usr/bin/env -S zsh -e\n", "npm test\n"],
+    ["no first line", "", "npm test\n"],
+    [
+      "husky 8, whose script starts the hook a second time",
+      `#!/usr/bin/env sh\n. "$(dirname -- "$0")/_/husky.sh"\n`,
+      "\nnpm test\n",
+    ],
+  ])("[boundary] %s", async (_name, before, after) => {
+    expect(await install(before + after)).toEqual([before + bare + after]);
+    // A second `init` changes nothing.
+    expect(await install(before + bare + after)).toEqual([]);
+  });
+
+  it.each(["#!/usr/bin/env python3", "#!/usr/bin/env node", "#!/usr/bin/fish"])(
+    "[boundary] %s is not a shell script that can hold it",
+    async (shebang) => {
+      expect(await install(`${shebang}\n1\n`)).toEqual([]);
+      expect(await install(`${shebang}\n1\n${block}`)).toEqual([
+        `${shebang}\n1\n`,
+      ]);
+    },
+  );
 });

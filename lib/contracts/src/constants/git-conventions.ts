@@ -37,6 +37,9 @@ const previousPushHook =
   `# requirement (failures surface as a one-line push-time hint plus JSONL logs / doctor,\n` +
   `# never as a blocked push).\n` +
   `exit 0\n`;
+/** Its function starts at the end of the hook, whatever the project does in between. */
+const PRE_PUSH_HOOK_LAST_LINE = "trap docuvia_after_checks EXIT";
+
 /** Docuvia-specific git conventions — the domain semantics layered on top of `IGitProvider`'s raw primitives. */
 export const GitConstants = {
   KNOWLEDGE_ROOT: "docuvia-knowledge",
@@ -184,6 +187,9 @@ export const GitConstants = {
   /** Bytes of changed source since the last Tier B batch. Bytes and not commits, because one
    *  commit can be a large refactoring. */
   META_KEY_TIER_B_CHANGED_BYTES: "tierBChangedBytes",
+  /** JSON array of script files whose calls the last updates could not prove, because the change was
+   *  too large (#815). Some of their calls may be missing until `analyze --force`. */
+  META_KEY_CALLS_NOT_PROVEN: "callsNotProven",
   /** "true" while an update writes to the graph; still so afterwards when it did not reach its
    *  end, and then the next one looks for all callers again. */
   META_KEY_UPDATE_STARTED: "updateStarted",
@@ -218,6 +224,7 @@ export const GitConstants = {
   DEFAULT_CANARY_SAMPLE_SIZE: 20,
 
   PRE_PUSH_HOOK_NAME: "pre-push",
+  PRE_PUSH_HOOK_LAST_LINE,
   /** In every pre-push hook of Docuvia. */
   PRE_PUSH_HOOK_MARKER: "docuvia analyze --escalate-to-lsp",
   /** Missing in hooks from before knowledge was shared on a push. */
@@ -228,10 +235,31 @@ export const GitConstants = {
   PRE_PUSH_HOOKS_CHECK_MARKER: "docuvia hooks check",
   /** Missing in hooks that said nothing when a step failed (#196). */
   PRE_PUSH_FAILURE_HINT_MARKER: "tier-b/sync failed",
-  /** Runs on a push and not on a commit, so that the remote is asked once per push. Ends with 0
-   *  in every case: a push is never blocked (PLAT-007). A disabled hook prints nothing. It finds
-   *  `docuvia` like the hook after a commit. */
+  /** Runs on a push and not on a commit, so that the remote is asked once per push. Ends with
+   *  the code of the project's own checks: Docuvia never blocks a push (PLAT-007) and never lets one
+   *  through. A disabled hook prints nothing. It finds `docuvia` like the hook after a commit. */
   PRE_PUSH_HOOK_CONTENT:
+    `#!/bin/bash\n# Docuvia Tier B Batch Hook (LSP escalation + snapshot + knowledge sync)\n` +
+    `# Runs when this hook ends: the checks of the project come first and keep their exit code.\n` +
+    `# After a failed check nothing is shared, and a failure of Docuvia never blocks a push.\n` +
+    `docuvia_dir=$PWD\n` +
+    `docuvia_after_checks() {\n` +
+    `  docuvia_code=$?\n` +
+    `  trap - EXIT\n` +
+    `  if [ "$docuvia_code" = 0 ] && cd "$docuvia_dir" && git show-ref --verify --quiet refs/heads/docuvia-knowledge 2>/dev/null; then\n` +
+    `    PATH="$PWD/node_modules/.bin:$PATH"\n` +
+    `    command -v docuvia > /dev/null 2>&1 || docuvia() { npx --no-install docuvia "$@"; }\n` +
+    `    if docuvia hooks check tier-b-c-prepush 2> /dev/null; then\n` +
+    `      { docuvia analyze --escalate-to-lsp --fallback-ast && docuvia snapshot && docuvia sync-knowledge; } || echo "docuvia: tier-b/sync failed for this push -- run 'docuvia doctor' for details"\n` +
+    `    elif grep -q '"tier-b-c-prepush": *true' .docuvia/hooks-config.json 2> /dev/null; then\n` +
+    `      echo "docuvia: this push did not share the graph, because docuvia was not found or did not start -- run 'docuvia doctor' for details"\n` +
+    `    fi\n` +
+    `  fi\n` +
+    `  exit "$docuvia_code"\n` +
+    `}\n` +
+    `${PRE_PUSH_HOOK_LAST_LINE}\n`,
+  /** Earlier hook: it stood after the lines of the project and hid their exit code (#831). */
+  APPENDED_PRE_PUSH_HOOK_CONTENT:
     `#!/bin/bash\n# Docuvia Tier B Batch Hook (LSP escalation + snapshot + knowledge sync)\n` +
     `# Runs synchronously (generous timeout) so pushed code carries corrected knowledge -- see\n` +
     `# docs/gitbook/analysis/phase1-decision-integration.md §8h and\n` +

@@ -150,11 +150,13 @@ function exceedsGlobalLimit(
   request: CallResolutionHypothesisRequest,
   limit: number,
   local: boolean,
+  receiverTypeName: string | null,
 ) {
+  // A known receiver type leaves few candidates of a common name, as in the full index (#815).
+  if (local || receiverTypeName) return local;
   return (
-    local ||
     (workspace.proofCandidateCounts?.get(request.callSite.calleeName) ?? 0) >
-      limit
+    limit
   );
 }
 
@@ -450,6 +452,7 @@ export class CallResolutionHypothesisService implements ICallResolutionHypothesi
       request,
       this.options.maxCandidates,
       localTruncation,
+      receiverTypeName,
     );
     const strictProof = strictProofForCandidates(
       request,

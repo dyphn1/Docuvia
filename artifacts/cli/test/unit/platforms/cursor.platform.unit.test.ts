@@ -226,6 +226,7 @@ describe("CursorPlatform", () => {
       const mcpContent = JSON.stringify({
         mcpServers: {
           "docuvia-local": { command: "npx" },
+          mine: { command: "x" },
         },
       });
       // Important: fs.readFile is called multiple times in uninstallHooks (for hooks.json and mcp.json).
@@ -243,7 +244,7 @@ describe("CursorPlatform", () => {
 
       expect(fs.writeFile).toHaveBeenCalledWith(
         path.join("/workspace", ".cursor", "mcp.json"),
-        expect.stringMatching(/{\s*"mcpServers":\s*{}\s*}/),
+        JSON.stringify({ mcpServers: { mine: { command: "x" } } }, null, 2),
       );
       expect(ui.success).toHaveBeenCalledWith(
         expect.stringContaining("Removed MCP server"),

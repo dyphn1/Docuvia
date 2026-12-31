@@ -79,19 +79,19 @@ Provides an isolated, fast health check for the environment to determine why net
 
 The other checks:
 
-| Check                                              | Fails when                                                                                   |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `db_runner`, `git_runner`                          | the part of Docuvia that reads the database or calls Git is missing                          |
-| `db_found`                                         | there is no `.docuvia/local.db`                                                              |
-| `graph_empty`                                      | the database exists but has no code in it                                                    |
-| `sqlite_wal_bloat`                                 | the write-ahead log of the database has grown too large                                      |
-| `pre_push_hook`                                    | the pre-push hook is outdated, not executable, or cannot find `docuvia`                      |
-| `tier_b_coverage`                                  | FAILs when language server analysis ran and covered less than 50% of the files               |
-| `staged_l3_decisions`                              | decisions wait in the staging file and nothing will write them                               |
-| `detached_decisions`                               | decisions lost the link to their file; also lists, without failing, those whose file is gone |
-| `worktree_divergence`                              | another worktree has its own `.docuvia/local.db`                                             |
-| `canary_self_test`                                 | names that are in the graph cannot be found by searching for them                            |
-| `call_graph_resolution`, `agent_authored_adoption` | never; they say how many calls were matched, and how many decisions agents recorded          |
+| Check                                              | Fails when                                                                                                                                      |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `db_runner`, `git_runner`                          | the part of Docuvia that reads the database or calls Git is missing                                                                             |
+| `db_found`                                         | there is no `.docuvia/local.db`                                                                                                                 |
+| `graph_empty`                                      | the database exists but has no code in it                                                                                                       |
+| `sqlite_wal_bloat`                                 | the write-ahead log of the database has grown too large                                                                                         |
+| `pre_push_hook`                                    | the pre-push hook is outdated, not executable, cannot find `docuvia`, or Docuvia's lines in it do not run or hide a failed check of the project |
+| `tier_b_coverage`                                  | FAILs when language server analysis ran and covered less than 50% of the files                                                                  |
+| `staged_l3_decisions`                              | decisions wait in the staging file and nothing will write them                                                                                  |
+| `detached_decisions`                               | decisions lost the link to their file; also lists, without failing, those whose file is gone                                                    |
+| `worktree_divergence`                              | another worktree has its own `.docuvia/local.db`                                                                                                |
+| `canary_self_test`                                 | names that are in the graph cannot be found by searching for them                                                                               |
+| `call_graph_resolution`, `agent_authored_adoption` | never; they say how many calls were matched, and how many decisions agents recorded                                                             |
 
 ## Examples
 

@@ -5,6 +5,7 @@ import {
   LspRequestRetryConstants,
   LspWireConstants,
   LSP_MESSAGES,
+  LspMethods,
 } from "./lsp-constants.js";
 import { buildMinimalLspEnv } from "./lsp-process-env.js";
 import {
@@ -40,6 +41,8 @@ interface PendingRequest {
 
 interface JsonRpcResponse {
   id?: number;
+  method?: string;
+  params?: { type?: number; message?: string };
   result?: unknown;
   error?: { code?: number; message?: string };
 }
@@ -72,6 +75,8 @@ function isRetriableLspError(error: Error): error is LspJsonRpcError {
 /** Cap on how much of the child process's stderr `onStderr` keeps around -- a bounded tail, not
  *  the full stream, so a chatty/looping server crashing mid-batch can't grow this unboundedly. */
 const STDERR_TAIL_MAX_CHARS = 4000;
+const LSP_MESSAGE_TYPE_ERROR = 1;
+const REPORTED_ERROR_MAX_CHARS = 500;
 
 /**
  * A minimal LSP transport client: `Content-Length`-framed JSON-RPC 2.0 over a spawned process's
@@ -90,6 +95,13 @@ export class LspJsonRpcClient {
   private readonly pending = new Map<number, PendingRequest>();
   private stopped = false;
   private stderrTail = "";
+  private errorSaid: string | undefined;
+
+  /** The first error that the server reported by itself, for example that it could not load the
+   *  project. It goes on answering then, with nothing. */
+  get reportedError(): string | undefined {
+    return this.errorSaid;
+  }
 
   /** Spawns the server and resolves once the process has actually started (or rejects on a
    *  synchronous spawn failure, e.g. `ENOENT` for an unresolvable binary). */
@@ -383,7 +395,10 @@ export class LspJsonRpcClient {
     } catch {
       return;
     }
-    if (msg.id === undefined) return; // a notification/request *from* the server -- ignored
+    if (msg.id === undefined) {
+      this.noteReportedError(msg);
+      return;
+    }
     const pending = this.pending.get(msg.id);
     if (!pending) return;
     if (msg.error) {
@@ -394,6 +409,15 @@ export class LspJsonRpcClient {
         ),
       );
     } else pending.resolve(msg.result);
+  }
+
+  private noteReportedError({ method, params }: JsonRpcResponse): void {
+    const isMessage =
+      method === LspMethods.SHOW_MESSAGE || method === LspMethods.LOG_MESSAGE;
+    if (!isMessage || params?.type !== LSP_MESSAGE_TYPE_ERROR) return;
+    this.errorSaid ??= params.message
+      ?.trim()
+      .slice(0, REPORTED_ERROR_MAX_CHARS);
   }
 
   /** Keeps only the last `STDERR_TAIL_MAX_CHARS` characters seen so far -- see that constant's

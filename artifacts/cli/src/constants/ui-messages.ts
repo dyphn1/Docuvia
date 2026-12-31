@@ -81,6 +81,8 @@ export const UI_MESSAGES = {
     "To use Docuvia from Claude Desktop, add this to your global MCP config",
 
   // Filesystem write helper (writeOrAppend)
+  FS_NOT_BACKED_UP: (filePath: string) =>
+    `${filePath} was left as it is: the text between Docuvia's markers was edited, and it could not be saved as a .bak file first.`,
   FS_APPENDED: "Appended instructions to: ",
   FS_ALREADY_EXISTS: "Instructions already exist in: ",
   FS_CREATED: "Created: ",
@@ -122,6 +124,9 @@ export const UI_MESSAGES = {
     "⚠ stale (run 'docuvia analyze' or see 'docuvia doctor')",
   STATUS_FRESHNESS_UNKNOWN: "? unknown",
   STATUS_METRIC_UNCOMMITTED: "Uncommitted Files",
+  STATUS_METRIC_UNPROVEN: "Calls Not Checked Again",
+  STATUS_UNPROVEN: (files: number) =>
+    `⚠ in ${files} files, after a large change; some may be missing (run 'docuvia analyze --force')`,
   STATUS_METRIC_MISSING_SUBMODULES: "Submodules Not Checked Out",
   IMPACT_TARGET_UNDEFINED: (target: string) =>
     `"${target}" is not defined in the graph, but these files still call it. It may have been renamed or removed, or come from a library.`,
@@ -202,7 +207,7 @@ export const UI_MESSAGES = {
     filesSkippedNotApplicable: number,
     zeroProgressWatchdogTripped: boolean,
   ) =>
-    `${filesProcessed} file(s) processed, ${edgesApplied} corrected edge(s) applied` +
+    `${filesProcessed} file(s) processed, ${edgesApplied} new link(s) added` +
     (filesFailed > 0
       ? `, ${filesFailed} file(s) left queued for the next batch`
       : "") +
@@ -240,7 +245,7 @@ export const UI_MESSAGES = {
     `precision instead.`,
 
   ANALYZE_AGENT_AUTHORED_MISSING_TARGET:
-    "--agent-authored requires a target path, e.g. docuvia analyze <path> --agent-authored",
+    "--agent-authored requires a target path, e.g. docuvia analyze <path> --agent-authored. Run `docuvia analyze --help`.",
   ANALYZE_AGENT_AUTHORED_MISSING_PAYLOAD:
     "No decisions payload found -- pipe JSON via stdin or pass --decisions-file=<path>",
   ANALYZE_AGENT_AUTHORED_INVALID_JSON: (err: string) =>
@@ -319,6 +324,7 @@ export const UI_MESSAGES = {
 
   // Impact Command
   IMPACT_HEADER: "Impact Analysis",
+  IMPACT_PROMPT_TARGET: "Which file or symbol?",
   IMPACT_MISSING_TARGET: "A target symbol/module name is required.",
   IMPACT_START: "Resolving blast radius for ",
   IMPACT_SUCCESS: "Resolved blast radius for ",
@@ -444,6 +450,8 @@ export const UI_MESSAGES = {
   // Query Command
   QUERY_HEADER: "Query Knowledge Graph",
   QUERY_PROMPT_TARGET: "What would you like to query? ",
+  QUERY_UNCOMMITTED_LEFT_OUT: (changedFiles: number) =>
+    `From the last commit; uncommitted changes in ${changedFiles} source file${changedFiles === 1 ? "" : "s"} are not included.`,
   QUERY_MISSING_TARGET: "A query target is required (pass it as an argument).",
   QUERY_MISSING_TARGET_NON_TTY: "A query target is required.",
   QUERY_START: "Querying local knowledge graph for ",
@@ -565,7 +573,7 @@ export const UI_MESSAGES = {
   HOOKS_ENABLED: (hookName: string) => `Enabled hook: ${hookName}`,
   HOOKS_DISABLED: (hookName: string) => `Disabled hook: ${hookName}`,
   HOOKS_INVALID_NAME: (hookName: string | undefined, validNames: string[]) =>
-    `Unknown hook '${hookName ?? ""}' -- valid names: ${validNames.join(", ")}`,
+    `Unknown hook '${hookName ?? ""}' -- valid names: ${validNames.join(", ")}. Run \`docuvia hooks --help\`.`,
   HOOKS_UNKNOWN_SUBCOMMAND: (subcommand: string | undefined) =>
     `Unknown 'docuvia hooks' subcommand '${subcommand ?? ""}' -- expected list, enable or disable. Run \`docuvia hooks --help\`.`,
 };

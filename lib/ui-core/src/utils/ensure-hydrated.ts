@@ -72,7 +72,8 @@ export async function ensureHydrated(
     if (await hydrationService.isStale(workspaceRoot, store)) {
       const result = await hydrationService.hydrate(workspaceRoot, store);
       if (result.refused) {
-        logger.warn(ENSURE_HYDRATED_REFUSED_MESSAGE, {
+        // The service has warned with the reason already.
+        logger.debug(ENSURE_HYDRATED_REFUSED_MESSAGE, {
           refusalReason: result.refusalReason,
         });
       }

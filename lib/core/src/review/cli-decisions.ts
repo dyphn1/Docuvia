@@ -32,6 +32,7 @@ function mentions(flag: string): (line: string) => boolean {
   return (line) => whole.test(line);
 }
 
+const SHORT_FLAG = /^-\w$/;
 const BARE = "alone";
 const VALUE = "with a value";
 
@@ -63,10 +64,27 @@ function flagUses(sources: FileSides[], side: "base" | "head") {
   );
 }
 
+/** `-o` alone means many programs, so the line has to name this one, when its name is known. */
+function mentionsShort(
+  shorts: string[],
+  executables: string[],
+): (line: string) => boolean {
+  const names = shorts.map(
+    (short) => new RegExp(`(?<![\\w-])${short}(?![\\w-])`),
+  );
+  const programs = executables.map(
+    (each) => new RegExp(`(?<![\\w-])${escapeRegExp(each)}(?![\\w-])`),
+  );
+  return (line) =>
+    names.some((name) => name.test(line)) &&
+    (programs.length === 0 || programs.some((each) => each.test(line)));
+}
+
 function removedFlags(
   sources: FileSides[],
   documents: FileSides[],
   unverified: string[],
+  executables: string[],
 ): NamedDecision[] {
   const kept = new Set(sources.flatMap(({ head }) => flagsIn(head)));
   const before = flagUses(sources, "base");
@@ -75,16 +93,25 @@ function removedFlags(
     [...uses].some((use) => !after.get(flag)?.has(use)) ? [flag] : [],
   );
   const removed = new Set(changed.filter((flag) => !kept.has(flag)));
+  const lostShorts = (flag: string) =>
+    [...(before.get(flag) ?? [])].filter(
+      (use) => SHORT_FLAG.test(use) && !after.get(flag)?.has(use),
+    );
+  const isMentionOf = (flag: string) => {
+    const long = mentions(flag);
+    const short = mentionsShort(lostShorts(flag), executables);
+    return (line: string) => long(line) || short(line);
+  };
   for (const flag of changed) {
     if (
       kept.has(flag) &&
-      documents.some(({ base }) => base?.split("\n").some(mentions(flag)))
+      documents.some(({ base }) => base?.split("\n").some(isMentionOf(flag)))
     ) {
-      unverified.push(Messages.retainedFlag(flag));
+      unverified.push(Messages.retainedFlag(flag, lostShorts(flag)));
     }
   }
   return [...removed].sort().flatMap((flag) => {
-    const isMention = mentions(flag);
+    const isMention = isMentionOf(flag);
     // A flag nobody documented may just be an argument passed to another program.
     if (!documents.some(({ base }) => base?.split("\n").some(isMention))) {
       unverified.push(Messages.undocumentedFlag(flag));
@@ -161,6 +188,6 @@ export function cliDecisions(
     ...(executables.length > 0
       ? removedCommands(commandSources, documents, executables)
       : []),
-    ...removedFlags(commandSources, documents, unverified),
+    ...removedFlags(commandSources, documents, unverified, executables),
   ];
 }

@@ -32,6 +32,12 @@ episodes:
   - episode: 687-wrong-base
     closed: false
     result: "#687: `review` with a base that does not exist says 0 files changed and low risk, exit code 0."
+  - episode: 818-hook-never-reached
+    closed: true
+    result: "#818: `doctor` looked for the text of the hook and said PASS, although an `exit 0` before it kept it from running."
+  - episode: 823-server-answered-nothing
+    closed: true
+    result: "#823: gopls could not load the project and answered every question with nothing. That counted as checked: 100% coverage, 0 confirmed calls."
 ---
 
 ## Cue

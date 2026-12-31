@@ -1,5 +1,6 @@
 import { versionedJson } from "../logging/version-warnings.js";
 import { formatCallResolution } from "../utils/format-call-resolution.js";
+import { spawn } from "node:child_process";
 import process from "process";
 import crypto from "node:crypto";
 import path from "node:path";
@@ -16,8 +17,11 @@ import { docuviaApi } from "@workspace/ui-core";
 import "../registration.js";
 import { ui } from "../ui/wizard.js";
 import { createPinoBackedLogger } from "../logging/create-logger.js";
+import { UsageError } from "../constants/cli-errors.js";
 import { UI_MESSAGES } from "../constants/ui-messages.js";
+import { CLI_COMMANDS } from "../constants/cli-commands.js";
 import {
+  CLI_FLAGS,
   CLI_OUTPUT_FORMATS,
   type CliOutputFormat,
 } from "../constants/cli-flags.js";
@@ -166,8 +170,15 @@ function resolveOutgoingUnprocessedWarning(
   return UI_MESSAGES.QUERY_TIER_B_OUTGOING_UNPROCESSED;
 }
 
+function printLeftOut({ uncommittedNotIncluded }: LocalQueryResult): void {
+  if (!uncommittedNotIncluded) return;
+  const { changedFiles } = uncommittedNotIncluded;
+  ui.warn(UI_MESSAGES.QUERY_UNCOMMITTED_LEFT_OUT(changedFiles));
+}
+
 function printHumanResults(result: LocalQueryResult): void {
   ui.header(UI_MESSAGES.QUERY_CONTEXT_HEADER);
+  printLeftOut(result);
   printHumanL2Header(result);
   ui.log(FORMAT_MARKERS.EMPTY);
   printHumanL3Entries(result.l3);
@@ -206,10 +217,7 @@ async function resolveQueryTarget(
   if (target) return target;
 
   // Prompt is opt-in (IFCE-004) -- only when --interactive/-i was passed.
-  if (!isInteractive) {
-    ui.error(UI_MESSAGES.QUERY_MISSING_TARGET);
-    process.exit(1);
-  }
+  if (!isInteractive) throw new UsageError(UI_MESSAGES.QUERY_MISSING_TARGET);
 
   ui.header(UI_MESSAGES.QUERY_HEADER);
   const queryTarget = await ui.askInput(UI_MESSAGES.QUERY_PROMPT_TARGET);
@@ -259,7 +267,7 @@ async function runQuery(
   cwd: string,
   queryTarget: string,
   limit: number | undefined,
-  options: { explainResolution?: boolean; path?: string },
+  options: { explainResolution?: boolean; path?: string; isQuick?: boolean },
   spinner: ReturnType<typeof ui.spinner> | undefined,
 ): Promise<LocalQueryResult | undefined> {
   docuviaMemory.createScope(scopeId);
@@ -276,6 +284,8 @@ async function runQuery(
   if (options.explainResolution) {
     docuviaMemory.set(scopeId, MemoryKeys.EXPLAIN_RESOLUTION, true);
   }
+
+  docuviaMemory.set(scopeId, MemoryKeys.QUICK, options.isQuick);
 
   try {
     const result = await docuviaApi.query(scopeId, logger);
@@ -300,6 +310,28 @@ async function runQuery(
   }
 }
 
+/** An ordinary query builds the graph with the uncommitted changes and keeps it for the next one. It
+ *  goes on when the program that asked for a quick answer has ended (#824). */
+function prepareNextAnswer(
+  { uncommittedNotIncluded }: LocalQueryResult,
+  target: string,
+  cwd: string,
+): void {
+  if (!uncommittedNotIncluded?.needsBuild) return;
+  spawn(
+    process.execPath,
+    [
+      process.argv[1],
+      CLI_COMMANDS.QUERY,
+      target,
+      `${CLI_FLAGS.FORMAT}${CLI_OUTPUT_FORMATS.JSON}`,
+    ],
+    { cwd, detached: true, stdio: "ignore", windowsHide: true },
+  )
+    .on("error", () => undefined)
+    .unref();
+}
+
 /** Thin caller of docuviaApi.query() - mirrors init.ts's Presentation-layer responsibilities. */
 export async function queryCommand(
   target?: string,
@@ -308,6 +340,7 @@ export async function queryCommand(
     limit?: number;
     path?: string;
     explainResolution?: boolean;
+    isQuick?: boolean;
   } = {},
   cwd: string = process.cwd(),
   isInteractive: boolean = false,
@@ -332,6 +365,7 @@ export async function queryCommand(
     spinner,
   );
   if (!result) return;
+  if (options.isQuick) prepareNextAnswer(result, queryTarget, cwd);
 
   if (options.format === CLI_OUTPUT_FORMATS.JSON) {
     ui.log(versionedJson(result));

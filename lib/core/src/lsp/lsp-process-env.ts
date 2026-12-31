@@ -11,6 +11,13 @@ const LSP_ENV_ALLOWLIST = [
   "LANG",
   "LC_ALL",
   "TERM",
+  // Only folders. gopls does not load a project without its build cache, which it finds through
+  // `LOCALAPPDATA` on Windows (#823). Not `GOPROXY` or `GOFLAGS`: they can hold credentials.
+  "LOCALAPPDATA",
+  "APPDATA",
+  "GOCACHE",
+  "GOMODCACHE",
+  "GOPATH",
 ] as const;
 
 /** Builds the minimal environment inherited by an LSP child process. */

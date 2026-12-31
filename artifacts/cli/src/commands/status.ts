@@ -23,6 +23,12 @@ function worktreeRows(
       String(status.dirtyWorktree.changedFiles),
     ]);
   }
+  if (status.unprovenFiles) {
+    rows.push([
+      UI_MESSAGES.STATUS_METRIC_UNPROVEN,
+      UI_MESSAGES.STATUS_UNPROVEN(status.unprovenFiles),
+    ]);
+  }
   if (status.missingSubmodules) {
     rows.push([
       UI_MESSAGES.STATUS_METRIC_MISSING_SUBMODULES,

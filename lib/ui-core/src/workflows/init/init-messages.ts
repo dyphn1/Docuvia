@@ -14,7 +14,7 @@ export const INIT_MESSAGES = {
   SNAPSHOTTING_KNOWLEDGE_BRANCH:
     "Packing initial knowledge graph onto the knowledge branch...",
   SNAPSHOT_AFTER_INIT_FAILED:
-    "Failed to pack the knowledge graph onto the knowledge branch (non-fatal -- the local graph is intact; run `docuvia snapshot` manually or push to retry)",
+    "The graph is ready to use, but it could not be packed for sharing. Run `docuvia snapshot` to try again",
   SUCCESS: "Project initialized successfully",
   ALREADY_INITIALIZED:
     "Project already initialized — skipped re-ingestion; run `docuvia analyze` to pick up new changes, or `docuvia analyze --force` to build it again. Decisions are kept",

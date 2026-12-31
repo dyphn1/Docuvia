@@ -41,10 +41,11 @@ export class QueryWorkflow {
 
     await ensureHydrated(workspaceRoot, logger);
 
-    const worktreeStore = await openWorktreeGraph(
+    const { store: worktreeStore, missing } = await openWorktreeGraph(
       workspaceRoot,
       target,
       logger,
+      options?.isQuick,
     );
     if (worktreeStore) {
       const { result, found } = await this.answer(
@@ -78,7 +79,8 @@ export class QueryWorkflow {
       }
       throw err;
     }
-    return (await this.answer(store, target, limit, options)).result;
+    const { result } = await this.answer(store, target, limit, options);
+    return missing ? { ...result, uncommittedNotIncluded: missing } : result;
   }
 
   /** Answers from one graph and closes it. */

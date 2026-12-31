@@ -56,7 +56,9 @@ function asClient(fake: FakeLspClient): LspJsonRpcClient {
 }
 
 function makeWorkspace(files: Record<string, string>): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-lsp-conc-test-"));
+  const dir = fs.realpathSync.native(
+    fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-lsp-conc-test-")),
+  );
   for (const [relPath, content] of Object.entries(files)) {
     fs.writeFileSync(path.join(dir, relPath), content, "utf8");
   }
@@ -264,12 +266,14 @@ describe("BaseLspEdgeProvider K-way concurrency (Tier B K-way concurrency plan, 
         // one bare and one suffixed key -- not deduped away, not both bare.
         expect(sortEdges(k1.edges)).toEqual(
           expect.arrayContaining([
-            { sourceNodeKey: "b.ts", targetNodeKey: "e.ts#dup", source: "lsp" },
-            {
+            expect.objectContaining({
+              sourceNodeKey: "b.ts",
+              targetNodeKey: "e.ts#dup",
+            }),
+            expect.objectContaining({
               sourceNodeKey: "b.ts",
               targetNodeKey: "e.ts#dup@L3",
-              source: "lsp",
-            },
+            }),
           ]),
         );
       } finally {
@@ -396,8 +400,14 @@ describe("BaseLspEdgeProvider K-way concurrency (Tier B K-way concurrency plan, 
         expect(cOpens).toHaveLength(1);
         expect(outcome.edges).toEqual(
           expect.arrayContaining([
-            { sourceNodeKey: "c.ts", targetNodeKey: "a.ts#foo", source: "lsp" },
-            { sourceNodeKey: "c.ts", targetNodeKey: "b.ts#bar", source: "lsp" },
+            expect.objectContaining({
+              sourceNodeKey: "c.ts",
+              targetNodeKey: "a.ts#foo",
+            }),
+            expect.objectContaining({
+              sourceNodeKey: "c.ts",
+              targetNodeKey: "b.ts#bar",
+            }),
           ]),
         );
         expect(outcome.edges).toHaveLength(2);

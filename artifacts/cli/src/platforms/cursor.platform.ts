@@ -135,7 +135,11 @@ export class CursorPlatform extends BasePlatform {
     const cursorMcp = await readJsonToPrune(cursorMcpPath, MCP_SERVER_ALIAS);
     if (!cursorMcp?.mcpServers?.[MCP_SERVER_ALIAS]) return;
     delete cursorMcp.mcpServers[MCP_SERVER_ALIAS];
-    await fs.writeFile(cursorMcpPath, JSON.stringify(cursorMcp, null, 2));
+    const isEmpty =
+      Object.keys(cursorMcp).length === 1 &&
+      Object.keys(cursorMcp.mcpServers).length === 0;
+    if (isEmpty) await removeFile(cursorMcpPath);
+    else await fs.writeFile(cursorMcpPath, JSON.stringify(cursorMcp, null, 2));
     ui.success(
       `${UI_MESSAGES.UNINSTALL_REMOVED_MCP_SERVER_PREFIX}${cursorMcpPath}`,
     );

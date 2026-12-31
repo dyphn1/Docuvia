@@ -1,3 +1,4 @@
+import { NPX_ON_WINDOWS } from "./init-templates.js";
 /**
  * Skill file templates for `docuvia-*` skill set (issue #50, roadmap item 30).
  *
@@ -44,6 +45,8 @@ const EXPLORING_CONTENT = [
   "```",
   'npx --no-install docuvia query "<concept_or_file>" --format=prompt',
   "```",
+  "",
+  NPX_ON_WINDOWS,
   "",
   "The result includes `match_type` (exact/keyword/neighbor) -- treat a non-`exact` match on",
   "what should be a well-known symbol as a signal to cross-check with Grep/Glob.",

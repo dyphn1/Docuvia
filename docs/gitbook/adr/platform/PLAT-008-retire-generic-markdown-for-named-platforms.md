@@ -99,3 +99,11 @@ states it as a rule for future platforms too.
   default-checked (per IFCE-001) — a plain `docuvia init` on a real TTY still writes to more files
   than before this change for a user who wants only one tool's integration; `--platform=<slug>` is
   the documented escape hatch (see `docuvia init --help`/`docs/gitbook/user-guide/cli/init.md`).
+
+## Amendment (2026-12-31, issues #821 and #828)
+
+The owner decided that `uninstall` deletes `AGENTS.md` and the other marker-block files when nothing but Docuvia's block was in
+them. Before, "never fully overwritten or deleted" left a file with one empty line behind. Anything else in the file keeps it. The
+same holds for `.cursor/mcp.json` without any other server or setting.
+
+`init` replaces an outdated text between Docuvia's own markers. A text that somebody edited is saved as `.bak` first.

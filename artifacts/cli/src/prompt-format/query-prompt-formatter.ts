@@ -122,6 +122,13 @@ function buildPromptL2Lines(result: LocalQueryResult): string[] {
     openTag += XML_TAGS.L2_MATCH_TYPE_MID + result.l2.matchType;
     lines.push(openTag + XML_TAGS.L2_START_SUFFIX);
   }
+  // Early, because the search hook cuts a long answer at its end.
+  if (result.uncommittedNotIncluded) {
+    const { changedFiles } = result.uncommittedNotIncluded;
+    lines.push(
+      `    <note>${UI_MESSAGES.QUERY_UNCOMMITTED_LEFT_OUT(changedFiles)}</note>`,
+    );
+  }
   for (const l3 of result.l3) {
     lines.push(buildL3OpenTag(l3));
     lines.push(

@@ -17,6 +17,8 @@ import {
  * `.docuvia/logs/<logFileName>`, so a human or AI agent can inspect what a run actually did
  * after the fact instead of trusting a possibly-lost terminal message. This writes a persisted
  * audit trail, not a live log event — deliberately separate from `ILogger`.
+ *
+ * Never fails the command (IFCE-003): a sandbox that may only read still gets its answer (#825).
  */
 export async function appendCommandLogLine(
   workspaceRoot: string,
@@ -29,10 +31,14 @@ export async function appendCommandLogLine(
     DOCUVIA_LOGS_DIR_NAME,
     logFileName,
   );
-  createDataDir(path.dirname(logPath));
-  await fs.appendFile(
-    logPath,
-    JSON.stringify({ ts: new Date().toISOString(), ...event }) + "\n",
-    UTF8_ENCODING,
-  );
+  try {
+    createDataDir(path.dirname(logPath));
+    await fs.appendFile(
+      logPath,
+      JSON.stringify({ ts: new Date().toISOString(), ...event }) + "\n",
+      UTF8_ENCODING,
+    );
+  } catch {
+    // The result of the command says what happened; only the record of it is missing.
+  }
 }

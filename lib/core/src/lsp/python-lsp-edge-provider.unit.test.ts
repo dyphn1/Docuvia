@@ -50,7 +50,9 @@ function asClient(fake: FakeLspClient): LspJsonRpcClient {
 }
 
 function makeWorkspace(files: Record<string, string>): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-pylsp-test-"));
+  const dir = fs.realpathSync.native(
+    fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-pylsp-test-")),
+  );
   for (const [relPath, content] of Object.entries(files)) {
     fs.writeFileSync(path.join(dir, relPath), content, "utf8");
   }
@@ -345,8 +347,8 @@ describe("PythonLspEdgeProvider.checkAvailability()", () => {
   it(
     "reports unavailable with a reason when no pyproject.toml/requirements.txt marker is present",
     async () => {
-      const dir = fs.mkdtempSync(
-        path.join(os.tmpdir(), "docuvia-pylsp-avail-test-"),
+      const dir = fs.realpathSync.native(
+        fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-pylsp-avail-test-")),
       );
       try {
         const provider = new PythonLspEdgeProvider(createMockLogger());
@@ -364,8 +366,8 @@ describe("PythonLspEdgeProvider.checkAvailability()", () => {
   it(
     "reports the pyright binary as unresolvable once a marker file is present but pyright is not",
     async () => {
-      const dir = fs.mkdtempSync(
-        path.join(os.tmpdir(), "docuvia-pylsp-avail-test-"),
+      const dir = fs.realpathSync.native(
+        fs.mkdtempSync(path.join(os.tmpdir(), "docuvia-pylsp-avail-test-")),
       );
       try {
         fs.writeFileSync(path.join(dir, "pyproject.toml"), "[project]\n");

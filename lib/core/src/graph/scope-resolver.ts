@@ -7,7 +7,8 @@ import {
 import { headerTargets } from "./c-header-calls.js";
 import * as path from "path";
 import * as fs from "fs";
-import type { ILogger } from "@workspace/contracts";
+import type { AstReexportDescriptor, ILogger } from "@workspace/contracts";
+import { hasQ1SourceFactsExtension } from "../semantic/call-resolution-hypothesis-index.js";
 import {
   createNoopLogger,
   NODE_MODULES_DIR_NAME,
@@ -111,6 +112,10 @@ export class ScopeResolver {
   private exportsByFile: Map<string, Set<string>> = new Map();
   private importsByFile: Map<string, ImportDescriptor[]> = new Map();
   private localsByFile: Map<string, Set<string>> = new Map();
+  /** Without the members of a type; only kept for `isUnproven`. */
+  private exactByFile: Map<string, Set<string>> = new Map();
+  /** The `f` of `export { f as g }`, by file and `g`. */
+  private localByExportedName: Map<string, Map<string, string>> = new Map();
   private tsConfigPaths: Record<string, string[]> = {};
   private readonly packageCalls: PackageCallResolver;
   private readonly languageImports: LanguageImportPaths;
@@ -119,6 +124,9 @@ export class ScopeResolver {
     private workspaceRoot: string,
     private readonly logger: ILogger = createNoopLogger(),
     private readonly storedNames?: StoredNames,
+    /** Calls of scripts could not be proven in this update. `x.run()` is then not taken for a plain
+     *  function `run` of the file, which a proof would correct in the full graph (#815). */
+    private readonly isUnproven = false,
   ) {
     this.packageCalls = new PackageCallResolver(
       workspaceRoot,
@@ -206,6 +214,22 @@ export class ScopeResolver {
     this.registerSymbols(normalizedPath, { all: locals, exact });
   }
 
+  public registerExportAliases(
+    filePath: string,
+    reexports: readonly AstReexportDescriptor[] = [],
+  ) {
+    const aliases = reexports.flatMap((each) =>
+      each.kind === "local" && each.localName !== each.exportedName
+        ? [[each.exportedName, each.localName] as const]
+        : [],
+    );
+    if (aliases.length > 0)
+      this.localByExportedName.set(
+        filePath.replace(/\\/g, "/"),
+        new Map(aliases),
+      );
+  }
+
   /** A Go, Rust or Python file that is in the graph but not parsed now. Without it, updating one file
    *  dropped its calls into every file that did not change. */
   public registerIndexedFile(filePath: string, symbols: SymbolNames) {
@@ -216,6 +240,7 @@ export class ScopeResolver {
 
   private registerSymbols(normalizedPath: string, { all, exact }: SymbolNames) {
     this.localsByFile.set(normalizedPath, new Set(all));
+    if (this.isUnproven) this.exactByFile.set(normalizedPath, new Set(exact));
     this.packageCalls.register(normalizedPath, new Set(exact));
   }
 
@@ -445,7 +470,7 @@ export class ScopeResolver {
       return null;
 
     // 3. Same-file static/local-object heuristic.
-    return this.cannotBeLocalMember(normalizedSource, calleeName)
+    return this.cannotBeLocalMember(normalizedSource, receiverText, calleeName)
       ? null
       : this.sameFileSymbol(normalizedSource, calleeName);
   }
@@ -470,7 +495,15 @@ export class ScopeResolver {
   }
 
   /** `t.New()` in a file with a function `New`: that is no method. */
-  private cannotBeLocalMember(sourceFile: string, callee: string): boolean {
+  private cannotBeLocalMember(
+    sourceFile: string,
+    receiver: string,
+    callee: string,
+  ): boolean {
+    const own = this.exactByFile.get(sourceFile);
+    if (own && hasQ1SourceFactsExtension(sourceFile))
+      // `MESSAGES.failed()` is mostly a function in a constant of the file; `list.find()` is not.
+      return own.has(callee) && !/^[A-Z]/.test(receiver);
     return (
       PackageCallResolver.supports(sourceFile) &&
       this.packageCalls.declares(sourceFile, callee)
@@ -676,6 +709,9 @@ export class ScopeResolver {
     const visitedFiles = new Set<string>([originFile]);
     while (!visitedFiles.has(currentFile)) {
       visitedFiles.add(currentFile);
+      currentSymbol =
+        this.localByExportedName.get(currentFile)?.get(currentSymbol) ??
+        currentSymbol;
       if (this.declaresLocal(currentFile, currentSymbol)) {
         return { targetFile: currentFile, targetSymbol: currentSymbol };
       }

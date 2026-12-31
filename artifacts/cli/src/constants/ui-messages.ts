@@ -202,7 +202,7 @@ export const UI_MESSAGES = {
     filesSkippedNotApplicable: number,
     zeroProgressWatchdogTripped: boolean,
   ) =>
-    `${filesProcessed} file(s) processed, ${edgesApplied} corrected edge(s) applied` +
+    `${filesProcessed} file(s) processed, ${edgesApplied} new link(s) added` +
     (filesFailed > 0
       ? `, ${filesFailed} file(s) left queued for the next batch`
       : "") +

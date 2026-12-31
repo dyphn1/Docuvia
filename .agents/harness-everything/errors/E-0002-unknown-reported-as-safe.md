@@ -35,6 +35,9 @@ episodes:
   - episode: 818-hook-never-reached
     closed: true
     result: "#818: `doctor` looked for the text of the hook and said PASS, although an `exit 0` before it kept it from running."
+  - episode: 823-server-answered-nothing
+    closed: true
+    result: "#823: gopls could not load the project and answered every question with nothing. That counted as checked: 100% coverage, 0 confirmed calls."
 ---
 
 ## Cue

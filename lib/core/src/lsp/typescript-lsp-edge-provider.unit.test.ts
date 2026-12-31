@@ -375,7 +375,17 @@ describe("TypescriptLspEdgeProvider.resolveEdges()", () => {
     });
 
     expect(outcome.edges).toEqual([
-      { sourceNodeKey: "b.ts", targetNodeKey: "a.ts#foo", source: "lsp" },
+      {
+        sourceNodeKey: "b.ts",
+        targetNodeKey: "a.ts#foo",
+        source: "lsp",
+        // Whether it is a call or an import is decided with what the parser saw there.
+        topLevelReference: {
+          file: "b.ts",
+          line: expect.any(Number),
+          column: expect.any(Number),
+        },
+      },
     ]);
   });
 

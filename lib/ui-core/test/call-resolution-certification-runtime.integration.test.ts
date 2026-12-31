@@ -297,6 +297,7 @@ async function resolveSites(
 
   const store = {
     projects: { getFirst: () => ({ id: 1 }) },
+    graph: { getSymbolNodes: () => [] },
     callSites: {
       getForFiles: () => new Map([[FILE_PATH, callSites]]),
     },

@@ -32,6 +32,8 @@ export const LspMethods = {
   DOCUMENT_SYMBOL: "textDocument/documentSymbol",
   REFERENCES: "textDocument/references",
   DEFINITION: "textDocument/definition",
+  SHOW_MESSAGE: "window/showMessage",
+  LOG_MESSAGE: "window/logMessage",
 } as const;
 
 /** LSP `SymbolKind` values this provider cares about (function/method/class/constructor) — the
@@ -47,6 +49,8 @@ export const LspSymbolKinds = {
 } as const;
 
 export const LSP_MESSAGES = {
+  projectNotLoaded: (error: string) =>
+    `the language server found nothing for this part of the project. It reported: ${error}`,
   clientNotRunning: (method: string) =>
     `LSP request "${method}" attempted after the client stopped running`,
   clientStoppedBeforeResponse:

@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import {
   docuviaFactory,
   TOKENS,
+  LinkTypes,
   TIER_B_LANGUAGE_IDS,
   UTF8_ENCODING,
   HASH_ALGO_SHA256,
@@ -121,6 +122,47 @@ function mergeOutcomeInto(
   for (const result of outcome.callSiteResults ?? [])
     callSiteResults.push(result);
 }
+
+/** A server that could not load the project answers every question with nothing, which looks like
+ *  "no callers" (#823). When the code itself shows a call into one of the files, nothing was
+ *  checked: the files stay in the queue and do not count as covered. */
+function withoutHollowAnswer(
+  store: IGraphStore,
+  languageId: TierBLanguageId,
+  outcome: EdgeResolutionOutcome,
+): EdgeResolutionOutcome {
+  if (
+    outcome.unavailableReason ||
+    outcome.edges.length > 0 ||
+    outcome.callSiteResults?.some((result) => result.outcome !== "no-result") ||
+    !outcome.filesProcessed.some((file) => hasCallerInOtherFile(store, file))
+  )
+    return outcome;
+  return {
+    edges: [],
+    filesProcessed: [],
+    filesFailed: [],
+    unavailableReason: ANALYZE_MESSAGES.TIER_B_HOLLOW_ANSWER(
+      languageId,
+      outcome.serverError,
+    ),
+  };
+}
+
+function hasCallerInOtherFile(store: IGraphStore, file: string): boolean {
+  return (store.graph.getSymbolNodes?.(file) ?? []).some(({ id }) =>
+    store.graph
+      .getIncomingRelations(id)
+      .some(
+        (relation) =>
+          relation.linkType === LinkTypes.CALLS &&
+          !isKeyInFile(store.graph.getNodeKeyById?.(relation.id), file),
+      ),
+  );
+}
+
+const isKeyInFile = (key: string | undefined, file: string) =>
+  key === undefined || key === file || key.startsWith(`${file}#`);
 
 /** Issue #33: classify the batch's degradation shape and derive its aggregate `unavailableReason`.
  *  A degradation is "stray" when some other language bucket in the same batch ran fine -- the run
@@ -249,13 +291,15 @@ export async function resolveEdgesForLanguageBuckets(
     const provider = buildProvider();
     if (providerConfig) provider.configure(providerConfig);
 
-    const outcome = await provider.resolveEdges({
+    const answer = await provider.resolveEdges({
       workspaceRoot,
       files: requestEntries.map((e) => e.file),
       callsByFile: selected.callsByFile,
       collectCallEvidence: EVIDENCE_LANGUAGES.has(languageId),
       callResolutionCanary: selected.canaryMetadata,
     });
+
+    const outcome = withoutHollowAnswer(store, languageId, answer);
 
     mergeOutcomeInto(
       outcome,

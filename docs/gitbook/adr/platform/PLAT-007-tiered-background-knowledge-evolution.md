@@ -208,6 +208,11 @@ identity). Incoming edges dropped by Tier A's per-file replace are repaired by r
 `node_key` (the deterministic identity survives the replace), so unchanged callers re-link without
 re-parsing dependents — this is the backstop for the "edge drift" window Tier A accepts.
 
+**Update (2026-12-31, #823, #826):** a reference is not yet a call. Outside any function it counts only where the parser saw a
+call, so an import no longer makes a file a caller. Files count as checked only when the server loaded the project: when it finds no
+caller at all although the code shows calls between the files, the batch is incomplete, says what the server reported, and the files
+stay in the queue. A language server gets only folders from the environment, never variables that can hold credentials.
+
 **Update (2026-09-28, #508 Phase 3 D9):** the drift window above was wider than intended. A
 non-contract change is never queued for Tier B, and without a language server Tier B only runs
 `pruneOrphanedLinks`, so an incoming edge dropped by Tier A's per-file replace was lost for good:

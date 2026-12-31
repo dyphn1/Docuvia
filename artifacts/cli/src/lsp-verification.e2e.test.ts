@@ -152,7 +152,7 @@ const [typescript] = fixtures;
 /** A committed project with a graph, and the JSON result of a batch over all files. */
 async function runBatch(
   files: Record<string, string>,
-  env: Record<string, string>,
+  env: Record<string, string | undefined>,
   check: (
     batch: { complete: boolean; languages: { reason?: string }[] },
     impact: (
@@ -265,6 +265,53 @@ it("[boundary] verifies calls in files with CRLF that Git stores with LF", async
     ["core.autocrlf=true"],
   );
 }, 120000);
+
+// TDD-SOURCE: #826, the import of a function was stored as one more call of it
+it("[state-diff] confirms a call without making the import of the function a caller", async () => {
+  await runBatch(
+    {
+      ...typescript.files,
+      "x.ts": "export function alpha(){ return 1; }",
+      "m.ts":
+        'import { alpha } from "./x.js";\nexport function main(){ return alpha(); }',
+      "top.ts": 'import { alpha } from "./x.js";\n\nalpha();\n',
+      "value.ts": 'import { alpha } from "./x.js";\nexport const v = alpha;',
+    },
+    { DOCUVIA_LSP_BINARY: typescriptServer },
+    async (batch, impact) => {
+      expect(batch).toMatchObject({ complete: true, edgesApplied: 0 });
+      // `main`, and the call outside any function in top.ts.
+      expect(await impact("alpha")).toEqual({
+        verified: 2,
+        foundInCode: 0,
+        possible: 0,
+      });
+    },
+  );
+}, 120000);
+
+// TDD-SOURCE: #823, gopls without a build cache answers every question with nothing
+it.skipIf(spawnSync("gopls", ["version"]).status !== 0)(
+  "[error-handling] does not count files as checked when the server could not load the project",
+  async () => {
+    const go = fixtures.find(({ server }) => server === "gopls")!;
+    const noCache = Object.fromEntries(
+      ["HOME", "XDG_CACHE_HOME", "LOCALAPPDATA", "GOCACHE"].map((name) => [
+        name,
+        undefined,
+      ]),
+    );
+    await runBatch(go.files, noCache, async (batch, impact) => {
+      expect(batch.complete).toBe(false);
+      expect(batch.languages).toMatchObject([
+        { languageId: "go", filesProcessed: 0 },
+      ]);
+      expect(batch.languages[0].reason).toMatch(/GOCACHE/);
+      expect((await impact("run")).verified).toBe(0);
+    });
+  },
+  120000,
+);
 
 const inBetween: {
   name: string;

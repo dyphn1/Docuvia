@@ -10,6 +10,7 @@ import {
   type IGraphStore,
   type IKnowledgeGitService,
   type ILogger,
+  type ResolvedCallEdge,
   type EdgeResolutionProviderConfig,
   type TierBLanguageId,
 } from "@workspace/contracts";
@@ -696,6 +697,30 @@ function confirmedSite(
     : undefined;
 }
 
+/** An import is a reference too, and would make the file a caller (#826). */
+function withoutImports(
+  store: IGraphStore,
+  edges: ResolvedCallEdge[],
+  projectId: number | undefined,
+): ResolvedCallEdge[] {
+  if (projectId === undefined) return edges;
+  const callsByFile = new Map<string, Set<string>>();
+  const callsIn = (file: string) => {
+    const known = callsByFile.get(file);
+    if (known) return known;
+    const sites = store.callSites.getForFiles(projectId, [file]).get(file);
+    const calls = new Set(
+      sites?.map((site) => `${site.startLine}:${site.startColumn}`),
+    );
+    callsByFile.set(file, calls);
+    return calls;
+  };
+  return edges.filter(
+    ({ topLevelReference: at }) =>
+      !at || callsIn(at.file).has(`${at.line}:${at.column}`),
+  );
+}
+
 function applyAggregateCallEdges(
   store: IGraphStore,
   edges: MergedEdgeResolutionOutcome["edges"],
@@ -714,7 +739,7 @@ function applyAggregateCallEdges(
           ),
       );
   const targets = uniqueTargets(edges);
-  for (const edge of edges) {
+  for (const edge of withoutImports(store, edges, projectId)) {
     if (!isNodeKeyInFiles(edge.sourceNodeKey, currentBatchFiles)) continue;
     const sourceId = store.graph.findNodeIdByNodeKey(edge.sourceNodeKey);
     const targetId = store.graph.findNodeIdByNodeKey(edge.targetNodeKey);

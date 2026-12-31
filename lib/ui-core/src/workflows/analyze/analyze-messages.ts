@@ -83,7 +83,7 @@ export const ANALYZE_MESSAGES = {
     notApplicable: number,
     complete: boolean,
   ) =>
-    `Tier B batch ${complete ? "complete" : "incomplete"}: ${processed} file(s) processed, ${edges} corrected edge(s) applied` +
+    `Tier B batch ${complete ? "complete" : "incomplete"}: ${processed} file(s) processed, ${edges} new link(s) added` +
     (notApplicable > 0
       ? `, ${notApplicable} file(s) not applicable to their LSP project (kept at Tier A)`
       : "") +
@@ -94,6 +94,9 @@ export const ANALYZE_MESSAGES = {
    *  reverse" apart from "callsByFile came back empty and the run silently measured
    *  reverse-vs-reverse" (false parity, see this event's own doc comment on `ANALYZE_EVENTS`).
    *  `staleSkipped` is the D5 guard's own count, folded in here rather than a separate line. */
+  TIER_B_HOLLOW_ANSWER: (languageId: string, serverError?: string) =>
+    `the language server for ${languageId} found no caller at all, although the code has calls between these files, so nothing counts as checked` +
+    (serverError ? `. It reported: ${serverError}` : ""),
   TIER_B_FORWARD_SEEDED: (
     languageId: string,
     seeded: number,

@@ -267,12 +267,14 @@ function fileHashes(text: string): string[] {
 }
 
 function edgeKey(edge: ResolvedCallEdge): string {
-  return edge.site
+  // An import must not stand for the call further down in the file.
+  const at = edge.site ?? edge.topLevelReference;
+  return at
     ? JSON.stringify([
         edge.sourceNodeKey,
         edge.targetNodeKey,
-        edge.site.line,
-        edge.site.column,
+        at.line,
+        at.column,
       ])
     : `${edge.sourceNodeKey}->${edge.targetNodeKey}`;
 }
@@ -302,6 +304,25 @@ interface MethodCall {
   ref: LspLocation;
   symbol: LspDocumentSymbol;
 }
+
+/** One part of the project that the server could not load (#823). The other parts have answers, so
+ *  the whole would look complete. */
+function withoutHollow(outcome: EdgeResolutionOutcome): EdgeResolutionOutcome {
+  const { serverError, edges, filesProcessed, filesFailed } = outcome;
+  if (!serverError || edges.length > 0) return outcome;
+  const reason = LSP_MESSAGES.projectNotLoaded(serverError);
+  return {
+    ...outcome,
+    filesProcessed: [],
+    filesFailed: [
+      ...filesFailed,
+      ...filesProcessed.map((file) => ({ file, reason, retryable: true })),
+    ],
+  };
+}
+
+const firstServerError = (outcomes: EdgeResolutionOutcome[]) =>
+  outcomes.find(({ serverError }) => serverError)?.serverError;
 
 const isSameFile = (a: string, b: string) =>
   path.relative(fileURLToPath(a), fileURLToPath(b)) === "";
@@ -569,7 +590,10 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
         return this.runBatch(client, shard, timeoutMs);
       }),
     );
-    return this.mergeShardOutcomes(outcomes, request.files);
+    return this.mergeShardOutcomes(
+      outcomes.length > 1 ? outcomes.map(withoutHollow) : outcomes,
+      request.files,
+    );
   }
   private languageIdFor(filePath: string): string {
     return (
@@ -682,6 +706,7 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
           }
         : {}),
     };
+    merged.serverError = firstServerError(outcomes);
     if (unavailableReasons === outcomes.length && outcomes.length > 0)
       merged.unavailableReason = outcomes.find(
         (o) => o.unavailableReason,
@@ -792,7 +817,8 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
         timeoutMs,
         request.collectCallEvidence,
       );
-      return outcome;
+      const serverError = client.reportedError;
+      return serverError ? { ...outcome, serverError } : outcome;
     } finally {
       await this.shutdownSession(client);
     }
@@ -1802,6 +1828,15 @@ export class BaseLspEdgeProvider implements IEdgeResolutionProvider {
       sourceNodeKey,
       targetNodeKey: calleeNodeKey,
       source: EdgeResolutionSources.LSP,
+      ...(sourceNodeKey === caller.relativePath
+        ? {
+            topLevelReference: {
+              file: caller.relativePath,
+              line: ref.range.start.line,
+              column: ref.range.start.character,
+            },
+          }
+        : {}),
       ...(state.collectCallEvidence ? { requiresCallEvidence: true } : {}),
       ...siteEvidence(caller, callee, ref.range.start),
     };

@@ -23,6 +23,9 @@ export interface ResolvedCallEdge {
   confidence?: number;
   /** The server returned a candidate that still needs a unique call-site match. */
   requiresCallEvidence?: boolean;
+  /** Where the server found a reference outside any function. It can also be an import or a value
+   *  read, so it needs a call that the parser saw there. */
+  topLevelReference?: { file: string; line: number; column: number };
   /** A single server answer. References still need an exact AST call at this position. */
   site?: {
     file: string;
@@ -63,6 +66,8 @@ export interface EdgeResolutionOutcome {
   /** Optional additive evidence channel. Legacy providers continue to report aggregate edges. */
   callSiteResults?: CallSiteLspResolutionResult[];
   unavailableReason?: string;
+  /** An error that the server reported while it went on answering. */
+  serverError?: string;
 }
 
 /** The position of a call, from 0. The server says what it calls; `targetFunction` is for the

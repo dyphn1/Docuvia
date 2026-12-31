@@ -50,4 +50,29 @@ describe("EqualValues", () => {
       d: {},
     });
   });
+
+  it("[invalid-input] keeps null, missing and undefined apart, also in lists with gaps", () => {
+    const facts = () => ({
+      list: [{ v: { x: null } }, { v: { x: undefined } }, { v: {} }],
+      gaps: { a: [1], b: [undefined, 1], c: [], d: [undefined] },
+    });
+    const data = {
+      calls: [],
+      declaredTypeFacts: facts(),
+    } as unknown as Data;
+    new EqualValues().share(data);
+    expect(data.declaredTypeFacts).toStrictEqual(facts());
+  });
+
+  it("[error-handling] data that is frozen already, as from a cache, does not fail", () => {
+    const freeze = (value: unknown): void => {
+      if (value === null || typeof value !== "object") return;
+      Object.values(value).forEach(freeze);
+      Object.freeze(value);
+    };
+    const data = parsed();
+    freeze(data);
+    expect(() => new EqualValues().share(data)).not.toThrow();
+    expect(data).toEqual(parsed());
+  });
 });

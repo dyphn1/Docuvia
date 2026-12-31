@@ -27,6 +27,7 @@ export class EqualValues {
 
   private shareStrings(value: unknown): void {
     if (value === null || typeof value !== "object") return;
+    if (Object.isFrozen(value)) return;
     const tree = value as Tree;
     for (const key in tree) {
       const child = tree[key];
@@ -54,6 +55,8 @@ class FactObjects {
   visit(value: unknown): unknown {
     if (typeof value === "string") return this.shareString(value);
     if (value === null || typeof value !== "object") return value;
+    // It went through here before, for example when a cache returns it again.
+    if (Object.isFrozen(value)) return value;
     const content = Array.isArray(value)
       ? `[${this.visitList(value)}`
       : `{${this.visitFields(value as Tree)}`;

@@ -72,10 +72,12 @@ function mentionsShort(
   const names = shorts.map(
     (short) => new RegExp(`(?<![\\w-])${short}(?![\\w-])`),
   );
+  const programs = executables.map(
+    (each) => new RegExp(`(?<![\\w-])${escapeRegExp(each)}(?![\\w-])`),
+  );
   return (line) =>
     names.some((name) => name.test(line)) &&
-    (executables.length === 0 ||
-      executables.some((each) => line.includes(each)));
+    (programs.length === 0 || programs.some((each) => each.test(line)));
 }
 
 function removedFlags(

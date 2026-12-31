@@ -81,6 +81,8 @@ export const UI_MESSAGES = {
     "To use Docuvia from Claude Desktop, add this to your global MCP config",
 
   // Filesystem write helper (writeOrAppend)
+  FS_NOT_BACKED_UP: (filePath: string) =>
+    `${filePath} was left as it is: the text between Docuvia's markers was edited, and it could not be saved as a .bak file first.`,
   FS_APPENDED: "Appended instructions to: ",
   FS_ALREADY_EXISTS: "Instructions already exist in: ",
   FS_CREATED: "Created: ",

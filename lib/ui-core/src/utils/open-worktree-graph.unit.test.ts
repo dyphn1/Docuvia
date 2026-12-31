@@ -3,6 +3,7 @@ import {
   mkdtempSync,
   readdirSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -149,6 +150,9 @@ describe("openWorktreeGraph", () => {
     mkdirSync(folder);
     writeFileSync(join(folder, "build.lock"), "");
     expect((await open(true)).missing?.needsBuild).toBe(false);
+    // Left by a build that was stopped.
+    utimesSync(join(folder, "build.lock"), new Date(0), new Date(0));
+    expect((await open(true)).missing?.needsBuild).toBe(true);
     rmSync(join(folder, "build.lock"));
 
     await open();

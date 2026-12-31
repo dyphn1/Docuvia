@@ -36,6 +36,7 @@ const MAX_CHANGED_FILES = 1000;
 /** One copy is built at a time; another query waits for it instead of building its own. */
 const BUILD_LOCK_FILE_NAME = "build.lock";
 const FAILED_SUFFIX = ".failed";
+const LOCK_IS_OLD_AFTER_MS = 60_000;
 const MAX_WAIT_FOR_BUILD_MS = 120_000;
 
 /** The changed files with their content, read once so that the name of a copy matches what is in
@@ -165,7 +166,7 @@ async function findOrBuild(
   // Otherwise every quick query would start a build that fails again.
   const failed = path.join(directory, `${changes.fingerprint}${FAILED_SUFFIX}`);
   if (isQuick) {
-    const needsBuild = !(await exists(lock)) && !(await exists(failed));
+    const needsBuild = !(await isHeld(lock)) && !(await exists(failed));
     return { missing: { changedFiles, needsBuild } };
   }
   try {
@@ -187,6 +188,13 @@ async function findOrBuild(
     await fs.writeFile(failed, "").catch(() => undefined);
     return { missing: { changedFiles, needsBuild: false } };
   }
+}
+
+/** Its holder touches the lock file every 10 s. A stopped one leaves it, and the next build takes it
+ *  over. */
+async function isHeld(lock: string): Promise<boolean> {
+  const stat = await fs.stat(lock).catch(() => undefined);
+  return stat !== undefined && Date.now() - stat.mtimeMs < LOCK_IS_OLD_AFTER_MS;
 }
 
 /** Under the lock. */

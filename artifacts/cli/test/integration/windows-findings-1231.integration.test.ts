@@ -153,6 +153,29 @@ exec "${real}" "$@"
       await run("init", "--platform=codex");
       expect(read("AGENTS.md")).toBe(AGENT_INSTRUCTIONS);
       expect(read("AGENTS.md.bak")).toBe(edited);
+
+      // The first backup stays, also when uninstall makes another one.
+      fs.writeFileSync(at("AGENTS.md"), `# Mine\n${AGENT_INSTRUCTIONS}`);
+      await run("uninstall", "--keep-db");
+      expect(read("AGENTS.md.bak")).toBe(edited);
+      expect(read("AGENTS.md")).toBe("# Mine\n");
+
+      // Without a backup, nothing that somebody wrote is replaced or removed.
+      fs.rmSync(at("AGENTS.md.bak"));
+      fs.mkdirSync(at("AGENTS.md.bak"));
+      fs.writeFileSync(at("AGENTS.md"), edited);
+      await run("init", "--platform=codex");
+      expect(read("AGENTS.md")).toBe(edited);
+      await run("uninstall", "--keep-db");
+      expect(read("AGENTS.md")).toBe(edited);
+
+      // A doubled block goes completely.
+      fs.writeFileSync(
+        at("AGENTS.md"),
+        `${AGENT_INSTRUCTIONS}MIDDLE\n${AGENT_INSTRUCTIONS}`,
+      );
+      await run("uninstall", "--keep-db");
+      expect(read("AGENTS.md")).toBe("MIDDLE\n");
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );
@@ -161,6 +184,7 @@ exec "${real}" "$@"
     ["the document has the short form", "cli -o out.txt", true],
     ["the document has the long form", "cli --out out.txt", true],
     ["another program has a flag of that name", "curl -o out.txt", false],
+    ["only a longer word has the name", "curl -o out.txt client", false],
   ])(
     "[boundary] review and a lost short flag, when %s (#822)",
     async (_name, example, isReported) => {

@@ -1,6 +1,11 @@
 import * as fs from "fs/promises";
 import * as path from "path";
-import { ERRNO_ENOENT, UTF8_ENCODING } from "@workspace/contracts";
+import {
+  ERRNO_EEXIST,
+  ERRNO_ENOENT,
+  FS_FLAG_EXCLUSIVE_CREATE_WRITE,
+  UTF8_ENCODING,
+} from "@workspace/contracts";
 import {
   AGENT_INSTRUCTIONS,
   AGENT_INSTRUCTIONS_END_MARKER,
@@ -63,7 +68,10 @@ async function refreshInstructions(
   const old = instructionsIn(existing);
   const wanted = instructionsIn(content);
   if (!old || !wanted || old.replaceAll("\r\n", "\n") === wanted) return false;
-  if (!isStockText(old)) await createBackup(filePath);
+  if (!isStockText(old) && !(await createBackup(filePath))) {
+    ui.warn(UI_MESSAGES.FS_NOT_BACKED_UP(filePath));
+    return false;
+  }
   await fs.writeFile(
     filePath,
     existing.replace(old, () => wanted),
@@ -152,15 +160,41 @@ export async function runEveryStep(
   if (failures.length > 0) throw new Error(failures.join("; "));
 }
 
+/** Never replaces an older backup, which can hold the only copy of what somebody wrote. `null` when
+ *  nothing could be saved. */
 export async function createBackup(filePath: string): Promise<string | null> {
   try {
     const existing = await fs.readFile(filePath, UTF8_ENCODING);
-    const backupPath = `${filePath}.bak`;
-    await fs.writeFile(backupPath, existing, UTF8_ENCODING);
-    return backupPath;
+    for (let number = 0; ; number++) {
+      const backupPath = `${filePath}.bak${number || ""}`;
+      const isSaved = await fs
+        .writeFile(backupPath, existing, {
+          encoding: UTF8_ENCODING,
+          flag: FS_FLAG_EXCLUSIVE_CREATE_WRITE,
+        })
+        .then(
+          () => true,
+          async (error: NodeJS.ErrnoException) => {
+            if (error.code !== ERRNO_EEXIST) throw error;
+            return (await fs.readFile(backupPath, UTF8_ENCODING)) === existing;
+          },
+        );
+      if (isSaved) return backupPath;
+    }
   } catch {
     return null;
   }
+}
+
+async function saveBeforeRemoval(
+  filePath: string,
+  rest: string,
+  isEdited: boolean,
+): Promise<void> {
+  if (rest === "" && !isEdited) return;
+  const backup = await createBackup(filePath);
+  if (!backup && isEdited)
+    throw new Error(UI_MESSAGES.FS_NOT_BACKED_UP(filePath));
 }
 
 /** A file without anything else goes too (#821). False when the file or the block is not there; throws when the block cannot be removed. */
@@ -171,17 +205,20 @@ export async function removeBlock(
 ): Promise<boolean> {
   const existing = await readIfPresent(filePath);
   if (existing === undefined) return false;
-  const startIndex = existing.indexOf(startMarker);
-  if (startIndex === -1) return false;
+  const blocks: string[] = [];
+  let rest = existing;
+  for (;;) {
+    const startIndex = rest.indexOf(startMarker);
+    const endIndex = rest.indexOf(endMarker, startIndex);
+    if (startIndex === -1 || endIndex === -1) break;
+    const end = endIndex + endMarker.length;
+    blocks.push(rest.slice(startIndex, end));
+    rest = rest.slice(0, startIndex) + rest.slice(end);
+  }
+  if (blocks.length === 0) return false;
+  rest = rest.trim();
 
-  const endIndex = existing.indexOf(endMarker, startIndex);
-  if (endIndex === -1) return false;
-
-  const before = existing.slice(0, startIndex);
-  const after = existing.slice(endIndex + endMarker.length);
-  const rest = (before + after).trim();
-  const block = existing.slice(startIndex, endIndex + endMarker.length);
-  if (rest !== "" || !isStockText(block)) await createBackup(filePath);
+  await saveBeforeRemoval(filePath, rest, !blocks.every(isStockText));
   if (rest === "") await fs.unlink(filePath);
   else await fs.writeFile(filePath, rest + "\n", UTF8_ENCODING);
   ui.success(

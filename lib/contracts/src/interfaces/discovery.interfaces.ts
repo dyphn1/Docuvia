@@ -6,6 +6,8 @@ export interface DiscoveredFile {
 }
 
 export interface DiscoveryResult {
+  /** On the CLI's FileDiscovery channel, request a fresh process after the store closes. */
+  restart?: () => never;
   filesToParse: DiscoveredFile[];
   /** Number of discoverable candidates before hash, size, and read checks; absent for older providers. */
   candidateFileCount?: number;

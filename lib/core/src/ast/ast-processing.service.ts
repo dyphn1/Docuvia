@@ -1,4 +1,5 @@
 import os from "os";
+import { EqualValues } from "./share-equal-values.js";
 import { createHash } from "node:crypto";
 import { AstWorkerCrashError, type IASTWorkerPool } from "./ast-worker-pool.js";
 import type {
@@ -65,6 +66,7 @@ export class AstProcessingService implements IAstProcessor {
 
     const parsedResults: ParsedAstFileResult[] = [];
     const failures: AstParseFailure[] = [];
+    const equalValues = new EqualValues();
 
     // Slots keyed by the file's original index, not push-on-completion order: worker threads
     // settle in whatever order the pool schedules them, and pushing directly from each promise
@@ -98,6 +100,7 @@ export class AstProcessingService implements IAstProcessor {
           language: getLanguage(item.file),
         });
         if (res.success && res.data) {
+          equalValues.share(res.data);
           slots[idx] = {
             outcome: "parsed",
             result: {

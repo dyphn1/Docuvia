@@ -77,6 +77,13 @@ describe("runWithMemoryLimits()", () => {
     expect(ui.warn).toHaveBeenCalledTimes(1);
   });
 
+  it("[state-transition] starts over in silence when the command asks for a wider limit", async () => {
+    const { starts } = await run("process.exit(limited ? 75 : 0)");
+    expect(process.exitCode).toBe(0);
+    expect(starts).toHaveLength(2);
+    expect(ui.warn).not.toHaveBeenCalled();
+  });
+
   it("[concurrency] clears the lock of the process that ran out of memory, and no other (#688)", async () => {
     const lock = path.join(dir, ".docuvia", "init.lock");
     fs.mkdirSync(path.dirname(lock));

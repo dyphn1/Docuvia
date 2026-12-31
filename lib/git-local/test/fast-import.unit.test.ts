@@ -246,6 +246,41 @@ describe("runFastImport — git tree structure verification", () => {
     expect(commitMessage.trim()).toBe("Snapshot [root]");
   });
 
+  it("[boundary] a large file passes in pieces and arrives unchanged (#624)", async () => {
+    // Characters of several bytes, so that some of them lie across two pieces.
+    const large = "連結 é\n".repeat(600_000);
+    fs.writeFileSync(path.join(sourceDir, "edges.jsonl"), large);
+    fs.writeFileSync(path.join(sourceDir, "small.md"), "small\n");
+    let longest = 0;
+    const watched = async function* () {
+      const nowUnix = Math.floor(Date.now() / 1000);
+      for await (const piece of streamDirectory(
+        "docuvia-knowledge",
+        sourceDir,
+        nowUnix,
+        "Snapshot [large]",
+      )) {
+        longest = Math.max(longest, piece.length);
+        yield piece;
+      }
+    };
+    await runFastImport(repoDir, watched(), { ...process.env });
+
+    expect(longest).toBeLessThan(1024 * 1024);
+    for (const file of ["edges.jsonl", "small.md"]) {
+      const { stdout: stored } = await git(repoDir, [
+        "rev-parse",
+        `docuvia-knowledge:${file}`,
+      ]);
+      const { stdout: expected } = await git(repoDir, [
+        "hash-object",
+        "--no-filters",
+        path.join(sourceDir, file),
+      ]);
+      expect(stored).toBe(expected);
+    }
+  });
+
   it("parents a second import on the previous tip (continuous stacking) and replaces the tree wholesale", async () => {
     fs.writeFileSync(path.join(sourceDir, "old.md"), "stale\n");
     let stream = streamDirectory(

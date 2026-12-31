@@ -43,6 +43,7 @@ export interface SnapshotMetadata {
 export interface SnapshotRenderInput {
   /** Directory to render into (typically a scratch temp dir, packed onto a branch and discarded afterwards). */
   outDir: string;
+  // The rows can be getters: each is read once, when it is written.
   l2Rows: L2NodeRow[];
   linkRows: NodeLinkRow[];
   /** Project-portable Tier A call sites. When present, an empty list is a complete empty set. */

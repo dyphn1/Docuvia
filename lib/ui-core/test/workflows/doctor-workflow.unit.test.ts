@@ -2069,6 +2069,26 @@ describe("DoctorWorkflow", () => {
       expect(result.allPassed).toBe(true);
     });
 
+    it("[boundary] a folder without a graph, such as a new worktree, gets no advice about language servers", async () => {
+      vi.mocked(fs.stat).mockRejectedValue(new Error("ENOENT"));
+      const checkAvailability = vi
+        .fn()
+        .mockResolvedValue({ available: false, reason: "no go.mod found" });
+      docuviaFactory.register(TOKENS.EdgeResolutionProviders, () => ({
+        go: () => ({ name: "gopls", checkAvailability }) as any,
+      }));
+
+      const wf = new DoctorWorkflow("/test", logger);
+      const { diagnostics } = await wf.execute({
+        skipGit: true,
+        skipLogs: true,
+      });
+
+      expect(diagnostics["db_found"].status).toBe(DiagnosticStatus.FAIL);
+      expect(diagnostics).not.toHaveProperty("lsp_binary_go");
+      expect(checkAvailability).not.toHaveBeenCalled();
+    });
+
     it("skips the check entirely (no diagnostic key, provider never called) when skipLsp is set -- escape hatch for fixtures that deliberately have no LSP environment (e.g. SQLite concurrency tests)", async () => {
       const tsCheck = vi.fn().mockResolvedValue({
         available: false,

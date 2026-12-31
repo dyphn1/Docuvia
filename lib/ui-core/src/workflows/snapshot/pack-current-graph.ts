@@ -46,7 +46,7 @@ function getCallSitesForSnapshot(
     return undefined;
   }
 
-  return store.callSites.getAllForProject(project.id);
+  return () => store.callSites.getAllForProject!(project.id);
 }
 
 function getCallResolutionsForSnapshot(
@@ -70,7 +70,7 @@ function getCallResolutionsForSnapshot(
   ) {
     return undefined;
   }
-  return store.callSiteResolutions.getAllForProject(project.id);
+  return () => store.callSiteResolutions!.getAllForProject!(project.id);
 }
 
 function getCallsProjectionCallerPolicy(
@@ -152,33 +152,11 @@ function allDecisions(store: IGraphStore): L3NodeRow[] {
   return [...live, ...obsolete.filter((row) => !hashes.has(row.content_hash))];
 }
 
-/**
- * The shared "render the current graph -> temp dir -> pack onto the knowledge branch" core, used
- * both by the standalone `snapshot` command (`SnapshotWorkflow`, which additionally does
- * staleness-skip checking, its own store open/close, and Tier B batch finalization) and by callers
- * that already hold an open store and want the knowledge branch to carry real content immediately
- * -- `init` and `analyze` auto mode's full-ingestion branch, both of which would otherwise leave
- * the branch's initial commit empty until the next manual `docuvia snapshot` or `git push`
- * (`KnowledgeGitService.ensureKnowledgeBranch`'s doc comment). Never skips and never opens its own
- * store -- the caller decides whether packing is warranted and owns the store's lifecycle.
- *
- * L3 decision cards are rendered by `ISnapshotRenderer` itself (the rows are passed straight
- * through as `l3Rows`) -- this layer never touches card rendering details (issue #206).
- */
-export async function packCurrentGraphOntoKnowledgeBranch(
-  workspaceRoot: string,
-  store: IGraphStore,
-  knowledgeGit: IKnowledgeGitService,
-): Promise<SnapshotResult> {
+async function renderGraph(store: IGraphStore, tempDir: string) {
   const snapshotRenderer = docuviaFactory.resolve(TOKENS.SnapshotRenderer);
-
-  // Read before the rows: if `analyze` writes in between, the name is too old rather than too new,
-  // and the next delta covers the difference again.
   const sourceSha = store.meta.get(
     GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA,
   );
-  const l2Rows = store.graph.getAllNodes();
-  const linkRows = store.graph.getAllLinks();
   const project = store.projects.getFirst();
   const fileMetadata = store.files.getAllSnapshotMetadata();
   // A missing marker is a locally ingested database. Preserve an explicit unavailable marker
@@ -202,27 +180,60 @@ export async function packCurrentGraphOntoKnowledgeBranch(
     callerPolicy: getCallsProjectionCallerPolicy(store, project),
   });
 
+  const renderResult = await snapshotRenderer.render({
+    outDir: tempDir,
+    // Read when they are written, so that they are never all in memory at once (#624).
+    get l2Rows() {
+      return store.graph.getAllNodes();
+    },
+    get linkRows() {
+      return store.graph.getAllLinks();
+    },
+    get callSites() {
+      return callSites?.();
+    },
+    get callResolutions() {
+      return callResolutions?.();
+    },
+    l3Rows: allDecisions(store),
+    metadata: {
+      project: project
+        ? { name: project.name, repoUrl: project.repo_url }
+        : undefined,
+      files: fileMetadata,
+      lastIngestedSourceSha: sourceSha,
+      snapshotVersion: KNOWLEDGE_SNAPSHOT_FORMAT_VERSION,
+      ...(Object.keys(capabilities).length > 0 ? { capabilities } : {}),
+    },
+  });
+  return { renderResult, sourceSha };
+}
+
+/**
+ * The shared "render the current graph -> temp dir -> pack onto the knowledge branch" core, used
+ * both by the standalone `snapshot` command (`SnapshotWorkflow`, which additionally does
+ * staleness-skip checking, its own store open/close, and Tier B batch finalization) and by callers
+ * that already hold an open store and want the knowledge branch to carry real content immediately
+ * -- `init` and `analyze` auto mode's full-ingestion branch, both of which would otherwise leave
+ * the branch's initial commit empty until the next manual `docuvia snapshot` or `git push`
+ * (`KnowledgeGitService.ensureKnowledgeBranch`'s doc comment). Never skips and never opens its own
+ * store -- the caller decides whether packing is warranted and owns the store's lifecycle.
+ *
+ * L3 decision cards are rendered by `ISnapshotRenderer` itself (the rows are passed straight
+ * through as `l3Rows`) -- this layer never touches card rendering details (issue #206).
+ */
+export async function packCurrentGraphOntoKnowledgeBranch(
+  workspaceRoot: string,
+  store: IGraphStore,
+  knowledgeGit: IKnowledgeGitService,
+): Promise<SnapshotResult> {
   const tempDir = await fs.mkdtemp(
     path.join(os.tmpdir(), SNAPSHOT_TEMP_DIR_PREFIX),
   );
   try {
-    const renderResult = await snapshotRenderer.render({
-      outDir: tempDir,
-      l2Rows,
-      linkRows,
-      ...(callSites !== undefined ? { callSites } : {}),
-      ...(callResolutions !== undefined ? { callResolutions } : {}),
-      l3Rows: allDecisions(store),
-      metadata: {
-        project: project
-          ? { name: project.name, repoUrl: project.repo_url }
-          : undefined,
-        files: fileMetadata,
-        lastIngestedSourceSha: sourceSha,
-        snapshotVersion: KNOWLEDGE_SNAPSHOT_FORMAT_VERSION,
-        ...(Object.keys(capabilities).length > 0 ? { capabilities } : {}),
-      },
-    });
+    const { renderResult, sourceSha } = await store.withReadLock(() =>
+      renderGraph(store, tempDir),
+    );
 
     await store.withWriteLock(() => {
       store.meta.set(GitConstants.META_KEY_KNOWLEDGE_PACK_PENDING, "true");

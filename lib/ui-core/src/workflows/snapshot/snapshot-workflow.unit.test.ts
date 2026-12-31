@@ -233,8 +233,8 @@ describe("SnapshotWorkflow.execute()", () => {
 
       const input = await packStoreAndCaptureInput(store);
 
-      expect(store.callSites.getAllForProject).toHaveBeenCalledWith(project.id);
       expect(input.callSites).toEqual([]);
+      expect(store.callSites.getAllForProject).toHaveBeenCalledWith(project.id);
       expect(input.metadata?.capabilities?.callSites).toEqual({
         version: SNAPSHOT_CALL_SITES_VERSION,
       });
@@ -306,8 +306,6 @@ describe("SnapshotWorkflow.execute()", () => {
       createMockLogger(),
     ).execute();
 
-    expect(store.graph.getAllNodes).toHaveBeenCalled();
-    expect(store.graph.getAllLinks).toHaveBeenCalled();
     expect(store.projects.getFirst).toHaveBeenCalled();
     expect(store.files.getAllSnapshotMetadata).toHaveBeenCalled();
     expect(renderer.render).toHaveBeenCalledWith(
@@ -322,6 +320,8 @@ describe("SnapshotWorkflow.execute()", () => {
         },
       }),
     );
+    expect(store.graph.getAllNodes).toHaveBeenCalled();
+    expect(store.graph.getAllLinks).toHaveBeenCalled();
     expect(knowledgeGit.packSnapshotToKnowledgeBranch).toHaveBeenCalledWith(
       "/workspace/demo",
       expect.any(String),
@@ -650,7 +650,6 @@ describe("SnapshotWorkflow.execute()", () => {
 
     await new SnapshotWorkflow("/workspace/demo", createMockLogger()).execute();
 
-    expect(getAllForProject).toHaveBeenCalledWith(42);
     expect(renderMock).toHaveBeenCalledWith(
       expect.objectContaining({
         callSites,
@@ -667,6 +666,7 @@ describe("SnapshotWorkflow.execute()", () => {
         }),
       }),
     );
+    expect(getAllForProject).toHaveBeenCalledWith(42);
   });
 
   it("[state-diff] packs per-site certainty without reading local quarantine", async () => {
@@ -725,9 +725,9 @@ describe("SnapshotWorkflow.execute()", () => {
 
     const input = await packStoreAndCaptureInput(store);
 
+    expect(input.callResolutions).toStrictEqual([callResolution]);
     expect(getAllForProject).toHaveBeenCalledWith(42);
     expect(getRuleQuarantines).not.toHaveBeenCalled();
-    expect(input.callResolutions).toStrictEqual([callResolution]);
     expect(input.metadata?.capabilities?.callResolutions).toStrictEqual({
       version: 2,
     });

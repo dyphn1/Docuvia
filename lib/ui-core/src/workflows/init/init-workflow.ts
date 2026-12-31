@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { channel } from "node:diagnostics_channel";
 import path from "node:path";
 import {
   DOCUVIA_DIR_NAME,
@@ -9,6 +10,7 @@ import {
   ErrorCodes,
   isDiscoverableSourceFile,
   type IGraphStore,
+  type DiscoveryResult,
   type ILogger,
 } from "@workspace/contracts";
 import { INIT_EVENTS, INIT_MESSAGES } from "./init-messages.js";
@@ -112,7 +114,7 @@ export class InitWorkflow {
     const buildTempFileManager = docuviaFactory.resolve(TOKENS.TempFileManager);
     const openStore = docuviaFactory.resolve(TOKENS.GraphStoreOpener);
 
-    let store: IGraphStore;
+    let store: IGraphStore | undefined;
     try {
       store = await openStore({ dbPath: resolveDbPath(workspaceRoot) });
     } catch (err) {
@@ -172,6 +174,17 @@ export class InitWorkflow {
         filesRepo: knownFiles(store, existingGraph),
         workspaceRoot,
       });
+
+      const request: Pick<DiscoveryResult, "filesToParse" | "restart"> = {
+        filesToParse: discoveryResult.filesToParse,
+      };
+      channel(TOKENS.FileDiscovery).publish(request);
+      if (request.restart) {
+        const toClose = store;
+        store = undefined;
+        await toClose.close();
+        return request.restart();
+      }
 
       // 4. Parse + persist (adds per-file language tags to the same shared tag set).
       logger.info(INIT_MESSAGES.PARSING_AST);
@@ -278,14 +291,12 @@ export class InitWorkflow {
         const filesFailed = failures.length;
         const filesSkippedOversized = discoveryResult.skippedOversized.length;
 
-        if (filesFailed > 0 || filesSkippedOversized > 0) {
-          logger.debug(INIT_MESSAGES.PARSE_FAILURES_OR_SKIPPED, {
-            filesRequested,
-            filesParsed,
-            filesFailed,
-            filesSkippedOversized,
-          });
-        }
+        logParseGaps(logger, {
+          filesRequested,
+          filesParsed,
+          filesFailed,
+          filesSkippedOversized,
+        });
 
         const result = buildInitResult({
           untrackedHooks,
@@ -317,9 +328,22 @@ export class InitWorkflow {
         );
       }
     } finally {
-      await store.close();
+      await store?.close();
     }
   }
+}
+
+function logParseGaps(
+  logger: ILogger,
+  counts: {
+    filesRequested: number;
+    filesParsed: number;
+    filesFailed: number;
+    filesSkippedOversized: number;
+  },
+) {
+  if (counts.filesFailed > 0 || counts.filesSkippedOversized > 0)
+    logger.debug(INIT_MESSAGES.PARSE_FAILURES_OR_SKIPPED, counts);
 }
 
 /**

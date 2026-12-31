@@ -17,6 +17,7 @@ import {
   ENCODING_HEX,
   GitConstants,
   HASH_ALGO_SHA256,
+  isBlobOf,
   UTF8_ENCODING,
 } from "@workspace/contracts";
 import {
@@ -374,6 +375,20 @@ export class FileDiscoveryService implements IFileDiscovery {
     return currentHash;
   }
 
+  /** With `core.autocrlf` an unchanged file has CRLF on the disk and LF in Git. An update reads it
+   *  from Git, so the same commit would get other hashes there (#827). */
+  private async asCommitted(
+    workspaceRoot: string,
+    blobHash: string,
+    code: string,
+  ): Promise<string> {
+    if (isBlobOf(blobHash, code)) return code;
+    const withLf = code.replaceAll("\r\n", "\n");
+    return isBlobOf(blobHash, withLf)
+      ? withLf
+      : this.git.readBlobContent(workspaceRoot, blobHash);
+  }
+
   /** Reads a file's content (from the git blob store when indexing an already-known blob, from disk otherwise) and computes its hash manually if one wasn't already known. Returns `null` if the file is missing or inaccessible. */
   private async readFileForHashing(
     file: string,
@@ -402,6 +417,9 @@ export class FileDiscoveryService implements IFileDiscovery {
           path.join(ctx.workspaceRoot, file),
           UTF8_ENCODING,
         );
+        if (currentHash && code.includes("\r\n")) {
+          code = await this.asCommitted(ctx.workspaceRoot, currentHash, code);
+        }
       }
 
       // Calculate hash manually for dirty/untracked files

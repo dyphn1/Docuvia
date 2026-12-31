@@ -428,6 +428,7 @@ export type {
   ProcessLockOptions,
   ProcessLockHandle,
 } from "./utils/process-lock.js";
+export { isBlobOf } from "./utils/git-blob.js";
 export { parseSourceTrailer } from "./utils/git-trailers.js";
 export {
   hasCrlfHookBlock,

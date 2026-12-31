@@ -22,6 +22,9 @@ episodes:
   - episode: 681-overloads
     closed: false
     result: "#681: with several declarations of one name, an update picks the first and a fresh init the last."
+  - episode: 827-line-endings
+    closed: true
+    result: "#827: `init` hashed CRLF from the disk and an update LF from Git, so unchanged calls got new ids in the shared branch."
 ---
 
 ## Cue

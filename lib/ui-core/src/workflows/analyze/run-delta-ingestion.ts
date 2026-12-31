@@ -33,6 +33,7 @@ import {
   GitConstants,
   MAX_FILE_SIZE_BYTES,
   HASH_ALGO_SHA256,
+  isBlobOf,
   ENCODING_HEX,
 } from "@workspace/contracts";
 import { runParseAndPersist } from "../init/run-parse-and-persist.js";
@@ -314,18 +315,6 @@ async function collectChangedDependencyHashes(
   };
 }
 
-/** False when something else is staged: the index then has another version than the commit. */
-function isBlobOf(blobHash: string, content: string): boolean {
-  const bytes = Buffer.from(content, UTF8_ENCODING);
-  return (
-    crypto
-      .createHash(blobHash.length === 64 ? HASH_ALGO_SHA256 : "sha1")
-      .update(`blob ${bytes.length}\0`)
-      .update(bytes)
-      .digest(ENCODING_HEX) === blobHash
-  );
-}
-
 function hashContent(content: string): string {
   return crypto
     .createHash(HASH_ALGO_SHA256)
@@ -360,6 +349,7 @@ async function collectDependentCallerFiles(
     );
     if (code === undefined) continue;
     const blobHash = blobHashes.get(file);
+    // Something else can be staged: the index then has another version than the commit.
     const hash =
       blobHash !== undefined && isBlobOf(blobHash, code)
         ? blobHash

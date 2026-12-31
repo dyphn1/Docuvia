@@ -35,6 +35,11 @@ export async function stampFullIngestionForTierB(deps: {
 }): Promise<void> {
   const { store, git, workspaceRoot, parsedResults } = deps;
 
+  if (store.meta.get(GitConstants.META_KEY_CALLS_NOT_PROVEN)) {
+    await store.withWriteLock(() =>
+      store.meta.set(GitConstants.META_KEY_CALLS_NOT_PROVEN, ""),
+    );
+  }
   const headSha = await git.getHeadSha(workspaceRoot);
   if (!headSha) {
     await store.withWriteLock(() =>

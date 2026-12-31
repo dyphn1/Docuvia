@@ -25,6 +25,9 @@ episodes:
   - episode: 827-line-endings
     closed: true
     result: "#827: `init` hashed CRLF from the disk and an update LF from Git, so unchanged calls got new ids in the shared branch."
+  - episode: 815-large-change
+    closed: true
+    result: "#815: above 128 files an update proves no TypeScript call. It kept guesses instead, which were wrong 6 times in 5 commits, and only the log said so. It adds no guess now, and `status` and `impact` say what may be missing."
 ---
 
 ## Cue
@@ -33,6 +36,6 @@ You change parsing, linking, storing or anything that runs on part of the projec
 
 ## Lesson
 
-- **Invariant:** updating after a commit gives the same graph as a fresh init of that commit.
+- **Invariant:** updating after a commit gives the same graph as a fresh init of that commit. Decided on 2026-12-31 (#815): after a very large TypeScript change calls may be missing, but none may be wrong, and `status` and `impact` say so.
 - Test it that way: build once, change a file, update, and compare with a fresh build. Do it for every language, not only the one in the issue.
 - The script in `mechanism_ref` compares this on six public projects, but nobody runs it automatically yet.

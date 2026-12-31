@@ -192,6 +192,7 @@ export class GraphPersisterService implements IGraphPersister {
         workspaceRoot,
         undefined,
         sourceIndexComplete ? undefined : this.storedNames,
+        !sourceIndexComplete && !proofInputs,
       );
       this.registerResolverFiles(resolver, parsedResults);
       resolver.registerHeaderCalls(headerFiles);
@@ -326,6 +327,7 @@ export class GraphPersisterService implements IGraphPersister {
         all,
         exact,
       );
+      resolver.registerExportAliases(result.file, result.data.reexports);
     }
   }
 

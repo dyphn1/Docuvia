@@ -125,3 +125,11 @@ References: [#468](https://github.com/dyphn1/Docuvia/issues/468), [#553](https:/
 ## Amendment (2026-12-27)
 
 The owner removed the unfinished `call-resolution` command and `DOCUVIA_CALLS_CALLER_POLICY` override. Automatic quarantine remains. Older graphs retain their recorded policy until the next rebuild.
+
+## Amendment (2026-12-31, issue #815)
+
+The owner decided what an update promises for script calls. Up to the limit of 128 files and 1 MiB, the graph after an update has
+the same links as a new graph. Above it, calls may be missing, but no link may be wrong: a call that could not be proven is not
+taken for a plain function of the same name in its file. `status` and `impact` name the number of files concerned until
+`analyze --force`. This mark is local; it is not part of a snapshot. Raising the limit or reading in batches was rejected for now,
+because memory on Windows comes first.

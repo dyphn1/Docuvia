@@ -14,6 +14,8 @@ docuvia status
 
 - `--ignore-uncommitted`: Do not count uncommitted files. By default an "Uncommitted Files" row appears when the working tree differs from `HEAD`, because the graph may not include those changes.
 
+A "Calls Not Checked Again" row appears after a change that was too large to check all TypeScript and JavaScript calls again (more than 128 files). Some calls may be missing; `docuvia analyze --force` checks them all.
+
 ## Under the Hood
 
 When you run `docuvia status`:

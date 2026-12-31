@@ -37,6 +37,7 @@ import {
   listDirtyFiles,
   selectRelevantDirtyFiles,
 } from "../../utils/resolve-dirty-worktree.js";
+import { readUnprovenFiles } from "../../utils/read-unproven-files.js";
 import { openWorktreeGraph } from "../../utils/open-worktree-graph.js";
 import { listMissingSubmodules } from "../../utils/list-missing-submodules.js";
 import * as path from "path";
@@ -408,6 +409,7 @@ export class ImpactWorkflow {
       graphStale: graphFreshness,
       dirtyWorktree,
       missingSubmodules,
+      unprovenFiles: readUnprovenFiles(store).length,
     });
 
     // Issue #192: partialCoverage flag -- true when Tier B coverage is incomplete. This remains

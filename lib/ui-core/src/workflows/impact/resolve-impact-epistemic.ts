@@ -50,6 +50,8 @@ export interface ImpactEpistemicInput {
   dirtyWorktree?: ImpactDirtyWorktree;
   /** Issue #626: submodules that are not checked out. */
   missingSubmodules?: readonly string[];
+  /** Files whose calls may be incomplete after a large change (#815). */
+  unprovenFiles?: number;
 }
 
 export interface ImpactEpistemicResult {
@@ -69,6 +71,7 @@ export const LowerBoundReasonCodes = {
   GRAPH_STALE: "graph-stale",
   DIRTY_WORKTREE: "dirty-worktree",
   MISSING_SUBMODULES: "missing-submodules",
+  LARGE_UPDATE: "large-update",
   PARTIAL_COVERAGE: "partial-coverage",
   REGISTRY_MEDIATED: "registry-mediated",
   CALL_SITES_UNAVAILABLE: "call-sites-unavailable",
@@ -239,6 +242,12 @@ export function resolveImpactEpistemic(
     [
       LowerBoundReasonCodes.MISSING_SUBMODULES,
       missingSubmodulesNote(input.missingSubmodules),
+    ],
+    [
+      LowerBoundReasonCodes.LARGE_UPDATE,
+      input.unprovenFiles
+        ? IMPACT_MESSAGES.RISK_NOTE_LARGE_UPDATE(input.unprovenFiles)
+        : undefined,
     ],
     [LowerBoundReasonCodes.PARTIAL_COVERAGE, coverageNote(input)],
     ...(isEmpty ? emptyResultCandidates(input, dynamic) : [dynamic]),

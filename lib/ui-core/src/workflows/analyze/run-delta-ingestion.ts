@@ -37,6 +37,7 @@ import {
   ENCODING_HEX,
 } from "@workspace/contracts";
 import { runParseAndPersist } from "../init/run-parse-and-persist.js";
+import { readUnprovenFiles } from "../../utils/read-unproven-files.js";
 import { appendAnalyzeLogLine } from "./analyze-log-writer.js";
 import { mergeDeltaCallResolution } from "./call-resolution-stats.js";
 import { ANALYZE_EVENTS, ANALYZE_MESSAGES } from "./analyze-messages.js";
@@ -747,6 +748,7 @@ async function collectProofInputs(
       maxFiles: MAX_PROOF_FILES,
       maxBytes: MAX_PROOF_BYTES,
     });
+    await noteUnproven(deps.store, scripts, true);
     return {};
   };
   if (!hasProofInventory(deps, persister))
@@ -775,7 +777,10 @@ async function collectProofInputs(
       seen,
     );
     if (seen.size > MAX_PROOF_FILES) return skipped();
-    if (!files.length) return { proofInputs, proofPaths };
+    if (!files.length) {
+      await noteUnproven(deps.store, scripts, false);
+      return { proofInputs, proofPaths };
+    }
     const inputs = await readProofFiles(deps, files);
     bytes += inputs.reduce(
       (total, { code }) => total + Buffer.byteLength(code, UTF8_ENCODING),
@@ -787,6 +792,27 @@ async function collectProofInputs(
     pending = result.parsed;
     proofInputs.push(...pending);
   }
+}
+
+/** `status` and `impact` say that calls of these files may be missing (#815). */
+async function noteUnproven(
+  store: IGraphStore,
+  scripts: ParsedAstFileResult[],
+  isUnproven: boolean,
+): Promise<void> {
+  const known = readUnprovenFiles(store);
+  const files = new Set(known);
+  for (const { file } of scripts) {
+    if (isUnproven) files.add(file);
+    else files.delete(file);
+  }
+  if (!isUnproven && files.size === known.length) return;
+  await store.withWriteLock(() =>
+    store.meta.set(
+      GitConstants.META_KEY_CALLS_NOT_PROVEN,
+      JSON.stringify([...files]),
+    ),
+  );
 }
 
 /** Only read, never stored, so their hash in Git is not needed. */

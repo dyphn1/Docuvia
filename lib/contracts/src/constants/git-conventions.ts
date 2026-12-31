@@ -187,6 +187,9 @@ export const GitConstants = {
   /** Bytes of changed source since the last Tier B batch. Bytes and not commits, because one
    *  commit can be a large refactoring. */
   META_KEY_TIER_B_CHANGED_BYTES: "tierBChangedBytes",
+  /** JSON array of script files whose calls the last updates could not prove, because the change was
+   *  too large (#815). Some of their calls may be missing until `analyze --force`. */
+  META_KEY_CALLS_NOT_PROVEN: "callsNotProven",
   /** "true" while an update writes to the graph; still so afterwards when it did not reach its
    *  end, and then the next one looks for all callers again. */
   META_KEY_UPDATE_STARTED: "updateStarted",

@@ -122,6 +122,9 @@ export const UI_MESSAGES = {
     "⚠ stale (run 'docuvia analyze' or see 'docuvia doctor')",
   STATUS_FRESHNESS_UNKNOWN: "? unknown",
   STATUS_METRIC_UNCOMMITTED: "Uncommitted Files",
+  STATUS_METRIC_UNPROVEN: "Calls Not Checked Again",
+  STATUS_UNPROVEN: (files: number) =>
+    `⚠ in ${files} files, after a large change; some may be missing (run 'docuvia analyze --force')`,
   STATUS_METRIC_MISSING_SUBMODULES: "Submodules Not Checked Out",
   IMPACT_TARGET_UNDEFINED: (target: string) =>
     `"${target}" is not defined in the graph, but these files still call it. It may have been renamed or removed, or come from a library.`,

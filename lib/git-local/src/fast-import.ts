@@ -1,3 +1,4 @@
+import { createReadStream } from "node:fs";
 import { spawn } from "node:child_process";
 import fs from "fs/promises";
 import path from "path";
@@ -94,6 +95,10 @@ const FAST_IMPORT_TIMEOUT_ERROR_MESSAGE = (timeoutMs: number): string =>
  *  of `init` on a large project, and opening too many files at once fails with `EMFILE`. */
 const READ_AHEAD = 64;
 
+/** Larger files, such as the links of a graph, pass through in pieces: whole, those of VS Code took
+ *  740 MB (#624). */
+const LARGE_FILE_BYTES = 4 * 1024 * 1024;
+
 /** Every file below `sourceDir`, as a path relative to it. */
 export async function listDirectoryFiles(
   sourceDir: string,
@@ -147,15 +152,25 @@ export async function* streamDirectory(
   for (let at = 0; at < files.length; at += READ_AHEAD) {
     const batch = files.slice(at, at + READ_AHEAD);
     const contents = await Promise.all(
-      batch.map((file) => fs.readFile(path.join(sourceDir, file))),
+      batch.map((file) => readSmallFile(path.join(sourceDir, file))),
     );
-    for (const [index, content] of contents.entries()) {
-      yield `${modifyLine(batch[index]!)}\n${FAST_IMPORT_COMMAND.DATA} ${content.length}\n`;
-      yield content;
+    for (const [index, { size, content }] of contents.entries()) {
+      yield `${modifyLine(batch[index]!)}\n${FAST_IMPORT_COMMAND.DATA} ${size}\n`;
+      if (content) yield content;
+      else yield* createReadStream(path.join(sourceDir, batch[index]!));
       yield "\n";
     }
   }
   yield `${FAST_IMPORT_COMMAND.DONE}\n`;
+}
+
+async function readSmallFile(
+  file: string,
+): Promise<{ size: number; content?: Buffer }> {
+  const { size } = await fs.stat(file);
+  if (size > LARGE_FILE_BYTES) return { size };
+  const content = await fs.readFile(file);
+  return { size: content.length, content };
 }
 
 function modifyLine(filePath: string): string {

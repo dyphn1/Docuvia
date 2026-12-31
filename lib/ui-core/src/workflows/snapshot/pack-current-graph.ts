@@ -46,7 +46,7 @@ function getCallSitesForSnapshot(
     return undefined;
   }
 
-  return store.callSites.getAllForProject(project.id);
+  return () => store.callSites.getAllForProject!(project.id);
 }
 
 function getCallResolutionsForSnapshot(
@@ -70,7 +70,7 @@ function getCallResolutionsForSnapshot(
   ) {
     return undefined;
   }
-  return store.callSiteResolutions.getAllForProject(project.id);
+  return () => store.callSiteResolutions!.getAllForProject!(project.id);
 }
 
 function getCallsProjectionCallerPolicy(
@@ -177,8 +177,6 @@ export async function packCurrentGraphOntoKnowledgeBranch(
   const sourceSha = store.meta.get(
     GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA,
   );
-  const l2Rows = store.graph.getAllNodes();
-  const linkRows = store.graph.getAllLinks();
   const project = store.projects.getFirst();
   const fileMetadata = store.files.getAllSnapshotMetadata();
   // A missing marker is a locally ingested database. Preserve an explicit unavailable marker
@@ -208,10 +206,19 @@ export async function packCurrentGraphOntoKnowledgeBranch(
   try {
     const renderResult = await snapshotRenderer.render({
       outDir: tempDir,
-      l2Rows,
-      linkRows,
-      ...(callSites !== undefined ? { callSites } : {}),
-      ...(callResolutions !== undefined ? { callResolutions } : {}),
+      // Read when they are written, so that they are never all in memory at once (#624).
+      get l2Rows() {
+        return store.graph.getAllNodes();
+      },
+      get linkRows() {
+        return store.graph.getAllLinks();
+      },
+      get callSites() {
+        return callSites?.();
+      },
+      get callResolutions() {
+        return callResolutions?.();
+      },
       l3Rows: allDecisions(store),
       metadata: {
         project: project

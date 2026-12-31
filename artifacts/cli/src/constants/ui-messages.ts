@@ -444,6 +444,8 @@ export const UI_MESSAGES = {
   // Query Command
   QUERY_HEADER: "Query Knowledge Graph",
   QUERY_PROMPT_TARGET: "What would you like to query? ",
+  QUERY_UNCOMMITTED_LEFT_OUT: (changedFiles: number) =>
+    `From the last commit; uncommitted changes in ${changedFiles} source file${changedFiles === 1 ? "" : "s"} are not included.`,
   QUERY_MISSING_TARGET: "A query target is required (pass it as an argument).",
   QUERY_MISSING_TARGET_NON_TTY: "A query target is required.",
   QUERY_START: "Querying local knowledge graph for ",

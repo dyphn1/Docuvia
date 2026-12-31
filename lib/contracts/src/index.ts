@@ -274,6 +274,7 @@ export type {
   LocalQueryResult,
   LocalQueryResultL3Entry,
   QueryResultLayer,
+  UncommittedNotIncluded,
   QueryMatchType,
   IQueryService,
   QueryOptions,

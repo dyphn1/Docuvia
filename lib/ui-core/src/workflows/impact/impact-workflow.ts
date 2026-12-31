@@ -216,8 +216,8 @@ export class ImpactWorkflow {
 
     await ensureHydrated(workspaceRoot, logger);
 
-    const worktreeStore = options?.ignoreUncommitted
-      ? undefined
+    const { store: worktreeStore } = options?.ignoreUncommitted
+      ? {}
       : await openWorktreeGraph(workspaceRoot, target, logger);
     if (worktreeStore) {
       const result = await this.answer(worktreeStore, target, options, true);

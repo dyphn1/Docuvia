@@ -193,6 +193,7 @@ async function handleQuery(ctx: CommandContext): Promise<void> {
       path: ctx.parser.hasFlag(CLI_FLAGS.QUERY_PATH) ? (path ?? "") : undefined,
       limit,
       explainResolution: ctx.parser.hasFlag(CLI_FLAGS.EXPLAIN_RESOLUTION),
+      isQuick: ctx.parser.hasFlag(CLI_FLAGS.QUICK),
     },
     ctx.workspaceRoot,
     ctx.isInteractive,

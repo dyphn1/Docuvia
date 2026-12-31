@@ -117,6 +117,13 @@ export interface LocalQueryResultL3Entry {
   recordedOn?: string;
 }
 
+/** Uncommitted source files that an answer from the last commit leaves out. */
+export interface UncommittedNotIncluded {
+  changedFiles: number;
+  /** Nobody is building a graph with them, and it is not known to fail. */
+  needsBuild: boolean;
+}
+
 export interface LocalQueryResult {
   l2: {
     name: string;
@@ -126,12 +133,15 @@ export interface LocalQueryResult {
   } | null;
   l3: LocalQueryResultL3Entry[];
   context: GraphContext | null;
+  uncommittedNotIncluded?: UncommittedNotIncluded;
 }
 
 export interface QueryOptions {
   explainResolution?: boolean;
   /** Restrict exact symbol lookup to a project-relative file or directory. */
   path?: string;
+  /** Answer from the last commit rather than wait for a graph with the uncommitted changes. */
+  isQuick?: boolean;
 }
 
 export interface IQueryService {

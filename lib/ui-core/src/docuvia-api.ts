@@ -296,6 +296,9 @@ export const docuviaApi = {
     return new QueryWorkflow(workspaceRoot, logger).execute(target, limit, {
       ...(path === undefined ? {} : { path }),
       explainResolution,
+      ...(docuviaMemory.get<boolean>(scopeId, MemoryKeys.QUICK)
+        ? { isQuick: true }
+        : {}),
     });
   },
 

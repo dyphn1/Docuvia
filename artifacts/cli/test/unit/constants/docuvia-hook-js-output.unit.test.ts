@@ -221,7 +221,9 @@ describe.skipIf(process.platform === "win32")(
 
     it("[error-handling] gives up before the host's 5 second limit", () => {
       const start = Date.now();
-      expect(run("Grep", { pattern: "slow" })).toBe("");
+      expect(contextOf(run("Grep", { pattern: "slow" }))).toContain(
+        "unknown here, not absent",
+      );
       expect(Date.now() - start).toBeLessThan(15_000);
     });
 
@@ -340,7 +342,9 @@ describe("Claude Code PreToolUse search scope (#644)", () => {
           tool_input,
         }),
       });
-      const args = expected ? ["query", expected, "--format=prompt"] : [];
+      const args = expected
+        ? ["query", expected, "--format=prompt", "--quick"]
+        : [];
       if (folder && expected) args.push("--path=" + folder);
       expect(fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "").toBe(
         expected ? JSON.stringify(args) : "",

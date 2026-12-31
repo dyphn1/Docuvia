@@ -51,7 +51,8 @@ describe("openWorktreeGraph", () => {
       close: async () => undefined,
     } as unknown as IGraphStore;
   }
-  const open = () => openWorktreeGraph(root, "run", createNoopLogger());
+  const open = (isQuick = false) =>
+    openWorktreeGraph(root, "run", createNoopLogger(), isQuick);
   const copies = () =>
     readdirSync(join(root, ".docuvia/worktree")).filter((file) =>
       /\.(db|tmp)$/.test(file),
@@ -76,6 +77,14 @@ describe("openWorktreeGraph", () => {
           return store(dbPath.endsWith("local.db") ? meta : copyMeta);
         }) as never,
     );
+    let last = Promise.resolve();
+    docuviaFactory.register(TOKENS.ProcessLock, () => async () => {
+      const before = last;
+      let release = () => {};
+      last = new Promise((resolve) => (release = resolve));
+      await before;
+      return { release: async () => release() };
+    });
     docuviaFactory.register(
       TOKENS.GitProvider,
       () =>
@@ -109,23 +118,59 @@ describe("openWorktreeGraph", () => {
       kind: AnalyzeResultKind.AUTO_DELTA,
       filesFailed: 1,
     });
-    expect((await open()) === undefined).toBe(true);
+    expect((await open()).store === undefined).toBe(true);
     expect(copies()).toEqual([]);
   });
 
   it("[error-handling] a graph replaced while it is copied is never ingested", async () => {
     copyMeta[FORMAT] = "old";
-    expect((await open()) === undefined).toBe(true);
+    expect((await open()).store === undefined).toBe(true);
     copyMeta[FORMAT] = CURRENT_NODE_KEY_FORMAT_VERSION;
     copyMeta[GitConstants.META_KEY_LAST_INGESTED_SOURCE_SHA] = "b".repeat(40);
-    expect((await open()) === undefined).toBe(true);
+    expect((await open()).store === undefined).toBe(true);
     expect(ingest).not.toHaveBeenCalled();
     expect(copies()).toEqual([]);
   });
 
   it("[invalid-input] an unreadable submodule is not passed off as included", async () => {
     changes.push({ file: "libs/x", status: "modified", unreadable: true });
-    expect((await open()) === undefined).toBe(true);
+    expect((await open()).store === undefined).toBe(true);
     expect(ingest).not.toHaveBeenCalled();
+  });
+
+  // TDD-SOURCE: #824, a search waited for the copy, was stopped, and the next one started again
+  it("[state-transition] a quick query never builds, and says what is missing", async () => {
+    const folder = join(root, ".docuvia/worktree");
+    expect(await open(true)).toEqual({
+      missing: { changedFiles: 1, needsBuild: true },
+    });
+    expect(ingest).not.toHaveBeenCalled();
+
+    mkdirSync(folder);
+    writeFileSync(join(folder, "build.lock"), "");
+    expect((await open(true)).missing?.needsBuild).toBe(false);
+    rmSync(join(folder, "build.lock"));
+
+    await open();
+    expect((await open(true)).store).toBeDefined();
+  });
+
+  it("[error-handling] a build that failed is not asked for again until something changes", async () => {
+    ingest.mockResolvedValue({
+      kind: AnalyzeResultKind.AUTO_DELTA,
+      filesFailed: 1,
+    });
+    await open();
+    expect((await open(true)).missing?.needsBuild).toBe(false);
+    writeFileSync(join(root, "a.ts"), "run(1);");
+    expect((await open(true)).missing?.needsBuild).toBe(true);
+  });
+
+  it("[concurrency] two queries build one copy, and what a stopped one left is removed", async () => {
+    mkdirSync(join(root, ".docuvia/worktree"));
+    writeFileSync(join(root, ".docuvia/worktree/stopped.tmp"), "half");
+    await Promise.all([open(), open()]);
+    expect(ingest).toHaveBeenCalledTimes(1);
+    expect(copies().filter((file) => file.endsWith(".tmp"))).toEqual([]);
   });
 });

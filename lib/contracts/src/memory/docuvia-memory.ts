@@ -21,6 +21,8 @@ export const MemoryKeys = {
   /** `--fallback-ast`: going on without a language server is what the user asked for. */
   TIER_B_FALLBACK_AST: "tierBFallbackAst",
   QUERY_PATH: "queryPath",
+  /** `query --quick` */
+  QUICK: "quick",
   LIMIT: "limit",
   EXPLAIN_RESOLUTION: "explainResolution",
   /** Issue #523: `impact`/`status` leave uncommitted changes out of the answer. */

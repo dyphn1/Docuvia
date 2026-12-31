@@ -4,6 +4,7 @@ export const CLI_FLAGS = {
   ESCALATE_TO_LSP: "--escalate-to-lsp",
   FORMAT: "--format=",
   QUERY_PATH: "--path=",
+  QUICK: "--quick",
   LIMIT: "--limit=",
   EXPLAIN_RESOLUTION: "--explain-resolution",
   IGNORE_UNCOMMITTED: "--ignore-uncommitted",

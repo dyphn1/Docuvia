@@ -58,6 +58,30 @@ describe("GraphStore (integration, real temp SQLite file)", () => {
     expect(typeof project.name).toBe("string");
   });
 
+  it("[concurrency][state-diff] withReadLock() keeps to one point in time while another process writes", async () => {
+    const other = await GraphStore.open({ dbPath });
+    try {
+      const during = await store.withReadLock(async () => {
+        store.meta.get("version");
+        await other.withWriteLock(() => other.meta.set("version", "new"));
+        return store.meta.get("version");
+      });
+      expect(during).toBeUndefined();
+      expect(store.meta.get("version")).toBe("new");
+    } finally {
+      await other.close();
+    }
+  });
+
+  it("[error-handling] a reader that fails leaves the store usable", async () => {
+    const failing = store.withReadLock(() => {
+      throw new Error("render failed");
+    });
+    await expect(failing).rejects.toThrow("render failed");
+    store.withTransaction(() => store.meta.set("version", "1"));
+    expect(store.meta.get("version")).toBe("1");
+  });
+
   it("projects repo: getFirst()/insert() round-trip", () => {
     expect(store.projects.getFirst()).toBeUndefined();
 

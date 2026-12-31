@@ -66,11 +66,11 @@ class FactObjects {
 
   private visitList(list: unknown[]): string {
     let content = "";
-    list.forEach((entry, i) => {
-      const shared = this.visit(entry);
-      if (typeof entry === "string") list[i] = shared;
+    for (let i = 0; i < list.length; i++) {
+      const shared = this.visit(list[i]);
+      if (typeof shared === "string") list[i] = shared;
       content += `${this.idOf(list[i])},`;
-    });
+    }
     return content;
   }
 

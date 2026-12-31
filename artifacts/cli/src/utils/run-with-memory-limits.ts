@@ -25,6 +25,8 @@ const LIMITS = [
 /** 128 + SIGABRT, and what Node reports on Windows as well. */
 const ABORT_EXIT_CODE = 134;
 const RESTART_EXIT_CODE = 75;
+/** 128 + SIGINT. */
+const STOPPED_EXIT_CODE = 130;
 const FIRST_PASS = "1";
 const WIDE_PASS = "2";
 // The measured VS Code run reached the 1 GiB limit during parsing.
@@ -110,6 +112,12 @@ function mustLeaveAlone(): boolean {
   );
 }
 
+function needsWiderLimit({ code, stopped }: Outcome, limits: string[]) {
+  if (stopped || limits === LIMITS[LIMITS.length - 1]) return false;
+  if (code === ABORT_EXIT_CODE) ui.warn(UI_MESSAGES.MEMORY_LIMIT_REACHED);
+  return code === ABORT_EXIT_CODE || code === RESTART_EXIT_CODE;
+}
+
 /**
  * Runs this command again in a process with memory limits, and once more with a wider limit when
  * it aborts, which is how Node ends when memory runs out. Starting over is safe because `init`
@@ -126,12 +134,11 @@ export async function runWithMemoryLimits(
   for (const limits of LIMITS) {
     const outcome = await runOnce(limits, command);
     if (!outcome) return false;
-    process.exitCode = outcome.code;
-    const isLast = limits === LIMITS[LIMITS.length - 1];
-    if (outcome.stopped || isLast) break;
-    if (outcome.code === RESTART_EXIT_CODE) continue;
-    if (outcome.code !== ABORT_EXIT_CODE) break;
-    ui.warn(UI_MESSAGES.MEMORY_LIMIT_REACHED);
+    if (needsWiderLimit(outcome, limits)) continue;
+    // Only a message between the two processes, never the result of the command.
+    process.exitCode =
+      outcome.code === RESTART_EXIT_CODE ? STOPPED_EXIT_CODE : outcome.code;
+    break;
   }
   return true;
 }

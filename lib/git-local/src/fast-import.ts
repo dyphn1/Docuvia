@@ -157,7 +157,10 @@ export async function* streamDirectory(
     for (const [index, { size, content }] of contents.entries()) {
       yield `${modifyLine(batch[index]!)}\n${FAST_IMPORT_COMMAND.DATA} ${size}\n`;
       if (content) yield content;
-      else yield* createReadStream(path.join(sourceDir, batch[index]!));
+      else {
+        const file = path.join(sourceDir, batch[index]!);
+        yield* createReadStream(file, { end: size - 1 });
+      }
       yield "\n";
     }
   }

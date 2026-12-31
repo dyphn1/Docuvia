@@ -807,6 +807,7 @@ export interface IGraphStore {
   /** Optional while alternate GraphStore providers migrate to per-call-site resolution storage. */
   readonly callSiteResolutions?: ICallSiteResolutionsRepo;
   withWriteLock<T>(fn: () => Promise<T> | T): Promise<T>;
+  /** Runs `fn` with the graph of one point in time. It must not write; one at a time. */
   withReadLock<T>(fn: () => Promise<T> | T): Promise<T>;
   /** Runs `fn` in one transaction; it must not be async. Without it every row is written to disk
    *  by itself, which practically never ends for 12,000 files. It does not replace

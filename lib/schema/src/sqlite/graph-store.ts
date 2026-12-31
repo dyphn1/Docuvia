@@ -322,9 +322,17 @@ export class GraphStore implements IGraphStore {
     return this.lock.runWrite(fn);
   }
 
-  /** Runs `fn` while holding a shared read lock — may run alongside other readers, but never while a writer holds the exclusive lock. */
+  /** Runs `fn` with the graph as it is at the first read, also when another process writes in the
+   *  meantime. `fn` must not write, and this connection can have only one such reader at a time. */
   async withReadLock<T>(fn: () => Promise<T> | T): Promise<T> {
-    return this.lock.runRead(fn);
+    return this.lock.runRead(async () => {
+      this.db.exec("BEGIN");
+      try {
+        return await fn();
+      } finally {
+        this.db.exec("COMMIT");
+      }
+    });
   }
 
   /** See `IGraphStore.withTransaction`'s doc comment. `better-sqlite3`'s `db.transaction(fn)`

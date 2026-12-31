@@ -2,6 +2,20 @@
 
 All notable changes to `docuvia` are documented in this file. Versions before 0.1.0 were backfilled from the roadmap's shipped items (see docs/gitbook/analysis/roadmap-and-open-items.md).
 
+## [2.0.1](https://github.com/dyphn1/Docuvia/compare/v2.0.0...v2.0.1) (2026-12-31)
+
+### Bug Fixes
+
+- **ast:** equal values of data that is frozen already ([dc5d34e](https://github.com/dyphn1/Docuvia/commit/dc5d34e6a71f67205ce79b0a58599a9fbf89e229))
+- **doctor:** no advice about language servers in a folder without a graph ([3dfb303](https://github.com/dyphn1/Docuvia/commit/3dfb30314dc1c33f0a5418a65eae9c88287717c7))
+- **snapshot:** read a snapshot from one point in time, and other findings of the review ([6b1b139](https://github.com/dyphn1/Docuvia/commit/6b1b139ec900daebe81a52eed1f0b6d549c463f6))
+- **snapshot:** size and content of a file come from one open handle ([3f4daf2](https://github.com/dyphn1/Docuvia/commit/3f4daf2d13ac081df8a6e863e36bf07fe224d069))
+
+### Performance Improvements
+
+- **init:** less memory for large TypeScript projects ([#624](https://github.com/dyphn1/Docuvia/issues/624)) ([420f5d9](https://github.com/dyphn1/Docuvia/commit/420f5d9a8d1fa3a06adb49be240ec7ca8a2c22a5))
+- **snapshot:** stream large files to Git and free each part after writing it ([#624](https://github.com/dyphn1/Docuvia/issues/624)) ([2ac7fef](https://github.com/dyphn1/Docuvia/commit/2ac7fef71f1fe90eaed29bc2cdb606c2522cf168))
+
 # [2.0.0](https://github.com/dyphn1/Docuvia/compare/v1.44.1...v2.0.0) (2026-12-30)
 
 ### Bug Fixes

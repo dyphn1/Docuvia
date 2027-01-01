@@ -129,11 +129,11 @@ export const DOCTOR_MESSAGES = {
   GIT_NOT_A_REPO_TEXT: "does not appear to be a git repository",
   GIT_REMOTE_UNREADABLE_TEXT: "Could not read from remote repository",
   LOGS_ERRORS_FOUND: (errorsFound: number) =>
-    `Found ${errorsFound} critical errors in logs.`,
+    `Found ${errorsFound} critical errors in logs that no later run has settled.`,
   LOGS_ERRORS_FOUND_SUGGESTION:
-    "Check the files in .docuvia/logs/ for details.",
+    "Check the files in .docuvia/logs/ for details. After the cause is gone, `docuvia analyze --escalate-to-lsp --full` settles those of the language server step, and `docuvia analyze --force` the others.",
   LOGS_CHECKED_CLEAN: (logsChecked: number) =>
-    `Checked ${logsChecked} log files, no critical errors found.`,
+    `Checked ${logsChecked} log files, no critical errors that still stand.`,
   LOGS_NOT_FOUND_AT: (logPath: string) => `No logs found at ${logPath}`,
   LOGS_UNREADABLE: (reason: string) => `The logs cannot be read: ${reason}`,
   LOGS_UNREADABLE_SUGGESTION: "Check the permissions of .docuvia/logs/",
@@ -178,6 +178,11 @@ export const DOCTOR_MESSAGES = {
   HOOK_BROKEN: (hookName: string) =>
     `The ${hookName} hook is not a shell script, but an earlier version of Docuvia added shell lines to it, so it cannot run.`,
   HOOK_CUT_SHORT_SUGGESTION: "run `docuvia doctor --fix` to repair the hook",
+  /** `--fix` keeps what somebody wrote into the block (#765), so it is not suggested. */
+  HOOK_EDITED_NOTE: (hookName: string) =>
+    ` The Docuvia block in the ${hookName} hook was edited, so Docuvia does not replace it.`,
+  HOOK_EDITED_SUGGESTION: (hookName: string) =>
+    `Delete the block from the ${hookName} hook by hand (it starts with "# Docuvia") and keep your own lines, then run \`docuvia init\` to add the current one`,
   HOOK_OTHER_LANGUAGE: (hookName: string) =>
     `The ${hookName} hook is not a shell script. Docuvia does not change it, and does not run from it.`,
   GIT_HOOK_OTHER_LANGUAGE_SUGGESTION:

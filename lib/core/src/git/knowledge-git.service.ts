@@ -17,10 +17,14 @@ import {
 } from "@workspace/contracts";
 import {
   GitConstants,
+  HOOK_VERSIONS,
   hasDuplicatePostCommitBlock,
   hasHookBlock,
   isShellHook,
+  withCrlf,
   withHookBlock,
+  withoutBlocks,
+  withoutShebang,
   parseSourceTrailer,
 } from "@workspace/contracts";
 import { GitMessages, isDecisionsCommit } from "./git-constants.js";
@@ -48,15 +52,7 @@ const DOCUVIA_HOOK_BLOCK_PATTERN = new RegExp(
 const hooks = {
   commit: {
     name: GitConstants.POST_COMMIT_HOOK_NAME,
-    versions: [
-      GitConstants.POST_COMMIT_HOOK_CONTENT,
-      GitConstants.PREVIOUS_POST_COMMIT_HOOK_CONTENT,
-      GitConstants.PATH_ONLY_POST_COMMIT_HOOK_CONTENT,
-      GitConstants.PARALLEL_POST_COMMIT_HOOK_CONTENT,
-      GitConstants.PRE_NOHUP_POST_COMMIT_HOOK_CONTENT,
-      GitConstants.PRE_FLUSH_L3_POST_COMMIT_HOOK_CONTENT,
-      GitConstants.LEGACY_POST_COMMIT_HOOK_CONTENT,
-    ],
+    versions: HOOK_VERSIONS[GitConstants.POST_COMMIT_HOOK_NAME],
     markers: [
       GitConstants.POST_COMMIT_HOOK_MARKER,
       GitConstants.POST_COMMIT_FLUSH_L3_MARKER,
@@ -87,7 +83,7 @@ const hooks = {
   },
   merge: {
     name: GitConstants.POST_MERGE_HOOK_NAME,
-    versions: [GitConstants.POST_MERGE_HOOK_CONTENT],
+    versions: HOOK_VERSIONS[GitConstants.POST_MERGE_HOOK_NAME],
     markers: [GitConstants.POST_COMMIT_HOOK_MARKER],
     present: (hook: string) =>
       hook.includes(GitConstants.POST_COMMIT_HOOK_MARKER),
@@ -102,16 +98,7 @@ const hooks = {
   },
   push: {
     name: GitConstants.PRE_PUSH_HOOK_NAME,
-    versions: [
-      GitConstants.PRE_PUSH_HOOK_CONTENT,
-      GitConstants.APPENDED_PRE_PUSH_HOOK_CONTENT,
-      GitConstants.PREVIOUS_PRE_PUSH_HOOK_CONTENT,
-      GitConstants.NPX_ONLY_PRE_PUSH_HOOK_CONTENT,
-      GitConstants.HOOKS_CHECK_PRE_PUSH_HOOK_CONTENT,
-      GitConstants.ENV_GATE_PRE_PUSH_HOOK_CONTENT,
-      GitConstants.SYNC_KNOWLEDGE_PRE_PUSH_HOOK_CONTENT,
-      GitConstants.LEGACY_PRE_PUSH_HOOK_CONTENT,
-    ],
+    versions: HOOK_VERSIONS[GitConstants.PRE_PUSH_HOOK_NAME],
     markers: [
       GitConstants.PRE_PUSH_HOOK_MARKER,
       GitConstants.PRE_PUSH_SYNC_KNOWLEDGE_MARKER,
@@ -131,21 +118,6 @@ const hooks = {
   },
 };
 type Hook = (typeof hooks)[keyof typeof hooks];
-
-/** Git and editors can turn a tracked hook, as in `.husky/`, into CRLF; `sh` cannot run it then. */
-const withCrlf = (text: string) => text.replaceAll("\n", "\r\n");
-
-/** A second block can lack the `#!` line, which only means something at the top of a file. */
-const withoutShebang = (block: string) => block.replace(/^#!.*\n/, "");
-
-function withoutBlocks(hook: string, versions: readonly string[]): string {
-  const rest = [...versions, ...versions.map(withoutShebang)]
-    .flatMap((block) => [block, withCrlf(block)])
-    .reduce((text, block) => text.split(block).join(""), hook);
-  // The first line of the block can be the one of the project, whose lines need the same shell.
-  const [shebang] = /^#!.*\n/.exec(hook) ?? [""];
-  return rest.trim() === "" || rest.startsWith("#!") ? rest : shebang + rest;
-}
 
 /** True for a block of an earlier version, with CRLF, or twice, each with or without its `#!` line.
  *  One that somebody edited stays. */

@@ -21,6 +21,12 @@ episodes:
   - episode: 689-language-servers
     closed: false
     result: "#689: language servers that are not installed fail although that step is optional and off."
+  - episode: 835-settled-log-errors
+    closed: true
+    result: "#835: errors in the logs counted forever, so 69 entries of October still failed the check in January."
+  - episode: 834-fix-that-does-nothing
+    closed: true
+    result: "#834: a check suggested `doctor --fix` for an edited hook that `--fix` leaves alone on purpose."
 ---
 
 ## Cue
@@ -31,3 +37,4 @@ You add or change a check in `doctor`.
 
 - List the normal setups first: Windows, no remote, no Node project, optional step never used, brand-new project. Each one must pass.
 - `FAIL` means that something the user relies on is broken, and the message says how to repair it.
+- A suggestion has to work in exactly the state that is reported. What is read from a history needs a rule for when it is over.

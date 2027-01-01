@@ -93,3 +93,62 @@ export function isHookCutShort(hook: string): boolean {
 export function isPushSharingSkipped(hook: string): boolean {
   return SKIPS_TRAP.test(hook.replace(PUSH_BLOCK, ""));
 }
+
+/** Every version of each block, word for word, the current one first. */
+export const HOOK_VERSIONS = {
+  [GitConstants.POST_COMMIT_HOOK_NAME]: [
+    GitConstants.POST_COMMIT_HOOK_CONTENT,
+    GitConstants.PREVIOUS_POST_COMMIT_HOOK_CONTENT,
+    GitConstants.PATH_ONLY_POST_COMMIT_HOOK_CONTENT,
+    GitConstants.PARALLEL_POST_COMMIT_HOOK_CONTENT,
+    GitConstants.PRE_NOHUP_POST_COMMIT_HOOK_CONTENT,
+    GitConstants.PRE_FLUSH_L3_POST_COMMIT_HOOK_CONTENT,
+    GitConstants.LEGACY_POST_COMMIT_HOOK_CONTENT,
+  ],
+  [GitConstants.POST_MERGE_HOOK_NAME]: [GitConstants.POST_MERGE_HOOK_CONTENT],
+  [GitConstants.PRE_PUSH_HOOK_NAME]: [
+    GitConstants.PRE_PUSH_HOOK_CONTENT,
+    GitConstants.APPENDED_PRE_PUSH_HOOK_CONTENT,
+    GitConstants.PREVIOUS_PRE_PUSH_HOOK_CONTENT,
+    GitConstants.NPX_ONLY_PRE_PUSH_HOOK_CONTENT,
+    GitConstants.HOOKS_CHECK_PRE_PUSH_HOOK_CONTENT,
+    GitConstants.ENV_GATE_PRE_PUSH_HOOK_CONTENT,
+    GitConstants.SYNC_KNOWLEDGE_PRE_PUSH_HOOK_CONTENT,
+    GitConstants.LEGACY_PRE_PUSH_HOOK_CONTENT,
+  ],
+} as const;
+
+/** Git and editors can turn a tracked hook, as in `.husky/`, into CRLF; `sh` cannot run it then. */
+export const withCrlf = (text: string) => text.replaceAll("\n", "\r\n");
+
+/** A second block can lack the `#!` line, which only means something at the top of a file. */
+export const withoutShebang = (block: string) => block.replace(/^#!.*\n/, "");
+
+/** The hook without the blocks that Docuvia wrote. One that somebody edited stays. */
+export function withoutBlocks(
+  hook: string,
+  versions: readonly string[],
+): string {
+  const rest = [...versions, ...versions.map(withoutShebang)]
+    .flatMap((block) => [block, withCrlf(block)])
+    .reduce((text, block) => text.split(block).join(""), hook);
+  // The first line of the block can be the one of the project, whose lines need the same shell.
+  const [shebang] = /^#!.*\n/.exec(hook) ?? [""];
+  return rest.trim() === "" || rest.startsWith("#!") ? rest : shebang + rest;
+}
+
+/** Whether `--fix` leaves the hook as it is, because somebody edited the block in it (#765). */
+export function isRepairBlockedByEdits(
+  hook: string,
+  name: keyof typeof HOOK_VERSIONS,
+): boolean {
+  const rest = withoutBlocks(hook, HOOK_VERSIONS[name]);
+  if (!hasHookBlock(rest)) return false;
+  // Of two blocks after a commit or a merge, an edited one may stay as the only one.
+  return (
+    name === GitConstants.PRE_PUSH_HOOK_NAME ||
+    !hasDuplicatePostCommitBlock(hook) ||
+    (hasDuplicatePostCommitBlock(rest) &&
+      !rest.includes(GitConstants.LEGACY_POST_COMMIT_HOOK_MARKER))
+  );
+}

@@ -23,6 +23,7 @@ import {
   HookNames,
   isHookCutShort,
   isPushSharingSkipped,
+  isRepairBlockedByEdits,
   isShellHook,
   hasDuplicatePostCommitBlock,
   hasDuplicatePrePushBlock,
@@ -54,6 +55,7 @@ import {
   findBrokenReferences,
   saveFullList,
 } from "./document-references.js";
+import { findOpenErrors } from "./open-log-errors.js";
 import * as path from "path";
 import * as fs from "fs/promises";
 
@@ -199,6 +201,23 @@ function checkPushPlacement(
     status: DiagnosticStatus.FAIL,
     message: DOCTOR_MESSAGES.PRE_PUSH_HOOK_SKIPPED,
     suggestion: DOCTOR_MESSAGES.PRE_PUSH_HOOK_SKIPPED_SUGGESTION,
+  };
+}
+
+/** The result for a block that `--fix` does not touch; `undefined` when `--fix` helps or nothing
+ *  has to be repaired. */
+function checkEditedBlock(
+  result: DiagnosticResult,
+  hook: string,
+  hookName: Parameters<typeof isRepairBlockedByEdits>[1],
+): DiagnosticResult | undefined {
+  const isFixSuggested = result.suggestion?.includes("doctor --fix");
+  if (!isFixSuggested || !isRepairBlockedByEdits(hook, hookName))
+    return undefined;
+  return {
+    ...result,
+    message: result.message + DOCTOR_MESSAGES.HOOK_EDITED_NOTE(hookName),
+    suggestion: DOCTOR_MESSAGES.HOOK_EDITED_SUGGESTION(hookName),
   };
 }
 
@@ -605,8 +624,14 @@ export class DoctorWorkflow {
     result: DiagnosticResult,
     hook: string,
     hasFlushMarker: boolean,
-    name?: string,
+    name?: typeof GitConstants.POST_MERGE_HOOK_NAME,
   ): Promise<DiagnosticResult> {
+    const edited = checkEditedBlock(
+      result,
+      hook,
+      name ?? GitConstants.POST_COMMIT_HOOK_NAME,
+    );
+    if (edited) return edited;
     if (!fix) return result;
     if (hasDuplicatePostCommitBlock(hook)) {
       return this.repairDuplicateGitHookIfRequested(result, name);
@@ -780,19 +805,21 @@ export class DoctorWorkflow {
         hasHooksCheck,
         hasFailureHint,
       );
-      result = await this.repairPrePushHookIfRequested(
-        fix,
-        result,
-        hasCurrent,
-        hasSyncKnowledge,
-        hasEnvGate,
-        hasHooksCheck,
-        hasFailureHint &&
-          !hasCrlfHookBlock(hook) &&
-          !hasDuplicatePrePushBlock(hook) &&
-          !isHookCutShort(hook) &&
-          isShellHook(hook),
-      );
+      result =
+        checkEditedBlock(result, hook, GitConstants.PRE_PUSH_HOOK_NAME) ??
+        (await this.repairPrePushHookIfRequested(
+          fix,
+          result,
+          hasCurrent,
+          hasSyncKnowledge,
+          hasEnvGate,
+          hasHooksCheck,
+          hasFailureHint &&
+            !hasCrlfHookBlock(hook) &&
+            !hasDuplicatePrePushBlock(hook) &&
+            !isHookCutShort(hook) &&
+            isShellHook(hook),
+        ));
 
       result = await this.requireExecutable(
         git,
@@ -1736,31 +1763,32 @@ export class DoctorWorkflow {
     }
   }
 
-  /** Reads every `LOG_FILE_EXTENSION` file under `logPath` and counts newline-delimited JSON
-   *  entries with `level >= 50`, ignoring malformed lines — the counting core of
-   *  `runLogsDiagnostics`. */
+  /** Counts the errors in the `LOG_FILE_EXTENSION` files under `logPath` that still stand. */
   private async scanLogFiles(
     logPath: string,
   ): Promise<{ errorsFound: number; logsChecked: number }> {
-    let errorsFound = 0;
-    let logsChecked = 0;
-    const logs = await fs.readdir(logPath);
-    for (const log of logs) {
-      if (!log.endsWith(LOG_FILE_EXTENSION)) continue;
-      logsChecked++;
-      const content = await fs.readFile(path.join(logPath, log), UTF8_ENCODING);
-      const lines = content.split("\n").filter((l) => l.trim().length > 0);
-      for (const line of lines) {
-        try {
-          const entry = JSON.parse(line);
-          if (entry.level && entry.level >= 50) {
-            errorsFound++;
-          }
-        } catch {
-          // Ignore malformed JSON
-        }
-      }
+    const names = (await fs.readdir(logPath)).filter((name) =>
+      name.endsWith(LOG_FILE_EXTENSION),
+    );
+    const logs: string[] = [];
+    for (const name of names) {
+      logs.push(await fs.readFile(path.join(logPath, name), UTF8_ENCODING));
     }
-    return { errorsFound, logsChecked };
+    let errorsFound = 0;
+    for (const { file, at } of findOpenErrors(logs)) {
+      if (!file || (await this.isUnchangedSince(file, at))) errorsFound++;
+    }
+    return { errorsFound, logsChecked: names.length };
+  }
+
+  /** shortcut: goes by the time of the file, so that switching branches back and forth counts as
+   *  a change; compare hashes when that hides a failure. */
+  private async isUnchangedSince(file: string, at: number): Promise<boolean> {
+    try {
+      const { mtimeMs } = await fs.stat(path.join(this.workspaceRoot, file));
+      return !(mtimeMs > at);
+    } catch (error) {
+      return !isMissing(error);
+    }
   }
 }

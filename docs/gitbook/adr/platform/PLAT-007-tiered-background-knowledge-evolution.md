@@ -302,6 +302,10 @@ UX optimization to evaluate against measured JSONL timings, not a Phase 1 requir
 - **Legacy/duplicate hook blocks: reported by default, repaired only on request.** `doctor` never
   silently mutates a hook file the user may have hand-edited; `doctor --fix` performs the rewrite
   only when explicitly asked, converging into the existing `doctor` command rather than a new one.
+  It leaves an edited block alone, so `doctor` explains the manual way there instead of suggesting
+  `--fix` (#834).
+- **Errors in the logs count until a later run settles them (#835):** a Tier B batch that reached its
+  end, or a full analysis for everything else. Age alone settles nothing.
 - **`doctor` diagnostics added:** `git_hook` (absent / duplicate-block / legacy-only / resolvable),
   `tier_b_commit_cap` (passive nudge backup), `llm_reachability` (Tier C bridge reachability via
   `ILlmClient.checkAvailability()`), `lsp_binary` (reuses Tier B's own pre-flight gate,

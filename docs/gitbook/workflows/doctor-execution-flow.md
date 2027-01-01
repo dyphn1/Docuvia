@@ -41,7 +41,7 @@ sequenceDiagram
         Note right of GitRunner: maps GIT_NETWORK_TIMEOUT and auth failures to actionable suggestions.
     end
     opt not skipLogs
-        WF->>FS: read .docuvia/logs, scan JSONL for level 50 plus entries
+        WF->>FS: read .docuvia/logs, scan JSONL for level 50 plus entries that no later run settled
     end
     opt not skipGit
         WF->>Git: readHookFile post-commit

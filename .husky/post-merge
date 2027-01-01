@@ -1,0 +1,8 @@
+#!/bin/bash
+# Docuvia Knowledge Graph Evolver Hook
+# Non-intrusively extracts AST deltas in the background
+if git show-ref --verify --quiet refs/heads/docuvia-knowledge 2>/dev/null && { [ -e node_modules/.bin/docuvia ] || command -v docuvia > /dev/null 2>&1 || command -v npx > /dev/null 2>&1; }; then
+  mkdir -p .docuvia/logs
+  # In the background, so that the merge does not wait.
+  nohup sh -c 'PATH="$PWD/node_modules/.bin:$PATH"; command -v docuvia > /dev/null || docuvia() { npx --no-install docuvia "$@"; }; docuvia analyze' >> .docuvia/logs/post-merge-hook.log 2>&1 &
+fi

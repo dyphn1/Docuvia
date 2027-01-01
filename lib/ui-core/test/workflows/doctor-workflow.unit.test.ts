@@ -280,6 +280,161 @@ describe("DoctorWorkflow", () => {
       expect(result.diagnostics["logs"].status).toBe(DiagnosticStatus.FAIL);
       expect(result.diagnostics["logs"].message).toContain("2 critical errors");
     });
+
+    describe("[state-transition] only errors that still stand count (#835)", () => {
+      const line = (
+        event: string,
+        minute: number,
+        rest: Record<string, unknown> = {},
+      ) =>
+        JSON.stringify({
+          ts: new Date(Date.UTC(2026, 9, 1, 0, minute)).toISOString(),
+          event: `analyze.${event}`,
+          ...rest,
+        });
+      const degraded = (minute: number) => [
+        line("tierB.start", minute),
+        line("tierB.degraded", minute, { level: 50 }),
+        line("tierB.summary", minute, { level: 50 }),
+      ];
+      const failed = (minute: number, rest: Record<string, unknown> = {}) => [
+        line("tierB.start", minute),
+        line("tierB.file_failed", minute, {
+          level: 50,
+          file: "src/a.ts",
+          retryable: false,
+        }),
+        line("tierB.summary", minute, rest),
+      ];
+      const passed = (minute: number) => [
+        line("tierB.start", minute),
+        line("tierB.summary", minute),
+      ];
+      const hookError = (minute: number) =>
+        JSON.stringify({
+          level: 50,
+          time: Date.UTC(2026, 9, 1, 0, minute),
+          msg: "Worker crashed",
+        });
+
+      it.each([
+        ["a later run that finished settles them", [degraded(0), passed(1)], 0],
+        [
+          "only the last of several bad runs counts",
+          [degraded(0), degraded(1)],
+          2,
+        ],
+        [
+          "a run that did not finish settles nothing",
+          [degraded(0), [line("tierB.start", 1)]],
+          2,
+        ],
+        [
+          "a run with nothing to do settles them",
+          [degraded(0), [line("tierB.start", 1), line("tierB.empty_queue", 1)]],
+          0,
+        ],
+        [
+          "other steps settle nothing",
+          [degraded(0), [line("delta.start", 1), line("delta.summary", 1)]],
+          2,
+        ],
+        [
+          "a file that was given up is not tried again",
+          [failed(0), passed(1)],
+          1,
+        ],
+        ["the same file counts once", [failed(0), failed(1)], 1],
+        [
+          "a run over all files tries it again",
+          [
+            failed(0),
+            [
+              line("tierB.start", 1),
+              line("tierB.full_resync_queued", 1),
+              line("tierB.summary", 1),
+            ],
+          ],
+          0,
+        ],
+        [
+          "a full analysis settles errors in the log of a hook",
+          [[hookError(0)], [line("full.start", 1), line("full.summary", 1)]],
+          0,
+        ],
+        [
+          "a full analysis that did not finish does not",
+          [[hookError(0)], [line("full.start", 1)]],
+          1,
+        ],
+        [
+          "nor does one from before the error",
+          [[line("full.start", 0), line("full.summary", 0)], [hookError(1)]],
+          1,
+        ],
+      ])("%s", async (_name, runs, expected) => {
+        vi.mocked(fs.readdir).mockResolvedValue(["analyze.log"] as any);
+        vi.mocked(fs.readFile).mockResolvedValue(runs.flat().join("\n"));
+        vi.mocked(fs.stat).mockResolvedValue({ mtimeMs: 0 } as any);
+        const { logs } = (
+          await new DoctorWorkflow("/test", logger).execute({
+            skipDb: true,
+            skipGit: true,
+          })
+        ).diagnostics;
+        expect(logs.status).toBe(
+          expected ? DiagnosticStatus.FAIL : DiagnosticStatus.PASS,
+        );
+        expect(logs.message).toContain(
+          expected ? `Found ${expected} critical error` : "no critical errors",
+        );
+      });
+
+      it.each([
+        [
+          "is gone",
+          () => Promise.reject(Object.assign(new Error(), { code: "ENOENT" })),
+          true,
+        ],
+        [
+          "changed since",
+          () => Promise.resolve({ mtimeMs: Date.UTC(2027, 0) }),
+          true,
+        ],
+        [
+          "cannot be looked at",
+          () => Promise.reject(Object.assign(new Error(), { code: "EACCES" })),
+          false,
+        ],
+      ])("a given-up file that %s", async (_name, stat, isSettled) => {
+        vi.mocked(fs.readdir).mockResolvedValue(["analyze.log"] as any);
+        vi.mocked(fs.readFile).mockResolvedValue(failed(0).join("\n"));
+        vi.mocked(fs.stat).mockImplementation(stat as any);
+        const result = await new DoctorWorkflow("/test", logger).execute({
+          skipDb: true,
+          skipGit: true,
+        });
+        expect(result.diagnostics["logs"].status).toBe(
+          isSettled ? DiagnosticStatus.PASS : DiagnosticStatus.FAIL,
+        );
+      });
+
+      it("the files of the run that gave up after three attempts stay open", async () => {
+        const gaveUp = failed(0, { zeroProgressWatchdogTripped: true }).map(
+          (text) => text.replace('"retryable":false', '"retryable":true'),
+        );
+        vi.mocked(fs.readdir).mockResolvedValue(["analyze.log"] as any);
+        vi.mocked(fs.readFile).mockResolvedValue(
+          [...gaveUp, ...passed(1)].join("\n"),
+        );
+        vi.mocked(fs.stat).mockResolvedValue({ mtimeMs: 0 } as any);
+        const result = await new DoctorWorkflow("/test", logger).execute({
+          skipDb: true,
+          skipGit: true,
+        });
+        expect(result.diagnostics["logs"].status).toBe(DiagnosticStatus.FAIL);
+      });
+    });
   });
 
   describe("Tier B Commit Cap Check (phase1-decision-integration.md §10c doctor-half, §9m item 1 metric)", () => {

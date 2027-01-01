@@ -21,7 +21,7 @@ _(This command does not accept positional arguments.)_
 - `--skip-hooks`: Skip the Claude/Cursor integration hook presence check.
 - `--skip-logs`: Skip the `.docuvia/logs/*.log` analysis.
 - `--skip-lsp`: Skip the search for language servers.
-- `--fix`: Repair the post-commit, post-merge and pre-push hooks. It replaces the text of an older Docuvia version, removes a doubled block, and makes a hook executable again (not on Windows, which has no such permission). This is the **only** `doctor` flag that changes files, and it changes nothing else.
+- `--fix`: Repair the post-commit, post-merge and pre-push hooks. It replaces the text of an older Docuvia version, removes a doubled block, and makes a hook executable again (not on Windows, which has no such permission). A Docuvia block that somebody edited stays as it is; `doctor` then says so, and how to replace it: delete the block by hand, keep your own lines, and run `docuvia init`. This is the **only** `doctor` flag that changes files, and it changes nothing else.
 - `--conflicts=<file>`: Print a page for settling contradictions instead of running the checks. See below.
 
 ## Settling contradictions between documents
@@ -67,7 +67,10 @@ Provides an isolated, fast health check for the environment to determine why net
 1. **SQLite Integrity (Storage)**: Runs `PRAGMA integrity_check` against `.docuvia/local.db`.
 2. **Git Network Status (Network)**: Performs a remote reachability test with a strict **5000ms timeout** to prevent `git` from hanging indefinitely on bad connections or SSH prompts. Without a remote named `origin` it is `PASS`: there is nothing to reach.
 3. **Integration Hooks (`agent_hooks_claude`/`agent_hooks_cursor`)**: Verifies that the Claude/Cursor hook files installed by `docuvia init` are present, one diagnostic per platform. Always `PASS` either way — not selecting a platform at `init` is a legitimate state, not a defect.
-4. **Log Analysis (Logs)**: Parses `.docuvia/logs/*.log` files to surface any critical errors directly.
+4. **Log Analysis (Logs)**: Parses `.docuvia/logs/*.log` files and fails for errors that no later run has settled:
+   - **Language server step:** the next `analyze --escalate-to-lsp` that reaches its end settles earlier errors. A file that the step gave up counts until it is changed or deleted, or until a run with `--full`.
+   - **Other errors:** a later full analysis (`docuvia analyze --force`) that reaches its end settles them.
+   - An entry without a time always counts.
 5. **Tier B Commit-Cap (`tier_b_commit_cap`)**: Passively reports whether the Tier B commit-cap has been exceeded since the last LSP-escalation batch — always reports `PASS` (a normal, expected state either way; not itself a defect) with an informative message, backing up the same nudge `analyze` prints at commit time. Silently skipped if no local database exists yet (already covered by the SQLite Integrity check's own failure).
 6. **Commit and merge hooks (`git_hook`)**: If `post-commit` is installed, this check also expects `post-merge`. Run `docuvia doctor --fix` or repeat `docuvia init` to add it. If another worktree has the hook but this one lacks it, or the Husky shim is missing, commits here leave the graph stale. Commit the hook files. If the project uses husky, also run its install step (for example `npm install`) in this worktree.
 

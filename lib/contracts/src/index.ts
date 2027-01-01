@@ -439,6 +439,11 @@ export {
   isPushSharingSkipped,
   isShellHook,
   withHookBlock,
+  HOOK_VERSIONS,
+  isRepairBlockedByEdits,
+  withCrlf,
+  withoutBlocks,
+  withoutShebang,
 } from "./utils/git-hooks.js";
 export { resolveTierBCoverageHint } from "./utils/tier-b-coverage.js";
 export {

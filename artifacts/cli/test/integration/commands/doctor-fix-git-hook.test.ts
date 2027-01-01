@@ -177,4 +177,51 @@ describe("Command: docuvia doctor --fix repairs a duplicate-block post-commit ho
     },
     90000,
   );
+
+  // TDD-SOURCE: issue #834, the pre-push hook of this repository: `--fix` left its edited block
+  // alone, said nothing, and recommended `--fix` again.
+  it("[error-handling] does not recommend --fix for a block that somebody edited", async () => {
+    const own = "set -e\necho checks\n";
+    const at = (name: string) => hookPath.replace(/post-commit$/, name);
+    const doctor = async (...args: string[]) => {
+      const { stdout, stderr } = await sandbox.runCli(["doctor", ...args], {
+        reject: false,
+      });
+      // The table breaks lines, so compare without its frame.
+      return (stdout + stderr).replace(/[│\s]+/g, " ");
+    };
+    const hooks = {
+      "post-commit": GitConstants.PRE_FLUSH_L3_POST_COMMIT_HOOK_CONTENT.replace(
+        "if command",
+        "echo mine\nif command",
+      ),
+      "pre-push": GitConstants.HOOKS_CHECK_PRE_PUSH_HOOK_CONTENT.replace(
+        "if command",
+        "set +e\nif command",
+      ),
+    };
+    for (const [name, block] of Object.entries(hooks)) {
+      writeFileSync(at(name), own + block);
+    }
+
+    for (const args of [[], ["--fix"], []]) {
+      const text = await doctor(...args);
+      expect(text).not.toContain("doctor --fix");
+      for (const name of Object.keys(hooks)) {
+        expect(text).toContain(`block in the ${name} hook was edited`);
+      }
+    }
+    for (const [name, block] of Object.entries(hooks)) {
+      expect(readFileSync(at(name), "utf8")).toBe(own + block);
+      // What the suggestion says to do.
+      writeFileSync(at(name), own);
+    }
+    await sandbox.runCli(["init", "--platform="]);
+    expect(readFileSync(at("pre-push"), "utf8")).toBe(
+      GitConstants.PRE_PUSH_HOOK_CONTENT.replace(/^#!.*\n/, "") + own,
+    );
+    const repaired = await doctor();
+    expect(repaired).not.toContain("was edited");
+    expect(repaired).not.toContain("doctor --fix");
+  }, 90000);
 });
